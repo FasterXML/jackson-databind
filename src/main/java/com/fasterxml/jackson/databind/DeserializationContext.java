@@ -594,7 +594,8 @@ public abstract class DeserializationContext
     /**
      * Convenience method, equivalent to:
      *<pre>
-     * TokenBuffer buffer = ctxt.bufferForInputBuffering(parser);
+     * TokenBuffer buffer = ctxt.bufferForInputBuffering(parser)
+     *     .allowSourceReferences(false);
      * buffer.copyCurrentStructure(parser);
      * return buffer;
      *</pre>
@@ -603,17 +604,15 @@ public abstract class DeserializationContext
      * buffered, including Object and Array values (if parser pointing to
      * start marker).
      *<p>
-     * NOTE: as with {@link #bufferForInputBuffering(JsonParser)}, the returned
-     * buffer may refer to contents of other {@link TokenBuffer}s; callers that
-     * retain it should instead create buffer with
-     * {@link #bufferForInputBuffering(JsonParser)}, call
-     * {@code allowSourceReferences(false)} on it, and then copy contents.
+     * NOTE: since 2.21.10, the returned buffer always contains an actual copy
+     * of content (never refers to contents of other {@link TokenBuffer}s),
+     * so it is safe to retain.
      *
      * @since 2.9
      */
     public TokenBuffer bufferAsCopyOfValue(JsonParser p) throws IOException
     {
-        TokenBuffer buf = bufferForInputBuffering(p);
+        TokenBuffer buf = bufferForInputBuffering(p).allowSourceReferences(false);
         buf.copyCurrentStructure(p);
         return buf;
     }

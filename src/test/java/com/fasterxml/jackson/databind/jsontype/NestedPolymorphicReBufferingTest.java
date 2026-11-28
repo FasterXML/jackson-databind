@@ -71,6 +71,24 @@ public class NestedPolymorphicReBufferingTest extends DatabindTestUtil
         public int[] data;
     }
 
+    // For external type ids: wrapper has value, with type id as sibling property
+    static class ExtWrapper {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXTERNAL_PROPERTY,
+                property = "kind")
+        @JsonSubTypes({ @JsonSubTypes.Type(value = ExtGroup.class, name = "group"),
+            @JsonSubTypes.Type(value = ExtLeaf.class, name = "leaf") })
+        public Object value;
+    }
+
+    static class ExtGroup {
+        public String name;
+        public List<ExtWrapper> children;
+    }
+
+    static class ExtLeaf {
+        public int[] data;
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     private final static int DEPTH = 100;
@@ -110,6 +128,30 @@ public class NestedPolymorphicReBufferingTest extends DatabindTestUtil
         assertEquals(VisibleLeaf.class, n.getClass());
         assertEquals("leaf", n.type);
         _verifyLeaf(((VisibleLeaf) n).data);
+    }
+
+    @Test
+    public void externalTypeIdLast() throws Exception
+    {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < DEPTH; ++i) {
+            sb.append("{'value':{'name':'g").append(i).append("','children':[");
+        }
+        sb.append("{'value':{'data':").append(_leafArray(LEAF_LENGTH)).append("},'kind':'leaf'}");
+        for (int i = DEPTH; --i >= 0; ) {
+            sb.append(",{'value':{'data':[").append(i).append("]},'kind':'leaf'}]},'kind':'group'}");
+        }
+        ExtWrapper w = MAPPER.readValue(a2q(sb.toString()), ExtWrapper.class);
+        for (int i = 0; i < DEPTH; ++i) {
+            assertEquals(ExtGroup.class, w.value.getClass());
+            ExtGroup g = (ExtGroup) w.value;
+            assertEquals("g"+i, g.name);
+            assertEquals(2, g.children.size());
+            assertArrayEquals(new int[] { i }, ((ExtLeaf) g.children.get(1).value).data);
+            w = g.children.get(0);
+        }
+        assertEquals(ExtLeaf.class, w.value.getClass());
+        _verifyLeaf(((ExtLeaf) w.value).data);
     }
 
     @Test

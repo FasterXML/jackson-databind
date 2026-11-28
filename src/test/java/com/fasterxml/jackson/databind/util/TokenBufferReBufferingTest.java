@@ -304,6 +304,8 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertTrue(tb.canWriteObjectId());
         tb.writeStartArray();
         tb.copyCurrentStructure(p);
+        // pending ids cleared after appending reference
+        assertFalse(tb._hasNativeId);
         tb.writeString("after");
         tb.writeEndArray();
 
@@ -380,6 +382,20 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertEquals(_largeArray(1000), _toJson(copy));
     }
 
+    // ... except for `bufferAsCopyOfValue()`, which always copies
+    @Test
+    public void noReferencesFromBufferAsCopyOfValue() throws Exception
+    {
+        TokenBuffer src = _bufferOf(_largeArray(1000));
+        JsonParser p = src.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+
+        TokenBuffer copy = MAPPER.getDeserializationContext().bufferAsCopyOfValue(p);
+        assertToken(JsonToken.END_ARRAY, p.currentToken());
+        assertNotSame(copy._first, copy._last);
+        assertEquals(_largeArray(1000), _toJson(copy));
+    }
+
     // Sub-class that modifies content written: must see all tokens
     static class DoublingIntsBuffer extends TokenBuffer {
         private static final long serialVersionUID = 1L;
@@ -446,6 +462,33 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
             assertEquals("START_OBJECT:{ FIELD_NAME:a VALUE_NULL:null END_OBJECT:} ",
                     _tokens(copy.asParser(), false));
         }
+
+        // POJOs within nested ranges (created by buffer without codec) must
+        // also be converted by buffer with codec
+        src = new TokenBuffer(null, false);
+        src.writeStartArray();
+        src.writeEmbeddedObject(new Point());
+        src.writeEndArray();
+        TokenBuffer mid = new TokenBuffer(null, false).allowSourceReferences(true);
+        mid.writeStartObject();
+        mid.writeFieldName("points");
+        p = src.asParser();
+        p.nextToken();
+        mid.copyCurrentStructure(p);
+        mid.writeEndObject();
+        // reference to range with POJO
+        assertSame(mid._first, mid._last);
+        assertEquals(4, mid._appendAt);
+
+        copy = _copyFirstValue(mid, MAPPER);
+        assertEquals("START_OBJECT:{ FIELD_NAME:points START_ARRAY:[ START_OBJECT:{"
+                +" FIELD_NAME:x VALUE_NUMBER_INT:1 FIELD_NAME:y VALUE_NUMBER_INT:2"
+                +" END_OBJECT:} END_ARRAY:] END_OBJECT:} ",
+                _tokens(copy.asParser(), false));
+        // but without codec, can refer to it
+        copy = _copyFirstValue(mid, null);
+        assertSame(copy._first, copy._last);
+        assertEquals(1, copy._appendAt);
 
         // but byte[] is never converted, so can be referenced
         src = new TokenBuffer(MAPPER, false);

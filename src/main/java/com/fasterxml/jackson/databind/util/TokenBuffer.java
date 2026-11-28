@@ -250,6 +250,11 @@ public class TokenBuffer
      *<p>
      * Should therefore only be enabled for buffers that are not retained for longer
      * than the processing that created them.
+     *<p>
+     * NOTE: referenced content is exposed as stored in the source buffer, without
+     * the normalization that copying may do: for example, a {@link Short} value
+     * stays a {@code Short} (copying converts it to {@link Integer}), and
+     * a {@link SerializableString} stays as-is (copying converts it to {@link String}).
      * Disabled by default for buffers constructed directly; enabled for buffers
      * created by {@link DeserializationContext#bufferForInputBuffering(JsonParser)}.
      *<p>
@@ -1334,6 +1339,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             // pending ids are not attached to anything appended after the value
             _typeId = null;
             _objectId = null;
+            _hasNativeId = false;
         }
         return true;
     }
@@ -1838,8 +1844,8 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
          * Otherwise will return {@code null} without changing state of parser.
          *<p>
          * NOTE: references to ranges within value are not followed, as they
-         * are always complete values (and never contain embedded values
-         * that copying would have converted).
+         * are always complete values (and record whether they contain
+         * embedded POJOs).
          *
          * @param hasCodec Whether the destination buffer has an {@link ObjectCodec}:
          *    if so, embedded POJOs would be serialized (by {@link TokenBuffer#writeObject})
@@ -1863,6 +1869,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             Segment seg = startSeg;
             int ptr = startPtr;
             int depth = 1;
+            boolean hasPojos = false;
 
             while (true) {
                 // Must not go past end of the referenced range we are in
@@ -1890,19 +1897,33 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                     // VALUE_NULL, POJOs (other than byte[], RawValue) into tokens
                     // if destination has codec; must copy instead
                     final Object ob = seg.get(ptr);
-                    if ((ob == null)
-                            || (hasCodec && !(ob instanceof byte[]) && !(ob instanceof RawValue))) {
+                    if (ob == null) {
                         return null;
                     }
+                    if (!(ob instanceof byte[]) && !(ob instanceof RawValue)) {
+                        if (hasCodec) {
+                            return null;
+                        }
+                        hasPojos = true;
+                    }
+                } else if (raw == Segment.RAW_TYPE_RANGE) {
+                    // Nested range: complete value, but may contain POJOs (if
+                    // created by buffer without codec)
+                    if (((BufferedRange) seg.get(ptr)).hasPojos) {
+                        if (hasCodec) {
+                            return null;
+                        }
+                        hasPojos = true;
+                    }
                 }
-                // all others (including references to ranges) are complete values
+                // all others are scalar values
             }
             // Found it: update state as if we had iterated to the end marker
             _segment = seg;
             _segmentPtr = ptr;
             _updateToken(seg.type(ptr));
             _parsingContext = _parsingContext.parentOrCopy();
-            return new BufferedRange(startSeg, startPtr, seg, ptr);
+            return new BufferedRange(startSeg, startPtr, seg, ptr, hasPojos);
         }
 
         /*
@@ -2791,11 +2812,21 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
          */
         final int endIndex;
 
-        BufferedRange(Segment startSeg, int startIndex, Segment endSeg, int endIndex) {
+        /**
+         * Whether the value contains (directly or via nested ranges) embedded
+         * POJOs (other than {@code byte[]} or {@link RawValue}): only possible if
+         * range was created by a buffer without codec. Buffers with codec
+         * must not refer to such ranges, as copying would serialize POJOs.
+         */
+        final boolean hasPojos;
+
+        BufferedRange(Segment startSeg, int startIndex, Segment endSeg, int endIndex,
+                boolean hasPojos) {
             startSegment = startSeg;
             this.startIndex = startIndex;
             endSegment = endSeg;
             this.endIndex = endIndex;
+            this.hasPojos = hasPojos;
         }
 
         /**

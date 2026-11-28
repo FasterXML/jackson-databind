@@ -252,6 +252,10 @@ public class TokenBuffer
      * than the processing that created them.
      * Disabled by default for buffers constructed directly; enabled for buffers
      * created by {@link DeserializationContext#bufferForInputBuffering(JsonParser)}.
+     *<p>
+     * NOTE: only has effect on instances of {@link TokenBuffer} itself, not
+     * on sub-classes (which may override write methods and so need to see all
+     * tokens written).
      *
      * @param state Whether to allow references to source buffers ({@code true})
      *    or not ({@code false})
@@ -419,7 +423,7 @@ public class TokenBuffer
 
         while (true) {
             // End of referenced range(s)? Continue after reference
-            while ((frame != null) && (segment == frame.endSegment) && (ptr == frame.endIndex)) {
+            while ((frame != null) && frame.range.endsAt(segment, ptr)) {
                 segment = frame.returnSegment;
                 ptr = frame.returnIndex;
                 frame = frame.parent;
@@ -1299,7 +1303,10 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
      */
     private boolean _copyStructureAsReference(JsonParser p) throws IOException
     {
-        if (!_allowSourceReferences) {
+        // Sub-classes may override write methods (to filter, transform content),
+        // and must see all tokens: so only plain TokenBuffers can use references
+        if (!_allowSourceReferences || (getClass() != TokenBuffer.class)
+                || !Segment.RANGES_SUPPORTED) {
             return false;
         }
         final Parser src = _bufferParserFor(p);
@@ -1775,38 +1782,22 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         public JsonToken peekNextToken() throws IOException
         {
             // closed? nothing more to peek, either
-            if (_closed) return null;
-            Segment seg = _segment;
-            int ptr = _segmentPtr;
-            RangeFrame frame = _rangeFrame;
-            // At the end of referenced range(s)? Continue after reference
-            while ((frame != null) && (seg == frame.endSegment) && (ptr == frame.endIndex)) {
-                seg = frame.returnSegment;
-                ptr = frame.returnIndex;
-                frame = frame.parent;
-            }
-            if (++ptr >= Segment.TOKENS_PER_SEGMENT) {
-                ptr = 0;
-                seg = (seg == null) ? null : seg.next();
-            }
-            if (seg == null) {
-                return null;
-            }
-            if (seg._hasRanges && (seg.rawType(ptr) == Segment.RAW_TYPE_RANGE)) {
-                // Referenced ranges always start with a real START_OBJECT/START_ARRAY
-                BufferedRange range = (BufferedRange) seg.get(ptr);
-                return range.startSegment.type(range.startIndex);
-            }
-            return seg.type(ptr);
+            if (_closed || (_segment == null)) return null;
+            // Simplest to advance (following references), then restore state
+            final Segment seg = _segment;
+            final int ptr = _segmentPtr;
+            final RangeFrame frame = _rangeFrame;
+            JsonToken t = _advance() ? _segment.type(_segmentPtr) : null;
+            _segment = seg;
+            _segmentPtr = ptr;
+            _rangeFrame = frame;
+            return t;
         }
 
         /**
-         * Helper method for advancing to the next physical token position,
-         * following references to buffered ranges as necessary.
-         *<p>
-         * NOTE: may be called with {@code _segmentPtr} already at
-         * {@link Segment#TOKENS_PER_SEGMENT} (by fast path of {@link #nextToken()}),
-         * in which case it moves to the start of the next segment as expected.
+         * Helper method for advancing to the next token position, following
+         * references to buffered ranges as necessary: when entering a range,
+         * continues from its first token (which is never a reference itself).
          *
          * @return {@code true} if advanced to the next position;
          *    {@code false} if no more segments
@@ -1816,12 +1807,10 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         private boolean _advance()
         {
             // At the end of referenced range(s)? Continue after reference
-            RangeFrame frame;
-            while (((frame = _rangeFrame) != null)
-                    && (_segment == frame.endSegment) && (_segmentPtr == frame.endIndex)) {
-                _segment = frame.returnSegment;
-                _segmentPtr = frame.returnIndex;
-                _rangeFrame = frame.parent;
+            while (_atEndOfRange()) {
+                _segment = _rangeFrame.returnSegment;
+                _segmentPtr = _rangeFrame.returnIndex;
+                _rangeFrame = _rangeFrame.parent;
             }
             if (++_segmentPtr >= Segment.TOKENS_PER_SEGMENT) {
                 _segmentPtr = 0;
@@ -1830,27 +1819,13 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                     return false;
                 }
             }
-            if (_segment._hasRanges) {
-                _enterRangeIfAny();
-            }
-            return true;
-        }
-
-        /**
-         * Helper method called when current position may be a reference to
-         * a range: if so, will continue from the start of the range
-         * (which is never a reference itself).
-         *
-         * @since 2.21.10
-         */
-        private void _enterRangeIfAny()
-        {
-            if (_segment.rawType(_segmentPtr) == Segment.RAW_TYPE_RANGE) {
+            if (_segment._hasRanges && (_segment.rawType(_segmentPtr) == Segment.RAW_TYPE_RANGE)) {
                 BufferedRange range = (BufferedRange) _segment.get(_segmentPtr);
                 _rangeFrame = new RangeFrame(_segment, _segmentPtr, range, _rangeFrame);
                 _segment = range.startSegment;
                 _segmentPtr = range.startIndex;
             }
+            return true;
         }
 
         /**
@@ -1891,7 +1866,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
 
             while (true) {
                 // Must not go past end of the referenced range we are in
-                if ((frame != null) && (seg == frame.endSegment) && (ptr == frame.endIndex)) {
+                if ((frame != null) && frame.range.endsAt(seg, ptr)) {
                     return null;
                 }
                 if (++ptr >= Segment.TOKENS_PER_SEGMENT) {
@@ -1957,16 +1932,14 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
 
             // Ok, then: any more tokens?
             // Fast path: next token within the same segment, no references to ranges
-            // involved. Otherwise let `_advance()` handle it: note that if fast path
-            // already incremented `_segmentPtr` past end of segment, `_advance()`
-            // incrementing it once more still moves to the next segment correctly.
+            // involved; otherwise let `_advance()` handle it.
             // NOTE: kept minimal on purpose so that this method stays small
             // enough to be inlined by JIT.
-            if ((_rangeFrame != null) || _segment._hasRanges
-                    || (++_segmentPtr >= Segment.TOKENS_PER_SEGMENT)) {
-                if (!_advance()) {
-                    return null;
-                }
+            if ((_rangeFrame == null) && !_segment._hasRanges
+                    && (_segmentPtr < Segment.TOKENS_PER_SEGMENT - 1)) {
+                ++_segmentPtr;
+            } else if (!_advance()) {
+                return null;
             }
             _updateToken(_segment.type(_segmentPtr));
             // Field name? Need to update context
@@ -2454,8 +2427,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         }
 
         private boolean _atEndOfRange() {
-            final RangeFrame frame = _rangeFrame;
-            return (frame != null) && (_segment == frame.endSegment) && (_segmentPtr == frame.endIndex);
+            return (_rangeFrame != null) && _rangeFrame.range.endsAt(_segment, _segmentPtr);
         }
 
         protected final void _checkIsNumber() throws JacksonException
@@ -2490,12 +2462,22 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         final static int RAW_TYPE_EMBEDDED_OBJECT = JsonToken.VALUE_EMBEDDED_OBJECT.ordinal();
 
         /**
-         * Raw type marker (not used by any {@link JsonToken}) for an entry that
-         * refers to a {@link BufferedRange}.
+         * Raw type marker for an entry that refers to a {@link BufferedRange}:
+         * highest value that fits in 4 bits, above ordinals of all {@link JsonToken}s
+         * (0 - 12 as of Jackson 2.21; see {@link #RANGES_SUPPORTED}).
          *
          * @since 2.21.10
          */
         final static int RAW_TYPE_RANGE = 15;
+
+        /**
+         * Whether {@link #RAW_TYPE_RANGE} is free to use, that is, above ordinals
+         * of all {@link JsonToken}s: if not (were more tokens to be added), references
+         * to ranges are not used at all, and content is always copied.
+         *
+         * @since 2.21.10
+         */
+        final static boolean RANGES_SUPPORTED = JsonToken.values().length <= RAW_TYPE_RANGE;
 
         /**
          * Static array used for fast conversion between token markers and
@@ -2786,9 +2768,27 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
      */
     private final static class BufferedRange
     {
+        /**
+         * Segment that contains the first token of the value
+         * ({@code START_OBJECT} or {@code START_ARRAY})
+         */
         final Segment startSegment;
+
+        /**
+         * Index of the first token of the value within {@link #startSegment}
+         */
         final int startIndex;
+
+        /**
+         * Segment that contains the last token of the value
+         * ({@code END_OBJECT} or {@code END_ARRAY}); may be same as
+         * {@link #startSegment}
+         */
         final Segment endSegment;
+
+        /**
+         * Index of the last token of the value within {@link #endSegment}
+         */
         final int endIndex;
 
         BufferedRange(Segment startSeg, int startIndex, Segment endSeg, int endIndex) {
@@ -2796,6 +2796,13 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             this.startIndex = startIndex;
             endSegment = endSeg;
             this.endIndex = endIndex;
+        }
+
+        /**
+         * @return Whether given position is that of the last token of the range
+         */
+        boolean endsAt(Segment seg, int index) {
+            return (seg == endSegment) && (index == endIndex);
         }
     }
 
@@ -2807,17 +2814,32 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
      */
     private final static class RangeFrame
     {
+        /**
+         * Segment that contains the reference entry being followed:
+         * iteration continues from there after the end of the range
+         */
         final Segment returnSegment;
+
+        /**
+         * Index of the reference entry within {@link #returnSegment}
+         */
         final int returnIndex;
-        final Segment endSegment;
-        final int endIndex;
+
+        /**
+         * Range being followed
+         */
+        final BufferedRange range;
+
+        /**
+         * Frame of the enclosing range, if the reference being followed is
+         * itself within a referenced range; {@code null} if not
+         */
         final RangeFrame parent;
 
         RangeFrame(Segment returnSeg, int returnIndex, BufferedRange range, RangeFrame parent) {
             returnSegment = returnSeg;
             this.returnIndex = returnIndex;
-            endSegment = range.endSegment;
-            endIndex = range.endIndex;
+            this.range = range;
             this.parent = parent;
         }
     }

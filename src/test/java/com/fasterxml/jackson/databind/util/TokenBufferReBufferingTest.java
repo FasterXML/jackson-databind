@@ -329,6 +329,18 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertToken(JsonToken.END_ARRAY, p2.nextToken());
     }
 
+    // Marker used for references must not collide with any `JsonToken` (if this
+    // fails due to new tokens, references are silently disabled: need a new marker)
+    @Test
+    public void rangeMarkerDoesNotCollide() throws Exception
+    {
+        for (JsonToken t : JsonToken.values()) {
+            assertTrue(t.ordinal() < TokenBuffer.Segment.RAW_TYPE_RANGE,
+                    "JsonToken."+t+" ordinal collides with RAW_TYPE_RANGE");
+        }
+        assertTrue(TokenBuffer.Segment.RANGES_SUPPORTED);
+    }
+
     // Buffers constructed directly do not refer to source buffers by default
     @Test
     public void noReferencesUnlessAllowed() throws Exception
@@ -366,6 +378,32 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertSame(copy._first, copy._last);
         assertEquals(1, copy._appendAt);
         assertEquals(_largeArray(1000), _toJson(copy));
+    }
+
+    // Sub-class that modifies content written: must see all tokens
+    static class DoublingIntsBuffer extends TokenBuffer {
+        private static final long serialVersionUID = 1L;
+
+        public DoublingIntsBuffer(JsonParser p) { super(p); }
+
+        @Override
+        public void writeNumber(int i) throws java.io.IOException {
+            super.writeNumber(i * 2);
+        }
+    }
+
+    // Sub-classes never refer to source buffers, even if allowed
+    @Test
+    public void noReferencesForSubClasses() throws Exception
+    {
+        TokenBuffer src = _bufferOf(a2q("{'a':{'b':[1,{'c':2}]}}"));
+        JsonParser p = src.asParser();
+        assertToken(JsonToken.START_OBJECT, p.nextToken());
+
+        TokenBuffer copy = new DoublingIntsBuffer(p).allowSourceReferences(true);
+        copy.copyCurrentStructure(p);
+        assertToken(JsonToken.END_OBJECT, p.currentToken());
+        assertEquals(a2q("{'a':{'b':[2,{'c':4}]}}"), _toJson(copy));
     }
 
     static class Point {

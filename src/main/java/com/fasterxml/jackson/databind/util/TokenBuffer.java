@@ -313,7 +313,7 @@ public class TokenBuffer
 
     public JsonToken firstToken() {
         // no need to null check; never create without `_first`
-        if (_first.rawType(0) == Segment.RAW_TYPE_RANGE) {
+        if (_first._hasRanges && (_first.rawType(0) == Segment.RAW_TYPE_RANGE)) {
             BufferedRange range = (BufferedRange) _first.get(0);
             return range.startSegment.type(range.startIndex);
         }
@@ -397,7 +397,7 @@ public class TokenBuffer
                 if (segment == null) break;
                 hasIds = checkIds && (segment.hasIds());
             }
-            if (segment.rawType(ptr) == Segment.RAW_TYPE_RANGE) {
+            if (segment._hasRanges && (segment.rawType(ptr) == Segment.RAW_TYPE_RANGE)) {
                 BufferedRange range = (BufferedRange) segment.get(ptr);
                 frame = new RangeFrame(segment, ptr, range, frame);
                 segment = range.startSegment;
@@ -1751,7 +1751,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             if (seg == null) {
                 return null;
             }
-            if (seg.rawType(ptr) == Segment.RAW_TYPE_RANGE) {
+            if (seg._hasRanges && (seg.rawType(ptr) == Segment.RAW_TYPE_RANGE)) {
                 // Referenced ranges always start with a real START_OBJECT/START_ARRAY
                 BufferedRange range = (BufferedRange) seg.get(ptr);
                 return range.startSegment.type(range.startIndex);
@@ -1762,6 +1762,10 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         /**
          * Helper method for advancing to the next physical token position,
          * following references to buffered ranges as necessary.
+         *<p>
+         * NOTE: may be called with {@code _segmentPtr} already at
+         * {@link Segment#TOKENS_PER_SEGMENT} (by fast path of {@link #nextToken()}),
+         * in which case it moves to the start of the next segment as expected.
          *
          * @return {@code true} if advanced to the next position;
          *    {@code false} if no more segments
@@ -1785,14 +1789,27 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                     return false;
                 }
             }
-            // Reference to a range? Continue from its start (which is never a reference)
+            if (_segment._hasRanges) {
+                _enterRangeIfAny();
+            }
+            return true;
+        }
+
+        /**
+         * Helper method called when current position may be a reference to
+         * a range: if so, will continue from the start of the range
+         * (which is never a reference itself).
+         *
+         * @since 2.21.10
+         */
+        private void _enterRangeIfAny()
+        {
             if (_segment.rawType(_segmentPtr) == Segment.RAW_TYPE_RANGE) {
                 BufferedRange range = (BufferedRange) _segment.get(_segmentPtr);
                 _rangeFrame = new RangeFrame(_segment, _segmentPtr, range, _rangeFrame);
                 _segment = range.startSegment;
                 _segmentPtr = range.startIndex;
             }
-            return true;
         }
 
         /**
@@ -1884,8 +1901,17 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             if (_closed || (_segment == null)) return null;
 
             // Ok, then: any more tokens?
-            if (!_advance()) {
-                return null;
+            // Fast path: next token within the same segment, no references to ranges
+            // involved. Otherwise let `_advance()` handle it: note that if fast path
+            // already incremented `_segmentPtr` past end of segment, `_advance()`
+            // incrementing it once more still moves to the next segment correctly.
+            // NOTE: kept minimal on purpose so that this method stays small
+            // enough to be inlined by JIT.
+            if ((_rangeFrame != null) || _segment._hasRanges
+                    || (++_segmentPtr >= Segment.TOKENS_PER_SEGMENT)) {
+                if (!_advance()) {
+                    return null;
+                }
             }
             _updateToken(_segment.type(_segmentPtr));
             // Field name? Need to update context
@@ -2450,6 +2476,15 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
          */
         protected TreeMap<Integer,Object> _nativeIds;
 
+        /**
+         * Whether this segment contains any references to buffered ranges
+         * (see {@link BufferedRange}): if not, readers can use simpler and
+         * faster iteration (no need to check for references).
+         *
+         * @since 2.21.10
+         */
+        boolean _hasRanges;
+
         public Segment() { }
 
         // // // Accessors
@@ -2552,6 +2587,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         private void _setRange(int index, BufferedRange range)
         {
             _tokens[index] = range;
+            _hasRanges = true;
             long typeCode = RAW_TYPE_RANGE;
             if (index > 0) {
                 typeCode <<= (index << 2);

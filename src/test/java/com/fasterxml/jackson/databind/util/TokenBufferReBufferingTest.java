@@ -186,6 +186,54 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertEquals("next", p2.nextFieldName());
     }
 
+    // References at all positions within segments of the referring buffer (including
+    // first entry of a later segment), and ranges at all positions of source buffer
+    @Test
+    public void referencesAtAllSegmentPositions() throws Exception
+    {
+        final String VALUE = a2q("{'a':[1,2],'b':'x'}");
+        for (int srcPrefix = 0; srcPrefix < 20; ++srcPrefix) {
+            for (int dstPrefix = 0; dstPrefix < 36; ++dstPrefix) {
+                final String msg = "srcPrefix="+srcPrefix+", dstPrefix="+dstPrefix;
+                StringBuilder sb = new StringBuilder("[");
+                for (int i = 0; i < srcPrefix; ++i) {
+                    sb.append(i).append(',');
+                }
+                sb.append(VALUE).append(",\"after\"]");
+                TokenBuffer src = _bufferOf(sb.toString());
+                JsonParser p = src.asParser();
+                assertToken(JsonToken.START_ARRAY, p.nextToken());
+                for (int i = 0; i < srcPrefix; ++i) {
+                    assertToken(JsonToken.VALUE_NUMBER_INT, p.nextToken());
+                }
+                assertToken(JsonToken.START_OBJECT, p.nextToken());
+
+                TokenBuffer tb = new TokenBuffer(p);
+                StringBuilder exp = new StringBuilder("[");
+                tb.writeStartArray();
+                for (int i = 0; i < dstPrefix; ++i) {
+                    tb.writeNumber(i);
+                    exp.append(i).append(',');
+                }
+                tb.copyCurrentStructure(p);
+                tb.writeString("end");
+                tb.writeEndArray();
+                exp.append(VALUE).append(",\"end\"]");
+                final String expJson = exp.toString();
+
+                // Value referenced, not copied: START_ARRAY, prefix, reference, 2 more
+                assertEquals(((dstPrefix + 3) % TokenBuffer.Segment.TOKENS_PER_SEGMENT) + 1, tb._appendAt, msg);
+
+                assertEquals(expJson, _toJson(tb), msg);
+                assertEquals(expJson, _readAsJson(tb.asParser()), msg);
+                assertEquals(_tokens(MAPPER.createParser(expJson), false),
+                        _tokens(tb.asParser(), false), msg);
+                assertEquals(_tokens(MAPPER.createParser(expJson), false),
+                        _tokens(tb.asParser(), true), msg);
+            }
+        }
+    }
+
     // Reading via `JsonParserSequence` (as done by type deserializers)
     @Test
     public void copyFromSequence() throws Exception
@@ -312,6 +360,45 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
             g.copyCurrentStructure(p);
         }
         return sw.toString();
+    }
+
+    // Returns description of all tokens; for TokenBuffer parser, also verifies
+    // that `peekNextToken()` matches. If `useNextFieldName`, uses `nextFieldName()`
+    // where field name or end of Object is expected.
+    private static String _tokens(JsonParser p, boolean useNextFieldName) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        // Track nesting from tokens read (root context of TokenBuffer parser may
+        // be that of the source parser, so it cannot be used)
+        java.util.ArrayDeque<Boolean> inObject = new java.util.ArrayDeque<>();
+        while (true) {
+            JsonToken peeked = (p instanceof TokenBuffer.Parser)
+                    ? ((TokenBuffer.Parser) p).peekNextToken() : null;
+            JsonToken t;
+            if (useNextFieldName && Boolean.TRUE.equals(inObject.peek())
+                    && (p.currentToken() != JsonToken.FIELD_NAME)) {
+                String name = p.nextFieldName();
+                t = p.currentToken();
+                if (t == JsonToken.FIELD_NAME) {
+                    assertEquals(p.currentName(), name);
+                } else {
+                    assertNull(name);
+                }
+            } else {
+                t = p.nextToken();
+            }
+            if (p instanceof TokenBuffer.Parser) {
+                assertEquals(t, peeked);
+            }
+            if (t == null) {
+                return sb.toString();
+            }
+            if (t.isStructStart()) {
+                inObject.push(t == JsonToken.START_OBJECT);
+            } else if (t.isStructEnd()) {
+                inObject.pop();
+            }
+            sb.append(t).append(':').append(p.getText()).append(' ');
+        }
     }
 
     private static String _largeArray(int count) {

@@ -567,11 +567,18 @@ public abstract class DeserializationContext
      * contain copy of content read from specified parser; usually for purpose
      * of reading contents later on (possibly augmeneted with injected additional
      * content)
+     *<p>
+     * NOTE: since 2.21.10, buffers created are allowed to refer to contents of
+     * other {@link TokenBuffer}s they copy from, instead of copying them
+     * (see {@link TokenBuffer#allowSourceReferences(boolean)}): this means that
+     * the source buffers stay reachable as long as the returned buffer is.
+     * Callers that retain the buffer longer than the processing of the current
+     * value should disable this before copying content.
      *
      * @since 2.13
      */
     public TokenBuffer bufferForInputBuffering(JsonParser p) {
-        return new TokenBuffer(p, this);
+        return new TokenBuffer(p, this).allowSourceReferences(true);
     }
 
     /**
@@ -595,6 +602,12 @@ public abstract class DeserializationContext
      * NOTE: the whole "current value" that parser points to is read and
      * buffered, including Object and Array values (if parser pointing to
      * start marker).
+     *<p>
+     * NOTE: as with {@link #bufferForInputBuffering(JsonParser)}, the returned
+     * buffer may refer to contents of other {@link TokenBuffer}s; callers that
+     * retain it should instead create buffer with
+     * {@link #bufferForInputBuffering(JsonParser)}, call
+     * {@code allowSourceReferences(false)} on it, and then copy contents.
      *
      * @since 2.9
      */

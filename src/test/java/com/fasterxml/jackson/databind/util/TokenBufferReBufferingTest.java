@@ -27,7 +27,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         JsonParser p = src.asParser();
         assertToken(JsonToken.START_ARRAY, p.nextToken());
 
-        TokenBuffer copy = new TokenBuffer(p);
+        TokenBuffer copy = new TokenBuffer(p).allowSourceReferences(true);
         copy.copyCurrentStructure(p);
         // Parser must point to the end of value, as with actual copying
         assertToken(JsonToken.END_ARRAY, p.currentToken());
@@ -71,7 +71,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
             assertToken(JsonToken.FIELD_NAME, p.nextToken());
             assertEquals("c", p.currentName());
             // Buffer the property (name + value) like type deserializers do
-            TokenBuffer tb = new TokenBuffer(p);
+            TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
             tb.copyCurrentStructure(p);
             assertToken(JsonToken.END_ARRAY, p.currentToken());
             assertEquals("t", p.nextFieldName());
@@ -93,7 +93,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         }
         // and at the end, the leaf array
         assertToken(JsonToken.START_ARRAY, p.nextToken());
-        TokenBuffer last = new TokenBuffer(p);
+        TokenBuffer last = new TokenBuffer(p).allowSourceReferences(true);
         last.copyCurrentStructure(p);
         assertEquals(leaf, _toJson(last));
     }
@@ -109,7 +109,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertToken(JsonToken.START_OBJECT, p.nextToken());
 
         // Second buffer: explicitly written tokens and a reference to value of "a"
-        TokenBuffer tb2 = new TokenBuffer(p);
+        TokenBuffer tb2 = new TokenBuffer(p).allowSourceReferences(true);
         tb2.writeStartArray();
         tb2.writeString("first");
         tb2.copyCurrentStructure(p);
@@ -120,7 +120,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         // Then third buffer referring to range of second one
         JsonParser p2 = tb2.asParser();
         assertToken(JsonToken.START_ARRAY, p2.nextToken());
-        TokenBuffer tb3 = new TokenBuffer(p2);
+        TokenBuffer tb3 = new TokenBuffer(p2).allowSourceReferences(true);
         tb3.copyCurrentStructure(p2);
         assertNull(p2.nextToken());
         assertSame(tb3._first, tb3._last);
@@ -129,7 +129,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertEquals(a2q("['first',{'x':[1,2,{'y':true}]},42]"), _readAsJson(tb3.asParser()));
 
         // As well as "append()" which uses copying
-        TokenBuffer tb4 = new TokenBuffer(MAPPER, false);
+        TokenBuffer tb4 = new TokenBuffer(MAPPER, false).allowSourceReferences(true);
         tb4.append(tb3);
         tb4.append(tb2);
         JsonParser p4 = tb4.asParser();
@@ -149,7 +149,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertToken(JsonToken.FIELD_NAME, p.nextToken());
         assertToken(JsonToken.START_OBJECT, p.nextToken());
 
-        TokenBuffer tb = new TokenBuffer(p);
+        TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
         tb.writeStartObject();
         tb.writeFieldName("ref");
         tb.copyCurrentStructure(p);
@@ -208,7 +208,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
                 }
                 assertToken(JsonToken.START_OBJECT, p.nextToken());
 
-                TokenBuffer tb = new TokenBuffer(p);
+                TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
                 StringBuilder exp = new StringBuilder("[");
                 tb.writeStartArray();
                 for (int i = 0; i < dstPrefix; ++i) {
@@ -242,7 +242,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         JsonParser p = JsonParserSequence.createFlattened(false,
                 first.asParser(), MAPPER.createParser(a2q("{'b':[4]}")));
         assertToken(JsonToken.START_OBJECT, p.nextToken());
-        TokenBuffer tb = new TokenBuffer(p);
+        TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
         tb.copyCurrentStructure(p);
         // reference to buffered content
         assertSame(tb._first, tb._last);
@@ -262,11 +262,11 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
     @Test
     public void unbalancedContentIsCopied() throws Exception
     {
-        TokenBuffer first = new TokenBuffer(MAPPER, false);
+        TokenBuffer first = new TokenBuffer(MAPPER, false).allowSourceReferences(true);
         first.writeStartObject();
         first.writeFieldName("a");
         first.writeNumber(1);
-        TokenBuffer second = new TokenBuffer(MAPPER, false);
+        TokenBuffer second = new TokenBuffer(MAPPER, false).allowSourceReferences(true);
         second.writeFieldName("b");
         second.writeNumber(2);
         second.writeEndObject();
@@ -274,7 +274,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         JsonParser p = JsonParserSequence.createFlattened(false,
                 first.asParser(), second.asParser());
         assertToken(JsonToken.START_OBJECT, p.nextToken());
-        TokenBuffer tb = new TokenBuffer(p);
+        TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
         tb.copyCurrentStructure(p);
         assertToken(JsonToken.END_OBJECT, p.currentToken());
         assertNull(p.nextToken());
@@ -285,7 +285,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
     @Test
     public void nativeIdsRetained() throws Exception
     {
-        TokenBuffer src = new TokenBuffer(MAPPER, true);
+        TokenBuffer src = new TokenBuffer(MAPPER, true).allowSourceReferences(true);
         src.writeStartArray();
         src.writeObjectId("obj1");
         src.writeTypeId("type1");
@@ -300,7 +300,7 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertToken(JsonToken.START_OBJECT, p.nextToken());
         assertEquals("obj1", p.getObjectId());
 
-        TokenBuffer tb = new TokenBuffer(p);
+        TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
         assertTrue(tb.canWriteObjectId());
         tb.writeStartArray();
         tb.copyCurrentStructure(p);
@@ -329,16 +329,139 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertToken(JsonToken.END_ARRAY, p2.nextToken());
     }
 
+    // Buffers constructed directly do not refer to source buffers by default
+    @Test
+    public void noReferencesUnlessAllowed() throws Exception
+    {
+        TokenBuffer src = _bufferOf(_largeArray(1000));
+        JsonParser p = src.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+
+        TokenBuffer copy = new TokenBuffer(p);
+        copy.copyCurrentStructure(p);
+        assertToken(JsonToken.END_ARRAY, p.currentToken());
+        // Actual copy: as many segments as needed for 1002 tokens
+        assertNotSame(copy._first, copy._last);
+        assertEquals(_largeArray(1000), _toJson(copy));
+
+        // and same if explicitly disabled
+        p = src.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+        copy = new TokenBuffer(p).allowSourceReferences(true).allowSourceReferences(false);
+        copy.copyCurrentStructure(p);
+        assertNotSame(copy._first, copy._last);
+        assertEquals(_largeArray(1000), _toJson(copy));
+    }
+
+    // But those from `DeserializationContext.bufferForInputBuffering()` do
+    @Test
+    public void referencesFromContextBuffers() throws Exception
+    {
+        TokenBuffer src = _bufferOf(_largeArray(1000));
+        JsonParser p = src.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+
+        TokenBuffer copy = MAPPER.getDeserializationContext().bufferForInputBuffering(p);
+        copy.copyCurrentStructure(p);
+        assertSame(copy._first, copy._last);
+        assertEquals(1, copy._appendAt);
+        assertEquals(_largeArray(1000), _toJson(copy));
+    }
+
+    static class Point {
+        public int x = 1, y = 2;
+    }
+
+    // Embedded values that `writeObject()` would convert when copying
+    // must not be referenced
+    @Test
+    public void embeddedValuesConvertedNotReferenced() throws Exception
+    {
+        // Embedded POJO: serialized if destination has codec
+        TokenBuffer src = new TokenBuffer(MAPPER, false);
+        src.writeStartArray();
+        src.writeEmbeddedObject(new Point());
+        src.writeEndArray();
+
+        TokenBuffer copy = _copyFirstValue(src, MAPPER);
+        assertEquals("START_ARRAY:[ START_OBJECT:{ FIELD_NAME:x VALUE_NUMBER_INT:1"
+                +" FIELD_NAME:y VALUE_NUMBER_INT:2 END_OBJECT:} END_ARRAY:] ",
+                _tokens(copy.asParser(), false));
+
+        // but retained as embedded if no codec (same as with copying)
+        copy = _copyFirstValue(src, null);
+        assertSame(copy._first, copy._last);
+        assertEquals(1, copy._appendAt);
+        JsonParser p = copy.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+        assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, p.nextToken());
+        assertEquals(Point.class, p.getEmbeddedObject().getClass());
+
+        // Embedded null: always converted into VALUE_NULL
+        src = new TokenBuffer(MAPPER, false);
+        src.writeStartObject();
+        src.writeFieldName("a");
+        src.writeEmbeddedObject(null);
+        src.writeEndObject();
+        for (ObjectCodec codec : new ObjectCodec[] { MAPPER, null }) {
+            copy = _copyFirstValue(src, codec);
+            assertEquals("START_OBJECT:{ FIELD_NAME:a VALUE_NULL:null END_OBJECT:} ",
+                    _tokens(copy.asParser(), false));
+        }
+
+        // but byte[] is never converted, so can be referenced
+        src = new TokenBuffer(MAPPER, false);
+        src.writeStartArray();
+        src.writeBinary(new byte[] { 1, 2, 3 });
+        src.writeEndArray();
+        copy = _copyFirstValue(src, MAPPER);
+        assertSame(copy._first, copy._last);
+        assertEquals(1, copy._appendAt);
+        p = copy.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+        assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, p.nextToken());
+        assertArrayEquals(new byte[] { 1, 2, 3 }, p.getBinaryValue());
+    }
+
+    static class TokenBufferHolder {
+        public TokenBuffer raw;
+        public int[] other;
+    }
+
+    // `TokenBuffer` valued properties are retained, so must not keep
+    // source buffers reachable
+    @Test
+    public void tokenBufferPropertyDoesNotReferenceSource() throws Exception
+    {
+        // Must be read from a buffer: content after `raw` must not be reachable
+        TokenBuffer src = _bufferOf(a2q("{'raw':{'a':[1,2,3]},'other':"+_largeArray(1000)+"}"));
+        TokenBufferHolder h = MAPPER.readValue(src.asParser(), TokenBufferHolder.class);
+        assertEquals(1000, h.other.length);
+        assertEquals(a2q("{'a':[1,2,3]}"), _toJson(h.raw));
+        // Actual copy of all 8 tokens (not a single reference to the source)
+        assertSame(h.raw._first, h.raw._last);
+        assertEquals(8, h.raw._appendAt);
+    }
+
     /*
     /**********************************************************************
     /* Helper methods
     /**********************************************************************
      */
 
+    // Copies the first value of given buffer into a new buffer that allows references
+    private static TokenBuffer _copyFirstValue(TokenBuffer src, ObjectCodec codec) throws Exception {
+        JsonParser p = src.asParser();
+        p.nextToken();
+        TokenBuffer copy = new TokenBuffer(codec, false).allowSourceReferences(true);
+        copy.copyCurrentStructure(p);
+        return copy;
+    }
+
     private TokenBuffer _bufferOf(String json) throws Exception {
         try (JsonParser p = MAPPER.createParser(json)) {
             p.nextToken();
-            TokenBuffer tb = new TokenBuffer(p);
+            TokenBuffer tb = new TokenBuffer(p).allowSourceReferences(true);
             tb.copyCurrentStructure(p);
             return tb;
         }

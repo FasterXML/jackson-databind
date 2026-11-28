@@ -1,13 +1,21 @@
 package com.fasterxml.jackson.databind.jsontype;
 
+import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import com.fasterxml.jackson.core.JsonGenerator;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -127,6 +135,57 @@ public class NestedPolymorphicReBufferingTest extends DatabindTestUtil
         }
         assertEquals(DeducedLeaf.class, n.getClass());
         _verifyLeaf(((DeducedLeaf) n).data);
+    }
+
+    static class Point {
+        public int x, y;
+
+        protected Point() { }
+        public Point(int x, int y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    // Serializes Points as embedded objects (as some format backends would).
+    // NOTE: only used for property values, so that `writeObject()` serializes
+    // embedded Points as regular POJOs when copying
+    @SuppressWarnings("serial")
+    static class EmbeddingPointSerializer extends StdSerializer<Point> {
+        public EmbeddingPointSerializer() { super(Point.class); }
+
+        @Override
+        public void serialize(Point value, JsonGenerator gen, SerializerProvider provider)
+                throws IOException {
+            gen.writeEmbeddedObject(value);
+        }
+    }
+
+    static class PointSource {
+        @JsonSerialize(contentUsing = EmbeddingPointSerializer.class)
+        public List<Point> points = Arrays.asList(new Point(1, 2));
+        public String type = "points";
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
+    @JsonSubTypes({ @JsonSubTypes.Type(value = PointsValue.class, name = "points") })
+    static abstract class PolyValue { }
+
+    static class PointsValue extends PolyValue {
+        public List<Map<String, Object>> points;
+    }
+
+    // Embedded POJOs within re-buffered content must still be converted
+    // into tokens (as with copying)
+    @Test
+    public void embeddedObjectsConverted() throws Exception
+    {
+        PolyValue v = MAPPER.convertValue(new PointSource(), PolyValue.class);
+        assertEquals(PointsValue.class, v.getClass());
+        List<Map<String, Object>> points = ((PointsValue) v).points;
+        assertEquals(1, points.size());
+        assertEquals(1, points.get(0).get("x"));
+        assertEquals(2, points.get(0).get("y"));
     }
 
     // Structure: Group with "name" and "children" (nested Group, and a small Leaf)

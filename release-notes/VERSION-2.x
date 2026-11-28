@@ -6,6 +6,8 @@ Project: jackson-databind
 
 2.21.10 (not yet released)
 
+#6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
+ (fix by @cowtowncoder, w/ Claude code)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)
   [GHSA-268j-6pjg-73vh]
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`

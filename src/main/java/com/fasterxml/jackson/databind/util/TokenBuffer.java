@@ -90,6 +90,15 @@ public class TokenBuffer
      */
     protected boolean _forceBigDecimal;
 
+    /**
+     * Flag that indicates whether this buffer may refer to contents of other
+     * {@link TokenBuffer}s it copies from (see {@link #allowSourceReferences(boolean)}),
+     * instead of copying them.
+     *
+     * @since 2.21.10
+     */
+    protected boolean _allowSourceReferences;
+
     /*
     /**********************************************************
     /* Token buffering state
@@ -228,6 +237,31 @@ public class TokenBuffer
      */
     public TokenBuffer forceUseOfBigDecimal(boolean b) {
         _forceBigDecimal = b;
+        return this;
+    }
+
+    /**
+     * Method for specifying whether this buffer may refer to contents of other
+     * {@link TokenBuffer}s it copies structured values (Objects, Arrays) from (via
+     * {@link #copyCurrentStructure}), instead of copying them token by token.
+     * This avoids repeated copying of content that is re-buffered (as with nested
+     * polymorphic values), but means that this buffer keeps source buffers
+     * reachable as long as it is itself reachable.
+     *<p>
+     * Should therefore only be enabled for buffers that are not retained for longer
+     * than the processing that created them.
+     * Disabled by default for buffers constructed directly; enabled for buffers
+     * created by {@link DeserializationContext#bufferForInputBuffering(JsonParser)}.
+     *
+     * @param state Whether to allow references to source buffers ({@code true})
+     *    or not ({@code false})
+     *
+     * @return This buffer, to allow call chaining
+     *
+     * @since 2.21.10
+     */
+    public TokenBuffer allowSourceReferences(boolean state) {
+        _allowSourceReferences = state;
         return this;
     }
 
@@ -1254,7 +1288,9 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
      *<p>
      * This avoids repeated copying of content when buffered content is re-buffered
      * (for example with nested polymorphic values), which would otherwise result
-     * in {@code O(size * depth)} CPU and memory usage.
+     * in {@code O(size * depth)} memory usage. Note that the value is still scanned
+     * (to find its end), so CPU cost remains {@code O(size * depth)}, but with
+     * a much lower constant than copying.
      *
      * @return {@code true} if a reference was appended (and parser advanced);
      *    {@code false} if not (in which case nothing was changed)
@@ -1263,6 +1299,9 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
      */
     private boolean _copyStructureAsReference(JsonParser p) throws IOException
     {
+        if (!_allowSourceReferences) {
+            return false;
+        }
         final Parser src = _bufferParserFor(p);
         if (src == null) {
             return false;
@@ -1274,7 +1313,9 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 || (_hasNativeId && !_mayHaveNativeIds)) {
             return false;
         }
-        final BufferedRange range = src._skipStructureAsRange();
+        // Embedded POJOs would be converted by `writeObject()` when copying (if we
+        // have a codec), so cannot reference those
+        final BufferedRange range = src._skipStructureAsRange(_objectCodec != null);
         if (range == null) {
             return false;
         }
@@ -1822,11 +1863,16 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
          * Otherwise will return {@code null} without changing state of parser.
          *<p>
          * NOTE: references to ranges within value are not followed, as they
-         * are always complete values.
+         * are always complete values (and never contain embedded values
+         * that copying would have converted).
+         *
+         * @param hasCodec Whether the destination buffer has an {@link ObjectCodec}:
+         *    if so, embedded POJOs would be serialized (by {@link TokenBuffer#writeObject})
+         *    when copying, so value containing them cannot be referenced
          *
          * @since 2.21.10
          */
-        BufferedRange _skipStructureAsRange() throws IOException
+        BufferedRange _skipStructureAsRange(boolean hasCodec) throws IOException
         {
             final JsonToken startToken = _currToken;
             if ((startToken != JsonToken.START_OBJECT) && (startToken != JsonToken.START_ARRAY)) {
@@ -1864,6 +1910,15 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                     }
                 } else if (raw == 0) { // end of content (unbalanced)
                     return null;
+                } else if (raw == Segment.RAW_TYPE_EMBEDDED_OBJECT) {
+                    // Copying via `writeObject()` would change these: null into
+                    // VALUE_NULL, POJOs (other than byte[], RawValue) into tokens
+                    // if destination has codec; must copy instead
+                    final Object ob = seg.get(ptr);
+                    if ((ob == null)
+                            || (hasCodec && !(ob instanceof byte[]) && !(ob instanceof RawValue))) {
+                        return null;
+                    }
                 }
                 // all others (including references to ranges) are complete values
             }
@@ -2432,6 +2487,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         final static int RAW_TYPE_END_OBJECT = JsonToken.END_OBJECT.ordinal();
         final static int RAW_TYPE_START_ARRAY = JsonToken.START_ARRAY.ordinal();
         final static int RAW_TYPE_END_ARRAY = JsonToken.END_ARRAY.ordinal();
+        final static int RAW_TYPE_EMBEDDED_OBJECT = JsonToken.VALUE_EMBEDDED_OBJECT.ordinal();
 
         /**
          * Raw type marker (not used by any {@link JsonToken}) for an entry that

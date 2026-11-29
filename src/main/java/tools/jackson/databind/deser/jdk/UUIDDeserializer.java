@@ -27,6 +27,10 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
 
     public UUIDDeserializer() { super(UUID.class); }
 
+    // Instance is immutable and stateless, safe to cache (contextualization unaffected)
+    @Override
+    public boolean isCachable() { return true; }
+
     @Override // since 2.12
     public Object getEmptyValue(DeserializationContext ctxt) {
         return new UUID(0L, 0L);

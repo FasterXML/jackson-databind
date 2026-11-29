@@ -1129,6 +1129,10 @@ public class NumberDeserializers
 
         public BigDecimalDeserializer() { super(BigDecimal.class); }
 
+        // Instance is immutable and stateless, safe to cache (contextualization unaffected)
+        @Override
+        public boolean isCachable() { return true; }
+
         @Override
         public Object getEmptyValue(DeserializationContext ctxt) {
             return BigDecimal.ZERO;

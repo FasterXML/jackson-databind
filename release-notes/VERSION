@@ -7,6 +7,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 
 3.4.0 (not yet released)
 
+#6507: Make standard `BigDecimal`, `UUID` and `java.time` deserializers cachable
+ (adds `isCachable()` overrides for immutable standard deserializers)
 #1591: Add `ObjectReader.convertValue(Object, ObjectWriter)`
  (requested by @apjoseph)
  (implemented by @wozhenbang2004)

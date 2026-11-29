@@ -76,6 +76,11 @@ abstract class JSR310DeserializerBase<T> extends StdScalarDeserializer<T>
         _isLenient = !Boolean.FALSE.equals(leniency);
     }
 
+    // Standard java.time deserializers are immutable (all configuration via final fields;
+    // contextualization is per-property), so root-level instances are safe to cache
+    @Override
+    public boolean isCachable() { return true; }
+
     protected abstract JSR310DeserializerBase<T> withLeniency(Boolean leniency);
 
     /**

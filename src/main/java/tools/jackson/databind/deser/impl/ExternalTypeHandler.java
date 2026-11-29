@@ -158,7 +158,10 @@ public class ExternalTypeHandler
                     _typeIds[it.next()] = typeId;
                 }
             } else {
-                TokenBuffer tokens = ctxt.bufferAsCopyOfValue(p);
+                // [databind#6482]: transient buffer (only used until bean is complete),
+                // so use `bufferForInputBuffering()` to allow references to source buffers
+                TokenBuffer tokens = ctxt.bufferForInputBuffering(p);
+                tokens.copyCurrentStructure(p);
                 _tokens[index] = tokens;
                 while (it.hasNext()) {
                     _tokens[it.next()] = tokens;
@@ -180,8 +183,10 @@ public class ExternalTypeHandler
             canDeserialize = (bean != null) && (_tokens[index] != null)
                     && !_isFilteredByView(ctxt, index);
         } else {
+            // [databind#6482]: transient buffer, may refer to source buffers (see above)
             @SuppressWarnings("resource")
-            TokenBuffer tokens = ctxt.bufferAsCopyOfValue(p);
+            TokenBuffer tokens = ctxt.bufferForInputBuffering(p);
+            tokens.copyCurrentStructure(p);
             _tokens[index] = tokens;
             canDeserialize = (bean != null) && (_typeIds[index] != null)
                     && !_isFilteredByView(ctxt, index);

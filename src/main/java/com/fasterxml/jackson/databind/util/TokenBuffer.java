@@ -1879,6 +1879,16 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 if (++ptr >= Segment.TOKENS_PER_SEGMENT) {
                     ptr = 0;
                     seg = seg.next();
+                    // Fast-forward over full segments that need no closer look
+                    // (but never past end of the referenced range we are in)
+                    while ((seg != null) && ((frame == null) || (seg != frame.range.endSegment))) {
+                        final int newDepth = seg.depthAfterSkip(depth);
+                        if (newDepth == 0) {
+                            break;
+                        }
+                        depth = newDepth;
+                        seg = seg.next();
+                    }
                     if (seg == null) {
                         return null;
                     }
@@ -2513,6 +2523,46 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             System.arraycopy(t, 1, TOKEN_TYPES_BY_INDEX, 1, Math.min(15, t.length - 1));
         }
 
+        /**
+         * Lookup table used by {@link #depthAfterSkip}, indexed by a byte of
+         * {@link #_tokenTypes} (that is, raw types of 2 consecutive tokens).
+         * Entries are negative for tokens that need closer look (end of content,
+         * embedded values, references to ranges); otherwise lowest 2 bits contain
+         * maximum decrease of nesting depth within those tokens (0 - 2), and
+         * higher bits change of depth after them, plus 2 (0 - 4).
+         *
+         * @since 2.21.10
+         */
+        private final static int[] SKIP_INFO = new int[256];
+        static {
+            for (int b = 0; b < SKIP_INFO.length; ++b) {
+                final int d0 = _depthChange(b & 0xF);
+                final int d1 = _depthChange(b >> 4);
+                if ((d0 == Integer.MIN_VALUE) || (d1 == Integer.MIN_VALUE)) {
+                    SKIP_INFO[b] = -1;
+                } else {
+                    final int maxDecrease = -Math.min(0, Math.min(d0, d0 + d1));
+                    SKIP_INFO[b] = ((d0 + d1 + 2) << 2) | maxDecrease;
+                }
+            }
+        }
+
+        // Change of nesting depth by token with given raw type; `Integer.MIN_VALUE`
+        // for ones that need closer look
+        private static int _depthChange(int rawType) {
+            if ((rawType == RAW_TYPE_START_OBJECT) || (rawType == RAW_TYPE_START_ARRAY)) {
+                return 1;
+            }
+            if ((rawType == RAW_TYPE_END_OBJECT) || (rawType == RAW_TYPE_END_ARRAY)) {
+                return -1;
+            }
+            if ((rawType == 0) || (rawType == RAW_TYPE_EMBEDDED_OBJECT)
+                    || (rawType >= JsonToken.values().length)) { // includes RAW_TYPE_RANGE
+                return Integer.MIN_VALUE;
+            }
+            return 0; // scalar values, field names
+        }
+
         // // // Linking
 
         protected Segment _next;
@@ -2572,6 +2622,29 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         }
 
         public Segment next() { return _next; }
+
+        /**
+         * Helper method used when scanning for the end of a structured value:
+         * if no token in this (full) segment could end the value (given nesting
+         * depth at start of segment), and none needs closer look (see
+         * {@link #SKIP_INFO}), returns nesting depth after this segment;
+         * otherwise returns {@code 0}.
+         *
+         * @since 2.21.10
+         */
+        int depthAfterSkip(int depth)
+        {
+            long types = _tokenTypes;
+            for (int i = 0; i < TOKENS_PER_SEGMENT / 2; ++i) {
+                final int info = SKIP_INFO[((int) types) & 0xFF];
+                if ((info < 0) || (depth <= (info & 0x3))) {
+                    return 0;
+                }
+                depth += (info >> 2) - 2;
+                types >>>= 8;
+            }
+            return depth;
+        }
 
         /**
          * Accessor for checking whether this segment may have native

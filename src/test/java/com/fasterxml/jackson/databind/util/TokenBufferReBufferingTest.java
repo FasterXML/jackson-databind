@@ -524,11 +524,181 @@ public class TokenBufferReBufferingTest extends DatabindTestUtil
         assertEquals(8, h.raw._appendAt);
     }
 
+    // Scanning for end of value skips whole segments when possible: verify that
+    // results match copying, regardless of where values start and end relative
+    // to segment boundaries, both for direct references and references within
+    // references.
+    @Test
+    public void rangeScanAcrossSegmentBoundaries() throws Exception
+    {
+        final int[] counts = { 0, 1, 7, 8, 14, 15, 16, 17, 31, 32, 33, 47, 64 };
+        for (int pad = 0; pad < 18; ++pad) {
+            for (int shape = 0; shape < 6; ++shape) {
+                for (int count : counts) {
+                    for (int nesting = 0; nesting < 4; ++nesting) {
+                        TokenBuffer src = new TokenBuffer(MAPPER, false);
+                        src.writeStartArray();
+                        for (int i = 0; i < pad; ++i) {
+                            src.writeBoolean(true);
+                        }
+                        _writeScanContent(src, shape, count, nesting);
+                        // Structured sibling right after (so that nesting depth drops to 0
+                        // and rises again), and enough content to fill the last segment
+                        src.writeStartArray();
+                        src.writeEndArray();
+                        for (int i = 0; i < TokenBuffer.Segment.TOKENS_PER_SEGMENT; ++i) {
+                            src.writeString("after");
+                        }
+                        src.writeEndArray();
+
+                        for (int pad2 = 0; pad2 < 16; pad2 += 5) {
+                            final String desc = "pad="+pad+", shape="+shape+", count="+count
+                                    +", nesting="+nesting+", pad2="+pad2;
+                            TokenBuffer copy1 = _rebuffer(src, false, pad2);
+                            TokenBuffer ref1 = _rebuffer(src, true, pad2);
+                            TokenBuffer copy2 = _rebuffer(copy1, false, pad);
+                            TokenBuffer ref2 = _rebuffer(ref1, true, pad);
+                            // Both value and sibling referenced, except that values with
+                            // embedded nulls must be copied...
+                            final boolean hasNull = (shape == 4) && (count > 0);
+                            assertEquals(hasNull ? 1 : 2, _rangeCount(ref1), desc);
+                            // (and copying converts embedded nulls into VALUE_NULLs)
+                            assertEquals(2, _rangeCount(ref2), desc);
+                            assertEquals(_tokens(copy1.asParser(), false), _tokens(ref1.asParser(), false), desc);
+                            assertEquals(_tokens(copy2.asParser(), false), _tokens(ref2.asParser(), false), desc);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Similarly, nested references to ranges with POJOs must be found when
+    // skipping whole segments
+    @Test
+    public void nestedRangeWithPojosAcrossSegments() throws Exception
+    {
+        TokenBuffer src = new TokenBuffer(null, false);
+        src.writeStartArray();
+        src.writeEmbeddedObject(new Point());
+        src.writeEndArray();
+
+        for (int pad = 0; pad < 3 * TokenBuffer.Segment.TOKENS_PER_SEGMENT; ++pad) {
+            final String desc = "pad="+pad;
+            TokenBuffer mid = new TokenBuffer(null, false).allowSourceReferences(true);
+            mid.writeStartArray();
+            for (int i = 0; i < pad; ++i) {
+                mid.writeNumber(i);
+            }
+            JsonParser p = src.asParser();
+            p.nextToken();
+            mid.copyCurrentStructure(p);
+            for (int i = 0; i < 2 * TokenBuffer.Segment.TOKENS_PER_SEGMENT; ++i) {
+                mid.writeNumber(i);
+            }
+            mid.writeEndArray();
+            assertEquals(1, _rangeCount(mid), desc);
+
+            // With codec, POJO must be serialized, so cannot refer to `mid`
+            TokenBuffer copy = _copyFirstValue(mid, MAPPER);
+            assertEquals(0, _rangeCount(copy), desc);
+            assertTrue(_tokens(copy.asParser(), false).contains(
+                    " START_OBJECT:{ FIELD_NAME:x VALUE_NUMBER_INT:1 FIELD_NAME:y VALUE_NUMBER_INT:2 END_OBJECT:} "),
+                    desc);
+            // but without, can
+            copy = _copyFirstValue(mid, null);
+            assertEquals(1, _rangeCount(copy), desc);
+        }
+    }
+
     /*
     /**********************************************************************
     /* Helper methods
     /**********************************************************************
      */
+
+    // Writes an Array with `count` entries of given shape, within `nesting` Arrays
+    private static void _writeScanContent(TokenBuffer tb, int shape, int count, int nesting)
+        throws Exception
+    {
+        tb.writeStartArray();
+        for (int i = 0; i < nesting; ++i) {
+            tb.writeStartArray();
+        }
+        for (int i = 0; i < count; ++i) {
+            switch (shape) {
+            case 0: // scalars
+                tb.writeNumber(i);
+                break;
+            case 1: // empty Arrays
+                tb.writeStartArray();
+                tb.writeEndArray();
+                break;
+            case 2: // small Objects
+                tb.writeStartObject();
+                tb.writeFieldName("a");
+                tb.writeNumber(i);
+                tb.writeEndObject();
+                break;
+            case 3: // one embedded byte[] (can be referenced)
+                if (i == count / 2) {
+                    tb.writeEmbeddedObject(new byte[] { 1, 2 });
+                } else {
+                    tb.writeString("s"+i);
+                }
+                break;
+            case 4: // one embedded null (cannot be referenced)
+                if (i == count / 2) {
+                    tb.writeEmbeddedObject(null);
+                } else {
+                    tb.writeNumber(i);
+                }
+                break;
+            default: // Arrays nested to varying depths
+                for (int j = 0; j <= (i % 5); ++j) {
+                    tb.writeStartArray();
+                }
+                for (int j = 0; j <= (i % 5); ++j) {
+                    tb.writeEndArray();
+                }
+            }
+        }
+        for (int i = 0; i < nesting; ++i) {
+            tb.writeEndArray();
+        }
+        tb.writeEndArray();
+    }
+
+    // Copies contents of the root-level Array of `src` into a new buffer, after
+    // `pad` additional entries
+    private TokenBuffer _rebuffer(TokenBuffer src, boolean allowRefs, int pad) throws Exception
+    {
+        TokenBuffer dst = new TokenBuffer(MAPPER, false).allowSourceReferences(allowRefs);
+        dst.writeStartArray();
+        for (int i = 0; i < pad; ++i) {
+            dst.writeNumber(-i);
+        }
+        JsonParser p = src.asParser();
+        assertToken(JsonToken.START_ARRAY, p.nextToken());
+        while (p.nextToken() != JsonToken.END_ARRAY) {
+            dst.copyCurrentStructure(p);
+        }
+        dst.writeEndArray();
+        return dst;
+    }
+
+    // Number of references to ranges directly in given buffer
+    private static int _rangeCount(TokenBuffer tb) {
+        int count = 0;
+        for (TokenBuffer.Segment seg = tb._first; seg != null; seg = seg.next()) {
+            for (int i = 0; i < TokenBuffer.Segment.TOKENS_PER_SEGMENT; ++i) {
+                if (seg.rawType(i) == TokenBuffer.Segment.RAW_TYPE_RANGE) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
 
     // Copies the first value of given buffer into a new buffer that allows references
     private static TokenBuffer _copyFirstValue(TokenBuffer src, ObjectCodec codec) throws Exception {

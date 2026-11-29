@@ -12,6 +12,7 @@ import com.fasterxml.jackson.core.io.NumberInput;
 import com.fasterxml.jackson.core.json.JsonWriteContext;
 import com.fasterxml.jackson.core.util.ByteArrayBuilder;
 import com.fasterxml.jackson.core.util.JacksonFeatureSet;
+import com.fasterxml.jackson.core.util.JsonParserSequence;
 import com.fasterxml.jackson.databind.*;
 
 /**
@@ -88,6 +89,15 @@ public class TokenBuffer
      * @since 2.7
      */
     protected boolean _forceBigDecimal;
+
+    /**
+     * Flag that indicates whether this buffer may refer to contents of other
+     * {@link TokenBuffer}s it copies from (see {@link #allowSourceReferences(boolean)}),
+     * instead of copying them.
+     *
+     * @since 2.21.10
+     */
+    protected boolean _allowSourceReferences;
 
     /*
     /**********************************************************
@@ -230,6 +240,40 @@ public class TokenBuffer
         return this;
     }
 
+    /**
+     * Method for specifying whether this buffer may refer to contents of other
+     * {@link TokenBuffer}s it copies structured values (Objects, Arrays) from (via
+     * {@link #copyCurrentStructure}), instead of copying them token by token.
+     * This avoids repeated copying of content that is re-buffered (as with nested
+     * polymorphic values), but means that this buffer keeps source buffers
+     * reachable as long as it is itself reachable.
+     *<p>
+     * Should therefore only be enabled for buffers that are not retained for longer
+     * than the processing that created them.
+     *<p>
+     * NOTE: referenced content is exposed as stored in the source buffer, without
+     * the normalization that copying may do: for example, a {@link Short} value
+     * stays a {@code Short} (copying converts it to {@link Integer}), and
+     * a {@link SerializableString} stays as-is (copying converts it to {@link String}).
+     * Disabled by default for buffers constructed directly; enabled for buffers
+     * created by {@link DeserializationContext#bufferForInputBuffering(JsonParser)}.
+     *<p>
+     * NOTE: only has effect on instances of {@link TokenBuffer} itself, not
+     * on sub-classes (which may override write methods and so need to see all
+     * tokens written).
+     *
+     * @param state Whether to allow references to source buffers ({@code true})
+     *    or not ({@code false})
+     *
+     * @return This buffer, to allow call chaining
+     *
+     * @since 2.21.10
+     */
+    public TokenBuffer allowSourceReferences(boolean state) {
+        _allowSourceReferences = state;
+        return this;
+    }
+
     @Override
     public Version version() {
         return com.fasterxml.jackson.databind.cfg.PackageVersion.VERSION;
@@ -312,6 +356,10 @@ public class TokenBuffer
 
     public JsonToken firstToken() {
         // no need to null check; never create without `_first`
+        if (_first._hasRanges && (_first.rawType(0) == Segment.RAW_TYPE_RANGE)) {
+            BufferedRange range = (BufferedRange) _first.get(0);
+            return range.startSegment.type(range.startIndex);
+        }
         return _first.type(0);
     }
 
@@ -375,12 +423,28 @@ public class TokenBuffer
 
         final boolean checkIds = _mayHaveNativeIds;
         boolean hasIds = checkIds && (segment.hasIds());
+        // @since 2.21.10: for following references to buffered ranges
+        RangeFrame frame = null;
 
         while (true) {
+            // End of referenced range(s)? Continue after reference
+            while ((frame != null) && frame.range.endsAt(segment, ptr)) {
+                segment = frame.returnSegment;
+                ptr = frame.returnIndex;
+                frame = frame.parent;
+                hasIds = checkIds && (segment.hasIds());
+            }
             if (++ptr >= Segment.TOKENS_PER_SEGMENT) {
                 ptr = 0;
                 segment = segment.next();
                 if (segment == null) break;
+                hasIds = checkIds && (segment.hasIds());
+            }
+            if (segment._hasRanges && (segment.rawType(ptr) == Segment.RAW_TYPE_RANGE)) {
+                BufferedRange range = (BufferedRange) segment.get(ptr);
+                frame = new RangeFrame(segment, ptr, range, frame);
+                segment = range.startSegment;
+                ptr = range.startIndex;
                 hasIds = checkIds && (segment.hasIds());
             }
             JsonToken t = segment.type(ptr);
@@ -1194,6 +1258,9 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         // Plus also deal with oddity of "dangling" END_OBJECT/END_ARRAY
         switch (t) {
         case START_ARRAY:
+            if (_copyStructureAsReference(p)) {
+                break;
+            }
             if (_mayHaveNativeIds) {
                 _checkNativeIds(p);
             }
@@ -1201,6 +1268,9 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             _copyBufferContents(p);
             break;
         case START_OBJECT:
+            if (_copyStructureAsReference(p)) {
+                break;
+            }
             if (_mayHaveNativeIds) {
                 _checkNativeIds(p);
             }
@@ -1215,6 +1285,83 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             break;
         default: // others are simple:
             _copyBufferValue(p, t);
+        }
+    }
+
+    /**
+     * Helper method called when copying a structured value (Object or Array)
+     * from given parser: if the parser reads contents of another
+     * {@link TokenBuffer}, will not copy tokens but instead append a reference
+     * to the range of the source buffer that contains the value, and advance
+     * the source parser past the value (as if contents had been copied).
+     *<p>
+     * This avoids repeated copying of content when buffered content is re-buffered
+     * (for example with nested polymorphic values), which would otherwise result
+     * in {@code O(size * depth)} memory usage. Note that the value is still scanned
+     * (to find its end), so CPU cost remains {@code O(size * depth)}, but with
+     * a much lower constant than copying.
+     *
+     * @return {@code true} if a reference was appended (and parser advanced);
+     *    {@code false} if not (in which case nothing was changed)
+     *
+     * @since 2.21.10
+     */
+    private boolean _copyStructureAsReference(JsonParser p) throws IOException
+    {
+        // Sub-classes may override write methods (to filter, transform content),
+        // and must see all tokens: so only plain TokenBuffers can use references
+        if (!_allowSourceReferences || (getClass() != TokenBuffer.class)
+                || !Segment.RANGES_SUPPORTED) {
+            return false;
+        }
+        final Parser src = _bufferParserFor(p);
+        if (src == null) {
+            return false;
+        }
+        // Native ids are read directly from the source buffer, so handling must match
+        if ((src._hasNativeTypeIds != _hasNativeTypeIds)
+                || (src._hasNativeObjectIds != _hasNativeObjectIds)
+                // and pending (explicitly written) ids could not be attached to the value
+                || (_hasNativeId && !_mayHaveNativeIds)) {
+            return false;
+        }
+        // Embedded POJOs would be converted by `writeObject()` when copying (if we
+        // have a codec), so cannot reference those
+        final BufferedRange range = src._skipStructureAsRange(_objectCodec != null);
+        if (range == null) {
+            return false;
+        }
+        // Same net effect on write context as writeStartXxx() + writeEndXxx()
+        _writeContext.writeValue();
+        _appendRange(range);
+        if (_mayHaveNativeIds) {
+            // ids of the value itself are retained in the source buffer; ensure that
+            // pending ids are not attached to anything appended after the value
+            _typeId = null;
+            _objectId = null;
+            _hasNativeId = false;
+        }
+        return true;
+    }
+
+    /**
+     * Helper method for finding the {@link Parser} that reads contents of
+     * a {@link TokenBuffer}, either directly or as the currently active
+     * parser of a {@link JsonParserSequence}, if any.
+     */
+    private static Parser _bufferParserFor(JsonParser p)
+    {
+        while (true) {
+            if (p instanceof Parser) {
+                Parser bp = (Parser) p;
+                return (bp._closed || (bp._segment == null)) ? null : bp;
+            }
+            // Only plain sequences: they do not modify contents of delegates
+            // (unlike, say, filtering delegates)
+            if ((p == null) || (p.getClass() != JsonParserSequence.class)) {
+                return null;
+            }
+            p = ((JsonParserSequence) p).delegate();
         }
     }
 
@@ -1455,6 +1602,23 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
     }
 
     /**
+     * Method used for appending a reference to a structured value stored in
+     * another (or this) buffer.
+     *
+     * @since 2.21.10
+     */
+    private final void _appendRange(BufferedRange range)
+    {
+        Segment next = _last.appendRange(_appendAt, range);
+        if (next == null) {
+            ++_appendAt;
+        } else {
+            _last = next;
+            _appendAt = 1;
+        }
+    }
+
+    /**
      * Specialized method used for appending a structural end Object/Array marker
      *
      * @since 2.10
@@ -1532,6 +1696,15 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         protected transient ByteArrayBuilder _byteBuilder;
 
         protected JsonLocation _location = null;
+
+        /**
+         * If currently reading contents of a referenced range (see
+         * {@link BufferedRange}), information on where the range ends and
+         * where to continue after it; {@code null} otherwise.
+         *
+         * @since 2.21.10
+         */
+        private RangeFrame _rangeFrame;
 
         /*
         /**********************************************************
@@ -1615,14 +1788,152 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         public JsonToken peekNextToken() throws IOException
         {
             // closed? nothing more to peek, either
-            if (_closed) return null;
-            Segment seg = _segment;
-            int ptr = _segmentPtr+1;
-            if (ptr >= Segment.TOKENS_PER_SEGMENT) {
-                ptr = 0;
-                seg = (seg == null) ? null : seg.next();
+            if (_closed || (_segment == null)) return null;
+            // Simplest to advance (following references), then restore state
+            final Segment seg = _segment;
+            final int ptr = _segmentPtr;
+            final RangeFrame frame = _rangeFrame;
+            JsonToken t = _advance() ? _segment.type(_segmentPtr) : null;
+            _segment = seg;
+            _segmentPtr = ptr;
+            _rangeFrame = frame;
+            return t;
+        }
+
+        /**
+         * Helper method for advancing to the next token position, following
+         * references to buffered ranges as necessary: when entering a range,
+         * continues from its first token (which is never a reference itself).
+         *
+         * @return {@code true} if advanced to the next position;
+         *    {@code false} if no more segments
+         *
+         * @since 2.21.10
+         */
+        private boolean _advance()
+        {
+            // At the end of referenced range(s)? Continue after reference
+            while (_atEndOfRange()) {
+                _segment = _rangeFrame.returnSegment;
+                _segmentPtr = _rangeFrame.returnIndex;
+                _rangeFrame = _rangeFrame.parent;
             }
-            return (seg == null) ? null : seg.type(ptr);
+            if (++_segmentPtr >= Segment.TOKENS_PER_SEGMENT) {
+                _segmentPtr = 0;
+                _segment = _segment.next();
+                if (_segment == null) {
+                    return false;
+                }
+            }
+            if (_segment._hasRanges && (_segment.rawType(_segmentPtr) == Segment.RAW_TYPE_RANGE)) {
+                BufferedRange range = (BufferedRange) _segment.get(_segmentPtr);
+                _rangeFrame = new RangeFrame(_segment, _segmentPtr, range, _rangeFrame);
+                _segment = range.startSegment;
+                _segmentPtr = range.startIndex;
+            }
+            return true;
+        }
+
+        /**
+         * Method called (by {@link TokenBuffer#copyCurrentStructure}) when parser
+         * points to a {@code START_OBJECT} or {@code START_ARRAY}: if the whole
+         * structured value is contained in the currently active buffer
+         * (or referenced range), will construct a {@link BufferedRange} for it and
+         * advance parser to point to the matching end marker (same as
+         * {@link #skipChildren()} would).
+         * Otherwise will return {@code null} without changing state of parser.
+         *<p>
+         * NOTE: references to ranges within value are not followed, as they
+         * are always complete values (and record whether they contain
+         * embedded POJOs).
+         *
+         * @param hasCodec Whether the destination buffer has an {@link ObjectCodec}:
+         *    if so, embedded POJOs would be serialized (by {@link TokenBuffer#writeObject})
+         *    when copying, so value containing them cannot be referenced
+         *
+         * @since 2.21.10
+         */
+        BufferedRange _skipStructureAsRange(boolean hasCodec) throws IOException
+        {
+            final JsonToken startToken = _currToken;
+            if ((startToken != JsonToken.START_OBJECT) && (startToken != JsonToken.START_ARRAY)) {
+                return null;
+            }
+            final Segment startSeg = _segment;
+            final int startPtr = _segmentPtr;
+            // sanity check: must be pointing to the token itself
+            if ((startPtr < 0) || (startSeg.type(startPtr) != startToken)) {
+                return null;
+            }
+            final RangeFrame frame = _rangeFrame;
+            Segment seg = startSeg;
+            int ptr = startPtr;
+            int depth = 1;
+            boolean hasPojos = false;
+
+            while (true) {
+                // Must not go past end of the referenced range we are in
+                if ((frame != null) && frame.range.endsAt(seg, ptr)) {
+                    return null;
+                }
+                if (++ptr >= Segment.TOKENS_PER_SEGMENT) {
+                    ptr = 0;
+                    seg = seg.next();
+                    // Fast-forward over full segments that need no closer look
+                    // (but never past end of the referenced range we are in)
+                    while ((seg != null) && ((frame == null) || (seg != frame.range.endSegment))) {
+                        final int newDepth = seg.depthAfterSkip(depth);
+                        if (newDepth == 0) {
+                            break;
+                        }
+                        depth = newDepth;
+                        seg = seg.next();
+                    }
+                    if (seg == null) {
+                        return null;
+                    }
+                }
+                final int raw = seg.rawType(ptr);
+                if ((raw == Segment.RAW_TYPE_START_OBJECT) || (raw == Segment.RAW_TYPE_START_ARRAY)) {
+                    ++depth;
+                } else if ((raw == Segment.RAW_TYPE_END_OBJECT) || (raw == Segment.RAW_TYPE_END_ARRAY)) {
+                    if (--depth == 0) {
+                        break;
+                    }
+                } else if (raw == 0) { // end of content (unbalanced)
+                    return null;
+                } else if (raw == Segment.RAW_TYPE_EMBEDDED_OBJECT) {
+                    // Copying via `writeObject()` would change these: null into
+                    // VALUE_NULL, POJOs (other than byte[], RawValue) into tokens
+                    // if destination has codec; must copy instead
+                    final Object ob = seg.get(ptr);
+                    if (ob == null) {
+                        return null;
+                    }
+                    if (!(ob instanceof byte[]) && !(ob instanceof RawValue)) {
+                        if (hasCodec) {
+                            return null;
+                        }
+                        hasPojos = true;
+                    }
+                } else if (raw == Segment.RAW_TYPE_RANGE) {
+                    // Nested range: complete value, but may contain POJOs (if
+                    // created by buffer without codec)
+                    if (((BufferedRange) seg.get(ptr)).hasPojos) {
+                        if (hasCodec) {
+                            return null;
+                        }
+                        hasPojos = true;
+                    }
+                }
+                // all others are scalar values
+            }
+            // Found it: update state as if we had iterated to the end marker
+            _segment = seg;
+            _segmentPtr = ptr;
+            _updateToken(seg.type(ptr));
+            _parsingContext = _parsingContext.parentOrCopy();
+            return new BufferedRange(startSeg, startPtr, seg, ptr, hasPojos);
         }
 
         /*
@@ -1651,12 +1962,15 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             if (_closed || (_segment == null)) return null;
 
             // Ok, then: any more tokens?
-            if (++_segmentPtr >= Segment.TOKENS_PER_SEGMENT) {
-                _segmentPtr = 0;
-                _segment = _segment.next();
-                if (_segment == null) {
-                    return null;
-                }
+            // Fast path: next token within the same segment, no references to ranges
+            // involved; otherwise let `_advance()` handle it.
+            // NOTE: kept minimal on purpose so that this method stays small
+            // enough to be inlined by JIT.
+            if ((_rangeFrame == null) && !_segment._hasRanges
+                    && (_segmentPtr < Segment.TOKENS_PER_SEGMENT - 1)) {
+                ++_segmentPtr;
+            } else if (!_advance()) {
+                return null;
             }
             _updateToken(_segment.type(_segmentPtr));
             // Field name? Need to update context
@@ -1687,7 +2001,9 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             }
 
             int ptr = _segmentPtr+1;
-            if ((ptr < Segment.TOKENS_PER_SEGMENT) && (_segment.type(ptr) == JsonToken.FIELD_NAME)) {
+            if ((ptr < Segment.TOKENS_PER_SEGMENT) && (_segment.type(ptr) == JsonToken.FIELD_NAME)
+                    // must not read past end of a referenced range
+                    && !_atEndOfRange()) {
                 _segmentPtr = ptr;
                 _updateToken(JsonToken.FIELD_NAME);
                 Object ob = _segment.get(ptr); // inlined _currentObject();
@@ -2141,6 +2457,10 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             return _segment.get(_segmentPtr);
         }
 
+        private boolean _atEndOfRange() {
+            return (_rangeFrame != null) && _rangeFrame.range.endsAt(_segment, _segmentPtr);
+        }
+
         protected final void _checkIsNumber() throws JacksonException
         {
             if (_currToken == null || !_currToken.isNumeric()) {
@@ -2165,6 +2485,31 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
     {
         public final static int TOKENS_PER_SEGMENT = 16;
 
+        // Raw type markers for structural tokens (same as ordinals of JsonToken)
+        final static int RAW_TYPE_START_OBJECT = JsonToken.START_OBJECT.ordinal();
+        final static int RAW_TYPE_END_OBJECT = JsonToken.END_OBJECT.ordinal();
+        final static int RAW_TYPE_START_ARRAY = JsonToken.START_ARRAY.ordinal();
+        final static int RAW_TYPE_END_ARRAY = JsonToken.END_ARRAY.ordinal();
+        final static int RAW_TYPE_EMBEDDED_OBJECT = JsonToken.VALUE_EMBEDDED_OBJECT.ordinal();
+
+        /**
+         * Raw type marker for an entry that refers to a {@link BufferedRange}:
+         * highest value that fits in 4 bits, above ordinals of all {@link JsonToken}s
+         * (0 - 12 as of Jackson 2.21; see {@link #RANGES_SUPPORTED}).
+         *
+         * @since 2.21.10
+         */
+        final static int RAW_TYPE_RANGE = 15;
+
+        /**
+         * Whether {@link #RAW_TYPE_RANGE} is free to use, that is, above ordinals
+         * of all {@link JsonToken}s: if not (were more tokens to be added), references
+         * to ranges are not used at all, and content is always copied.
+         *
+         * @since 2.21.10
+         */
+        final static boolean RANGES_SUPPORTED = JsonToken.values().length <= RAW_TYPE_RANGE;
+
         /**
          * Static array used for fast conversion between token markers and
          * matching {@link JsonToken} instances
@@ -2176,6 +2521,46 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             JsonToken[] t = JsonToken.values();
             // and reserve entry 0 for "not available"
             System.arraycopy(t, 1, TOKEN_TYPES_BY_INDEX, 1, Math.min(15, t.length - 1));
+        }
+
+        /**
+         * Lookup table used by {@link #depthAfterSkip}, indexed by a byte of
+         * {@link #_tokenTypes} (that is, raw types of 2 consecutive tokens).
+         * Entries are negative for tokens that need closer look (end of content,
+         * embedded values, references to ranges); otherwise lowest 2 bits contain
+         * maximum decrease of nesting depth within those tokens (0 - 2), and
+         * higher bits change of depth after them, plus 2 (0 - 4).
+         *
+         * @since 2.21.10
+         */
+        private final static int[] SKIP_INFO = new int[256];
+        static {
+            for (int b = 0; b < SKIP_INFO.length; ++b) {
+                final int d0 = _depthChange(b & 0xF);
+                final int d1 = _depthChange(b >> 4);
+                if ((d0 == Integer.MIN_VALUE) || (d1 == Integer.MIN_VALUE)) {
+                    SKIP_INFO[b] = -1;
+                } else {
+                    final int maxDecrease = -Math.min(0, Math.min(d0, d0 + d1));
+                    SKIP_INFO[b] = ((d0 + d1 + 2) << 2) | maxDecrease;
+                }
+            }
+        }
+
+        // Change of nesting depth by token with given raw type; `Integer.MIN_VALUE`
+        // for ones that need closer look
+        private static int _depthChange(int rawType) {
+            if ((rawType == RAW_TYPE_START_OBJECT) || (rawType == RAW_TYPE_START_ARRAY)) {
+                return 1;
+            }
+            if ((rawType == RAW_TYPE_END_OBJECT) || (rawType == RAW_TYPE_END_ARRAY)) {
+                return -1;
+            }
+            if ((rawType == 0) || (rawType == RAW_TYPE_EMBEDDED_OBJECT)
+                    || (rawType >= JsonToken.values().length)) { // includes RAW_TYPE_RANGE
+                return Integer.MIN_VALUE;
+            }
+            return 0; // scalar values, field names
         }
 
         // // // Linking
@@ -2199,6 +2584,15 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
          * Lazily constructed Map for storing native type and object ids, if any
          */
         protected TreeMap<Integer,Object> _nativeIds;
+
+        /**
+         * Whether this segment contains any references to buffered ranges
+         * (see {@link BufferedRange}): if not, readers can use simpler and
+         * faster iteration (no need to check for references).
+         *
+         * @since 2.21.10
+         */
+        boolean _hasRanges;
 
         public Segment() { }
 
@@ -2228,6 +2622,29 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         }
 
         public Segment next() { return _next; }
+
+        /**
+         * Helper method used when scanning for the end of a structured value:
+         * if no token in this (full) segment could end the value (given nesting
+         * depth at start of segment), and none needs closer look (see
+         * {@link #SKIP_INFO}), returns nesting depth after this segment;
+         * otherwise returns {@code 0}.
+         *
+         * @since 2.21.10
+         */
+        int depthAfterSkip(int depth)
+        {
+            long types = _tokenTypes;
+            for (int i = 0; i < TOKENS_PER_SEGMENT / 2; ++i) {
+                final int info = SKIP_INFO[((int) types) & 0xFF];
+                if ((info < 0) || (depth <= (info & 0x3))) {
+                    return 0;
+                }
+                depth += (info >> 2) - 2;
+                types >>>= 8;
+            }
+            return depth;
+        }
 
         /**
          * Accessor for checking whether this segment may have native
@@ -2283,6 +2700,31 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             _next = new Segment();
             _next.set(0, tokenType, value, objectId, typeId);
             return _next;
+        }
+
+        /**
+         * @since 2.21.10
+         */
+        Segment appendRange(int index, BufferedRange range)
+        {
+            if (index < TOKENS_PER_SEGMENT) {
+                _setRange(index, range);
+                return null;
+            }
+            _next = new Segment();
+            _next._setRange(0, range);
+            return _next;
+        }
+
+        private void _setRange(int index, BufferedRange range)
+        {
+            _tokens[index] = range;
+            _hasRanges = true;
+            long typeCode = RAW_TYPE_RANGE;
+            if (index > 0) {
+                typeCode <<= (index << 2);
+            }
+            _tokenTypes |= typeCode;
         }
 
         /*
@@ -2405,5 +2847,104 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
 
         private final int _typeIdIndex(int i) { return i+i; }
         private final int _objectIdIndex(int i) { return i+i+1; }
+    }
+
+    /**
+     * Reference to a complete structured value (from {@code START_OBJECT}/{@code START_ARRAY}
+     * to matching {@code END_OBJECT}/{@code END_ARRAY}, inclusive) stored in
+     * segments of a buffer: used to avoid copying of tokens when re-buffering
+     * contents read from a buffer.
+     *<p>
+     * Start and end entries are always actual tokens; but entries in between
+     * may be references to other ranges.
+     *
+     * @since 2.21.10
+     */
+    private final static class BufferedRange
+    {
+        /**
+         * Segment that contains the first token of the value
+         * ({@code START_OBJECT} or {@code START_ARRAY})
+         */
+        final Segment startSegment;
+
+        /**
+         * Index of the first token of the value within {@link #startSegment}
+         */
+        final int startIndex;
+
+        /**
+         * Segment that contains the last token of the value
+         * ({@code END_OBJECT} or {@code END_ARRAY}); may be same as
+         * {@link #startSegment}
+         */
+        final Segment endSegment;
+
+        /**
+         * Index of the last token of the value within {@link #endSegment}
+         */
+        final int endIndex;
+
+        /**
+         * Whether the value contains (directly or via nested ranges) embedded
+         * POJOs (other than {@code byte[]} or {@link RawValue}): only possible if
+         * range was created by a buffer without codec. Buffers with codec
+         * must not refer to such ranges, as copying would serialize POJOs.
+         */
+        final boolean hasPojos;
+
+        BufferedRange(Segment startSeg, int startIndex, Segment endSeg, int endIndex,
+                boolean hasPojos) {
+            startSegment = startSeg;
+            this.startIndex = startIndex;
+            endSegment = endSeg;
+            this.endIndex = endIndex;
+            this.hasPojos = hasPojos;
+        }
+
+        /**
+         * @return Whether given position is that of the last token of the range
+         */
+        boolean endsAt(Segment seg, int index) {
+            return (seg == endSegment) && (index == endIndex);
+        }
+    }
+
+    /**
+     * State for iterating over a {@link BufferedRange}: where it ends,
+     * and where to continue after it.
+     *
+     * @since 2.21.10
+     */
+    private final static class RangeFrame
+    {
+        /**
+         * Segment that contains the reference entry being followed:
+         * iteration continues from there after the end of the range
+         */
+        final Segment returnSegment;
+
+        /**
+         * Index of the reference entry within {@link #returnSegment}
+         */
+        final int returnIndex;
+
+        /**
+         * Range being followed
+         */
+        final BufferedRange range;
+
+        /**
+         * Frame of the enclosing range, if the reference being followed is
+         * itself within a referenced range; {@code null} if not
+         */
+        final RangeFrame parent;
+
+        RangeFrame(Segment returnSeg, int returnIndex, BufferedRange range, RangeFrame parent) {
+            returnSegment = returnSeg;
+            this.returnIndex = returnIndex;
+            this.range = range;
+            this.parent = parent;
+        }
     }
 }

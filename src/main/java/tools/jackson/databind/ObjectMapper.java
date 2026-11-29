@@ -76,7 +76,7 @@ Simplest usage is of form:
   // Or if you prefer JSON Tree representation:
   JsonNode root = mapper.readTree(newState);
   // and find values by, for example, using a {@link tools.jackson.core.JsonPointer} expression:
-  int age = root.at("/personal/age").getValueAsInt();
+  int age = root.at("/personal/age").asInt();
 </pre>
  *<p>
  * Mapper instances are fully thread-safe as of Jackson 3.0.

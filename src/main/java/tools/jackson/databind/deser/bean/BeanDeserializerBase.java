@@ -443,7 +443,8 @@ public abstract class BeanDeserializerBase
         _injectables = src._injectables;
 
         _nonStandardCreation = src._nonStandardCreation;
-        _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
+        _unwrappedPropertyHandler = (src._unwrappedPropertyHandler == null) ? null
+                : src._unwrappedPropertyHandler.withByNameInclusion(ignorableProps, includableProps);
         _needViewProcesing = src._needViewProcesing;
         _serializationShape = src._serializationShape;
 
@@ -610,7 +611,14 @@ public abstract class BeanDeserializerBase
                             unwrapped = new UnwrappedPropertyHandler();
                         }
                         if (prop.isCreatorProperty()) {
-                            unwrapped.addCreatorProperty(prop);
+                            // An unnamed unwrapped parameter has a synthetic lookup name.
+                            // Use its implicit name for contextual filtering in the handler.
+                            String implicitName = prop.getFullName().equals(
+                                    UnwrappedPropertyHandler.creatorParamName(prop.getCreatorIndex()))
+                                    ? ctxt.getAnnotationIntrospector().findImplicitPropertyName(
+                                            ctxt.getConfig(), prop.getMember()) : null;
+                            unwrapped.addCreatorProperty((implicitName == null) ? prop
+                                    : prop.withSimpleName(implicitName));
                         } else {
                             unwrapped.addProperty(prop);
                         }

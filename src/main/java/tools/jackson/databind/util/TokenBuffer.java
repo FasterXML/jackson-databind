@@ -2509,7 +2509,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         /**
          * Raw type marker for an entry that refers to a {@link BufferedRange}:
          * highest value that fits in 4 bits, above ordinals of all {@link JsonToken}s
-         * (0 - 12 as of Jackson 2.21; see {@link #RANGES_SUPPORTED}).
+         * (0 - 12 as of Jackson 3.1; see {@link #RANGES_SUPPORTED}).
          *
          * @since 3.1.10
          */

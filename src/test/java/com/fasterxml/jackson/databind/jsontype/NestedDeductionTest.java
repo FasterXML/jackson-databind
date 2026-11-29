@@ -113,10 +113,11 @@ public class NestedDeductionTest extends DatabindTestUtil
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
                 .build();
-        Node n = mapper.readValue(a2q(
+        Group root = (Group) mapper.readValue(a2q(
                 "{'Name':'root','CHILDREN':[{'NAME':'a','Data':[1]}]}"), Node.class);
-        Group root = (Group) n;
         assertEquals("root", root.name);
-        assertArrayEquals(new int[] { 1 }, ((Leaf) root.children.get(0)).data);
+        Leaf a = (Leaf) root.children.get(0);
+        assertEquals("a", a.name);
+        assertArrayEquals(new int[] { 1 }, a.data);
     }
 }

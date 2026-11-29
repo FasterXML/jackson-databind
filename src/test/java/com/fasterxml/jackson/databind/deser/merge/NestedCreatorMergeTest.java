@@ -6,6 +6,8 @@ import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.annotation.*;
 
@@ -51,7 +53,7 @@ public class NestedCreatorMergeTest extends DatabindTestUtil
     {
         _verify(MAPPER.readValue(a2q(
                 "{'id':'root','tags':['r'],'children':["
-                + "{'id':'a','settings':{'b':5},'children':[{'id':'c','tags':['x','y']}]},"
+                + "{'id':'a','settings':{'b':5},'children':[{'id':'c','tags':['x','y'],'settings':{'a':7}}]},"
                 + "{'id':'b','tags':[],'children':[]}"
                 + "],'settings':{'a':3}}"), Node.class));
     }
@@ -61,66 +63,57 @@ public class NestedCreatorMergeTest extends DatabindTestUtil
     {
         _verify(MAPPER.readValue(a2q(
                 "{'tags':['r'],'children':["
-                + "{'settings':{'b':5},'children':[{'tags':['x','y'],'id':'c'}],'id':'a'},"
+                + "{'settings':{'b':5},'children':[{'tags':['x','y'],'settings':{'a':7},'id':'c'}],'id':'a'},"
                 + "{'tags':[],'children':[],'id':'b'}"
                 + "],'settings':{'a':3},'id':'root'}"), Node.class));
     }
 
     private void _verify(Node root)
     {
-        assertEquals("root", root.id);
-        assertEquals(Arrays.asList("default", "r"), root.tags);
-        assertEquals(3, root.settings.a);
-        assertEquals(2, root.settings.b);
-        assertEquals(2, root.children.size());
-
+        _assertNode(root, "root", 3, 2, 2, "default", "r");
         Node a = root.children.get(0);
-        assertEquals("a", a.id);
-        assertEquals(Arrays.asList("default"), a.tags);
-        assertEquals(1, a.settings.a);
-        assertEquals(5, a.settings.b);
-        assertEquals(1, a.children.size());
-
-        Node c = a.children.get(0);
-        assertEquals("c", c.id);
-        assertEquals(Arrays.asList("default", "x", "y"), c.tags);
-        assertEquals(0, c.children.size());
-
-        Node b = root.children.get(1);
-        assertEquals("b", b.id);
-        assertEquals(Arrays.asList("default"), b.tags);
-        assertEquals(0, b.children.size());
+        _assertNode(a, "a", 1, 5, 1, "default");
+        _assertNode(a.children.get(0), "c", 7, 2, 0, "default", "x", "y");
+        _assertNode(root.children.get(1), "b", 1, 2, 0, "default");
     }
 
-    @Test
-    public void deepNesting() throws Exception
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void deepNesting(boolean idLast) throws Exception
     {
         final int depth = 200;
-        for (boolean idLast : new boolean[] { false, true }) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < depth; i++) {
-                if (idLast) {
-                    sb.append("{'children':[");
-                } else {
-                    sb.append("{'id':'n").append(i).append("','children':[");
-                }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < depth; i++) {
+            sb.append('{');
+            if (!idLast) {
+                sb.append("'id':'n").append(i).append("',");
             }
-            sb.append("{'id':'leaf','tags':['t']}");
-            for (int i = 0; i < depth; i++) {
-                if (idLast) {
-                    sb.append("],'id':'n").append(depth - 1 - i).append("'}");
-                } else {
-                    sb.append("]}");
-                }
-            }
-            Node n = MAPPER.readValue(a2q(sb.toString()), Node.class);
-            for (int i = 0; i < depth; i++) {
-                assertEquals("n" + i, n.id);
-                assertEquals(1, n.children.size());
-                n = n.children.get(0);
-            }
-            assertEquals("leaf", n.id);
-            assertEquals(Arrays.asList("default", "t"), n.tags);
+            sb.append("'tags':['t").append(i).append("'],'settings':{'b':").append(i)
+                .append("},'children':[");
         }
+        sb.append("{'id':'leaf','tags':['t']}");
+        for (int i = depth - 1; i >= 0; i--) {
+            sb.append(']');
+            if (idLast) {
+                sb.append(",'id':'n").append(i).append("'");
+            }
+            sb.append('}');
+        }
+        Node n = MAPPER.readValue(a2q(sb.toString()), Node.class);
+        for (int i = 0; i < depth; i++) {
+            _assertNode(n, "n" + i, 1, i, 1, "default", "t" + i);
+            n = n.children.get(0);
+        }
+        _assertNode(n, "leaf", 1, 2, 0, "default", "t");
+    }
+
+    private static void _assertNode(Node n, String id, int a, int b, int childCount,
+            String... tags)
+    {
+        assertEquals(id, n.id);
+        assertEquals(Arrays.asList(tags), n.tags);
+        assertEquals(a, n.settings.a);
+        assertEquals(b, n.settings.b);
+        assertEquals(childCount, n.children.size());
     }
 }

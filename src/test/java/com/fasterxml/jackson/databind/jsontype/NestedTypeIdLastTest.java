@@ -1,6 +1,7 @@
 package com.fasterxml.jackson.databind.jsontype;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -65,7 +66,7 @@ public class NestedTypeIdLastTest extends DatabindTestUtil
     @Test
     public void typeIdAtVaryingPositions() throws Exception
     {
-        Node n = MAPPER.readValue(a2q(
+        Group root = (Group) MAPPER.readValue(a2q(
                 "{'name':'root','children':["
                 + "{'name':'g1','children':[{'value':1,'type':'leaf'},{'type':'leaf','value':2}],"
                 + "'type':'group'},"
@@ -73,7 +74,6 @@ public class NestedTypeIdLastTest extends DatabindTestUtil
                 + "{'name':'g2','type':'group','children':["
                 + "{'children':[{'value':4,'type':'leaf'}],'name':'g3','type':'group'}]}"
                 + "],'type':'group'}"), Node.class);
-        Group root = (Group) n;
         assertEquals("root", root.name);
         assertEquals(3, root.children.size());
         Group g1 = (Group) root.children.get(0);
@@ -95,10 +95,9 @@ public class NestedTypeIdLastTest extends DatabindTestUtil
     @Test
     public void missingTypeIdUsesDefaultImpl() throws Exception
     {
-        VNode n = MAPPER.readValue(a2q(
+        VGroup root = (VGroup) MAPPER.readValue(a2q(
                 "{'children':[{'children':[{'value':1,'kind':'leaf'}]}],'kind':'group'}"),
                 VNode.class);
-        VGroup root = (VGroup) n;
         assertEquals("group", root.kind);
         VGroup inner = (VGroup) root.children.get(0);
         assertNull(inner.kind);
@@ -108,24 +107,26 @@ public class NestedTypeIdLastTest extends DatabindTestUtil
     }
 
     // Missing type id for nested value, resolved to "no value" by problem handler:
-    // must skip contents of the Object
+    // must skip contents of the Object (so handler is not called for its nested value)
     @Test
     public void missingTypeIdResolvedToNull() throws Exception
     {
+        final AtomicInteger calls = new AtomicInteger();
         ObjectMapper mapper = jsonMapperBuilder()
                 .addHandler(new DeserializationProblemHandler() {
                     @Override
                     public JavaType handleMissingTypeId(DeserializationContext ctxt,
                             JavaType baseType, TypeIdResolver idResolver,
                             String failureMsg) {
+                        calls.incrementAndGet();
                         return ctxt.constructType(Void.class);
                     }
                 })
                 .build();
-        Node n = mapper.readValue(a2q(
+        Group root = (Group) mapper.readValue(a2q(
                 "{'children':[{'value':1,'children':[{'x':[1,2]}]},{'value':2,'type':'leaf'}],"
                 + "'type':'group'}"), Node.class);
-        Group root = (Group) n;
+        assertEquals(1, calls.get());
         assertEquals(2, root.children.size());
         assertNull(root.children.get(0));
         assertEquals(2, ((Leaf) root.children.get(1)).value);

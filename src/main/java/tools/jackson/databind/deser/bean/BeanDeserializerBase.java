@@ -435,27 +435,51 @@ public abstract class BeanDeserializerBase
         _propertyBasedCreator = (src._propertyBasedCreator == null) ? null
                 : src._propertyBasedCreator.withByNameInclusion(ignorableProps, includableProps);
 
+        // 01-May-2016, tatu: [databind#1217]: Remove properties from mapping,
+        //    to avoid them being deserialized
+        _beanProperties = src._beanProperties.withoutProperties(ignorableProps, includableProps);
+        _unwrappedPropertyHandler = (src._unwrappedPropertyHandler == null) ? null
+                : src._unwrappedPropertyHandler.withByNameInclusion(ignorableProps, includableProps);
+
         _backRefs = src._backRefs;
-        _ignorableProps = ignorableProps;
+        // [databind#6505]: names only an excluded unwrapped property read must be
+        //    skipped as ignored, not reported as unknown
+        _ignorableProps = _withDroppedUnwrappedNames(ignorableProps,
+                src._unwrappedPropertyHandler, _unwrappedPropertyHandler, _beanProperties);
         _ignoreAllUnknown = src._ignoreAllUnknown;
         _includableProps = includableProps;
         _anySetter = src._anySetter;
         _injectables = src._injectables;
 
         _nonStandardCreation = src._nonStandardCreation;
-        _unwrappedPropertyHandler = (src._unwrappedPropertyHandler == null) ? null
-                : src._unwrappedPropertyHandler.withByNameInclusion(ignorableProps, includableProps);
         _needViewProcesing = src._needViewProcesing;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
         _objectIdReader = src._objectIdReader;
 
-        // 01-May-2016, tatu: [databind#1217]: Remove properties from mapping,
-        //    to avoid them being deserialized
-        _beanProperties = src._beanProperties.withoutProperties(ignorableProps, includableProps);
-
         _externalTypeIdHandler = src._externalTypeIdHandler;
+    }
+
+    // [databind#6505]: adds flattened names that only a dropped unwrapped property used
+    private static Set<String> _withDroppedUnwrappedNames(Set<String> ignorableProps,
+            UnwrappedPropertyHandler oldHandler, UnwrappedPropertyHandler newHandler,
+            BeanPropertyMap beanProps)
+    {
+        if (oldHandler == newHandler) {
+            return ignorableProps;
+        }
+        Set<String> dropped = new HashSet<>();
+        oldHandler.collectUnwrappedPropertyNamesTo(dropped);
+        dropped.removeIf(name -> newHandler.hasUnwrappedProperty(name)
+                || (beanProps.findDefinition(name) != null));
+        if (dropped.isEmpty()) {
+            return ignorableProps;
+        }
+        if (ignorableProps != null) {
+            dropped.addAll(ignorableProps);
+        }
+        return dropped;
     }
 
     protected BeanDeserializerBase(BeanDeserializerBase src, BeanPropertyMap beanProps)

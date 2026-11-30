@@ -116,6 +116,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
   [GHSA-268j-6pjg-73vh]
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
  (fix by @cowtowncoder, w/ Claude code)
+#6511: Add `MapperFeature.REQUIRE_REGISTERED_SUBTYPES_FOR_UNSAFE_BASE_TYPES` (disabled
+  by default) to only accept registered subtypes and "safe" types for class-name
+  based polymorphic deserialization with unsafe base type (like `java.lang.Object`)
+ (contributed by @pjfanning)
 
 3.3.0 (07-Nov-2026)
 

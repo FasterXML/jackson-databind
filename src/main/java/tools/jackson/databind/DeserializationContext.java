@@ -696,9 +696,16 @@ public abstract class DeserializationContext
      * contain copy of content read from specified parser; usually for purpose
      * of reading contents later on (possibly augmeneted with injected additional
      * content)
+     *<p>
+     * NOTE: since 3.1.10, buffers created are allowed to refer to contents of
+     * other {@link TokenBuffer}s they copy from, instead of copying them
+     * (see {@link TokenBuffer#allowSourceReferences(boolean)}): this means that
+     * the source buffers stay reachable as long as the returned buffer is.
+     * Callers that retain the buffer longer than the processing of the current
+     * value should disable this before copying content.
      */
     public TokenBuffer bufferForInputBuffering(JsonParser p) {
-        return TokenBuffer.forBuffering(p, this);
+        return TokenBuffer.forBuffering(p, this).allowSourceReferences(true);
     }
 
     /**
@@ -714,7 +721,8 @@ public abstract class DeserializationContext
     /**
      * Convenience method, equivalent to:
      *<pre>
-     * TokenBuffer buffer = ctxt.bufferForInputBuffering(parser);
+     * TokenBuffer buffer = ctxt.bufferForInputBuffering(parser)
+     *     .allowSourceReferences(false);
      * buffer.copyCurrentStructure(parser);
      * return buffer;
      *</pre>
@@ -722,10 +730,14 @@ public abstract class DeserializationContext
      * NOTE: the whole "current value" that parser points to is read and
      * buffered, including Object and Array values (if parser pointing to
      * start marker).
+     *<p>
+     * NOTE: since 3.1.10, the returned buffer always contains an actual copy
+     * of content (never refers to contents of other {@link TokenBuffer}s),
+     * so it is safe to retain.
      */
     public TokenBuffer bufferAsCopyOfValue(JsonParser p) throws JacksonException
     {
-        TokenBuffer buf = bufferForInputBuffering(p);
+        TokenBuffer buf = bufferForInputBuffering(p).allowSourceReferences(false);
         buf.copyCurrentStructure(p);
         return buf;
     }

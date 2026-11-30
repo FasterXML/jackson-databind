@@ -615,6 +615,28 @@ public abstract class DatabindContext
     }
 
     /**
+     * Method for checking whether given type is one of "safe" types wrt polymorphic
+     * deserialization: types that cannot be used as "gadget" types, and that are
+     * accepted as type parameters of generic type ids without validation by
+     * {@link PolymorphicTypeValidator}. These are: {@code Object}, {@code String},
+     * primitive types and their wrappers, {@code Number}, {@code BigDecimal},
+     * {@code BigInteger}, {@code UUID}, enum types, array types and {@code java.util}
+     * Collection, Map and reference types (elements and type parameters of which
+     * need to be checked separately), standard {@link JsonNode} types, as well as
+     * a set of JDK value types read from scalars ({@code java.time} types, {@code Date},
+     * {@code Calendar}, {@code Locale}, {@code Currency}, {@code TimeZone}, {@code URI},
+     * {@code File}, {@code Path}, {@code java.sql} date/time types).
+     *<p>
+     * Exposed for use by other components (including format modules) that need to
+     * limit polymorphic subtypes.
+     *
+     * @since 3.4
+     */
+    public boolean isSafePolymorphicSubType(JavaType type) {
+        return _isSafeTypeParameter(type);
+    }
+
+    /**
      * Types that may be used as type parameters without validation: ones that
      * cannot be used as "gadget" types, since no attacker-controlled
      * constructor or setter can be invoked.

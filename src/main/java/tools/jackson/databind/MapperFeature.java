@@ -610,7 +610,35 @@ public enum MapperFeature
      *
      * @since 3.2
      */
-    EXTERNAL_TYPE_ID_ALWAYS_VISIBLE(false)
+    EXTERNAL_TYPE_ID_ALWAYS_VISIBLE(false),
+
+    /**
+     * Feature that determines whether polymorphic deserialization that uses
+     * Class-based Type Id mechanism ({@code JsonTypeInfo.Id.CLASS} or
+     * {@code JsonTypeInfo.Id.MINIMAL_CLASS}; via annotations or Default Typing)
+     * with an unsafe base type -- such as {@code java.lang.Object} ("untyped" values),
+     * {@code java.io.Serializable} or {@code java.lang.Comparable} (see
+     * {@link tools.jackson.databind.jsontype.DefaultBaseTypeLimitingValidator#isUnsafeBaseType(Class)}
+     * for full list) -- only accepts classes that are either explicitly registered as
+     * subtypes (by calling {@link tools.jackson.databind.cfg.MapperBuilder#registerSubtypes}
+     * or using annotation {@link com.fasterxml.jackson.annotation.JsonSubTypes}), or
+     * are "safe" types (see {@link DatabindContext#isSafePolymorphicSubType}).
+     * This applies to all classes a Type Id names: also to type parameters of
+     * generic Type Ids and to element types of array Type Ids.
+     * Type Ids that name other classes are rejected (with
+     * {@link tools.jackson.databind.exc.InvalidTypeIdException}).
+     *<p>
+     * Limitation is in addition to checks by configured
+     * {@link tools.jackson.databind.jsontype.PolymorphicTypeValidator}: that still
+     * needs to allow the base type, as well as the subtype. Unlike
+     * {@link DeserializationFeature#FAIL_ON_SUBTYPE_CLASS_NOT_REGISTERED}, feature
+     * has no effect on polymorphic values with other base types.
+     *<p>
+     * Feature is disabled by default.
+     *
+     * @since 3.4
+     */
+    REQUIRE_REGISTERED_SUBTYPES_FOR_UNSAFE_BASE_TYPES(false)
     ;
 
     private final boolean _defaultState;

@@ -199,7 +199,15 @@ public class StdTypeResolverBuilder
 
         // 27-Apr-2019, tatu: Part of [databind#2195]; must first check whether any subtypes
         //    of basetypes might be denied or allowed
-        final PolymorphicTypeValidator subTypeValidator = verifyBaseTypeValidity(ctxt, baseType);
+        PolymorphicTypeValidator subTypeValidator = verifyBaseTypeValidity(ctxt, baseType);
+        // `MapperFeature.REQUIRE_REGISTERED_SUBTYPES_FOR_UNSAFE_BASE_TYPES`: may need to
+        // limit subtypes further
+        if (_idType == JsonTypeInfo.Id.CLASS || _idType == JsonTypeInfo.Id.MINIMAL_CLASS) {
+            // (for same base type as id resolver uses, see `idResolver()`)
+            subTypeValidator = RegisteredSubTypeValidator.wrapIfEnabled(ctxt,
+                    (_detectedBaseType != null) ? _detectedBaseType : baseType,
+                    subTypeValidator, subtypes);
+        }
 
         TypeIdResolver idRes = idResolver(ctxt, baseType, subTypeValidator, subtypes, false, true);
         JavaType defaultImpl = defineDefaultImpl(ctxt, baseType);

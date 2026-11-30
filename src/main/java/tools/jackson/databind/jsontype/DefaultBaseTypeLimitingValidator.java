@@ -93,6 +93,18 @@ ClassUtil.classNameOf(getClass()), ClassUtil.classNameOf(baseType.getRawClass())
     }
 
     /**
+     * Method for checking whether given class is one of base types this validator
+     * denies by default (see {@link #isUnsafeBaseType(DatabindContext, JavaType)}
+     * for the list): exposed for use by other components (including format modules)
+     * that need to apply limits for same base types.
+     *
+     * @since 3.4
+     */
+    public static boolean isUnsafeBaseType(Class<?> rawBaseType) {
+        return UnsafeBaseTypes.instance.isUnsafeBaseType(rawBaseType);
+    }
+
+    /**
      * Helper called to determine whether given actual subtype is considered safe
      * to process: this will only be called if subtype was considered acceptable
      * earlier.

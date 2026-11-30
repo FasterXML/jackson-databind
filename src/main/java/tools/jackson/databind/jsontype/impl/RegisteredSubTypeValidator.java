@@ -127,18 +127,22 @@ public final class RegisteredSubTypeValidator
                 ? _delegate.validateSubType(ctxt, baseType, subType) : vld;
     }
 
-    // Registration covers element type of registered array type...
+    // Explicit approval by configured validator only covers element type of an array
+    // type if array type itself is registered (otherwise element type is validated,
+    // and needs to be registered or safe)...
     @Override
     public boolean isArrayTypeAllowedExplicitly(DatabindContext ctxt, JavaType baseType,
             JavaType arrayType) {
-        return isRegisteredSubType(arrayType.getRawClass().getName());
+        return isRegisteredSubType(arrayType.getRawClass().getName())
+                && _delegate.isArrayTypeAllowedExplicitly(ctxt, baseType, arrayType);
     }
 
-    // ... and key/content types that registered container type declares
+    // ... and same for key/content types that container type declares
     @Override
     public boolean isContainerTypeAllowedExplicitly(DatabindContext ctxt, JavaType baseType,
             JavaType containerType) {
-        return isRegisteredSubType(containerType.getRawClass().getName());
+        return isRegisteredSubType(containerType.getRawClass().getName())
+                && _delegate.isContainerTypeAllowedExplicitly(ctxt, baseType, containerType);
     }
 
     private boolean _isBaseTypeApproved(DatabindContext ctxt, JavaType baseType) {

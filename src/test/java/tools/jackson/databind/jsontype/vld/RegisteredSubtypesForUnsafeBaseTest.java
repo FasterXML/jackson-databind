@@ -229,11 +229,33 @@ public class RegisteredSubtypesForUnsafeBaseTest extends DatabindTestUtil
         assertFalse(INITIALIZED.contains("Unregistered"));
     }
 
-    // Registration of container type covers content type it declares
+    // Registration of container type does not by itself cover content type its class
+    // declares: as without the feature, that takes explicit approval of the container
+    // type by configured validator (or content type being acceptable itself)
     @Test
-    public void registeredContainerCoversDeclaredContent() throws Exception
+    public void declaredContentOfRegisteredContainer() throws Exception
     {
-        Object value = readUntyped(RegisteredList.class.getName(), "[{\"x\":3}]");
+        failUntyped(RegisteredList.class.getName(), "[{\"x\":3}]",
+                "denied resolution of contained type");
+
+        // content type registered too
+        ObjectMapper mapper = builder()
+                .registerSubtypes(RegisteredList.class, Element.class)
+                .build();
+        Object value = mapper.readValue(wrapped(RegisteredList.class.getName(), "[{\"x\":3}]"),
+                UntypedWrapper.class).value;
+        assertEquals(RegisteredList.class, value.getClass());
+
+        // container type registered, and explicitly allowed by validator
+        mapper = jsonMapperBuilder()
+                .polymorphicTypeValidator(BasicPolymorphicTypeValidator.builder()
+                        .allowIfSubType(RegisteredList.class)
+                        .build())
+                .enable(MapperFeature.REQUIRE_REGISTERED_SUBTYPES_FOR_UNSAFE_BASE_TYPES)
+                .registerSubtypes(RegisteredList.class)
+                .build();
+        value = mapper.readValue(wrapped(RegisteredList.class.getName(), "[{\"x\":3}]"),
+                UntypedWrapper.class).value;
         assertEquals(RegisteredList.class, value.getClass());
         assertEquals(3, ((RegisteredList) value).get(0).x);
     }

@@ -772,6 +772,9 @@ Matt Van Horn (@mvanhorn)
 @Mengxi-Xu
  * Reported #6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`
   [3.1.10]
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  [3.1.10]
 
 Tiefang Hu (@hutiefang76)
  * Contributed fix for #6484: `configureForJackson2()` forgets

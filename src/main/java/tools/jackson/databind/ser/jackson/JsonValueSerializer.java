@@ -16,6 +16,7 @@ import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.cfg.ConfigOverride;
+import tools.jackson.databind.cfg.GeneratorSettings;
 import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.introspect.JacksonAnnotationIntrospector;
@@ -67,6 +68,9 @@ public class JsonValueSerializer
     protected final boolean _forceTypeInformation;
 
     protected final Set<String> _ignoredProperties;
+
+    private ScopedSerializers _recentSerializers;
+    private ScopedSerializers _previousSerializers;
 
     /**
      * Flag set when the value inclusion configured for the {@code @JsonValue} type
@@ -573,16 +577,18 @@ public class JsonValueSerializer
     protected ValueSerializer<Object> _findSerializer(SerializationContext ctxt, Object value) {
         Class<?> rawType = value.getClass();
         SerializationConfig config = ctxt.getConfig();
-        boolean cacheable = ctxt.canCacheContextualSerializer();
-        PropertySerializerMap serializers = PropertySerializerMap.emptyForProperties();
-        if (cacheable && (_dynamicValueSerializers instanceof ScopedSerializers scoped)
-                && (scoped._config.get() == config)) {
-            ValueSerializer<Object> cached = scoped.serializerFor(rawType);
+        GeneratorSettings settings = ctxt.getGeneratorSettingsForSerializerCache();
+        boolean cacheable = (settings != null);
+        ScopedSerializers scope = cacheable ? _serializersFor(config, settings) : null;
+        PropertySerializerMap serializers;
+        if (scope != null) {
+            serializers = scope._serializers;
+            ValueSerializer<Object> cached = serializers.serializerFor(rawType);
             if (cached != null) {
                 return cached;
             }
-            serializers = scoped._serializers;
         } else {
+            serializers = PropertySerializerMap.emptyForProperties();
             cacheable = cacheable && _isStandardImplementation()
                     && _isStandardIntrospector(ctxt.getAnnotationIntrospector())
                     && _hasStandardProperty(_property);
@@ -592,11 +598,27 @@ public class JsonValueSerializer
                         ctxt.constructSpecializedType(_valueType, rawType), _property)
                 : ctxt.findContentValueSerializer(rawType, _property);
         serializer = _withIgnoreProperties(serializer, _ignoredProperties);
-        if (cacheable && ctxt.canCacheContextualSerializer()) {
-            _dynamicValueSerializers = new ScopedSerializers(config,
-                    serializers.newWith(rawType, serializer));
+        if (cacheable && (ctxt.getGeneratorSettingsForSerializerCache() == settings)) {
+            PropertySerializerMap updated = serializers.newWith(rawType, serializer);
+            if (updated != serializers) {
+                ScopedSerializers recent = _recentSerializers;
+                if (recent != scope) {
+                    _previousSerializers = recent;
+                }
+                _recentSerializers = new ScopedSerializers(config, settings, updated);
+            }
         }
         return serializer;
+    }
+
+    private ScopedSerializers _serializersFor(SerializationConfig config,
+            GeneratorSettings settings) {
+        ScopedSerializers scope = _recentSerializers;
+        if ((scope != null) && scope.matches(config, settings)) {
+            return scope;
+        }
+        scope = _previousSerializers;
+        return ((scope != null) && scope.matches(config, settings)) ? scope : null;
     }
 
     private static boolean _hasStandardProperty(BeanProperty property) {
@@ -608,24 +630,23 @@ public class JsonValueSerializer
                 && _hasStandardProperty(((JsonValueProperty) property)._enclosing);
     }
 
-    private static final class ScopedSerializers extends PropertySerializerMap {
-        private final WeakReference<SerializationConfig> _config;
+    private static final class ScopedSerializers extends WeakReference<SerializationConfig> {
+        private static final WeakReference<GeneratorSettings> DEFAULT_SETTINGS =
+                new WeakReference<>(GeneratorSettings.empty());
+
+        private final WeakReference<GeneratorSettings> _generatorSettings;
         private final PropertySerializerMap _serializers;
 
-        ScopedSerializers(SerializationConfig config, PropertySerializerMap serializers) {
-            super(false);
-            _config = new WeakReference<>(config);
+        ScopedSerializers(SerializationConfig config, GeneratorSettings settings,
+                PropertySerializerMap serializers) {
+            super(config);
+            _generatorSettings = (settings == GeneratorSettings.empty())
+                    ? DEFAULT_SETTINGS : new WeakReference<>(settings);
             _serializers = serializers;
         }
 
-        @Override
-        public ValueSerializer<Object> serializerFor(Class<?> type) {
-            return _serializers.serializerFor(type);
-        }
-
-        @Override
-        public PropertySerializerMap newWith(Class<?> type, ValueSerializer<Object> serializer) {
-            return _serializers.newWith(type, serializer);
+        boolean matches(SerializationConfig config, GeneratorSettings settings) {
+            return (get() == config) && (_generatorSettings.get() == settings);
         }
     }
 

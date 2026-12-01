@@ -102,21 +102,21 @@ class JsonValueScopedCacheTest extends DatabindTestUtil
         public DateWrapped value = new DateWrapped();
     }
 
-    static class AttributeSerializer extends ValueSerializer<Payload> {
+    static class LabelSerializer extends ValueSerializer<Payload> {
         private final Object captured;
 
-        AttributeSerializer() {
+        LabelSerializer() {
             this(null);
         }
 
-        AttributeSerializer(Object captured) {
+        LabelSerializer(Object captured) {
             this.captured = captured;
         }
 
         @Override
         public ValueSerializer<?> createContextual(SerializationContext ctxt,
                 BeanProperty property) {
-            return new AttributeSerializer(ctxt.getAttribute("label"));
+            return new LabelSerializer(ctxt.getAttribute("label"));
         }
 
         @Override
@@ -229,6 +229,21 @@ class JsonValueScopedCacheTest extends DatabindTestUtil
     }
 
     @Test
+    void reusesDelegateWithinEachFreshlyConfiguredWriter() {
+        ProbeContexts probe = new ProbeContexts(false);
+        ObjectMapper mapper = jsonMapperBuilder().serializationContexts(probe).build();
+        EmptyHolder holder = new EmptyHolder();
+        for (int i = 0; i < 3; ++i) {
+            ObjectWriter writer = mapper.writer()
+                    .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+            int before = probe.lookups.get();
+            assertEquals("{\"value\":{\"keep\":1}}", writer.writeValueAsString(holder));
+            assertTrue(probe.lookups.get() <= before + 1);
+        }
+        assertTrue(probe.lookups.get() > 0);
+    }
+
+    @Test
     void preservesTypedAndUntypedOutput() {
         ObjectMapper mapper = newJsonMapper();
         ObjectWriter plain = mapper.writerFor(Holder.class);
@@ -242,21 +257,46 @@ class JsonValueScopedCacheTest extends DatabindTestUtil
     }
 
     @Test
-    void invalidatesAcrossWriterConfigurations() {
+    void reusesDelegatesWhenAlternatingWriterConfigurations() {
         ProbeContexts probe = new ProbeContexts(false);
         ObjectMapper mapper = jsonMapperBuilder().serializationContexts(probe).build();
         ObjectWriter first = mapper.writerFor(Holder.class);
         ObjectWriter second = first.with(Locale.FRANCE);
+        Holder payload = new Holder(new Payload());
+        Holder alternate = new Holder(new Alternate());
+        String payloadJson = "{\"value\":{\"keep\":1}}";
+        String alternateJson = "{\"value\":{\"keep\":3}}";
+        for (int pass = 0; pass < 2; ++pass) {
+            assertEquals(payloadJson, first.writeValueAsString(payload));
+            assertEquals(payloadJson, second.writeValueAsString(payload));
+            assertEquals(alternateJson, first.writeValueAsString(alternate));
+            assertEquals(alternateJson, second.writeValueAsString(alternate));
+            assertEquals(4, probe.lookups.get());
+        }
+    }
+
+    @Test
+    void preservesWriterRootValueSeparatorDuringContextualization() {
+        ProbeContexts probe = new ProbeContexts(false);
+        SimpleModule module = new SimpleModule().addSerializer(Payload.class,
+                new LabelSerializer() {
+                    @Override
+                    public ValueSerializer<?> createContextual(SerializationContext ctxt,
+                            BeanProperty property) {
+                        var separator = ctxt.getRootValueSeparator(null);
+                        return new LabelSerializer((separator == null) ? "default"
+                                : separator.getValue());
+                    }
+                });
+        ObjectWriter writer = jsonMapperBuilder().addModule(module)
+                .serializationContexts(probe).build().writerFor(Holder.class);
+        ObjectWriter delimited = writer.withRootValueSeparator("|");
         Holder holder = new Holder(new Payload());
-        assertEquals("{\"value\":{\"keep\":1}}", first.writeValueAsString(holder));
-        int count = probe.lookups.get();
-        assertEquals("{\"value\":{\"keep\":1}}", second.writeValueAsString(holder));
-        assertTrue(probe.lookups.get() > count);
-        count = probe.lookups.get();
-        assertEquals("{\"value\":{\"keep\":1}}", second.writeValueAsString(holder));
-        assertEquals(count, probe.lookups.get());
-        assertEquals("{\"value\":{\"keep\":1}}", first.writeValueAsString(holder));
-        assertTrue(probe.lookups.get() > count);
+        for (int pass = 0; pass < 2; ++pass) {
+            assertEquals("{\"value\":\"default\"}", writer.writeValueAsString(holder));
+            assertEquals("{\"value\":\"|\"}", delimited.writeValueAsString(holder));
+            assertEquals(2, probe.lookups.get());
+        }
     }
 
     @Test
@@ -273,7 +313,7 @@ class JsonValueScopedCacheTest extends DatabindTestUtil
     @ValueSource(booleans = {false, true})
     void preservesCustomSerializerAttributes(boolean perCall) {
         SimpleModule module = new SimpleModule().addSerializer(Payload.class,
-                new AttributeSerializer());
+                new LabelSerializer());
         ProbeContexts probe = new ProbeContexts(perCall);
         ObjectMapper mapper = jsonMapperBuilder().addModule(module)
                 .serializationContexts(probe).build();
@@ -321,7 +361,7 @@ class JsonValueScopedCacheTest extends DatabindTestUtil
     void preservesPerCallAttributesInsideMap() {
         ProbeContexts probe = new ProbeContexts(true);
         SimpleModule module = new SimpleModule().addSerializer(Payload.class,
-                new AttributeSerializer());
+                new LabelSerializer());
         ObjectWriter writer = jsonMapperBuilder().addModule(module)
                 .serializationContexts(probe).build().writerFor(Holder.class);
         probe.calls.set(0);

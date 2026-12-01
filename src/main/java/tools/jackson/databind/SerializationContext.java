@@ -493,14 +493,18 @@ public abstract class SerializationContext
     }
 
     /**
-     * Whether contextual serializers can be reused with this call's configuration.
+     * Generator settings to pair by identity with {@link #getConfig()} when caching
+     * contextual serializers, or {@code null} if the context has per-call overrides.
      *
      * @since 3.4
      */
-    public boolean canCacheContextualSerializer() {
-        return (_attributes == _config.getAttributes())
-                && (_activeView == _config.getActiveView())
-                && ((_activeContentConverters == null) || _activeContentConverters.isEmpty());
+    public GeneratorSettings getGeneratorSettingsForSerializerCache() {
+        if ((_attributes != _config.getAttributes()) || (_activeView != _config.getActiveView())
+                || ((_activeContentConverters != null) && !_activeContentConverters.isEmpty())) {
+            return null;
+        }
+        return (_generatorConfig == GeneratorSettings.empty)
+                ? GeneratorSettings.empty() : _generatorConfig;
     }
 
     /**

@@ -274,7 +274,8 @@ public class VisibilityChecker
 
     /**
      * Sets the minimum visibility for implicit scalar constructors.
-     * The default threshold is {@link Visibility#NON_PRIVATE}.
+     * The default threshold (for the default checker) is {@link Visibility#NON_PRIVATE};
+     * passing {@link Visibility#DEFAULT} resets to that threshold.
      *
      * @see tools.jackson.databind.cfg.MapperBuilder#changeDefaultVisibility
      *

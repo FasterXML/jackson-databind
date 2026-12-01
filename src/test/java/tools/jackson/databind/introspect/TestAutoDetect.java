@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.exc.InvalidDefinitionException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -159,8 +160,9 @@ public class TestAutoDetect extends DatabindTestUtil
     @Test
     public void scalarVisibilityAllowsPrivateLongConstructor6144()
     {
-        assertThrows(JacksonException.class,
+        JacksonException e = assertThrows(JacksonException.class,
                 () -> MAPPER.readValue("2", PrivateLong6144Bean.class));
+        verifyException(e, MismatchedInputException.class, "no int/Int-argument constructor/factory");
 
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultVisibility(vc -> vc.withScalarConstructorVisibility(Visibility.ANY))

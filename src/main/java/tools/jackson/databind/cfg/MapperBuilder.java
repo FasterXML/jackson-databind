@@ -948,21 +948,10 @@ public abstract class MapperBuilder<M extends ObjectMapper,
      * (method, field, constructor) can be auto-detected or not.
      * Checker to modify is used for all POJO types for which there is no specific
      * per-type checker.
-     *<p>
-     * Implicit scalar constructors use a separate visibility setting.
-     * To include private scalar constructors:
-     *<pre>{@code
-     * JsonMapper.builder()
-     *     .changeDefaultVisibility(vc -> vc.withScalarConstructorVisibility(
-     *             JsonAutoDetect.Visibility.ANY))
-     *     .build();
-     *}</pre>
      *
      * @param handler Function that is given current default visibility checker and that
      *    needs to return either checker as is, or a new instance created using one or more of
      *    {@code withVisibility} (and similar) calls.
-     *
-     * @see VisibilityChecker#withScalarConstructorVisibility
      */
     public B changeDefaultVisibility(UnaryOperator<VisibilityChecker> handler) {
         VisibilityChecker oldV = _configOverrides.getDefaultVisibility();

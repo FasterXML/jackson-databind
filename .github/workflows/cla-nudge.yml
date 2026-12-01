@@ -1,5 +1,4 @@
-# Initial rollout: every trigger previews decisions in the Actions summary.
-# After reviewing the preview, enable live posting in a follow-up change.
+# Posts CLA requests and reminders using the shared Jackson workflow.
 name: CLA nudge
 
 on:
@@ -22,4 +21,4 @@ jobs:
     with:
       interval-days: 3
       skip-labeled-before: '2026-12-01'
-      dry-run: true
+      dry-run: false

@@ -25,9 +25,7 @@ import tools.jackson.databind.jsontype.TypeIdResolver;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.BeanPropertyWriter;
 import tools.jackson.databind.ser.BeanSerializer;
-import tools.jackson.databind.ser.UnrolledBeanSerializer;
 import tools.jackson.databind.ser.impl.PropertySerializerMap;
-import tools.jackson.databind.ser.jdk.MapSerializer;
 import tools.jackson.databind.ser.std.StdDynamicSerializer;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
@@ -268,7 +266,7 @@ public class JsonValueSerializer
             }
             // [databind#2822]: better hold on to "property", regardless. For the non-final
             //   value type the serializer is resolved dynamically at write time via
-            //   `_property` in `StdDynamicSerializer#_findAndAddDynamic`.
+            //   `_property` in `_findSerializer`.
             return withResolved(valueProp, vts, ser, _forceTypeInformation)
                     .withEmptyCheckDisabled(emptyCheckDisabled);
         }
@@ -573,75 +571,50 @@ public class JsonValueSerializer
     }
 
     protected ValueSerializer<Object> _findSerializer(SerializationContext ctxt, Object value) {
-        return _findSerializer(ctxt, value, true);
-    }
-
-    private ValueSerializer<Object> _findSerializer(SerializationContext ctxt, Object value,
-            boolean applyIgnored)
-    {
         Class<?> rawType = value.getClass();
         SerializationConfig config = ctxt.getConfig();
-        boolean cacheable = _isStandardImplementation()
-                && _isStandardIntrospector(ctxt.getAnnotationIntrospector())
-                && _hasStandardProperty(_property) && !ctxt.hasPerCallAttributes();
-        if (!cacheable) {
-            if (_valueType.hasGenericTypes()) {
-                JavaType type = ctxt.constructSpecializedType(_valueType, rawType);
-                return applyIgnored ? _findAndAddDynamic(ctxt, type,
-                        ser -> _withIgnoreProperties(ser, _ignoredProperties))
-                        : _findAndAddDynamic(ctxt, type);
-            }
-            return applyIgnored ? _findAndAddDynamic(ctxt, rawType,
-                    ser -> _withIgnoreProperties(ser, _ignoredProperties))
-                    : _findAndAddDynamic(ctxt, rawType);
-        }
+        boolean cacheable = ctxt.canCacheContextualSerializer();
         PropertySerializerMap serializers = PropertySerializerMap.emptyForProperties();
-        if ((_dynamicValueSerializers instanceof ScopedSerializers scoped)
-                && (scoped._config.get() == config) && (scoped._applyIgnored == applyIgnored)) {
+        if (cacheable && (_dynamicValueSerializers instanceof ScopedSerializers scoped)
+                && (scoped._config.get() == config)) {
             ValueSerializer<Object> cached = scoped.serializerFor(rawType);
             if (cached != null) {
                 return cached;
             }
             serializers = scoped._serializers;
+        } else {
+            cacheable = cacheable && _isStandardImplementation()
+                    && _isStandardIntrospector(ctxt.getAnnotationIntrospector())
+                    && _hasStandardProperty(_property);
         }
         ValueSerializer<Object> serializer = _valueType.hasGenericTypes()
                 ? ctxt.findContentValueSerializer(
                         ctxt.constructSpecializedType(_valueType, rawType), _property)
                 : ctxt.findContentValueSerializer(rawType, _property);
-        if (applyIgnored) {
-            serializer = _withIgnoreProperties(serializer, _ignoredProperties);
-        }
-        if ((serializer.getClass() == BeanSerializer.class)
-                || (serializer.getClass() == UnrolledBeanSerializer.class)
-                || (serializer.getClass() == MapSerializer.class)
-                || ((serializer instanceof JsonValueSerializer jsonValue)
-                        && jsonValue._isStandardImplementation())) {
-            _dynamicValueSerializers = new ScopedSerializers(config, applyIgnored,
+        serializer = _withIgnoreProperties(serializer, _ignoredProperties);
+        if (cacheable && ctxt.canCacheContextualSerializer()) {
+            _dynamicValueSerializers = new ScopedSerializers(config,
                     serializers.newWith(rawType, serializer));
-        } else {
-            _dynamicValueSerializers = serializers.newWith(rawType, serializer);
         }
         return serializer;
     }
 
     private static boolean _hasStandardProperty(BeanProperty property) {
-        if (property instanceof ResolvedJsonValueProperty) {
+        if ((property == null) || (property instanceof AccessorProperty)
+                || (property instanceof ResolvedJsonValueProperty)) {
             return true;
         }
-        return (property != null) && (property.getClass() == JsonValueProperty.class)
+        return (property.getClass() == JsonValueProperty.class)
                 && _hasStandardProperty(((JsonValueProperty) property)._enclosing);
     }
 
     private static final class ScopedSerializers extends PropertySerializerMap {
         private final WeakReference<SerializationConfig> _config;
-        private final boolean _applyIgnored;
         private final PropertySerializerMap _serializers;
 
-        ScopedSerializers(SerializationConfig config, boolean applyIgnored,
-                PropertySerializerMap serializers) {
+        ScopedSerializers(SerializationConfig config, PropertySerializerMap serializers) {
             super(false);
             _config = new WeakReference<>(config);
-            _applyIgnored = applyIgnored;
             _serializers = serializers;
         }
 
@@ -713,7 +686,7 @@ public class JsonValueSerializer
         }
         ValueSerializer<Object> ser = _valueSerializer;
         if (ser == null) {
-            ser = _findSerializer(ctxt, value, false);
+            ser = _findSerializer(ctxt, value);
         }
         // [databind#6206]: simple check for direct cycle through accessor
         //   (if written as null, no type id, same as with actual null value above)

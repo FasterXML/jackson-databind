@@ -143,7 +143,7 @@ public interface BeanProperty extends FullyNamed
      * settings such as {@code JsonIgnoreProperties.allowGetters}.
      *
      * @return Ignored names, possibly empty; callers must not modify the returned set
-     * @since 3.3
+     * @since 3.4
      */
     public default Set<String> findIgnoredForSerialization(MapperConfig<?> config) {
         AnnotationIntrospector intr = config.getAnnotationIntrospector();
@@ -157,7 +157,7 @@ public interface BeanProperty extends FullyNamed
      *
      * @return Included names, {@code null} for no restriction, or an empty set to exclude all;
      *     callers must not modify the returned set
-     * @since 3.3
+     * @since 3.4
      */
     public default Set<String> findIncludedForSerialization(MapperConfig<?> config) {
         AnnotationIntrospector intr = config.getAnnotationIntrospector();
@@ -253,11 +253,10 @@ public interface BeanProperty extends FullyNamed
         @Override
         public JsonFormat.Value findPropertyFormat(MapperConfig<?> config, Class<?> baseType) {
             JsonFormat.Value v0 = config.getDefaultPropertyFormat(baseType);
-            AnnotationIntrospector intr = config.getAnnotationIntrospector();
-            if ((intr == null) || (_member == null)) {
+            if (_member == null) {
                 return v0;
             }
-            JsonFormat.Value v = intr.findFormat(config, _member);
+            JsonFormat.Value v = config.getAnnotationIntrospector().findFormat(config, _member);
             if (v == null) {
                 return v0;
             }
@@ -268,9 +267,9 @@ public interface BeanProperty extends FullyNamed
         public JsonInclude.Value findPropertyInclusion(MapperConfig<?> config, Class<?> baseType)
         {
             JsonInclude.Value v0 = config.getDefaultInclusion(baseType, _type.getRawClass());
-            AnnotationIntrospector intr = config.getAnnotationIntrospector();
-            if ((intr != null) && (_member != null)) {
-                JsonInclude.Value v = intr.findPropertyInclusion(config, _member);
+            if (_member != null) {
+                JsonInclude.Value v = config.getAnnotationIntrospector()
+                        .findPropertyInclusion(config, _member);
                 if (v != null) {
                     v0 = v0.withOverrides(v);
                 }
@@ -306,6 +305,78 @@ public interface BeanProperty extends FullyNamed
         public void depositSchemaProperty(JsonObjectFormatVisitor objectVisitor,
                 SerializationContext ctxt) {
             throw new UnsupportedOperationException("Instances of "+getClass().getName()+" should not get visited");
+        }
+    }
+
+    /**
+     * Implementation that delegates all calls to another {@link BeanProperty}:
+     * intended as base class for implementations that only need to override
+     * some of the methods (like {@link #getType()} or {@link #getMetadata()}).
+     *
+     * @since 3.4
+     */
+    public static class Delegating implements BeanProperty
+    {
+        protected final BeanProperty _delegate;
+
+        public Delegating(BeanProperty delegate) {
+            _delegate = delegate;
+        }
+
+        @Override public String getName() { return _delegate.getName(); }
+        @Override public PropertyName getFullName() { return _delegate.getFullName(); }
+        @Override public boolean hasName(PropertyName name) { return _delegate.hasName(name); }
+        @Override public JavaType getType() { return _delegate.getType(); }
+        @Override public PropertyName getWrapperName() { return _delegate.getWrapperName(); }
+        @Override public PropertyMetadata getMetadata() { return _delegate.getMetadata(); }
+        @Override public boolean isRequired() { return _delegate.isRequired(); }
+        @Override public boolean isVirtual() { return _delegate.isVirtual(); }
+        @Override public AnnotatedMember getMember() { return _delegate.getMember(); }
+
+        @Override
+        public <A extends Annotation> A getAnnotation(Class<A> acls) {
+            return _delegate.getAnnotation(acls);
+        }
+
+        @Override
+        public <A extends Annotation> A getContextAnnotation(Class<A> acls) {
+            return _delegate.getContextAnnotation(acls);
+        }
+
+        @Override
+        public JsonFormat.Value findPropertyFormat(MapperConfig<?> config, Class<?> baseType) {
+            return _delegate.findPropertyFormat(config, baseType);
+        }
+
+        @Override
+        public JsonFormat.Value findFormatOverrides(MapperConfig<?> config) {
+            return _delegate.findFormatOverrides(config);
+        }
+
+        @Override
+        public JsonInclude.Value findPropertyInclusion(MapperConfig<?> config, Class<?> baseType) {
+            return _delegate.findPropertyInclusion(config, baseType);
+        }
+
+        @Override
+        public Set<String> findIgnoredForSerialization(MapperConfig<?> config) {
+            return _delegate.findIgnoredForSerialization(config);
+        }
+
+        @Override
+        public Set<String> findIncludedForSerialization(MapperConfig<?> config) {
+            return _delegate.findIncludedForSerialization(config);
+        }
+
+        @Override
+        public List<PropertyName> findAliases(MapperConfig<?> config) {
+            return _delegate.findAliases(config);
+        }
+
+        @Override
+        public void depositSchemaProperty(JsonObjectFormatVisitor objectVisitor,
+                SerializationContext ctxt) {
+            _delegate.depositSchemaProperty(objectVisitor, ctxt);
         }
     }
 

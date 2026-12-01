@@ -3,8 +3,6 @@ package tools.jackson.databind.ser.std;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Collection;
-import java.util.IdentityHashMap;
-import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -32,12 +30,6 @@ public abstract class StdSerializer<T>
     extends ValueSerializer<T>
     implements JsonFormatVisitable
 {
-    /**
-     * Key used for storing a lock object to prevent infinite recursion when
-     * constructing converting serializers.
-     */
-    private final static Object KEY_CONTENT_CONVERTER_LOCK = new Object();
-
     /**
      * Nominal type supported, usually declared type of
      * property for which serializer is used.
@@ -316,31 +308,17 @@ public abstract class StdSerializer<T>
     protected ValueSerializer<?> findContextualConvertingSerializer(SerializationContext ctxt,
             BeanProperty prop, ValueSerializer<?> existingSerializer)
     {
-        // 08-Dec-2016, tatu: to fix [databind#357], need to prevent recursive calls for
-        //     same property
-        @SuppressWarnings("unchecked")
-        Map<Object,Object> conversions = (Map<Object,Object>) ctxt.getAttribute(KEY_CONTENT_CONVERTER_LOCK);
-        if (conversions != null) {
-            Object lock = conversions.get(prop);
-            if (lock != null) {
-                return existingSerializer;
-            }
-        } else {
-            conversions = new IdentityHashMap<>();
-            ctxt.setAttribute(KEY_CONTENT_CONVERTER_LOCK, conversions);
+        if ((prop == null) || !ctxt.tryEnterContentConverter(prop)) {
+            return existingSerializer;
         }
-        final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-        if (_neitherNull(intr, prop)) {
-            conversions.put(prop, Boolean.TRUE);
-            try {
-                ValueSerializer<?> ser = _findConvertingContentSerializer(ctxt, intr,
-                        prop, existingSerializer);
-                if (ser != null) {
-                    return ctxt.handleSecondaryContextualization(ser, prop);
-                }
-            } finally {
-                conversions.remove(prop);
+        try {
+            ValueSerializer<?> ser = _findConvertingContentSerializer(ctxt,
+                    ctxt.getAnnotationIntrospector(), prop, existingSerializer);
+            if (ser != null) {
+                return ctxt.handleSecondaryContextualization(ser, prop);
             }
+        } finally {
+            ctxt.exitContentConverter(prop);
         }
         return existingSerializer;
     }

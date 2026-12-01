@@ -1,9 +1,12 @@
 package tools.jackson.databind;
 
 import java.text.DateFormat;
+import java.util.Collections;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TimeZone;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -112,6 +115,8 @@ public abstract class SerializationContext
      * blueprints) and therefore not shared across threads.
      */
     protected Class<?> _activeView;
+
+    private Set<BeanProperty> _activeContentConverters;
 
     /*
     /**********************************************************************
@@ -488,12 +493,35 @@ public abstract class SerializationContext
     }
 
     /**
-     * Whether attributes have been changed for this serialization call.
+     * Whether contextual serializers can be reused with this call's configuration.
      *
-     * @since 3.3
+     * @since 3.4
      */
-    public boolean hasPerCallAttributes() {
-        return _attributes != _config.getAttributes();
+    public boolean canCacheContextualSerializer() {
+        return (_attributes == _config.getAttributes())
+                && (_activeView == _config.getActiveView())
+                && ((_activeContentConverters == null) || _activeContentConverters.isEmpty());
+    }
+
+    /**
+     * Start contextualizing a content converter, rejecting recursion for the same property.
+     *
+     * @since 3.4
+     */
+    public boolean tryEnterContentConverter(BeanProperty property) {
+        if (_activeContentConverters == null) {
+            _activeContentConverters = Collections.newSetFromMap(new IdentityHashMap<>());
+        }
+        return _activeContentConverters.add(property);
+    }
+
+    /**
+     * Release a successful {@link #tryEnterContentConverter} after contextualization.
+     *
+     * @since 3.4
+     */
+    public void exitContentConverter(BeanProperty property) {
+        _activeContentConverters.remove(property);
     }
 
     @Override
@@ -925,6 +953,16 @@ public abstract class SerializationContext
         // 16-Mar-2018, tatu: Used to have "default key serializer" in 2.x; dropped to let/make
         //    custom code use Module interface or similar to provide key serializers
         ValueSerializer<Object> ser = _serializerFactory.createKeySerializer(this, keyType);
+        // [databind#6326]: fail with a clear message instead of NPE if a (custom)
+        // factory returns `null`
+        if (ser == null) {
+            return reportBadDefinition(keyType, String.format(
+                    "`SerializerFactory` (%s) returned `null` key serializer for type %s"
+                    +" (possibly due to a registered `ValueSerializerModifier.modifyKeySerializer()`"
+                    +" returning `null`)",
+                    ClassUtil.classNameOf(_serializerFactory),
+                    ClassUtil.getTypeDescription(keyType)));
+        }
         // _handleContextualResolvable(ser, property):
         ser.resolve(this);
         return handleSecondaryContextualization(ser, property);

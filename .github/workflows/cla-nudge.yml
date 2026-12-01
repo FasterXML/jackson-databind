@@ -20,5 +20,4 @@ jobs:
     uses: FasterXML/jackson/.github/workflows/cla-nudge.yml@9a0df2fd929fe99d3d8229a9dd6b5da654f6a7c5
     with:
       interval-days: 3
-      skip-labeled-before: '2026-12-01'
       dry-run: false

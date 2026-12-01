@@ -206,6 +206,13 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
         final DateTimeFormatter format = _formatter;
         try {
             if (format == DEFAULT_FORMATTER) {
+                // Fast path for the common, valid cases: `DateTimeFormatter` is
+                // general-purpose and slow. Anything it does not recognize
+                // is left for the formatter to handle (or reject).
+                LocalTime result = _parseIsoLocalTime(string);
+                if (result != null) {
+                    return result;
+                }
                 if (string.contains("T")) {
                     return LocalTime.parse(string, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
                 }
@@ -214,5 +221,63 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
         } catch (DateTimeException e) {
             return _handleDateTimeFormatException(ctxt, e, format, string);
         }
+    }
+
+    /**
+     * Optimized parser for the subset of {@link DateTimeFormatter#ISO_LOCAL_TIME}
+     * that covers typical valid input: {@code HH:mm}, {@code HH:mm:ss} and
+     * {@code HH:mm:ss.f} with 1 to 9 fraction digits.
+     *
+     * @return Parsed time, or {@code null} if input is not in one of the supported
+     *    forms (in which case caller needs to use the regular formatter)
+     */
+    private static LocalTime _parseIsoLocalTime(String str)
+    {
+        final int len = str.length();
+        if ((len != 5) && (len != 8) && ((len < 10) || (len > 18))) {
+            return null;
+        }
+        final int hour = _parse2Digits(str, 0);
+        final int minute = _parse2Digits(str, 3);
+        if ((hour < 0) || (hour > 23) || (minute < 0) || (minute > 59)
+                || (str.charAt(2) != ':')) {
+            return null;
+        }
+        if (len == 5) {
+            return LocalTime.of(hour, minute);
+        }
+        final int second = _parse2Digits(str, 6);
+        if ((second < 0) || (second > 59) || (str.charAt(5) != ':')) {
+            return null;
+        }
+        if (len == 8) {
+            return LocalTime.of(hour, minute, second);
+        }
+        if (str.charAt(8) != '.') {
+            return null;
+        }
+        int nanos = 0;
+        for (int i = 9; i < len; ++i) {
+            final int d = str.charAt(i) - '0';
+            if ((d < 0) || (d > 9)) {
+                return null;
+            }
+            nanos = (nanos * 10) + d;
+        }
+        for (int i = len; i < 18; ++i) {
+            nanos *= 10;
+        }
+        return LocalTime.of(hour, minute, second, nanos);
+    }
+
+    // @return Value of the 2 digits at given offset, or -1 if they are not ASCII digits
+    private static int _parse2Digits(String str, int offset)
+    {
+        final int d1 = str.charAt(offset) - '0';
+        final int d2 = str.charAt(offset + 1) - '0';
+        if ((d1 < 0) || (d1 > 9) || (d2 < 0) || (d2 > 9)) {
+            return -1;
+        }
+        return (d1 * 10) + d2;
     }
 }

@@ -2185,3 +2185,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 @nu11Po1nter1
  * Fixed #6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
   [2.24.0]
+
+@Mengxi-Xu
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  (2.18.13)

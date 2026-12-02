@@ -2190,3 +2190,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported, fixed #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for
    integral values outside of `int` range
   [2.24.0]
+
+@Mengxi-Xu
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  (2.18.13)

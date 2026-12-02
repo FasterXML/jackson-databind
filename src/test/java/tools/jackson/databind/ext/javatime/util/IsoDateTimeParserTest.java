@@ -133,6 +133,9 @@ public class IsoDateTimeParserTest
         final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("u-MM");
         _verify(List.of("0000-01", "0001-12", "1970-01", "2026-12", "9999-06"),
                 IsoDateTimeParser::parseYearMonth, s -> YearMonth.parse(s, formatter));
+        // and one that `YearMonthKeyDeserializer` uses
+        _verify(List.of("0000-01", "0001-12", "1970-01", "2026-12", "9999-06"),
+                IsoDateTimeParser::parseYearMonth, YearMonth::parse);
     }
 
     @Test

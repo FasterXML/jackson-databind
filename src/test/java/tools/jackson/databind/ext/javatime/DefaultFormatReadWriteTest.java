@@ -2,6 +2,7 @@ package tools.jackson.databind.ext.javatime;
 
 import java.time.*;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
@@ -199,6 +200,50 @@ public class DefaultFormatReadWriteTest extends DateTimeTestBase
             assertEquals(value, MAPPER.readValue(json, Period.class));
         }
         assertEquals(Period.ofDays(14), MAPPER.readValue(q("P2W"), Period.class));
+    }
+
+    // Map keys are read with the same optimized handling
+    @Test
+    public void asMapKeys() throws Exception
+    {
+        final ZoneOffset offset = ZoneOffset.ofHours(1);
+        final ZoneId zone = ZoneId.of("Europe/Dublin");
+        for (LocalDateTime dt : DATE_TIMES) {
+            _verifyKey(dt.toLocalTime(), LocalTime.class);
+            _verifyKey(dt.toLocalDate(), LocalDate.class);
+            _verifyKey(dt, LocalDateTime.class);
+            _verifyKey(OffsetTime.of(dt.toLocalTime(), offset), OffsetTime.class);
+            _verifyKey(OffsetDateTime.of(dt, offset), OffsetDateTime.class);
+            _verifyKey(OffsetDateTime.of(dt, ZoneOffset.UTC), OffsetDateTime.class);
+            // Zone id is not written for keys, but is accepted
+            ZonedDateTime zoned = ZonedDateTime.of(dt, zone);
+            String zonedStr = zoned.format(DateTimeFormatter.ISO_ZONED_DATE_TIME);
+            Map<ZonedDateTime, String> zonedResult = MAPPER.readValue(
+                    "{" + q(zonedStr) + ":\"value\"}",
+                    MAPPER.getTypeFactory().constructMapType(Map.class, ZonedDateTime.class, String.class));
+            assertEquals(Map.of(ZonedDateTime.parse(zonedStr), "value"), zonedResult);
+            _verifyKey(ZonedDateTime.of(dt, offset), ZonedDateTime.class);
+            _verifyKey(dt.toInstant(ZoneOffset.UTC), Instant.class);
+            if (dt.getYear() <= 9999) { // sign for 5-digit years is not accepted
+                _verifyKey(YearMonth.from(dt), YearMonth.class);
+            }
+            _verifyKey(MonthDay.from(dt), MonthDay.class);
+        }
+        for (Duration value : new Duration[] { Duration.ZERO, Duration.ofMillis(1500),
+                Duration.ofSeconds(201209663, 123_456_789), Duration.ofSeconds(-90) }) {
+            _verifyKey(value, Duration.class);
+        }
+        for (Period value : new Period[] { Period.ZERO, Period.of(1, 2, 3), Period.ofYears(-1) }) {
+            _verifyKey(value, Period.class);
+        }
+    }
+
+    private <T> void _verifyKey(T key, Class<T> keyType) throws Exception
+    {
+        final String json = MAPPER.writeValueAsString(Map.of(key, "value"));
+        final Map<T, String> result = MAPPER.readValue(json,
+                MAPPER.getTypeFactory().constructMapType(Map.class, keyType, String.class));
+        assertEquals(Map.of(key, "value"), result, "JSON: " + json);
     }
 
     private static String unq(String json) {

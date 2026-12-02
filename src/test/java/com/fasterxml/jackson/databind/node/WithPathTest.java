@@ -547,6 +547,26 @@ public class WithPathTest extends DatabindTestUtil
         assertTrue(leaf2 == root2.withArray(ptr2));
     }
 
+    // [databind#6515]: failure message must refer to array element (not property)
+    @Test
+    public void withObjectReplaceFailureMessage() throws Exception
+    {
+        JsonNode root = MAPPER.readTree("{\"a\":[1, 2]}");
+        try {
+            root.withObject(JsonPointer.compile("/a/1/x"));
+            fail("Should not pass");
+        } catch (UnsupportedOperationException e) {
+            verifyException(e, "Cannot replace `JsonNode` of type ");
+            verifyException(e, "for array element #1 in JSON Pointer \"/a/1/x\"");
+        }
+        try {
+            root.withArray(JsonPointer.compile("/a/x"));
+            fail("Should not pass");
+        } catch (UnsupportedOperationException e) {
+            verifyException(e, "for property \"a\" in JSON Pointer \"/a/x\"");
+        }
+    }
+
     // Overrides by `ObjectNode` sub-classes must still be called, also for
     // nodes other than the one `withObject()` is called on
     @Test

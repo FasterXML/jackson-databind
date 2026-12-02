@@ -99,23 +99,7 @@ public class ArrayNode
             JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex)
     {
-        if (currentPtr.matches()) {
-            // Cannot return, not an ObjectNode so:
-            return null;
-        }
-        JsonNode n = _at(currentPtr);
-        // If there's a path, follow it
-        if ((n != null) && (n instanceof BaseJsonNode)) {
-            ObjectNode found = ((BaseJsonNode) n)._withObject(origPtr, currentPtr.tail(),
-                    overwriteMode, preferIndex);
-            if (found != null) {
-                return found;
-            }
-            // Ok no; must replace if allowed to
-            _withXxxVerifyReplace(origPtr, currentPtr, overwriteMode, preferIndex, n);
-        }
-        // Either way; must replace or add a new property
-        return _withObjectAddTailElement(currentPtr, preferIndex);
+        return (ObjectNode) _withXxx(origPtr, currentPtr, overwriteMode, preferIndex, false);
     }
 
     @Override
@@ -123,75 +107,27 @@ public class ArrayNode
             JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex)
     {
-        if (currentPtr.matches()) {
-            return this;
-        }
-        JsonNode n = _at(currentPtr);
-        // If there's a path, follow it
-        if ((n != null) && (n instanceof BaseJsonNode)) {
-            ArrayNode found = ((BaseJsonNode) n)._withArray(origPtr, currentPtr.tail(),
-                    overwriteMode, preferIndex);
-            if (found != null) {
-                return found;
-            }
-            // Ok no; must replace if allowed to
-            _withXxxVerifyReplace(origPtr, currentPtr, overwriteMode, preferIndex, n);
-        }
-        // Either way; must replace or add a new property
-        return _withArrayAddTailElement(currentPtr, preferIndex);
+        return (ArrayNode) _withXxx(origPtr, currentPtr, overwriteMode, preferIndex, true);
     }
 
+    /**
+     * @deprecated Since 2.24 not used by Jackson itself (no longer called
+     *   when constructing path for {@code withObject()}/{@code withArray()})
+     */
+    @Deprecated // since 2.24
     protected ObjectNode _withObjectAddTailElement(JsonPointer tail, boolean preferIndex)
     {
-        final int index = tail.getMatchingIndex();
-        if (index < 0) {
-            return null;
-        }
-
-        tail = tail.tail();
-
-        // First: did we complete traversal? If so, easy, we got our result
-        if (tail.matches()) {
-            ObjectNode result = this.objectNode();
-            _withXxxSetArrayElement(index, result);
-            return result;
-        }
-
-        // Otherwise, do we want Array or Object
-        if (preferIndex && tail.mayMatchElement()) { // array!
-            ArrayNode next = this.arrayNode();
-            _withXxxSetArrayElement(index, next);
-            return next._withObjectAddTailElement(tail, preferIndex);
-        }
-        ObjectNode next = this.objectNode();
-        _withXxxSetArrayElement(index, next);
-        return next._withObjectAddTailProperty(tail, preferIndex);
+        return (ObjectNode) _withXxxAddTail(tail, preferIndex, false);
     }
 
+    /**
+     * @deprecated Since 2.24 not used by Jackson itself (no longer called
+     *   when constructing path for {@code withObject()}/{@code withArray()})
+     */
+    @Deprecated // since 2.24
     protected ArrayNode _withArrayAddTailElement(JsonPointer tail, boolean preferIndex)
     {
-        final int index = tail.getMatchingIndex();
-        if (index < 0) {
-            return null;
-        }
-        tail = tail.tail();
-
-        // First: did we complete traversal? If so, easy, we got our result
-        if (tail.matches()) {
-            ArrayNode result = this.arrayNode();
-            _withXxxSetArrayElement(index, result);
-            return result;
-        }
-
-        // Otherwise, do we want Array or Object
-        if (preferIndex && tail.mayMatchElement()) { // array!
-            ArrayNode next = this.arrayNode();
-            _withXxxSetArrayElement(index, next);
-            return next._withArrayAddTailElement(tail, preferIndex);
-        }
-        ObjectNode next = this.objectNode();
-        _withXxxSetArrayElement(index, next);
-        return next._withArrayAddTailProperty(tail, preferIndex);
+        return (ArrayNode) _withXxxAddTail(tail, preferIndex, true);
     }
 
     protected void _withXxxSetArrayElement(int index, JsonNode value) {

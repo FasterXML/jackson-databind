@@ -22,6 +22,9 @@ Project: jackson-databind
 #6463: `TypeFactory.constructSpecializedType()` throws `IndexOutOfBoundsException`
   for a raw nested type argument in the subtype's supertype
  (reported, fixed by @Marti2203)
+#6515: `JsonNode.at(JsonPointer)` fails with `StackOverflowError` for very deep
+  pointers
+ (fix by @pjfanning)
 
 2.23.1 (not yet released)
 

@@ -177,4 +177,64 @@ public class UUIDDeserializationTest
         bb.putLong(uuid.getLeastSignificantBits());
         return bb.array();
     }
+
+    // Standard representation is decoded directly from parser's buffer when possible:
+    // results must be the same for all kinds of sources
+    @Test
+    void uuidsFromDifferentSources() throws Exception
+    {
+        final UUID[] exp = new UUID[200];
+        final java.util.Random rnd = new java.util.Random(4394);
+        final StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < exp.length; ++i) {
+            exp[i] = switch (i) {
+                case 0 -> new UUID(0L, 0L);
+                case 1 -> new UUID(-1L, -1L);
+                case 2 -> new UUID(Long.MIN_VALUE, Long.MAX_VALUE);
+                case 3 -> new UUID(Long.MAX_VALUE, Long.MIN_VALUE);
+                default -> new UUID(rnd.nextLong(), rnd.nextLong());
+            };
+            if (i > 0) {
+                sb.append(',');
+            }
+            // mix of lower- and upper-case
+            String str = exp[i].toString();
+            sb.append('"').append(((i & 1) == 0) ? str : str.toUpperCase()).append('"');
+        }
+        final String json = sb.append(']').toString();
+
+        assertArrayEquals(exp, MAPPER.readValue(json, UUID[].class));
+        assertArrayEquals(exp, MAPPER.readValue(json.getBytes("UTF-8"), UUID[].class));
+        // no access to buffer when reading from a tree
+        assertArrayEquals(exp, MAPPER.treeToValue(MAPPER.readTree(json), UUID[].class));
+        // nor is one used for values with surrounding white space
+        assertArrayEquals(exp, MAPPER.readValue(json.replace("\",", " \","), UUID[].class));
+    }
+
+    // Invalid 36-char values must be reported same way regardless of source
+    @Test
+    void invalidUUIDsFromDifferentSources() throws Exception
+    {
+        final String valid = TEST_UUID.toString();
+        for (int i = 0; i < valid.length(); ++i) {
+            // replacing hyphen with digit, digit with hyphen or non-hex character
+            for (char c : new char[] { (valid.charAt(i) == '-') ? '0' : '-', 'g', '\u00e9' }) {
+                final String json = q(valid.substring(0, i) + c + valid.substring(i + 1));
+                final String msg = _failureMessage(() -> MAPPER.readValue(json, UUID.class));
+                assertEquals(msg, _failureMessage(() ->
+                        MAPPER.treeToValue(MAPPER.readTree(json), UUID.class)), "JSON: " + json);
+            }
+        }
+    }
+
+    private static String _failureMessage(java.util.concurrent.Callable<?> call) throws Exception
+    {
+        try {
+            Object result = call.call();
+            return fail("Should not pass, got: " + result);
+        } catch (InvalidFormatException e) {
+            // without location, which differs between sources
+            return e.getOriginalMessage();
+        }
+    }
 }

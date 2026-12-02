@@ -222,15 +222,15 @@ public class JsonValueSerializer
         }
         // [databind#5380]: may need to honor inclusion configured for value type
         final boolean emptyCheckDisabled = _isEmptyCheckDisabled(ctxt, property);
+        // [databind#4762]: contextualize the value serializer with a property that
+        //   wraps the enclosing one ([databind#6519]) but adds configuration of the
+        //   `@JsonValue` accessor (notably `@JsonInclude`/`@JsonFormat`) underneath it,
+        //   so enclosing property still takes precedence ([databind#2822]).
+        //   See `JsonValueProperty` for details.
+        // [databind#6517]: applies to explicitly configured value serializer as well
+        final BeanProperty valueProp = _accessorProperty(property);
         ValueSerializer<?> ser = _valueSerializer;
         if (ser == null) {
-            // [databind#4762]: contextualize the value serializer with a property that
-            //   wraps the enclosing one ([databind#6519]) but adds configuration of the
-            //   `@JsonValue` accessor (notably `@JsonInclude`/`@JsonFormat`) underneath it,
-            //   so enclosing property still takes precedence ([databind#2822]).
-            //   See `JsonValueProperty` for details.
-            BeanProperty valueProp = _accessorProperty(property);
-
             // Can only assign serializer statically if the declared type is final:
             // if not, we don't really know the actual type until we get the instance.
 
@@ -260,8 +260,8 @@ public class JsonValueSerializer
                     .withEmptyCheckDisabled(emptyCheckDisabled);
         }
         // 05-Sep-2013, tatu: I _think_ this can be considered a primary property...
-        ser = ctxt.handlePrimaryContextualization(ser, property);
-        return withResolved(property, vts, ser, _forceTypeInformation)
+        ser = ctxt.handlePrimaryContextualization(ser, valueProp);
+        return withResolved(valueProp, vts, ser, _forceTypeInformation)
                 .withEmptyCheckDisabled(emptyCheckDisabled);
     }
 

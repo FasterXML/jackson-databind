@@ -77,6 +77,8 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
      * @return {@link ObjectNode} (if {@code wantArray} is {@code false}) or
      *    {@link ArrayNode} (if {@code true}) matching {@code currentPtr},
      *    or {@code null} if this node cannot contain one (caller to replace)
+     *
+     * @since 2.24
      */
     final ContainerNode<?> _withXxx(JsonPointer origPtr, JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex, boolean wantArray)
@@ -86,34 +88,31 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
         BaseJsonNode curr = this;
         JsonPointer ptr = currentPtr;
         ContainerNode<?> result;
-        // (note: `this` is always handled here, as we are called from its method)
-        boolean first = true;
 
         while (true) {
-            if (first || _isPlainContainer(curr)) {
-                final ContainerNode<?> cn = (ContainerNode<?>) curr;
-                if (ptr.matches()) {
-                    result = (cn.isArray() == wantArray) ? cn : null;
-                    break;
-                }
-                // If there's a path, follow it
-                JsonNode n = cn._at(ptr);
-                if (n instanceof BaseJsonNode) {
-                    parent = cn;
-                    parentPtr = ptr;
-                    curr = (BaseJsonNode) n;
-                    ptr = ptr.tail();
-                    first = false;
-                    continue;
-                }
-                // If not, construct it
-                result = _dispatchAddTail(cn, ptr, preferIndex, wantArray);
-            } else { // non-containers, sub-classes: call (possibly overridden) method
+            // Non-containers, sub-classes: call (possibly overridden) method; but
+            // not for `this` (first node), as we are called from its method
+            if ((parent != null) && !_isPlainContainer(curr)) {
                 result = wantArray
                         ? curr._withArray(origPtr, ptr, overwriteMode, preferIndex)
                         : curr._withObject(origPtr, ptr, overwriteMode, preferIndex);
+                break;
             }
-            break;
+            final ContainerNode<?> cn = (ContainerNode<?>) curr;
+            if (ptr.matches()) {
+                result = (cn.isArray() == wantArray) ? cn : null;
+                break;
+            }
+            // If there's no path, construct it; otherwise follow it
+            final JsonNode n = cn._at(ptr);
+            if (!(n instanceof BaseJsonNode)) {
+                result = _dispatchAddTail(cn, ptr, preferIndex, wantArray);
+                break;
+            }
+            parent = cn;
+            parentPtr = ptr;
+            curr = (BaseJsonNode) n;
+            ptr = ptr.tail();
         }
         if ((result == null) && (parent != null)) {
             // Could not use the node at path: must replace it, if allowed to
@@ -132,16 +131,14 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
      * @return Last {@link ObjectNode} (if {@code wantArray} is {@code false}) or
      *    {@link ArrayNode} (if {@code true}) constructed; or {@code null}
      *    if the first segment cannot be used with this {@link ArrayNode}
+     *
+     * @since 2.24
      */
     final ContainerNode<?> _withXxxAddTail(JsonPointer tail, boolean preferIndex,
             boolean wantArray)
     {
         ContainerNode<?> curr = this;
         while (true) {
-            // Sub-classes may override construction: if so, delegate
-            if ((curr != this) && !_isPlainContainer(curr)) {
-                return _dispatchAddTail(curr, tail, preferIndex, wantArray);
-            }
             final JsonPointer next = tail.tail();
             final boolean last = next.matches();
             // Do we want Array or Object
@@ -164,6 +161,10 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
             // Did we complete traversal? If so, we got our result
             if (last) {
                 return child;
+            }
+            // Sub-classes may override construction: if so, delegate
+            if (!_isPlainContainer(child)) {
+                return _dispatchAddTail(child, next, preferIndex, wantArray);
             }
             curr = child;
             tail = next;

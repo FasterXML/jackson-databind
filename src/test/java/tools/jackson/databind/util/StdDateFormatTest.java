@@ -178,4 +178,158 @@ public class StdDateFormatTest extends DatabindTestUtil
         assertFalse(f.testLooksLikeISO8601("20250305"));
         assertEquals(20250305L, f.parse("20250305").getTime());
     }
+
+    /*
+    /**********************************************************************
+    /* Tests for optimized handling (no regular expressions, `Calendar`)
+    /**********************************************************************
+     */
+
+    // Variant that only uses the regular (non-optimized) parsing
+    @SuppressWarnings("serial")
+    static class RegularParsingDateFormat extends StdDateFormat
+    {
+        public RegularParsingDateFormat(TimeZone tz, Boolean lenient) {
+            super(tz, DEFAULT_LOCALE, lenient, true, true);
+        }
+
+        @Override
+        protected Date parseAsISO8601(String dateStr, java.text.ParsePosition pos)
+            throws java.text.ParseException
+        {
+            try {
+                return _parseAsISO8601(dateStr, pos);
+            } catch (IllegalArgumentException e) {
+                throw new java.text.ParseException("Cannot parse date \"%s\", problem: %s".formatted(
+                        dateStr, e.getMessage()), pos.getErrorIndex());
+            }
+        }
+    }
+
+    // Optimized parsing must give same results as regular one, for valid input and
+    // for (mostly invalid) variations of it
+    @Test
+    public void optimizedParsingSameAsRegular() throws Exception
+    {
+        final String[] dates = { "1583-01-01", "1970-01-01", "1999-12-31", "2000-02-29",
+                "2023-02-28", "2024-02-29", "2026-12-02", "9999-12-31",
+                // not handled by optimized parsing:
+                "1582-10-04", "1582-10-15", "1400-02-29", "0001-01-01", "+10000-01-01",
+                "-0044-03-15", "2023-02-29", "2024-04-31", "2024-13-01", "2024-00-10" };
+        final String[] times = { "", "T00:00", "T23:59", "T10:15:30", "T23:59:59",
+                "T10:15:30.1", "T10:15:30.12", "T10:15:30.123", "T10:15:30.1234",
+                "T10:15:30.123456789", "T10:15:30.999", "T10:15:30.000",
+                // not handled by optimized parsing:
+                "T10:15.5", "T24:00:00", "T10:60:00", "T10:15:60", "T10:15:30.1234567890" };
+        final String[] offsets = { "", "Z", "+00:00", "-00:00", "+01:00", "-09:30", "+0530",
+                "-0800", "+12", "-05", "+12:59", "-12:59",
+                // not handled by optimized parsing:
+                "+13:00", "-14:00", "+23:59", "+1" };
+        final String mutationChars = "0129:-+.TZ ,a";
+
+        for (TimeZone tz : new TimeZone[] { null, TimeZone.getTimeZone("UTC"),
+                TimeZone.getTimeZone("America/New_York"), TimeZone.getTimeZone("Asia/Kolkata") }) {
+            for (Boolean lenient : new Boolean[] { null, Boolean.TRUE, Boolean.FALSE }) {
+                final StdDateFormat optimized = new StdDateFormat(tz, StdDateFormat.DEFAULT_LOCALE,
+                        lenient, true, true);
+                final StdDateFormat regular = new RegularParsingDateFormat(tz, lenient);
+                for (String date : dates) {
+                    for (String time : times) {
+                        for (String offset : offsets) {
+                            if (time.isEmpty() && !offset.isEmpty()) {
+                                continue;
+                            }
+                            final String str = date + time + offset;
+                            _verifySameParsing(optimized, regular, str);
+                            // variations only for some of combinations, to limit time taken
+                            if ((lenient != null) || (tz == null) || (tz.getRawOffset() > 0)
+                                    || (str.hashCode() % 53) != 0) {
+                                continue;
+                            }
+                            for (int i = 0; i <= str.length(); ++i) {
+                                final String prefix = str.substring(0, i);
+                                final String suffix = str.substring(i);
+                                if (i < str.length()) {
+                                    _verifySameParsing(optimized, regular, prefix + suffix.substring(1));
+                                }
+                                for (int j = 0; j < mutationChars.length(); ++j) {
+                                    final char c = mutationChars.charAt(j);
+                                    _verifySameParsing(optimized, regular, prefix + c + suffix);
+                                    if (i < str.length()) {
+                                        _verifySameParsing(optimized, regular,
+                                                prefix + c + suffix.substring(1));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void _verifySameParsing(StdDateFormat optimized, StdDateFormat regular, String str)
+    {
+        Object exp;
+        try {
+            exp = regular.parse(str);
+        } catch (Exception e) {
+            exp = e.getClass().getName() + ": " + e.getMessage();
+        }
+        Object actual;
+        try {
+            actual = optimized.parse(str);
+        } catch (Exception e) {
+            actual = e.getClass().getName() + ": " + e.getMessage();
+        }
+        assertEquals(exp, actual, "Input: '" + str + "', format: " + optimized);
+    }
+
+    // Optimized formatting must give same results as `SimpleDateFormat` (for
+    // range of years in which latter produces ISO-8601 compliant output)
+    @Test
+    public void optimizedFormattingSameAsSimpleDateFormat() throws Exception
+    {
+        final long[] timestamps = new long[2000];
+        final java.util.Random rnd = new java.util.Random(6516);
+        // Range with 4-digit years in Gregorian calendar, for all timezones used
+        final long min = -12_219_292_800_000L + 172_800_000L; // 1582-10-17T00:00:00Z
+        final long max = 253_402_300_799_999L - 172_800_000L; // 9999-12-29T23:59:59.999Z
+        int ix = 0;
+        for (long ts : new long[] { 0L, 1L, -1L, 999L, 1000L, -1000L, 86_399_999L, 86_400_000L,
+                -86_400_000L, min, min + 1, max, max - 1,
+                -12_212_553_600_000L, // 1583-01-01T00:00:00Z
+                -12_212_553_600_001L, 951_782_400_000L, // 2000-02-29
+                1_711_848_600_000L, 1_729_989_000_000L // close to DST changes
+        }) {
+            timestamps[ix++] = ts;
+        }
+        while (ix < timestamps.length) {
+            timestamps[ix++] = min + Math.floorMod(rnd.nextLong(), max - min);
+        }
+        for (String tzId : new String[] { "UTC", "Europe/Dublin", "America/New_York",
+                "Asia/Kolkata", "Australia/Lord_Howe", "Pacific/Kiritimati", "GMT-11:30" }) {
+            final TimeZone tz = TimeZone.getTimeZone(tzId);
+            final StdDateFormat std = new StdDateFormat().withTimeZone(tz);
+            final StdDateFormat stdNoColon = std.withColonInTimeZone(false);
+            final java.text.SimpleDateFormat exp = new java.text.SimpleDateFormat(
+                    "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US);
+            exp.setTimeZone(tz);
+            final java.text.SimpleDateFormat expNoColon = new java.text.SimpleDateFormat(
+                    "yyyy-MM-dd'T'HH:mm:ss.SSSXX", Locale.US);
+            expNoColon.setTimeZone(tz);
+            for (long ts : timestamps) {
+                final Date date = new Date(ts);
+                assertEquals(exp.format(date), std.format(date),
+                        "Timestamp: " + ts + ", timezone: " + tzId);
+                assertEquals(expNoColon.format(date), stdNoColon.format(date),
+                        "Timestamp: " + ts + ", timezone: " + tzId);
+                // and should be able to read back as well (unless offset has seconds,
+                // which are not written)
+                if ((tz.getOffset(ts) % 60_000) == 0) {
+                    assertEquals(date, std.parse(std.format(date)));
+                }
+            }
+        }
+    }
 }

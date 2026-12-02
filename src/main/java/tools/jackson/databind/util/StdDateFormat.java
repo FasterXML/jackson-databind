@@ -5,6 +5,8 @@ import java.text.FieldPosition;
 import java.text.ParseException;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +36,22 @@ import tools.jackson.core.io.NumberInput;
 public class StdDateFormat
     extends DateFormat
 {
+    private final static long MILLIS_PER_DAY = 24 * 60 * 60 * 1000L;
+
+    // Optimized handling (which does not use `Calendar`) is only used for years
+    // 1583 to 9999: that is, after Gregorian calendar cut-over, and 4 digits
+
+    private final static int MIN_OPTIMIZED_YEAR = 1583;
+
+    private final static long MIN_OPTIMIZED_TIMESTAMP =
+            LocalDate.of(MIN_OPTIMIZED_YEAR, 1, 1).toEpochDay() * MILLIS_PER_DAY;
+
+    private final static long MAX_OPTIMIZED_TIMESTAMP =
+            (LocalDate.of(9999, 12, 31).toEpochDay() + 1) * MILLIS_PER_DAY - 1;
+
+    // Marker used by optimized parsing to indicate input was not handled
+    private final static long NOT_PARSED = Long.MIN_VALUE;
+
     protected final static String PATTERN_PLAIN_STR = "\\d\\d\\d\\d[-]\\d\\d[-]\\d\\d";
 
     protected final static Pattern PATTERN_PLAIN = Pattern.compile(PATTERN_PLAIN_STR);
@@ -435,6 +453,16 @@ public class StdDateFormat
     protected void _format(TimeZone tz, Locale loc, Date date,
             StringBuffer buffer)
     {
+        // Optimized handling for the common case: use of `Calendar` is slow
+        final long timestamp = date.getTime();
+        int offset = tz.getOffset(timestamp);
+        final long localTimestamp = timestamp + offset;
+        if ((localTimestamp >= MIN_OPTIMIZED_TIMESTAMP) && (localTimestamp <= MAX_OPTIMIZED_TIMESTAMP)) {
+            _formatLocalDateTime(localTimestamp, buffer);
+            _formatOffset(buffer, offset);
+            return;
+        }
+
         Calendar cal = _getCalendar(tz);
         cal.setTime(date);
         // [databind#2167]: handle range beyond [1, 9999]
@@ -467,7 +495,11 @@ public class StdDateFormat
         buffer.append('.');
         pad3(buffer, cal.get(Calendar.MILLISECOND));
 
-        int offset = tz.getOffset(cal.getTimeInMillis());
+        _formatOffset(buffer, tz.getOffset(cal.getTimeInMillis()));
+    }
+
+    private void _formatOffset(StringBuffer buffer, int offset)
+    {
         if (offset != 0) {
             _appendOffset(buffer, offset);
         } else {
@@ -480,6 +512,44 @@ public class StdDateFormat
                 _appendOffset(buffer, 0);
             }
         }
+    }
+
+    /**
+     * Optimized alternative to use of {@link Calendar} for writing date and time
+     * (but not offset), for timestamps in range where calculation is simple.
+     *
+     * @param localTimestamp Timestamp to write, with timezone offset already added
+     */
+    private static void _formatLocalDateTime(long localTimestamp, StringBuffer buffer)
+    {
+        final LocalDate date = LocalDate.ofEpochDay(Math.floorDiv(localTimestamp, MILLIS_PER_DAY));
+        int msecs = (int) Math.floorMod(localTimestamp, MILLIS_PER_DAY);
+        final char[] buf = new char[23]; // "yyyy-MM-ddTHH:mm:ss.SSS"
+        final int year = date.getYear();
+        _write2D(buf, 0, year / 100);
+        _write2D(buf, 2, year % 100);
+        buf[4] = '-';
+        _write2D(buf, 5, date.getMonthValue());
+        buf[7] = '-';
+        _write2D(buf, 8, date.getDayOfMonth());
+        buf[10] = 'T';
+        _write2D(buf, 11, msecs / 3_600_000);
+        buf[13] = ':';
+        msecs %= 3_600_000;
+        _write2D(buf, 14, msecs / 60_000);
+        buf[16] = ':';
+        msecs %= 60_000;
+        _write2D(buf, 17, msecs / 1000);
+        buf[19] = '.';
+        msecs %= 1000;
+        buf[20] = (char) ('0' + (msecs / 100));
+        _write2D(buf, 21, msecs % 100);
+        buffer.append(buf);
+    }
+
+    private static void _write2D(char[] buf, int offset, int value) {
+        buf[offset] = (char) ('0' + (value / 10));
+        buf[offset + 1] = (char) ('0' + (value % 10));
     }
 
     /**
@@ -649,6 +719,12 @@ public class StdDateFormat
     protected Date parseAsISO8601(String dateStr, ParsePosition pos)
         throws ParseException
     {
+        // Optimized handling for common valid cases; anything else is left for
+        // regular handling (which also takes care of error reporting)
+        final long timestamp = _parseAsISO8601Optimized(dateStr);
+        if (timestamp != NOT_PARSED) {
+            return new Date(timestamp);
+        }
         try {
             return _parseAsISO8601(dateStr, pos);
         } catch (IllegalArgumentException e) {
@@ -656,6 +732,113 @@ public class StdDateFormat
                     dateStr, e.getMessage()),
                     pos.getErrorIndex());
         }
+    }
+
+    /**
+     * Optimized alternative to {@link #_parseAsISO8601} (which uses regular expressions
+     * and {@link Calendar}) for the most common valid forms:
+     * {@code yyyy-MM-dd} and {@code yyyy-MM-ddTHH:mm[:ss[.SSS]]}, latter optionally
+     * followed by {@code Z} or offset ({@code +HH}, {@code +HHmm} or {@code +HH:mm}).
+     * Without {@code Z} or offset, only if timezone to use is UTC.
+     *
+     * @return Timestamp parsed; or {@link #NOT_PARSED} if input is not one of
+     *    forms handled, or has values out of range
+     */
+    private long _parseAsISO8601Optimized(String str)
+    {
+        final int len = str.length();
+        if ((len < 10) || (str.charAt(4) != '-') || (str.charAt(7) != '-')) {
+            return NOT_PARSED;
+        }
+        final int year = (_parse2DChecked(str, 0) * 100) + _parse2DChecked(str, 2);
+        final int month = _parse2DChecked(str, 5);
+        final int day = _parse2DChecked(str, 8);
+        // NOTE: negative value for any non-digit means year is below minimum too
+        if ((year < MIN_OPTIMIZED_YEAR) || (month < 1) || (month > 12) || (day < 1)
+                || ((day > 28) && (day > YearMonth.of(year, month).lengthOfMonth()))) {
+            return NOT_PARSED;
+        }
+        long timestamp = LocalDate.of(year, month, day).toEpochDay() * MILLIS_PER_DAY;
+        int i = 10;
+        if (len > 10) {
+            if ((len < 16) || (str.charAt(10) != 'T') || (str.charAt(13) != ':')) {
+                return NOT_PARSED;
+            }
+            final int hour = _parse2DChecked(str, 11);
+            final int minute = _parse2DChecked(str, 14);
+            if ((hour < 0) || (hour > 23) || (minute < 0) || (minute > 59)) {
+                return NOT_PARSED;
+            }
+            int seconds = 0;
+            int msecs = 0;
+            i = 16;
+            if ((len >= 19) && (str.charAt(16) == ':')) {
+                seconds = _parse2DChecked(str, 17);
+                if ((seconds < 0) || (seconds > 59)) {
+                    return NOT_PARSED;
+                }
+                i = 19;
+                if ((len > 19) && (str.charAt(19) == '.')) {
+                    // 1 to 9 digits; ones beyond milliseconds ignored
+                    int weight = 100;
+                    int d;
+                    while ((++i < len) && ((d = str.charAt(i) - '0') >= 0) && (d <= 9)) {
+                        msecs += (weight * d);
+                        weight /= 10;
+                    }
+                    final int digits = i - 20;
+                    if ((digits == 0) || (digits > 9)) {
+                        return NOT_PARSED;
+                    }
+                }
+            }
+            timestamp += (((hour * 60L) + minute) * 60L + seconds) * 1000L + msecs;
+        }
+        if (i == len) {
+            // No offset: only handled for UTC (no need to resolve local time)
+            final TimeZone tz = _timezone;
+            if ((tz == null) || (tz == DEFAULT_TIMEZONE) || "UTC".equals(tz.getID())) {
+                return timestamp;
+            }
+            return NOT_PARSED;
+        }
+        final char c = str.charAt(i);
+        final int offsetLen = len - i;
+        if (c == 'Z') {
+            return (offsetLen == 1) ? timestamp : NOT_PARSED;
+        }
+        if ((c != '+') && (c != '-')) {
+            return NOT_PARSED;
+        }
+        int offsetMinutes = 0;
+        if (offsetLen == 5) { // "+HHmm"
+            offsetMinutes = _parse2DChecked(str, i + 3);
+        } else if (offsetLen == 6) { // "+HH:mm"
+            if (str.charAt(i + 3) != ':') {
+                return NOT_PARSED;
+            }
+            offsetMinutes = _parse2DChecked(str, i + 4);
+        } else if (offsetLen != 3) { // "+HH"
+            return NOT_PARSED;
+        }
+        final int offsetHours = _parse2DChecked(str, i + 1);
+        // Limit on hours is to stay within what `Calendar` accepts
+        if ((offsetHours < 0) || (offsetHours > 12) || (offsetMinutes < 0) || (offsetMinutes > 59)) {
+            return NOT_PARSED;
+        }
+        final long offset = ((offsetHours * 60L) + offsetMinutes) * 60_000L;
+        return (c == '-') ? (timestamp + offset) : (timestamp - offset);
+    }
+
+    // @return Value of 2 digits at given index; or negative number (below -1000)
+    //   if either is not an ASCII digit
+    private static int _parse2DChecked(String str, int index) {
+        final int d1 = str.charAt(index) - '0';
+        final int d2 = str.charAt(index + 1) - '0';
+        if ((d1 < 0) || (d1 > 9) || (d2 < 0) || (d2 > 9)) {
+            return -100_000;
+        }
+        return (10 * d1) + d2;
     }
 
     protected Date _parseAsISO8601(String dateStr, ParsePosition bogus)

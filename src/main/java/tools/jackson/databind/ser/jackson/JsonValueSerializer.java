@@ -2,7 +2,9 @@ package tools.jackson.databind.ser.jackson;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
@@ -441,8 +443,7 @@ public class JsonValueSerializer
         {
             if (enclosing == null) {
                 return accessor;
-            }
-            if (accessor == null) {
+            } else if (accessor == null) {
                 return enclosing;
             }
             // Only merge into fields and methods: `withAnnotations()` of these creates
@@ -571,44 +572,16 @@ public class JsonValueSerializer
             return (primary == defaultValue) ? secondary : primary;
         }
 
-        // `equals()` and `hashCode()` as specified by `java.lang.annotation.Annotation`
-
+        // Not used for real, ever, so:
         @Override
         public boolean equals(Object o) {
-            if (o == this) {
-                return true;
-            }
-            if (!(o instanceof JsonSerialize other)) {
-                return false;
-            }
-            return (using() == other.using())
-                    && (contentUsing() == other.contentUsing())
-                    && (keyUsing() == other.keyUsing())
-                    && (nullsUsing() == other.nullsUsing())
-                    && (as() == other.as())
-                    && (keyAs() == other.keyAs())
-                    && (contentAs() == other.contentAs())
-                    && (typing() == other.typing())
-                    && (converter() == other.converter())
-                    && (contentConverter() == other.contentConverter());
+            return (o == this);
         }
 
+        // Not used for real, ever, so:
         @Override
         public int hashCode() {
-            return _hash("using", using())
-                    + _hash("contentUsing", contentUsing())
-                    + _hash("keyUsing", keyUsing())
-                    + _hash("nullsUsing", nullsUsing())
-                    + _hash("as", as())
-                    + _hash("keyAs", keyAs())
-                    + _hash("contentAs", contentAs())
-                    + _hash("typing", typing())
-                    + _hash("converter", converter())
-                    + _hash("contentConverter", contentConverter());
-        }
-
-        private static int _hash(String name, Object value) {
-            return (127 * name.hashCode()) ^ value.hashCode();
+            return Objects.hash(_primary, _secondary);
         }
     }
 

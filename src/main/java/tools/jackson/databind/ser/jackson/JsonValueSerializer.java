@@ -18,6 +18,7 @@ import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.cfg.ConfigOverride;
 import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.introspect.AnnotatedMember;
+import tools.jackson.databind.introspect.AnnotationMap;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonStringFormatVisitor;
 import tools.jackson.databind.jsontype.TypeIdResolver;
@@ -335,25 +336,81 @@ public class JsonValueSerializer
 
     /**
      * {@link BeanProperty} used when contextualizing the value serializer for a
-     * {@code @JsonValue} accessor. It is backed by the accessor (so annotations such as
-     * {@code @JsonInclude} declared on it are seen, [databind#4762]) but lets any
-     * configuration on the enclosing property override it, preserving the established
-     * precedence where property-level {@code @JsonFormat} wins ([databind#2822]).
+     * {@code @JsonValue} accessor. It wraps the enclosing property, if any, so that
+     * name, type and metadata come from the enclosing property, as they did before
+     * [databind#4762] (see [databind#6519]). Format, inclusion and annotations
+     * declared on the accessor are added underneath those of the enclosing property,
+     * so that the accessor's annotations are honored ([databind#4762], [databind#3119])
+     * but the enclosing property's configuration still wins ([databind#2822]).
+     * For this, {@link #getMember()} returns the enclosing member with annotations
+     * of the accessor added: precedence is per annotation type, so for example
+     * a {@code @JsonSerialize} on the enclosing member hides one on the accessor.
+     * At root level (no enclosing property) it is backed by the accessor.
      */
-    protected static class JsonValueProperty extends BeanProperty.Std
+    protected static class JsonValueProperty extends BeanProperty.Delegating
     {
+        /**
+         * Enclosing property, if any; {@code null} for root values.
+         */
         protected final BeanProperty _enclosing;
+
+        /**
+         * Property backed by the {@code @JsonValue} accessor, used for finding
+         * format and inclusion declared on the accessor.
+         *
+         * @since 3.4
+         */
+        protected final BeanProperty _accessorProp;
+
+        /**
+         * Member returned by {@link #getMember()}: enclosing member with annotations
+         * of the accessor merged in (enclosing ones having precedence), or just one
+         * of them if the other is missing.
+         *
+         * @since 3.4
+         */
+        protected final AnnotatedMember _member;
 
         public JsonValueProperty(BeanProperty enclosing, PropertyName name,
                 JavaType type, PropertyName wrapperName,
                 AnnotatedMember accessor, PropertyMetadata metadata) {
-            super(name, type, wrapperName, accessor, metadata);
+            this(enclosing, new BeanProperty.Std(name, type, wrapperName, accessor, metadata));
+        }
+
+        /**
+         * @since 3.4
+         */
+        public JsonValueProperty(BeanProperty enclosing, BeanProperty accessorProp) {
+            super((enclosing == null) ? accessorProp : enclosing);
             _enclosing = enclosing;
+            _accessorProp = accessorProp;
+            _member = _mergeMembers((enclosing == null) ? null : enclosing.getMember(),
+                    accessorProp.getMember());
+        }
+
+        private static AnnotatedMember _mergeMembers(AnnotatedMember enclosing,
+                AnnotatedMember accessor)
+        {
+            if (enclosing == null) {
+                return accessor;
+            }
+            if (accessor == null) {
+                return enclosing;
+            }
+            AnnotationMap merged = AnnotationMap.merge(
+                    AnnotationMap.of(enclosing.annotations().toList()),
+                    AnnotationMap.of(accessor.annotations().toList()));
+            return (AnnotatedMember) enclosing.withAnnotations(merged);
+        }
+
+        @Override
+        public AnnotatedMember getMember() {
+            return _member;
         }
 
         @Override
         public JsonFormat.Value findPropertyFormat(MapperConfig<?> config, Class<?> baseType) {
-            JsonFormat.Value v = super.findPropertyFormat(config, baseType);
+            JsonFormat.Value v = _accessorProp.findPropertyFormat(config, baseType);
             if (_enclosing != null) {
                 v = v.withOverrides(_enclosing.findPropertyFormat(config, baseType));
             }
@@ -361,8 +418,22 @@ public class JsonValueSerializer
         }
 
         @Override
+        public JsonFormat.Value findFormatOverrides(MapperConfig<?> config) {
+            final AnnotatedMember accessor = _accessorProp.getMember();
+            JsonFormat.Value v = (accessor == null) ? null
+                    : config.getAnnotationIntrospector().findFormat(config, accessor);
+            if (_enclosing != null) {
+                JsonFormat.Value encl = _enclosing.findFormatOverrides(config);
+                if (encl != null) {
+                    v = (v == null) ? encl : v.withOverrides(encl);
+                }
+            }
+            return v;
+        }
+
+        @Override
         public JsonInclude.Value findPropertyInclusion(MapperConfig<?> config, Class<?> baseType) {
-            JsonInclude.Value v = super.findPropertyInclusion(config, baseType);
+            JsonInclude.Value v = _accessorProp.findPropertyInclusion(config, baseType);
             if (_enclosing != null) {
                 v = v.withOverrides(_enclosing.findPropertyInclusion(config, baseType));
             }
@@ -372,15 +443,7 @@ public class JsonValueSerializer
         @Override
         public <A extends Annotation> A getAnnotation(Class<A> acls) {
             A a = (_enclosing == null) ? null : _enclosing.getAnnotation(acls);
-            return (a != null) ? a : super.getAnnotation(acls);
-        }
-
-        @Override
-        public <A extends Annotation> A getContextAnnotation(Class<A> acls) {
-            // Only the enclosing property can carry context annotations; the accessor-backed
-            // `super` always returns null here (`BeanProperty.Std.getContextAnnotation`), so
-            // delegating to `_enclosing` alone loses nothing when it is null.
-            return (_enclosing == null) ? null : _enclosing.getContextAnnotation(acls);
+            return (a != null) ? a : _accessorProp.getAnnotation(acls);
         }
     }
 

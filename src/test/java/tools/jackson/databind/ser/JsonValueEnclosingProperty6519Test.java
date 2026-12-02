@@ -49,6 +49,33 @@ class JsonValueEnclosingProperty6519Test extends DatabindTestUtil
         public ArrayHolder holder = new ArrayHolder();
     }
 
+    static class LowerSerializer extends ValueSerializer<Object> {
+        @Override
+        public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeString(value.toString().toLowerCase());
+        }
+    }
+
+    // `contentUsing` on accessor
+    static class ListHolderWithContentSer {
+        @JsonValue
+        @JsonSerialize(contentUsing = UpperSerializer.class)
+        public List<String> values() { return Arrays.asList("a", "B"); }
+    }
+
+    // Unrelated `@JsonSerialize` setting on enclosing property must not hide
+    // `contentUsing` of the accessor
+    static class TypingWrapper {
+        @JsonSerialize(typing = JsonSerialize.Typing.STATIC)
+        public ListHolderWithContentSer holder = new ListHolderWithContentSer();
+    }
+
+    // But same setting on enclosing property has precedence
+    static class ContentSerWrapper {
+        @JsonSerialize(contentUsing = LowerSerializer.class)
+        public ListHolderWithContentSer holder = new ListHolderWithContentSer();
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
@@ -63,5 +90,19 @@ class JsonValueEnclosingProperty6519Test extends DatabindTestUtil
         assertEquals("""
                 {"holder":["A","B"]}""",
                 MAPPER.writeValueAsString(new ArrayWrapper()));
+    }
+
+    @Test
+    void accessorContentSerializerWithEnclosingSerializeAnnotation() {
+        assertEquals("""
+                {"holder":["A","B"]}""",
+                MAPPER.writeValueAsString(new TypingWrapper()));
+    }
+
+    @Test
+    void enclosingContentSerializerOverridesAccessor() {
+        assertEquals("""
+                {"holder":["a","b"]}""",
+                MAPPER.writeValueAsString(new ContentSerWrapper()));
     }
 }

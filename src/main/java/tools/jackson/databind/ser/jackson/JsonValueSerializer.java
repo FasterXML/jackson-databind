@@ -15,9 +15,12 @@ import tools.jackson.core.*;
 import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
+import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.cfg.ConfigOverride;
 import tools.jackson.databind.cfg.MapperConfig;
+import tools.jackson.databind.introspect.AnnotatedField;
 import tools.jackson.databind.introspect.AnnotatedMember;
+import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.AnnotationMap;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonStringFormatVisitor;
@@ -27,6 +30,7 @@ import tools.jackson.databind.ser.BeanPropertyWriter;
 import tools.jackson.databind.ser.BeanSerializer;
 import tools.jackson.databind.ser.std.StdDynamicSerializer;
 import tools.jackson.databind.util.ClassUtil;
+import tools.jackson.databind.util.Converter;
 
 /**
  * Serializer class that can serialize Object that have a
@@ -220,10 +224,11 @@ public class JsonValueSerializer
         final boolean emptyCheckDisabled = _isEmptyCheckDisabled(ctxt, property);
         ValueSerializer<?> ser = _valueSerializer;
         if (ser == null) {
-            // [databind#4762]: bind the value serializer to the `@JsonValue` accessor, so
-            //   that annotations on the accessor (notably `@JsonInclude`/`@JsonFormat`) are
-            //   honored. Configuration on the enclosing property still takes precedence
-            //   (see `JsonValueProperty`), preserving [databind#2822].
+            // [databind#4762]: contextualize the value serializer with a property that
+            //   wraps the enclosing one ([databind#6519]) but adds configuration of the
+            //   `@JsonValue` accessor (notably `@JsonInclude`/`@JsonFormat`) underneath it,
+            //   so enclosing property still takes precedence ([databind#2822]).
+            //   See `JsonValueProperty` for details.
             BeanProperty valueProp = _accessorProperty(property);
 
             // Can only assign serializer statically if the declared type is final:
@@ -312,11 +317,12 @@ public class JsonValueSerializer
     }
 
     /**
-     * Constructs a {@link BeanProperty} used to contextualize the value serializer.
-     * Configuration declared on the enclosing property (e.g. {@code @JsonFormat},
-     * see [databind#2822]) continues to take precedence, while configuration declared
-     * on the {@code @JsonValue} accessor itself (e.g. {@code @JsonInclude}) is layered
-     * underneath so that it is no longer silently ignored. [databind#4762]
+     * Constructs a {@link BeanProperty} used to contextualize the value serializer:
+     * a {@link JsonValueProperty} that wraps the enclosing property ([databind#6519]),
+     * if any, with configuration declared on the {@code @JsonValue} accessor itself
+     * (e.g. {@code @JsonInclude}) layered underneath ([databind#4762]), so that
+     * configuration of the enclosing property (e.g. {@code @JsonFormat}) continues
+     * to take precedence ([databind#2822]).
      */
     protected BeanProperty _accessorProperty(BeanProperty property)
     {
@@ -343,8 +349,8 @@ public class JsonValueSerializer
      * so that the accessor's annotations are honored ([databind#4762], [databind#3119])
      * but the enclosing property's configuration still wins ([databind#2822]).
      * For this, {@link #getMember()} returns the enclosing member with annotations
-     * of the accessor added: precedence is per annotation type, so for example
-     * a {@code @JsonSerialize} on the enclosing member hides one on the accessor.
+     * of the accessor added: precedence is per annotation type, except for
+     * {@code @JsonSerialize} which is merged attribute by attribute.
      * At root level (no enclosing property) it is backed by the accessor.
      */
     protected static class JsonValueProperty extends BeanProperty.Delegating
@@ -397,9 +403,25 @@ public class JsonValueSerializer
             if (accessor == null) {
                 return enclosing;
             }
+            // Only merge into fields and methods: `withAnnotations()` of these creates
+            // a new instance; for others it either modifies shared state (parameters)
+            // or ignores annotations (virtual members). For those, use the accessor
+            // (same as before [databind#6519])
+            if (!(enclosing instanceof AnnotatedField)
+                    && !(enclosing instanceof AnnotatedMethod)) {
+                return accessor;
+            }
             AnnotationMap merged = AnnotationMap.merge(
                     AnnotationMap.of(enclosing.annotations().toList()),
                     AnnotationMap.of(accessor.annotations().toList()));
+            // `@JsonSerialize` needs merging by attribute: otherwise, for example,
+            // `typing` on enclosing property would hide `contentUsing` of accessor
+            final JsonSerialize enclSer = enclosing.getAnnotation(JsonSerialize.class);
+            final JsonSerialize accSer = accessor.getAnnotation(JsonSerialize.class);
+            if ((enclSer != null) && (accSer != null)) {
+                merged = AnnotationMap.merge(AnnotationMap.of(JsonSerialize.class,
+                        new MergedJsonSerialize(enclSer, accSer)), merged);
+            }
             return (AnnotatedMember) enclosing.withAnnotations(merged);
         }
 
@@ -418,20 +440,6 @@ public class JsonValueSerializer
         }
 
         @Override
-        public JsonFormat.Value findFormatOverrides(MapperConfig<?> config) {
-            final AnnotatedMember accessor = _accessorProp.getMember();
-            JsonFormat.Value v = (accessor == null) ? null
-                    : config.getAnnotationIntrospector().findFormat(config, accessor);
-            if (_enclosing != null) {
-                JsonFormat.Value encl = _enclosing.findFormatOverrides(config);
-                if (encl != null) {
-                    v = (v == null) ? encl : v.withOverrides(encl);
-                }
-            }
-            return v;
-        }
-
-        @Override
         public JsonInclude.Value findPropertyInclusion(MapperConfig<?> config, Class<?> baseType) {
             JsonInclude.Value v = _accessorProp.findPropertyInclusion(config, baseType);
             if (_enclosing != null) {
@@ -444,6 +452,121 @@ public class JsonValueSerializer
         public <A extends Annotation> A getAnnotation(Class<A> acls) {
             A a = (_enclosing == null) ? null : _enclosing.getAnnotation(acls);
             return (a != null) ? a : _accessorProp.getAnnotation(acls);
+        }
+    }
+
+    /**
+     * {@link JsonSerialize} that combines one on enclosing property ("primary")
+     * with one on {@code @JsonValue} accessor ("secondary"): each attribute comes
+     * from primary unless it has the default value, in which case it comes from
+     * secondary. See [databind#6519].
+     */
+    @SuppressWarnings("rawtypes")
+    private static final class MergedJsonSerialize implements JsonSerialize
+    {
+        private final JsonSerialize _primary, _secondary;
+
+        MergedJsonSerialize(JsonSerialize primary, JsonSerialize secondary) {
+            _primary = primary;
+            _secondary = secondary;
+        }
+
+        @Override
+        public Class<? extends Annotation> annotationType() { return JsonSerialize.class; }
+
+        @Override
+        public Class<? extends ValueSerializer> using() {
+            return _pick(_primary.using(), _secondary.using(), ValueSerializer.None.class);
+        }
+
+        @Override
+        public Class<? extends ValueSerializer> contentUsing() {
+            return _pick(_primary.contentUsing(), _secondary.contentUsing(), ValueSerializer.None.class);
+        }
+
+        @Override
+        public Class<? extends ValueSerializer> keyUsing() {
+            return _pick(_primary.keyUsing(), _secondary.keyUsing(), ValueSerializer.None.class);
+        }
+
+        @Override
+        public Class<? extends ValueSerializer> nullsUsing() {
+            return _pick(_primary.nullsUsing(), _secondary.nullsUsing(), ValueSerializer.None.class);
+        }
+
+        @Override
+        public Class<?> as() {
+            return _pick(_primary.as(), _secondary.as(), Void.class);
+        }
+
+        @Override
+        public Class<?> keyAs() {
+            return _pick(_primary.keyAs(), _secondary.keyAs(), Void.class);
+        }
+
+        @Override
+        public Class<?> contentAs() {
+            return _pick(_primary.contentAs(), _secondary.contentAs(), Void.class);
+        }
+
+        @Override
+        public Typing typing() {
+            return _pick(_primary.typing(), _secondary.typing(), Typing.DEFAULT_TYPING);
+        }
+
+        @Override
+        public Class<? extends Converter> converter() {
+            return _pick(_primary.converter(), _secondary.converter(), Converter.None.class);
+        }
+
+        @Override
+        public Class<? extends Converter> contentConverter() {
+            return _pick(_primary.contentConverter(), _secondary.contentConverter(),
+                    Converter.None.class);
+        }
+
+        private static <T> T _pick(T primary, T secondary, Object defaultValue) {
+            return (primary == defaultValue) ? secondary : primary;
+        }
+
+        // `equals()` and `hashCode()` as specified by `java.lang.annotation.Annotation`
+
+        @Override
+        public boolean equals(Object o) {
+            if (o == this) {
+                return true;
+            }
+            if (!(o instanceof JsonSerialize other)) {
+                return false;
+            }
+            return (using() == other.using())
+                    && (contentUsing() == other.contentUsing())
+                    && (keyUsing() == other.keyUsing())
+                    && (nullsUsing() == other.nullsUsing())
+                    && (as() == other.as())
+                    && (keyAs() == other.keyAs())
+                    && (contentAs() == other.contentAs())
+                    && (typing() == other.typing())
+                    && (converter() == other.converter())
+                    && (contentConverter() == other.contentConverter());
+        }
+
+        @Override
+        public int hashCode() {
+            return _hash("using", using())
+                    + _hash("contentUsing", contentUsing())
+                    + _hash("keyUsing", keyUsing())
+                    + _hash("nullsUsing", nullsUsing())
+                    + _hash("as", as())
+                    + _hash("keyAs", keyAs())
+                    + _hash("contentAs", contentAs())
+                    + _hash("typing", typing())
+                    + _hash("converter", converter())
+                    + _hash("contentConverter", contentConverter());
+        }
+
+        private static int _hash(String name, Object value) {
+            return (127 * name.hashCode()) ^ value.hashCode();
         }
     }
 

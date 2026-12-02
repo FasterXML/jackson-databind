@@ -196,4 +196,40 @@ public class LocalTimeSerTest extends DateTimeTestBase
         assertEquals("[\"" + LocalTime.class.getName() + "\",\"" + time.toString() + "\"]", value,
                 "The value is not correct.");
     }
+
+    // Optimized writing must produce same output as `DateTimeFormatter.ISO_LOCAL_TIME`
+    @Test
+    public void defaultFormatMatchesIsoLocalTime() throws Exception
+    {
+        for (LocalTime time : new LocalTime[] {
+                LocalTime.MIN, LocalTime.MAX, LocalTime.NOON,
+                LocalTime.of(1, 2), LocalTime.of(1, 2, 3), LocalTime.of(10, 15, 30),
+                LocalTime.of(10, 15, 30, 1), LocalTime.of(10, 15, 30, 10),
+                LocalTime.of(10, 15, 30, 1_000), LocalTime.of(10, 15, 30, 1_001),
+                LocalTime.of(10, 15, 30, 1_000_000), LocalTime.of(10, 15, 30, 123_000_000),
+                LocalTime.of(10, 15, 30, 500_000_000), LocalTime.of(10, 15, 30, 120_450_000),
+                LocalTime.of(10, 15, 30, 123_456_789), LocalTime.of(10, 15, 0, 100_000_000),
+                LocalTime.of(0, 0, 0, 999_999_999)
+        }) {
+            assertEquals(q(time.format(DateTimeFormatter.ISO_LOCAL_TIME)),
+                    writer.writeValueAsString(time), "Time: " + time);
+        }
+    }
+
+    @Test
+    public void defaultFormatArrayOfTimes() throws Exception
+    {
+        LocalTime[] times = new LocalTime[1000];
+        StringBuilder exp = new StringBuilder("[");
+        for (int i = 0; i < times.length; ++i) {
+            times[i] = LocalTime.ofNanoOfDay((i * 86L) * 1_000_000_000L
+                    + (i * 104_729L % 1_000) * (long) Math.pow(10, i % 7));
+            if (i > 0) {
+                exp.append(',');
+            }
+            exp.append('"').append(times[i].format(DateTimeFormatter.ISO_LOCAL_TIME)).append('"');
+        }
+        exp.append(']');
+        assertEquals(exp.toString(), writer.writeValueAsString(times));
+    }
 }

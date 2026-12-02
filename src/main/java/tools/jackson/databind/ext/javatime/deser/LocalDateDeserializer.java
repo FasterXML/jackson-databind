@@ -31,6 +31,7 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -84,7 +85,8 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            LocalDate result = _fromDefaultFormat(p);
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -157,6 +159,24 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
         return _handleUnexpectedToken(ctxt, p, "Expected array or string.");
     }
 
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private LocalDate _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((_formatter == DEFAULT_FORMATTER) && (getClass() == LocalDateDeserializer.class)
+                && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseLocalDate(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
+    }
+
     protected LocalDate _fromString(JsonParser p, DeserializationContext ctxt,
             String string0)
         throws JacksonException
@@ -173,6 +193,11 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
         final DateTimeFormatter format = _formatter;
         try {
             if (format == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                LocalDate result = IsoDateTimeParser.parseLocalDate(string);
+                if (result != null) {
+                    return result;
+                }
                 // JavaScript by default includes time in JSON serialized Dates (UTC/ISO instant format).
                 if (string.length() > 10 && string.charAt(10) == 'T') {
                     if (isLenient()) {

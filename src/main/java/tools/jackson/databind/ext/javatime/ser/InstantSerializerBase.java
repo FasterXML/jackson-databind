@@ -31,6 +31,7 @@ import tools.jackson.core.JsonParser.NumberType;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeWriter;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonIntegerFormatVisitor;
@@ -190,10 +191,52 @@ public abstract class InstantSerializerBase<T extends Temporal>
                     formatter = formatter.withZone(ctxt.getTimeZone().toZoneId());
                 }
             }
+        }
+        // Optimized handling for the default formats
+        String str = _formatWithDefaultFormat(value, formatter);
+        if (str != null) {
+            return str;
+        }
+        if (formatter != null) {
             return formatter.format(value);
         }
-
         return value.toString();
+    }
+
+    /**
+     * Optimized alternative to use of one of standard default formatters
+     * (or, for {@code Instant}, {@code toString()}), for the standard value types.
+     *
+     * @return Formatted value; or {@code null} if not handled, in which case
+     *    regular formatting is to be used
+     */
+    private String _formatWithDefaultFormat(T value, DateTimeFormatter formatter)
+    {
+        final int minFractionDigits;
+        if (formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
+            minFractionDigits = 0;
+        } else if (formatter == SubSecondFormatters.OFFSET_DATE_TIME) {
+            minFractionDigits = 3;
+        } else {
+            if (value instanceof java.time.Instant inst) {
+                if (formatter == null) {
+                    return IsoDateTimeWriter.instant(inst, false);
+                }
+                if (formatter == SubSecondFormatters.INSTANT) {
+                    return IsoDateTimeWriter.instant(inst, true);
+                }
+            }
+            return null;
+        }
+        if (value instanceof java.time.OffsetDateTime odt) {
+            return IsoDateTimeWriter.offsetDateTime(odt.toLocalDateTime(), odt.getOffset(),
+                    minFractionDigits);
+        }
+        if (value instanceof java.time.ZonedDateTime zdt) {
+            return IsoDateTimeWriter.offsetDateTime(zdt.toLocalDateTime(), zdt.getOffset(),
+                    minFractionDigits);
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

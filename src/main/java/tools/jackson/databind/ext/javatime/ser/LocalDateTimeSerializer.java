@@ -26,6 +26,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.WritableTypeId;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeWriter;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.jsontype.TypeSerializer;
@@ -82,7 +83,7 @@ public class LocalDateTimeSerializer extends JSR310FormattedSerializerBase<Local
             _serializeAsArrayContents(value, g, ctxt);
             g.writeEndArray();
         } else {
-            g.writeString(value.format(_effectiveFormatter(ctxt)));
+            _serializeAsString(value, g, ctxt);
         }
     }
 
@@ -103,7 +104,7 @@ public class LocalDateTimeSerializer extends JSR310FormattedSerializerBase<Local
                 && typeIdDef.valueShape == JsonToken.START_ARRAY) {
             _serializeAsArrayContents(value, g, ctxt);
         } else {
-            g.writeString(value.format(_effectiveFormatter(ctxt)));
+            _serializeAsString(value, g, ctxt);
         }
         typeSer.writeTypeSuffix(g, ctxt, typeIdDef);
     }
@@ -129,6 +130,26 @@ public class LocalDateTimeSerializer extends JSR310FormattedSerializerBase<Local
             return SubSecondFormatters.LOCAL_DATE_TIME;
         }
         return dtf;
+    }
+
+    private final void _serializeAsString(LocalDateTime value, JsonGenerator g,
+            SerializationContext ctxt)
+        throws JacksonException
+    {
+        final DateTimeFormatter dtf = _effectiveFormatter(ctxt);
+        // Optimized handling for the default formats
+        final int minFractionDigits;
+        if (dtf == DateTimeFormatter.ISO_LOCAL_DATE_TIME) {
+            minFractionDigits = 0;
+        } else if (dtf == SubSecondFormatters.LOCAL_DATE_TIME) {
+            minFractionDigits = 3;
+        } else {
+            g.writeString(value.format(dtf));
+            return;
+        }
+        final char[] buf = new char[IsoDateTimeWriter.MAX_LOCAL_DATE_TIME_LENGTH];
+        g.writeString(buf, 0,
+                IsoDateTimeWriter.writeLocalDateTime(value, buf, 0, minFractionDigits));
     }
 
     private final void _serializeAsArrayContents(LocalDateTime value, JsonGenerator g,

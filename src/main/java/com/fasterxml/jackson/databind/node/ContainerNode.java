@@ -86,10 +86,11 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
         BaseJsonNode curr = this;
         JsonPointer ptr = currentPtr;
         ContainerNode<?> result;
+        // (note: `this` is always handled here, as we are called from its method)
+        boolean first = true;
 
         while (true) {
-            // (note: `this` is always handled here, as we are called from its method)
-            if ((curr == this) || _isPlainContainer(curr)) {
+            if (first || _isPlainContainer(curr)) {
                 final ContainerNode<?> cn = (ContainerNode<?>) curr;
                 if (ptr.matches()) {
                     result = (cn.isArray() == wantArray) ? cn : null;
@@ -102,6 +103,7 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
                     parentPtr = ptr;
                     curr = (BaseJsonNode) n;
                     ptr = ptr.tail();
+                    first = false;
                     continue;
                 }
                 // If not, construct it

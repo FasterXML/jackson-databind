@@ -69,6 +69,10 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
      * Shared implementation of {@code _withObject()} and {@code _withArray()}
      * for {@link ObjectNode} and {@link ArrayNode}: iterative (not recursive)
      * to avoid {@link StackOverflowError} with very deep pointers (and trees).
+     *<p>
+     * Only plain {@link ObjectNode}s and {@link ArrayNode}s are traversed iteratively:
+     * for sub-classes, their (possibly overridden) {@code _withObject()},
+     * {@code _withArray()} and {@code _withXxxAddTailXxx()} methods are called.
      *
      * @return {@link ObjectNode} (if {@code wantArray} is {@code false}) or
      *    {@link ArrayNode} (if {@code true}) matching {@code currentPtr},
@@ -84,7 +88,8 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
         ContainerNode<?> result;
 
         while (true) {
-            if ((curr instanceof ObjectNode) || (curr instanceof ArrayNode)) {
+            // (note: `this` is always handled here, as we are called from its method)
+            if ((curr == this) || _isPlainContainer(curr)) {
                 final ContainerNode<?> cn = (ContainerNode<?>) curr;
                 if (ptr.matches()) {
                     result = (cn.isArray() == wantArray) ? cn : null;
@@ -100,8 +105,8 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
                     continue;
                 }
                 // If not, construct it
-                result = cn._withXxxAddTail(ptr, preferIndex, wantArray);
-            } else { // non-containers: default handling (no recursion)
+                result = _dispatchAddTail(cn, ptr, preferIndex, wantArray);
+            } else { // non-containers, sub-classes: call (possibly overridden) method
                 result = wantArray
                         ? curr._withArray(origPtr, ptr, overwriteMode, preferIndex)
                         : curr._withObject(origPtr, ptr, overwriteMode, preferIndex);
@@ -111,7 +116,7 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
         if ((result == null) && (parent != null)) {
             // Could not use the node at path: must replace it, if allowed to
             parent._withXxxVerifyReplace(origPtr, parentPtr, overwriteMode, preferIndex, curr);
-            result = parent._withXxxAddTail(parentPtr, preferIndex, wantArray);
+            result = _dispatchAddTail(parent, parentPtr, preferIndex, wantArray);
         }
         return result;
     }
@@ -131,6 +136,10 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
     {
         ContainerNode<?> curr = this;
         while (true) {
+            // Sub-classes may override construction: if so, delegate
+            if ((curr != this) && !_isPlainContainer(curr)) {
+                return _dispatchAddTail(curr, tail, preferIndex, wantArray);
+            }
             final JsonPointer next = tail.tail();
             final boolean last = next.matches();
             // Do we want Array or Object
@@ -157,6 +166,28 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
             curr = child;
             tail = next;
         }
+    }
+
+    // Dispatch to (possibly overridden) `ObjectNode`/`ArrayNode` method for
+    // constructing path for remaining `tail`
+    private static ContainerNode<?> _dispatchAddTail(ContainerNode<?> node,
+            JsonPointer tail, boolean preferIndex, boolean wantArray)
+    {
+        if (node instanceof ObjectNode) {
+            final ObjectNode on = (ObjectNode) node;
+            return wantArray ? on._withArrayAddTailProperty(tail, preferIndex)
+                    : on._withObjectAddTailProperty(tail, preferIndex);
+        }
+        final ArrayNode an = (ArrayNode) node;
+        return wantArray ? an._withArrayAddTailElement(tail, preferIndex)
+                : an._withObjectAddTailElement(tail, preferIndex);
+    }
+
+    // Whether node is plain `ObjectNode`/`ArrayNode` (not sub-class) that
+    // can be handled iteratively
+    private static boolean _isPlainContainer(JsonNode n) {
+        final Class<?> cls = n.getClass();
+        return (cls == ObjectNode.class) || (cls == ArrayNode.class);
     }
 
     /*

@@ -547,6 +547,41 @@ public class WithPathTest extends DatabindTestUtil
         assertTrue(leaf2 == root2.withArray(ptr2));
     }
 
+    // Overrides by `ObjectNode` sub-classes must still be called, also for
+    // nodes other than the one `withObject()` is called on
+    @Test
+    public void withObjectSubclassOverrides() throws Exception
+    {
+        ObjectNode root = MAPPER.createObjectNode();
+        TrackingObjectNode child = new TrackingObjectNode();
+        root.set("c", child);
+        ObjectNode x = root.withObject(JsonPointer.compile("/c/x"));
+        assertTrue(x == child.get("x"));
+        assertEquals(1, child.withObjectCalls);
+        assertEquals(1, child.addTailCalls);
+    }
+
+    @SuppressWarnings("serial")
+    static class TrackingObjectNode extends ObjectNode
+    {
+        int withObjectCalls, addTailCalls;
+
+        TrackingObjectNode() { super(JsonNodeFactory.instance); }
+
+        @Override
+        protected ObjectNode _withObject(JsonPointer origPtr, JsonPointer currentPtr,
+                OverwriteMode overwriteMode, boolean preferIndex) {
+            ++withObjectCalls;
+            return super._withObject(origPtr, currentPtr, overwriteMode, preferIndex);
+        }
+
+        @Override
+        protected ObjectNode _withObjectAddTailProperty(JsonPointer tail, boolean preferIndex) {
+            ++addTailCalls;
+            return super._withObjectAddTailProperty(tail, preferIndex);
+        }
+    }
+
     private static String _deepExpr(String segment) {
         StringBuilder sb = new StringBuilder(segment.length() * DEEP);
         for (int i = 0; i < DEEP; ++i) {

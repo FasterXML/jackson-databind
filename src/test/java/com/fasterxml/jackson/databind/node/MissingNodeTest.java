@@ -105,6 +105,8 @@ public class MissingNodeTest extends NodeTestBase
     }
 
     // [databind#6515]: deep JsonPointer used on MissingNode must not cause StackOverflowError
+    // (note: only fails without fix on 3.x, where `MissingNode._at()` returns `this`;
+    // on 2.x see `JsonPointerAtNodeTest.atWithVeryDeepTree()`)
     @Test
     public void atWithVeryDeepPointer()
     {

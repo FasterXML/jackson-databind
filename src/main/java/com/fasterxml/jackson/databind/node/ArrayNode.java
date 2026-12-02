@@ -110,11 +110,21 @@ public class ArrayNode
         return (ArrayNode) _withXxx(origPtr, currentPtr, overwriteMode, preferIndex, true);
     }
 
+    /**
+     * @deprecated Since 2.24 not used by Jackson itself (no longer called
+     *   when constructing path for {@code withObject()}/{@code withArray()})
+     */
+    @Deprecated // since 2.24
     protected ObjectNode _withObjectAddTailElement(JsonPointer tail, boolean preferIndex)
     {
         return (ObjectNode) _withXxxAddTail(tail, preferIndex, false);
     }
 
+    /**
+     * @deprecated Since 2.24 not used by Jackson itself (no longer called
+     *   when constructing path for {@code withObject()}/{@code withArray()})
+     */
+    @Deprecated // since 2.24
     protected ArrayNode _withArrayAddTailElement(JsonPointer tail, boolean preferIndex)
     {
         return (ArrayNode) _withXxxAddTail(tail, preferIndex, true);

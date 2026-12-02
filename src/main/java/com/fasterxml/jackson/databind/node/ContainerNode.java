@@ -69,10 +69,6 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
      * Shared implementation of {@code _withObject()} and {@code _withArray()}
      * for {@link ObjectNode} and {@link ArrayNode}: iterative (not recursive)
      * to avoid {@link StackOverflowError} with very deep pointers (and trees).
-     *<p>
-     * Only plain {@link ObjectNode}s and {@link ArrayNode}s are traversed iteratively:
-     * for sub-classes, their (possibly overridden) {@code _withObject()},
-     * {@code _withArray()} and {@code _withXxxAddTailXxx()} methods are called.
      *
      * @return {@link ObjectNode} (if {@code wantArray} is {@code false}) or
      *    {@link ArrayNode} (if {@code true}) matching {@code currentPtr},
@@ -85,39 +81,35 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
     {
         ContainerNode<?> parent = null;
         JsonPointer parentPtr = null;
-        BaseJsonNode curr = this;
+        JsonNode curr = this;
         JsonPointer ptr = currentPtr;
-        ContainerNode<?> result;
+        ContainerNode<?> result = null;
 
-        while (true) {
-            // Non-containers, sub-classes: call (possibly overridden) method; but
-            // not for `this` (first node), as we are called from its method
-            if ((parent != null) && !_isPlainContainer(curr)) {
-                result = wantArray
-                        ? curr._withArray(origPtr, ptr, overwriteMode, preferIndex)
-                        : curr._withObject(origPtr, ptr, overwriteMode, preferIndex);
-                break;
-            }
+        // Follow existing path as far as possible (non-containers cannot have
+        // anything at path, so are left as `null` result, to replace)
+        while (curr instanceof ContainerNode) {
             final ContainerNode<?> cn = (ContainerNode<?>) curr;
             if (ptr.matches()) {
-                result = (cn.isArray() == wantArray) ? cn : null;
+                if (cn.isArray() == wantArray) {
+                    result = cn;
+                }
                 break;
             }
             // If there's no path, construct it; otherwise follow it
             final JsonNode n = cn._at(ptr);
-            if (!(n instanceof BaseJsonNode)) {
-                result = _dispatchAddTail(cn, ptr, preferIndex, wantArray);
+            if (n == null) {
+                result = cn._withXxxAddTail(ptr, preferIndex, wantArray);
                 break;
             }
             parent = cn;
             parentPtr = ptr;
-            curr = (BaseJsonNode) n;
+            curr = n;
             ptr = ptr.tail();
         }
         if ((result == null) && (parent != null)) {
             // Could not use the node at path: must replace it, if allowed to
             parent._withXxxVerifyReplace(origPtr, parentPtr, overwriteMode, preferIndex, curr);
-            result = _dispatchAddTail(parent, parentPtr, preferIndex, wantArray);
+            result = parent._withXxxAddTail(parentPtr, preferIndex, wantArray);
         }
         return result;
     }
@@ -162,35 +154,9 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
             if (last) {
                 return child;
             }
-            // Sub-classes may override construction: if so, delegate
-            if (!_isPlainContainer(child)) {
-                return _dispatchAddTail(child, next, preferIndex, wantArray);
-            }
             curr = child;
             tail = next;
         }
-    }
-
-    // Dispatch to (possibly overridden) `ObjectNode`/`ArrayNode` method for
-    // constructing path for remaining `tail`
-    private static ContainerNode<?> _dispatchAddTail(ContainerNode<?> node,
-            JsonPointer tail, boolean preferIndex, boolean wantArray)
-    {
-        if (node instanceof ObjectNode) {
-            final ObjectNode on = (ObjectNode) node;
-            return wantArray ? on._withArrayAddTailProperty(tail, preferIndex)
-                    : on._withObjectAddTailProperty(tail, preferIndex);
-        }
-        final ArrayNode an = (ArrayNode) node;
-        return wantArray ? an._withArrayAddTailElement(tail, preferIndex)
-                : an._withObjectAddTailElement(tail, preferIndex);
-    }
-
-    // Whether node is plain `ObjectNode`/`ArrayNode` (not sub-class) that
-    // can be handled iteratively
-    private static boolean _isPlainContainer(JsonNode n) {
-        final Class<?> cls = n.getClass();
-        return (cls == ObjectNode.class) || (cls == ArrayNode.class);
     }
 
     /*

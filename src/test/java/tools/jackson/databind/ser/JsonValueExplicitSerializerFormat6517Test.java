@@ -84,6 +84,36 @@ class JsonValueExplicitSerializerFormat6517Test extends DatabindTestUtil
         public Map<Key, String> map = Collections.singletonMap(new Key(), "x");
     }
 
+    // Custom contextual serializer: reports property it gets contextualized with
+    static class PropertyReportingSerializer extends ValueSerializer<String> {
+        private final String _propDesc;
+
+        public PropertyReportingSerializer() {
+            this("none");
+        }
+
+        PropertyReportingSerializer(String propDesc) {
+            _propDesc = propDesc;
+        }
+
+        @Override
+        public ValueSerializer<?> createContextual(SerializationContext ctxt, BeanProperty prop) {
+            return new PropertyReportingSerializer((prop == null) ? "null"
+                    : prop.getName() + ":" + prop.getType().getRawClass().getSimpleName());
+        }
+
+        @Override
+        public void serialize(String value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeString(_propDesc + "/" + value);
+        }
+    }
+
+    static class ContextualValue {
+        @JsonValue
+        @JsonSerialize(using = PropertyReportingSerializer.class)
+        public String value = "x";
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
@@ -108,6 +138,13 @@ class JsonValueExplicitSerializerFormat6517Test extends DatabindTestUtil
         assertEquals("""
                 {"value":"1970"}""",
                 MAPPER.writeValueAsString(new WrapperWithFormat()));
+    }
+
+    // [databind#6517]: explicit serializer at root level is now contextualized with
+    // property backed by the `@JsonValue` accessor, instead of `null`
+    @Test
+    void customContextualSerializerAtRoot() {
+        assertEquals(q("value:String/x"), MAPPER.writeValueAsString(new ContextualValue()));
     }
 
     // Key serializer for `@JsonValue` key type is passed as explicit delegate,

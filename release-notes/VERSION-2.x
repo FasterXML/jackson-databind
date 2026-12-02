@@ -25,6 +25,9 @@ Project: jackson-databind
 #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
   outside of `int` range
  (reported, fixed by @sagarrsharmaa)
+#6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
+  fail with `StackOverflowError` for very deep pointers
+ (fix by @pjfanning)
 
 2.23.1 (not yet released)
 

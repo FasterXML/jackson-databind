@@ -65,6 +65,100 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
             JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex);
 
+    /**
+     * Shared implementation of {@code _withObject()} and {@code _withArray()}
+     * for {@link ObjectNode} and {@link ArrayNode}: iterative (not recursive)
+     * to avoid {@link StackOverflowError} with very deep pointers (and trees).
+     *
+     * @return {@link ObjectNode} (if {@code wantArray} is {@code false}) or
+     *    {@link ArrayNode} (if {@code true}) matching {@code currentPtr},
+     *    or {@code null} if this node cannot contain one (caller to replace)
+     *
+     * @since 2.24
+     */
+    final ContainerNode<?> _withXxx(JsonPointer origPtr, JsonPointer currentPtr,
+            OverwriteMode overwriteMode, boolean preferIndex, boolean wantArray)
+    {
+        ContainerNode<?> parent = null;
+        JsonPointer parentPtr = null;
+        JsonNode curr = this;
+        JsonPointer ptr = currentPtr;
+        ContainerNode<?> result = null;
+
+        // Follow existing path as far as possible (non-containers cannot have
+        // anything at path, so are left as `null` result, to replace)
+        while (curr instanceof ContainerNode) {
+            final ContainerNode<?> cn = (ContainerNode<?>) curr;
+            if (ptr.matches()) {
+                if (cn.isArray() == wantArray) {
+                    result = cn;
+                }
+                break;
+            }
+            // If there's no path, construct it; otherwise follow it
+            final JsonNode n = cn._at(ptr);
+            if (n == null) {
+                result = cn._withXxxAddTail(ptr, preferIndex, wantArray);
+                break;
+            }
+            parent = cn;
+            parentPtr = ptr;
+            curr = n;
+            ptr = ptr.tail();
+        }
+        if ((result == null) && (parent != null)) {
+            // Could not use the node at path: must replace it, if allowed to
+            parent._withXxxVerifyReplace(origPtr, parentPtr, overwriteMode, preferIndex, curr);
+            result = parent._withXxxAddTail(parentPtr, preferIndex, wantArray);
+        }
+        return result;
+    }
+
+    /**
+     * Helper method for constructing path of new container nodes for
+     * remaining {@code tail} of a pointer, starting from this node:
+     * iterative (not recursive) to avoid {@link StackOverflowError} with
+     * very deep pointers.
+     *
+     * @return Last {@link ObjectNode} (if {@code wantArray} is {@code false}) or
+     *    {@link ArrayNode} (if {@code true}) constructed; or {@code null}
+     *    if the first segment cannot be used with this {@link ArrayNode}
+     *
+     * @since 2.24
+     */
+    final ContainerNode<?> _withXxxAddTail(JsonPointer tail, boolean preferIndex,
+            boolean wantArray)
+    {
+        ContainerNode<?> curr = this;
+        while (true) {
+            final JsonPointer next = tail.tail();
+            final boolean last = next.matches();
+            // Do we want Array or Object
+            final boolean makeArray = last ? wantArray
+                    : (preferIndex && next.mayMatchElement());
+            final ContainerNode<?> child;
+            if (curr instanceof ObjectNode) {
+                final ObjectNode on = (ObjectNode) curr;
+                final String propName = tail.getMatchingProperty();
+                child = makeArray ? on.putArray(propName) : on.putObject(propName);
+            } else {
+                final ArrayNode an = (ArrayNode) curr;
+                final int index = tail.getMatchingIndex();
+                if (index < 0) {
+                    return null;
+                }
+                child = makeArray ? an.arrayNode() : an.objectNode();
+                an._withXxxSetArrayElement(index, child);
+            }
+            // Did we complete traversal? If so, we got our result
+            if (last) {
+                return child;
+            }
+            curr = child;
+            tail = next;
+        }
+    }
+
     /*
     /**********************************************************
     /* JsonNodeCreator implementation, Enumerated/singleton types

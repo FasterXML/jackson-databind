@@ -1,4 +1,4 @@
-# Posts CLA requests and reminders using the shared Jackson workflow.
+# Preview all CLA decisions before enabling posting in a follow-up.
 name: CLA nudge
 
 on:
@@ -20,4 +20,4 @@ jobs:
     uses: FasterXML/jackson/.github/workflows/cla-nudge.yml@9a0df2fd929fe99d3d8229a9dd6b5da654f6a7c5
     with:
       interval-days: 3
-      dry-run: false
+      dry-run: true

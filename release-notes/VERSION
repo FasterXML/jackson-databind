@@ -77,6 +77,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6499: `@JsonSetter(contentNulls)` on `Map.Entry` property not applied to entry value,
   but propagates into nested container value
  (fix by @cowtowncoder, w/ Claude code)
+#6505: Property-level `@JsonIgnoreProperties` does not ignore a `@JsonUnwrapped`
+  property on deserialization
+ (reported by @havefunatcode)
+ (fix by @sahushivam)
 
 3.3.1 (not yet released)
 

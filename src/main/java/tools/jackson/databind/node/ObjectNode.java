@@ -138,23 +138,7 @@ child.getClass().getName(), propName, OverwriteMode.NULLS);
             JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex)
     {
-        if (currentPtr.matches()) {
-            return this;
-        }
-
-        JsonNode n = _at(currentPtr);
-        // If there's a path, follow it
-        if (n instanceof BaseJsonNode baseNode) {
-            ObjectNode found = baseNode._withObject(origPtr, currentPtr.tail(),
-                    overwriteMode, preferIndex);
-            if (found != null) {
-                return found;
-            }
-            // Ok no; must replace if allowed to
-            _withXxxVerifyReplace(origPtr, currentPtr, overwriteMode, preferIndex, n);
-        }
-        // Either way; must replace or add a new property
-        return _withObjectAddTailProperty(currentPtr, preferIndex);
+        return (ObjectNode) _withXxx(origPtr, currentPtr, overwriteMode, preferIndex, false);
     }
 
     @Override
@@ -162,58 +146,27 @@ child.getClass().getName(), propName, OverwriteMode.NULLS);
             JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex)
     {
-        if (currentPtr.matches()) {
-            // Cannot return, not an ArrayNode so:
-            return null;
-        }
-
-        JsonNode n = _at(currentPtr);
-        // If there's a path, follow it
-        if (n instanceof BaseJsonNode baseNode) {
-            ArrayNode found = baseNode._withArray(origPtr, currentPtr.tail(),
-                    overwriteMode, preferIndex);
-            if (found != null) {
-                return found;
-            }
-            // Ok no; must replace if allowed to
-            _withXxxVerifyReplace(origPtr, currentPtr, overwriteMode, preferIndex, n);
-        }
-        // Either way; must replace or add a new property
-        return _withArrayAddTailProperty(currentPtr, preferIndex);
+        return (ArrayNode) _withXxx(origPtr, currentPtr, overwriteMode, preferIndex, true);
     }
 
+    /**
+     * @deprecated Since 3.1.10 not used by Jackson itself (no longer called
+     *   when constructing path for {@code withObject()}/{@code withArray()})
+     */
+    @Deprecated // since 3.1.10
     protected ObjectNode _withObjectAddTailProperty(JsonPointer tail, boolean preferIndex)
     {
-        final String propName = tail.getMatchingProperty();
-        tail = tail.tail();
-
-        // First: did we complete traversal? If so, easy, we got our result
-        if (tail.matches()) {
-            return putObject(propName);
-        }
-
-        // Otherwise, do we want Array or Object
-        if (preferIndex && tail.mayMatchElement()) { // array!
-            return putArray(propName)._withObjectAddTailElement(tail, preferIndex);
-        }
-        return putObject(propName)._withObjectAddTailProperty(tail, preferIndex);
+        return (ObjectNode) _withXxxAddTail(tail, preferIndex, false);
     }
 
+    /**
+     * @deprecated Since 3.1.10 not used by Jackson itself (no longer called
+     *   when constructing path for {@code withObject()}/{@code withArray()})
+     */
+    @Deprecated // since 3.1.10
     protected ArrayNode _withArrayAddTailProperty(JsonPointer tail, boolean preferIndex)
     {
-        final String propName = tail.getMatchingProperty();
-        tail = tail.tail();
-
-        // First: did we complete traversal? If so, easy, we got our result
-        if (tail.matches()) {
-            return putArray(propName);
-        }
-
-        // Otherwise, do we want Array or Object
-        if (preferIndex && tail.mayMatchElement()) { // array!
-            return putArray(propName)._withArrayAddTailElement(tail, preferIndex);
-        }
-        return putObject(propName)._withArrayAddTailProperty(tail, preferIndex);
+        return (ArrayNode) _withXxxAddTail(tail, preferIndex, true);
     }
 
 

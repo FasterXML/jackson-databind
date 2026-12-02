@@ -7,6 +7,7 @@ import java.util.Iterator;
 
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.core.JsonPointer;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.JsonNode;
 
@@ -151,5 +152,20 @@ public class MissingNodeTest extends NodeTestBase
         dummyNode3 = dummyNode.path("f");
         assertNotNull(dummyNode3);
         assertTrue(dummyNode3.isMissingNode());
+    }
+
+    // [databind#6515]: deep JsonPointer used on MissingNode must not cause StackOverflowError
+    @Test
+    public void atWithVeryDeepPointer()
+    {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 200_000; ++i) {
+            sb.append("/a");
+        }
+        final String expr = sb.toString();
+        assertTrue(MissingNode.getInstance().at(expr).isMissingNode());
+        assertTrue(MissingNode.getInstance().at(JsonPointer.compile(expr)).isMissingNode());
+        // and via missing node reached from a real one
+        assertTrue(objectMapper().createObjectNode().path("x").at(expr).isMissingNode());
     }
 }

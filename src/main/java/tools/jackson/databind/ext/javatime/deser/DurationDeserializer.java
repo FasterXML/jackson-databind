@@ -31,6 +31,7 @@ import tools.jackson.core.StreamReadCapability;
 import tools.jackson.core.io.NumberInput;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 import tools.jackson.databind.ext.javatime.util.DurationUnitConverter;
@@ -201,6 +202,11 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
             return _fromTimestamp(ctxt, NumberInput.parseLong(value));
         }
 
+        // Optimized handling for common valid cases; `null` for anything else
+        Duration result = IsoDateTimeParser.parseDuration(value);
+        if (result != null) {
+            return result;
+        }
         try {
             return Duration.parse(value);
         } catch (DateTimeException e) {

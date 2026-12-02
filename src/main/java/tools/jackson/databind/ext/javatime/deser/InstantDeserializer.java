@@ -36,6 +36,7 @@ import tools.jackson.core.io.NumberInput;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 
@@ -393,8 +394,12 @@ public class InstantDeserializer<T extends Temporal>
 
         T value;
         try {
-            TemporalAccessor acc = _formatter.parse(string);
-            value = parsedToValue.apply(acc);
+            // Optimized handling for common valid cases; `null` for anything else
+            value = _parseWithDefaultFormat(string);
+            if (value == null) {
+                TemporalAccessor acc = _formatter.parse(string);
+                value = parsedToValue.apply(acc);
+            }
             if (shouldAdjustToContextTimezone(ctxt)) {
                 return adjust.apply(value, getZone(ctxt));
             }
@@ -402,6 +407,32 @@ public class InstantDeserializer<T extends Temporal>
             value = _handleDateTimeFormatException(ctxt, e, _formatter, string);
         }
         return value;
+    }
+
+    /**
+     * Optimized alternative to parsing with one of standard default formatters
+     * (and conversion to value), for the standard value types.
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case
+     *    regular parsing is to be used
+     */
+    @SuppressWarnings("unchecked")
+    private T _parseWithDefaultFormat(String string)
+    {
+        if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
+            if (_valueClass == OffsetDateTime.class) {
+                return (T) IsoDateTimeParser.parseOffsetDateTime(string);
+            }
+        } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
+            if (_valueClass == ZonedDateTime.class) {
+                return (T) IsoDateTimeParser.parseZonedDateTime(string);
+            }
+        } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
+            if (_valueClass == Instant.class) {
+                return (T) IsoDateTimeParser.parseInstant(string);
+            }
+        }
+        return null;
     }
 
     protected T _fromLong(DeserializationContext context, long timestamp)

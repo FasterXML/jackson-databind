@@ -28,6 +28,7 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.WritableTypeId;
 
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeWriter;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
@@ -122,50 +123,13 @@ public class LocalTimeSerializer extends JSR310FormattedSerializerBase<LocalTime
         if (dtf == null) {
             dtf = _defaultFormatter();
         }
-        // Fast path for the default format: `DateTimeFormatter` is general-purpose
-        // and slow, whereas output of `ISO_LOCAL_TIME` is trivial to produce
+        // Optimized handling for the default format
         if (dtf == DateTimeFormatter.ISO_LOCAL_TIME) {
-            final char[] buf = new char[18];
-            g.writeString(buf, 0, _writeIsoLocalTime(value, buf));
+            final char[] buf = new char[IsoDateTimeWriter.MAX_LOCAL_TIME_LENGTH];
+            g.writeString(buf, 0, IsoDateTimeWriter.writeLocalTime(value, buf, 0, 0));
         } else {
             g.writeString(value.format(dtf));
         }
-    }
-
-    /**
-     * Writes given time exactly as {@link DateTimeFormatter#ISO_LOCAL_TIME} would:
-     * {@code HH:mm:ss}, followed by fraction (with trailing zeroes removed) if
-     * nanosecond part is non-zero.
-     *
-     * @return Number of characters written
-     */
-    private static int _writeIsoLocalTime(LocalTime value, char[] buf)
-    {
-        _write2Digits(value.getHour(), buf, 0);
-        buf[2] = ':';
-        _write2Digits(value.getMinute(), buf, 3);
-        buf[5] = ':';
-        _write2Digits(value.getSecond(), buf, 6);
-        int nanos = value.getNano();
-        if (nanos == 0) {
-            return 8;
-        }
-        buf[8] = '.';
-        int end = 18;
-        while ((nanos % 10) == 0) {
-            nanos /= 10;
-            --end;
-        }
-        for (int i = end; --i > 8; ) {
-            buf[i] = (char) ('0' + (nanos % 10));
-            nanos /= 10;
-        }
-        return end;
-    }
-
-    private static void _write2Digits(int value, char[] buf, int offset) {
-        buf[offset] = (char) ('0' + (value / 10));
-        buf[offset + 1] = (char) ('0' + (value % 10));
     }
 
     private final void _serializeAsArrayContents(LocalTime value, JsonGenerator g,

@@ -26,6 +26,7 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.core.JsonToken;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -36,6 +37,9 @@ import tools.jackson.databind.ext.javatime.DateTimeParseException;
  */
 public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMonth>
 {
+    // NOTE: must be declared before INSTANCE
+    private static final DateTimeFormatter DEFAULT_FORMATTER = DateTimeFormatter.ofPattern("u-MM");
+
     public static final YearMonthDeserializer INSTANCE = new YearMonthDeserializer();
 
     /**
@@ -44,7 +48,7 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
      */
     public YearMonthDeserializer() // public since 2.12
     {
-        this(DateTimeFormatter.ofPattern("u-MM"));
+        this(DEFAULT_FORMATTER);
     }
     
     public YearMonthDeserializer(DateTimeFormatter formatter)
@@ -149,6 +153,13 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
             return _fromEmptyString(p, ctxt, string);
         }
         try {
+            if (_formatter == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                YearMonth result = IsoDateTimeParser.parseYearMonth(string);
+                if (result != null) {
+                    return result;
+                }
+            }
             return YearMonth.parse(string, _formatter);
         } catch (DateTimeException e) {
             return _handleDateTimeFormatException(ctxt, e, _formatter, string);

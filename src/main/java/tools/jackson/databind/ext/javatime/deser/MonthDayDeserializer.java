@@ -10,6 +10,7 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -130,6 +131,11 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
         }
         try {
             if (_formatter == null) {
+                // Optimized handling for common valid cases; `null` for anything else
+                MonthDay result = IsoDateTimeParser.parseMonthDay(string);
+                if (result != null) {
+                    return result;
+                }
                 return MonthDay.parse(string);
             }
             return MonthDay.parse(string, _formatter);

@@ -29,6 +29,7 @@ import tools.jackson.core.JsonToken;
 
 import tools.jackson.core.util.VersionUtil;
 
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
@@ -173,7 +174,11 @@ _coercedTypeDesc());
         try {
             switch (_typeSelector) {
             case TYPE_PERIOD:
-                return Period.parse(string);
+                {
+                    // Optimized handling for common valid cases; `null` for anything else
+                    Period result = IsoDateTimeParser.parsePeriod(string);
+                    return (result != null) ? result : Period.parse(string);
+                }
             case TYPE_ZONE_ID:
                 return ZoneId.of(string);
             case TYPE_ZONE_OFFSET:

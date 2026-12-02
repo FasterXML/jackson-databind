@@ -997,3 +997,8 @@ Tiefang Hu (@hutiefang76)
  * Contributed fix for #6484: `configureForJackson2()` forgets
    `MapperFeature.DEFAULT_VIEW_INCLUSION`
   [3.3.1]
+
+JIN (@jin-sungdae)
+ * Reported #6517: `@JsonFormat` on `@JsonValue` accessor ignored when accessor has
+   explicit serializer (`@JsonSerialize(using=...)`)
+  [3.4.0]

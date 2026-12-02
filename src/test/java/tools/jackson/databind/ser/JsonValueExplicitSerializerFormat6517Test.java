@@ -9,8 +9,14 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonValue;
 
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.jdk.JavaUtilDateSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
@@ -46,11 +52,36 @@ class JsonValueExplicitSerializerFormat6517Test extends DatabindTestUtil
         public FieldValue value = new FieldValue();
     }
 
-    // Key serializers for `@JsonValue` key types go through the same code path
+    // Contextual key serializer: prefixes key with type of property it gets
+    // contextualized with, if any
+    static class PrefixingDateKeySerializer extends ValueSerializer<Date> {
+        private final String _prefix;
+
+        PrefixingDateKeySerializer(String prefix) {
+            _prefix = prefix;
+        }
+
+        @Override
+        public ValueSerializer<?> createContextual(SerializationContext ctxt, BeanProperty prop) {
+            return new PrefixingDateKeySerializer((prop == null) ? ""
+                    : prop.getType().getRawClass().getSimpleName() + ":");
+        }
+
+        @Override
+        public void serialize(Date value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName(_prefix + value.getTime());
+        }
+    }
+
     static class Key {
         @JsonValue
-        @JsonFormat(pattern = "yyyy-MM", timezone = "UTC")
-        public Date value = new Date(0L);
+        public Date value() {
+            return new Date(0L);
+        }
+    }
+
+    static class MapWrapper {
+        public Map<Key, String> map = Collections.singletonMap(new Key(), "x");
     }
 
     private final ObjectMapper MAPPER = newJsonMapper();
@@ -79,14 +110,19 @@ class JsonValueExplicitSerializerFormat6517Test extends DatabindTestUtil
                 MAPPER.writeValueAsString(new WrapperWithFormat()));
     }
 
-    // Key serializer for `@JsonValue` key type is passed as explicit delegate, so
-    // it is contextualized the same way; but `Date` key serializer does not use
-    // `@JsonFormat` so output is unchanged by [databind#6517]
+    // Key serializer for `@JsonValue` key type is passed as explicit delegate,
+    // but must still be contextualized with the enclosing (`Map`) property, if any
     @Test
-    void mapKeyWithJsonValue() {
-        Map<Key, String> map = Collections.singletonMap(new Key(), "x");
+    void mapKeyDelegateContextualization() {
+        ObjectMapper mapper = JsonMapper.builder()
+                .addModule(new SimpleModule()
+                        .addKeySerializer(Date.class, new PrefixingDateKeySerializer("")))
+                .build();
         assertEquals("""
-                {"1970-01-01T00:00:00.000Z":"x"}""",
-                MAPPER.writeValueAsString(map));
+                {"map":{"Map:0":"x"}}""",
+                mapper.writeValueAsString(new MapWrapper()));
+        assertEquals("""
+                {"0":"x"}""",
+                mapper.writeValueAsString(new MapWrapper().map));
     }
 }

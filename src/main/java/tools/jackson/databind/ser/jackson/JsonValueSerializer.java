@@ -82,6 +82,16 @@ public class JsonValueSerializer
     protected final boolean _emptyCheckDisabled;
 
     /**
+     * Flag set when this serializer is used as key serializer (for {@code Map} keys,
+     * {@link #_valueSerializer} being key serializer for the {@code @JsonValue} value):
+     * if so, the delegate is contextualized with the enclosing property as is, not with
+     * a {@link JsonValueProperty} (see [databind#6517]).
+     *
+     * @since 3.4
+     */
+    protected final boolean _keySerializer;
+
+    /**
      * Transformer applied to dynamically resolved value serializers (to apply
      * {@link #_ignoredProperties}); held to avoid allocation on every lookup.
      */
@@ -113,6 +123,7 @@ public class JsonValueSerializer
         _forceTypeInformation = true; // gets reconsidered when we are contextualized
         _ignoredProperties = ignoredProperties;
         _emptyCheckDisabled = false;
+        _keySerializer = false;
     }
 
     protected JsonValueSerializer(JsonValueSerializer src, BeanProperty property,
@@ -135,6 +146,22 @@ public class JsonValueSerializer
         _forceTypeInformation = forceTypeInfo;
         _ignoredProperties = src._ignoredProperties;
         _emptyCheckDisabled = emptyCheckDisabled;
+        _keySerializer = src._keySerializer;
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected JsonValueSerializer(JsonValueSerializer src, boolean keySerializer)
+    {
+        super(src, src._property, src._valueTypeSerializer, src._valueSerializer);
+        _valueType = src._valueType;
+        _accessor = src._accessor;
+        _staticTyping = src._staticTyping;
+        _forceTypeInformation = src._forceTypeInformation;
+        _ignoredProperties = src._ignoredProperties;
+        _emptyCheckDisabled = src._emptyCheckDisabled;
+        _keySerializer = keySerializer;
     }
 
     public static JsonValueSerializer construct(SerializationConfig config,
@@ -149,6 +176,20 @@ public class JsonValueSerializer
         ser = _withIgnoreProperties(ser, ignoredProperties);
         return new JsonValueSerializer(nominalType, valueType, staticTyping,
                 vts, ser, accessor, ignoredProperties);
+    }
+
+    /**
+     * Factory method for constructing key serializer: {@code keySer} being key
+     * serializer for the {@code @JsonValue} value type.
+     *
+     * @since 3.4
+     */
+    public static JsonValueSerializer constructForKey(SerializationConfig config,
+            JavaType nominalType, JavaType valueType,
+            ValueSerializer<?> keySer, AnnotatedMember accessor)
+    {
+        return new JsonValueSerializer(construct(config, nominalType, valueType,
+                false, null, keySer, accessor), true);
     }
 
     public JsonValueSerializer withResolved(BeanProperty property,
@@ -227,8 +268,9 @@ public class JsonValueSerializer
         //   `@JsonValue` accessor (notably `@JsonInclude`/`@JsonFormat`) underneath it,
         //   so enclosing property still takes precedence ([databind#2822]).
         //   See `JsonValueProperty` for details.
-        // [databind#6517]: applies to explicitly configured value serializer as well
-        final BeanProperty valueProp = _accessorProperty(property);
+        // [databind#6517]: applies to explicitly configured value serializer as well;
+        //   but not to key serializers, which get the enclosing property as is
+        final BeanProperty valueProp = _keySerializer ? property : _accessorProperty(property);
         ValueSerializer<?> ser = _valueSerializer;
         if (ser == null) {
             // Can only assign serializer statically if the declared type is final:

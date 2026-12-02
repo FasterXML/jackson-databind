@@ -726,6 +726,9 @@ Francesco Nigro (@franz1981)
  * Reported, contributed fix for #6182: `StdDateFormat.<clinit>` degrades JIT
    compilation of `UTF8JsonGenerator._writeStringSegment`
   [3.2.3]
+ * Reported, contributed fix for #6490: `@JsonAnySetter` on a method creates and adapts
+   a new `MethodHandle` per call (`AnnotatedMethod.callOnWith`)
+  [3.3.1]
 
 @renechoi
  * Reported #6185: Bracket unresolved IPv6 host name in `InetSocketAddress` serialization
@@ -982,3 +985,15 @@ Mateusz Hubert Stefaniak (@EmhyrVarEmreis)
 @shevek
  * Reported #6445: `@JsonMerge` does not work properly for `EnumMap`
   [3.4.0]
+
+@Mengxi-Xu
+ * Reported #6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`
+  [3.3.1]
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  [3.3.1]
+
+Tiefang Hu (@hutiefang76)
+ * Contributed fix for #6484: `configureForJackson2()` forgets
+   `MapperFeature.DEFAULT_VIEW_INCLUSION`
+  [3.3.1]

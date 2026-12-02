@@ -124,7 +124,7 @@ public class IsoDateTimeParserTest
     @Test
     public void year() {
         _verify(List.of("0000", "0001", "0999", "1970", "2026", "9999"),
-                IsoDateTimeParser::parseYear, Year::parse);
+                IsoDateTimeParser::parseYear, s -> Year.parse(s));
     }
 
     @Test
@@ -135,14 +135,14 @@ public class IsoDateTimeParserTest
                 IsoDateTimeParser::parseYearMonth, s -> YearMonth.parse(s, formatter));
         // and one that `YearMonthKeyDeserializer` uses
         _verify(List.of("0000-01", "0001-12", "1970-01", "2026-12", "9999-06"),
-                IsoDateTimeParser::parseYearMonth, YearMonth::parse);
+                IsoDateTimeParser::parseYearMonth, s -> YearMonth.parse(s));
     }
 
     @Test
     public void monthDay() {
         _verify(List.of("--01-01", "--02-28", "--02-29", "--04-30", "--06-30", "--09-30",
                 "--11-30", "--12-31", "--07-04"),
-                IsoDateTimeParser::parseMonthDay, MonthDay::parse);
+                IsoDateTimeParser::parseMonthDay, s -> MonthDay.parse(s));
         for (String str : new String[] { "--02-30", "--04-31", "--06-31", "--09-31",
                 "--11-31", "--01-32", "--00-01", "--13-01", "--01-00" }) {
             assertNull(IsoDateTimeParser.parseMonthDay(str), "Input: " + str);
@@ -155,7 +155,7 @@ public class IsoDateTimeParserTest
                 "PT10M", "PT15H", "P2D", "P2DT3H", "P2DT3H4M", "P2DT3H4M5S", "P2DT5.25S",
                 "PT55890H14M23S", "PT3H5S", "PT4M0.001S", "P0D", "PT0H0M0S",
                 "P999999999999D", "PT999999999999H999999999999M999999999999.999999999S"),
-                IsoDateTimeParser::parseDuration, Duration::parse);
+                IsoDateTimeParser::parseDuration, s -> Duration.parse(s));
         // Valid, but not handled by optimized parsing
         for (String str : new String[] { "PT-1S", "-PT1S", "P-1D", "PT+1H", "pt1s",
                 "PT1,5S", "PT1234567890123S" }) {
@@ -168,7 +168,7 @@ public class IsoDateTimeParserTest
     public void period() {
         _verify(List.of("P0D", "P1D", "P1M", "P1Y", "P1Y2M", "P1Y2M3D", "P2M3D", "P1Y3D",
                 "P3Y3M3D", "P999999999Y999999999M999999999D", "P0Y0M0D", "P10Y11M28D"),
-                IsoDateTimeParser::parsePeriod, Period::parse);
+                IsoDateTimeParser::parsePeriod, s -> Period.parse(s));
         // Valid, but not handled by optimized parsing
         for (String str : new String[] { "P2W", "P1Y2W3D", "P-1D", "-P1D", "p1d", "P+1Y" }) {
             assertNull(IsoDateTimeParser.parsePeriod(str), "Input: " + str);
@@ -202,11 +202,11 @@ public class IsoDateTimeParserTest
      * @param regular Regular JDK parsing that the method is alternative for
      */
     private static <T> void _verify(List<String> valid,
-            Function<String, T> optimized, Function<String, T> regular)
+            CharParser<T> optimized, Function<String, T> regular)
     {
         for (String str : valid) {
             T exp = regular.apply(str);
-            T actual = optimized.apply(str);
+            T actual = _parse(optimized, str);
             assertNotNull(actual, "Should handle input: " + str);
             assertEquals(exp, actual, "Input: " + str);
 
@@ -236,12 +236,33 @@ public class IsoDateTimeParserTest
         }
     }
 
+    // Signature of `char[]` taking parse methods
+    @FunctionalInterface
+    private interface CharParser<T> {
+        T parse(char[] buf, int offset, int len);
+    }
+
+    /**
+     * Parses given input both from an array that contains nothing else (so that
+     * any access beyond the end fails), and from the middle of a bigger one, where
+     * surrounding content must not have any effect.
+     */
+    private static <T> T _parse(CharParser<T> parser, String str)
+    {
+        final T result = parser.parse(str.toCharArray(), 0, str.length());
+        final String prefix = "12:3";
+        final char[] padded = (prefix + str + "0:59.1Z[UTC]1D2S").toCharArray();
+        assertEquals(result, parser.parse(padded, prefix.length(), str.length()),
+                "Should get same result from middle of a buffer, input: '" + str + "'");
+        return result;
+    }
+
     private static <T> void _verifyVariation(String base, String variation,
-            Function<String, T> optimized, Function<String, T> regular)
+            CharParser<T> optimized, Function<String, T> regular)
     {
         final T actual;
         try {
-            actual = optimized.apply(variation);
+            actual = _parse(optimized, variation);
         } catch (RuntimeException e) {
             throw new AssertionError("Optimized parsing must not fail, did for '"
                     + variation + "' (variation of '" + base + "'): " + e, e);

@@ -44,7 +44,8 @@ public class DefaultFormatReadWriteTest extends DateTimeTestBase
 
     private final static ZoneId[] ZONES = {
             ZoneId.of("UTC"), ZoneId.of("Europe/Dublin"), ZoneId.of("America/New_York"),
-            ZoneId.of("Asia/Kolkata"), ZoneId.of("UTC+01:00"), ZoneOffset.ofHours(-3)
+            ZoneId.of("Asia/Kolkata"), ZoneId.of("UTC+01:00"), ZoneOffset.ofHours(-3),
+            ZoneId.of("America/Port-au-Prince"), ZoneId.of("Etc/GMT+5"), ZoneId.of("Etc/GMT-14")
     };
 
     @Test
@@ -244,6 +245,28 @@ public class DefaultFormatReadWriteTest extends DateTimeTestBase
         final Map<T, String> result = MAPPER.readValue(json,
                 MAPPER.getTypeFactory().constructMapType(Map.class, keyType, String.class));
         assertEquals(Map.of(key, "value"), result, "JSON: " + json);
+    }
+
+    // Values are read same way when parser has no text buffer to offer (like when
+    // reading from a tree), or when surrounded by white space
+    @Test
+    public void fromTreeAndWithWhitespace() throws Exception
+    {
+        final ZoneOffset offset = ZoneOffset.ofHours(1);
+        for (LocalDateTime dt : DATE_TIMES) {
+            for (Object value : new Object[] { dt.toLocalTime(), dt.toLocalDate(), dt,
+                    OffsetTime.of(dt.toLocalTime(), offset), OffsetDateTime.of(dt, offset),
+                    ZonedDateTime.of(dt, offset), dt.toInstant(ZoneOffset.UTC),
+                    MonthDay.from(dt), Duration.ofSeconds(dt.getSecond(), dt.getNano()),
+                    Period.of(dt.getDayOfMonth(), dt.getMonthValue(), 3) }) {
+                final String json = MAPPER.writeValueAsString(value);
+                assertEquals(value, MAPPER.treeToValue(MAPPER.readTree(json), value.getClass()),
+                        "JSON: " + json);
+                final String padded = "\" " + unq(json) + "  \"";
+                assertEquals(value, MAPPER.readValue(padded, value.getClass()),
+                        "JSON: " + padded);
+            }
+        }
     }
 
     private static String unq(String json) {

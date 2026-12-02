@@ -85,7 +85,8 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            LocalDate result = _fromDefaultFormat(p);
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -156,6 +157,24 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
             return _failForNotLenient(p, ctxt, JsonToken.VALUE_STRING);
         }
         return _handleUnexpectedToken(ctxt, p, "Expected array or string.");
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private LocalDate _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((_formatter == DEFAULT_FORMATTER) && (getClass() == LocalDateDeserializer.class)
+                && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseLocalDate(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
     }
 
     protected LocalDate _fromString(JsonParser p, DeserializationContext ctxt,

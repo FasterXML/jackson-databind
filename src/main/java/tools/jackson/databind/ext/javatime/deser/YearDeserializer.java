@@ -83,7 +83,8 @@ public class YearDeserializer extends JSR310DateTimeDeserializerBase<Year>
     {
         JsonToken t = p.currentToken();
         if (t == JsonToken.VALUE_STRING) {
-            return _fromString(p, ctxt, p.getString());
+            Year result = _fromDefaultFormat(p);
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         if (t == JsonToken.VALUE_NUMBER_INT) {
             return _fromNumber(ctxt, p.getIntValue());
@@ -103,6 +104,24 @@ public class YearDeserializer extends JSR310DateTimeDeserializerBase<Year>
             return _deserializeFromArray(p, ctxt);
         }
         return _handleUnexpectedToken(ctxt, p, JsonToken.VALUE_STRING, JsonToken.VALUE_NUMBER_INT);
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private Year _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((_formatter == null) && (getClass() == YearDeserializer.class)
+                && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseYear(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
     }
 
     protected Year _fromString(JsonParser p, DeserializationContext ctxt,

@@ -152,7 +152,10 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
                 result = _fromTimestamp(context, parser.getLongValue());
                 break;
             case JsonTokenId.ID_STRING:
-                result = _fromString(parser, context, parser.getString());
+                result = _fromDefaultFormat(parser);
+                if (result == null) {
+                    result = _fromString(parser, context, parser.getString());
+                }
                 break;
             case JsonTokenId.ID_EMBEDDED_OBJECT:
                 // 20-Apr-2016, tatu: Related to [databind#1208], can try supporting embedded
@@ -182,6 +185,23 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
         }
 
         return result;
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private Duration _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((getClass() == DurationDeserializer.class) && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseDuration(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
     }
 
     protected Duration _fromString(JsonParser parser, DeserializationContext ctxt,

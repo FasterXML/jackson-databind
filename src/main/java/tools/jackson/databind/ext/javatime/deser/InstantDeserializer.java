@@ -265,7 +265,10 @@ public class InstantDeserializer<T extends Temporal>
                 result = _fromLong(ctxt, p.getLongValue());
                 break;
             case JsonTokenId.ID_STRING:
-                result = _fromString(p, ctxt, p.getString());
+                result = _fromDefaultFormat(p, ctxt);
+                if (result == null) {
+                    result = _fromString(p, ctxt, p.getString());
+                }
                 break;
             case JsonTokenId.ID_EMBEDDED_OBJECT:
                 // 20-Apr-2016, tatu: Related to [databind#1208], can try supporting embedded
@@ -405,6 +408,59 @@ public class InstantDeserializer<T extends Temporal>
             }
         } catch (DateTimeException e) {
             value = _handleDateTimeFormatException(ctxt, e, _formatter, string);
+        }
+        return value;
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     *<p>
+     * NOTE: pre-processing that {@code _fromString()} does is not needed: none of it
+     * has effect on input this method handles (other than replacing of zero offset
+     * with "Z", which results in the same value).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    @SuppressWarnings("unchecked")
+    private T _fromDefaultFormat(JsonParser p, DeserializationContext ctxt)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((getClass() != InstantDeserializer.class) || !p.hasStringCharacters()) {
+            return null;
+        }
+        final char[] buf = p.getStringCharacters();
+        final int offset = p.getStringOffset();
+        final int len = p.getStringLength();
+        final T value;
+
+        if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
+            if (_valueClass != OffsetDateTime.class) {
+                return null;
+            }
+            value = (T) IsoDateTimeParser.parseOffsetDateTime(buf, offset, len);
+        } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
+            if (_valueClass != ZonedDateTime.class) {
+                return null;
+            }
+            value = (T) IsoDateTimeParser.parseZonedDateTime(buf, offset, len);
+        } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
+            if (_valueClass != Instant.class) {
+                return null;
+            }
+            value = (T) IsoDateTimeParser.parseInstant(buf, offset, len);
+        } else {
+            return null;
+        }
+        if ((value != null) && shouldAdjustToContextTimezone(ctxt)) {
+            try {
+                return adjust.apply(value, getZone(ctxt));
+            } catch (DateTimeException e) {
+                // leave for regular handling to report
+                return null;
+            }
         }
         return value;
     }

@@ -112,6 +112,17 @@ public class JSR310StringParsableDeserializer
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
+            // Optimized handling directly from parser's text buffer (to avoid
+            // constructing a `String`); only for standard configuration as
+            // sub-classes may override `_fromString()`
+            if ((_typeSelector == TYPE_PERIOD) && p.hasStringCharacters()
+                    && (getClass() == JSR310StringParsableDeserializer.class)) {
+                Period result = IsoDateTimeParser.parsePeriod(p.getStringCharacters(),
+                        p.getStringOffset(), p.getStringLength());
+                if (result != null) {
+                    return result;
+                }
+            }
             return _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)

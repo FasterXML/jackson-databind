@@ -64,7 +64,8 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            MonthDay result = _fromDefaultFormat(p);
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -116,6 +117,24 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
         }
         return _handleUnexpectedToken(ctxt, p,
                 JsonToken.VALUE_STRING, JsonToken.START_ARRAY);
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private MonthDay _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((_formatter == null) && (getClass() == MonthDayDeserializer.class)
+                && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseMonthDay(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
     }
 
     protected MonthDay _fromString(JsonParser p, DeserializationContext ctxt,

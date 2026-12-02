@@ -49,8 +49,19 @@ public class StdDateFormat
     private final static long MAX_OPTIMIZED_TIMESTAMP =
             (LocalDate.of(9999, 12, 31).toEpochDay() + 1) * MILLIS_PER_DAY - 1;
 
+    // Length of what optimized formatting may produce: "yyyy-MM-ddTHH:mm:ss.SSS+HH:mm"
+    private final static int MAX_OPTIMIZED_LENGTH = 29;
+
     // Marker used by optimized parsing to indicate input was not handled
     private final static long NOT_PARSED = Long.MIN_VALUE;
+
+    /**
+     * Maximum number of characters formatting of a {@link Date} can produce: needed
+     * when using {@link #format(Date, char[], int)}.
+     *
+     * @since 3.4
+     */
+    public final static int MAX_FORMATTED_LENGTH = 40;
 
     protected final static String PATTERN_PLAIN_STR = "\\d\\d\\d\\d[-]\\d\\d[-]\\d\\d";
 
@@ -450,6 +461,34 @@ public class StdDateFormat
         return toAppendTo;
     }
 
+    /**
+     * Alternative to {@link #format(Date)} that writes output directly into given
+     * buffer, without constructing intermediate objects.
+     *
+     * @param date Value to format
+     * @param buf Buffer to write formatted value in; must have room for at least
+     *    {@link #MAX_FORMATTED_LENGTH} characters, starting from {@code offset}
+     * @param offset Offset of the first character to write
+     *
+     * @return Offset after the last character written
+     *
+     * @since 3.4
+     */
+    public int format(Date date, char[] buf, int offset)
+    {
+        final TimeZone tz = (_timezone == null) ? DEFAULT_TIMEZONE : _timezone;
+        final long timestamp = date.getTime();
+        final int tzOffset = tz.getOffset(timestamp);
+        final long localTimestamp = timestamp + tzOffset;
+        if ((localTimestamp >= MIN_OPTIMIZED_TIMESTAMP) && (localTimestamp <= MAX_OPTIMIZED_TIMESTAMP)) {
+            return _formatOptimized(localTimestamp, tzOffset, buf, offset);
+        }
+        // Otherwise regular handling
+        final String str = format(date);
+        str.getChars(0, str.length(), buf, offset);
+        return offset + str.length();
+    }
+
     protected void _format(TimeZone tz, Locale loc, Date date,
             StringBuffer buffer)
     {
@@ -458,8 +497,8 @@ public class StdDateFormat
         int offset = tz.getOffset(timestamp);
         final long localTimestamp = timestamp + offset;
         if ((localTimestamp >= MIN_OPTIMIZED_TIMESTAMP) && (localTimestamp <= MAX_OPTIMIZED_TIMESTAMP)) {
-            _formatLocalDateTime(localTimestamp, buffer);
-            _formatOffset(buffer, offset);
+            final char[] buf = new char[MAX_OPTIMIZED_LENGTH];
+            buffer.append(buf, 0, _formatOptimized(localTimestamp, offset, buf, 0));
             return;
         }
 
@@ -515,36 +554,54 @@ public class StdDateFormat
     }
 
     /**
-     * Optimized alternative to use of {@link Calendar} for writing date and time
-     * (but not offset), for timestamps in range where calculation is simple.
+     * Optimized alternative to use of {@link Calendar} for writing date, time and
+     * offset, for timestamps in range where calculation is simple.
      *
      * @param localTimestamp Timestamp to write, with timezone offset already added
+     * @param tzOffset Timezone offset, in milliseconds
+     *
+     * @return Offset after the last character written (at most
+     *    {@code MAX_OPTIMIZED_LENGTH} characters are written)
      */
-    private static void _formatLocalDateTime(long localTimestamp, StringBuffer buffer)
+    private int _formatOptimized(long localTimestamp, int tzOffset, char[] buf, int offset)
     {
         final LocalDate date = LocalDate.ofEpochDay(Math.floorDiv(localTimestamp, MILLIS_PER_DAY));
         int msecs = (int) Math.floorMod(localTimestamp, MILLIS_PER_DAY);
-        final char[] buf = new char[23]; // "yyyy-MM-ddTHH:mm:ss.SSS"
         final int year = date.getYear();
-        _write2D(buf, 0, year / 100);
-        _write2D(buf, 2, year % 100);
-        buf[4] = '-';
-        _write2D(buf, 5, date.getMonthValue());
-        buf[7] = '-';
-        _write2D(buf, 8, date.getDayOfMonth());
-        buf[10] = 'T';
-        _write2D(buf, 11, msecs / 3_600_000);
-        buf[13] = ':';
+        _write2D(buf, offset, year / 100);
+        _write2D(buf, offset + 2, year % 100);
+        buf[offset + 4] = '-';
+        _write2D(buf, offset + 5, date.getMonthValue());
+        buf[offset + 7] = '-';
+        _write2D(buf, offset + 8, date.getDayOfMonth());
+        buf[offset + 10] = 'T';
+        _write2D(buf, offset + 11, msecs / 3_600_000);
+        buf[offset + 13] = ':';
         msecs %= 3_600_000;
-        _write2D(buf, 14, msecs / 60_000);
-        buf[16] = ':';
+        _write2D(buf, offset + 14, msecs / 60_000);
+        buf[offset + 16] = ':';
         msecs %= 60_000;
-        _write2D(buf, 17, msecs / 1000);
-        buf[19] = '.';
+        _write2D(buf, offset + 17, msecs / 1000);
+        buf[offset + 19] = '.';
         msecs %= 1000;
-        buf[20] = (char) ('0' + (msecs / 100));
-        _write2D(buf, 21, msecs % 100);
-        buffer.append(buf);
+        buf[offset + 20] = (char) ('0' + (msecs / 100));
+        _write2D(buf, offset + 21, msecs % 100);
+        offset += 23;
+
+        // And then offset: same logic as in `_formatOffset()`
+        if ((tzOffset == 0) && _writeZeroOffsetAsZ) {
+            buf[offset++] = 'Z';
+            return offset;
+        }
+        final int totalMinutes = tzOffset / (60 * 1000);
+        buf[offset++] = (tzOffset < 0) ? '-' : '+';
+        _write2D(buf, offset, Math.abs(totalMinutes / 60));
+        offset += 2;
+        if (_tzSerializedWithColon) {
+            buf[offset++] = ':';
+        }
+        _write2D(buf, offset, Math.abs(totalMinutes % 60));
+        return offset + 2;
     }
 
     private static void _write2D(char[] buf, int offset, int value) {

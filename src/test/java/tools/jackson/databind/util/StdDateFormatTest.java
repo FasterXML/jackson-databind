@@ -324,6 +324,8 @@ public class StdDateFormatTest extends DatabindTestUtil
                         "Timestamp: " + ts + ", timezone: " + tzId);
                 assertEquals(expNoColon.format(date), stdNoColon.format(date),
                         "Timestamp: " + ts + ", timezone: " + tzId);
+                _verifyFormatToBuffer(std, date);
+                _verifyFormatToBuffer(stdNoColon, date);
                 // and should be able to read back as well (unless offset has seconds,
                 // which are not written)
                 if ((tz.getOffset(ts) % 60_000) == 0) {
@@ -331,5 +333,39 @@ public class StdDateFormatTest extends DatabindTestUtil
                 }
             }
         }
+    }
+
+    // Formatting directly into a buffer must give same results as regular formatting,
+    // also for values that optimized handling does not cover
+    @Test
+    public void formatToBufferSameAsRegular() throws Exception
+    {
+        for (String tzId : new String[] { "UTC", "America/New_York", "Asia/Kolkata" }) {
+            final StdDateFormat std = new StdDateFormat().withTimeZone(TimeZone.getTimeZone(tzId));
+            for (long ts : new long[] { 0L, 1_796_169_600_123L, Long.MIN_VALUE, Long.MAX_VALUE,
+                    -62_135_769_600_000L, // 0001-01-01
+                    -62_198_755_200_000L, // BCE
+                    -12_219_292_800_001L, -12_212_553_600_001L, -12_212_553_600_000L,
+                    253_402_300_799_999L, 253_402_300_800_000L, 32_535_215_999_999L * 100 }) {
+                final Date date = new Date(ts);
+                _verifyFormatToBuffer(std, date);
+                _verifyFormatToBuffer(std.withColonInTimeZone(false), date);
+                _verifyFormatToBuffer(std.withZeroOffsetAsZ(false), date);
+            }
+        }
+        assertEquals("1970-01-01T00:00:00.000+00:00",
+                new StdDateFormat().withZeroOffsetAsZ(false).format(new Date(0L)));
+        assertEquals("1970-01-01T00:00:00.000+0000",
+                new StdDateFormat().withZeroOffsetAsZ(false).withColonInTimeZone(false)
+                    .format(new Date(0L)));
+    }
+
+    private void _verifyFormatToBuffer(StdDateFormat format, Date date)
+    {
+        final String exp = format.format(date);
+        assertTrue(exp.length() <= StdDateFormat.MAX_FORMATTED_LENGTH, "Too long: " + exp);
+        final char[] buf = new char[StdDateFormat.MAX_FORMATTED_LENGTH + 3];
+        final int end = format.format(date, buf, 3);
+        assertEquals(exp, new String(buf, 3, end - 3));
     }
 }

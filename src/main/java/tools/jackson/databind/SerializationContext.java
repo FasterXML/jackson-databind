@@ -1252,7 +1252,20 @@ public abstract class SerializationContext
         if (isEnabled(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)) {
             g.writeNumber(timestamp);
         } else {
-            g.writeString(_dateFormat().format(new Date(timestamp)));
+            _writeDateAsString(new Date(timestamp), g);
+        }
+    }
+
+    private void _writeDateAsString(Date date, JsonGenerator g) throws JacksonException
+    {
+        final DateFormat df = _dateFormat();
+        // Standard format can write directly into a buffer, avoiding intermediate
+        // objects (but not sub-classes as they may override formatting)
+        if (df.getClass() == StdDateFormat.class) {
+            final char[] buf = new char[StdDateFormat.MAX_FORMATTED_LENGTH];
+            g.writeString(buf, 0, ((StdDateFormat) df).format(date, buf, 0));
+        } else {
+            g.writeString(df.format(date));
         }
     }
 
@@ -1269,7 +1282,7 @@ public abstract class SerializationContext
         if (isEnabled(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)) {
             g.writeNumber(date.getTime());
         } else {
-            g.writeString(_dateFormat().format(date));
+            _writeDateAsString(date, g);
         }
     }
 

@@ -65,6 +65,100 @@ public abstract class ContainerNode<T extends ContainerNode<T>>
             JsonPointer currentPtr,
             OverwriteMode overwriteMode, boolean preferIndex);
 
+    /**
+     * Shared implementation of {@code _withObject()} and {@code _withArray()}
+     * for {@link ObjectNode} and {@link ArrayNode}: iterative (not recursive)
+     * to avoid {@link StackOverflowError} with very deep pointers (and trees).
+     *
+     * @return {@link ObjectNode} (if {@code wantArray} is {@code false}) or
+     *    {@link ArrayNode} (if {@code true}) matching {@code currentPtr},
+     *    or {@code null} if this node cannot contain one (caller to replace)
+     */
+    final ContainerNode<?> _withXxx(JsonPointer origPtr, JsonPointer currentPtr,
+            OverwriteMode overwriteMode, boolean preferIndex, boolean wantArray)
+    {
+        ContainerNode<?> parent = null;
+        JsonPointer parentPtr = null;
+        BaseJsonNode curr = this;
+        JsonPointer ptr = currentPtr;
+        ContainerNode<?> result;
+
+        while (true) {
+            if ((curr instanceof ObjectNode) || (curr instanceof ArrayNode)) {
+                final ContainerNode<?> cn = (ContainerNode<?>) curr;
+                if (ptr.matches()) {
+                    result = (cn.isArray() == wantArray) ? cn : null;
+                    break;
+                }
+                // If there's a path, follow it
+                JsonNode n = cn._at(ptr);
+                if (n instanceof BaseJsonNode) {
+                    parent = cn;
+                    parentPtr = ptr;
+                    curr = (BaseJsonNode) n;
+                    ptr = ptr.tail();
+                    continue;
+                }
+                // If not, construct it
+                result = cn._withXxxAddTail(ptr, preferIndex, wantArray);
+            } else { // non-containers: default handling (no recursion)
+                result = wantArray
+                        ? curr._withArray(origPtr, ptr, overwriteMode, preferIndex)
+                        : curr._withObject(origPtr, ptr, overwriteMode, preferIndex);
+            }
+            break;
+        }
+        if ((result == null) && (parent != null)) {
+            // Could not use the node at path: must replace it, if allowed to
+            parent._withXxxVerifyReplace(origPtr, parentPtr, overwriteMode, preferIndex, curr);
+            result = parent._withXxxAddTail(parentPtr, preferIndex, wantArray);
+        }
+        return result;
+    }
+
+    /**
+     * Helper method for constructing path of new container nodes for
+     * remaining {@code tail} of a pointer, starting from this node:
+     * iterative (not recursive) to avoid {@link StackOverflowError} with
+     * very deep pointers.
+     *
+     * @return Last {@link ObjectNode} (if {@code wantArray} is {@code false}) or
+     *    {@link ArrayNode} (if {@code true}) constructed; or {@code null}
+     *    if the first segment cannot be used with this {@link ArrayNode}
+     */
+    final ContainerNode<?> _withXxxAddTail(JsonPointer tail, boolean preferIndex,
+            boolean wantArray)
+    {
+        ContainerNode<?> curr = this;
+        while (true) {
+            final JsonPointer next = tail.tail();
+            final boolean last = next.matches();
+            // Do we want Array or Object
+            final boolean makeArray = last ? wantArray
+                    : (preferIndex && next.mayMatchElement());
+            final ContainerNode<?> child;
+            if (curr instanceof ObjectNode) {
+                final ObjectNode on = (ObjectNode) curr;
+                final String propName = tail.getMatchingProperty();
+                child = makeArray ? on.putArray(propName) : on.putObject(propName);
+            } else {
+                final ArrayNode an = (ArrayNode) curr;
+                final int index = tail.getMatchingIndex();
+                if (index < 0) {
+                    return null;
+                }
+                child = makeArray ? an.arrayNode() : an.objectNode();
+                an._withXxxSetArrayElement(index, child);
+            }
+            // Did we complete traversal? If so, we got our result
+            if (last) {
+                return child;
+            }
+            curr = child;
+            tail = next;
+        }
+    }
+
     /*
     /**********************************************************
     /* JsonNodeCreator implementation, Enumerated/singleton types

@@ -79,8 +79,9 @@ public class JsonPointerAtNodeTest
             sb.append("/a");
         }
         final String expr = sb.toString();
-        assertSame(leaf, root.at(expr));
-        assertSame(leaf, root.at(JsonPointer.compile(expr)));
+        // (not `assertSame()`: failure message would need `toString()` of deep tree)
+        assertTrue(leaf == root.at(expr));
+        assertTrue(leaf == root.at(JsonPointer.compile(expr)));
         // and one segment too deep: missing
         assertTrue(root.at(expr + "/a").isMissingNode());
     }

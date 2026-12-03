@@ -148,6 +148,22 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
         }
     }
 
+    static class UnwrappedWithAny {
+        @JsonAnySetter
+        public Map<String, Object> other = new LinkedHashMap<>();
+    }
+
+    static class UnwrappedChildAnyBean {
+        public String a;
+
+        @JsonUnwrapped
+        public UnwrappedWithAny unwrapped;
+
+        @JsonAnySetter
+        @JsonView(ViewB.class)
+        public Map<String, Object> other = new LinkedHashMap<>();
+    }
+
     static class ExtTypeImpl {
         public int v;
     }
@@ -382,5 +398,20 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
         MismatchedInputException e = assertThrows(MismatchedInputException.class,
                 () -> r.readValue(JSON));
         verifyException(e, "Property 'b' is not part of current active view");
+    }
+
+    // Unwrapped child with its own any-setter gets unknown properties regardless
+    // of the view of the outer any-setter
+    @Test
+    public void unwrappedChildAnySetterWithOuterAnyNotInView() throws Exception
+    {
+        UnwrappedChildAnyBean bean = DEFAULT_INCL_MAPPER.readerWithView(ViewA.class)
+                .forType(UnwrappedChildAnyBean.class)
+                .readValue("""
+                        {"a":"1","x":"3"}
+                        """);
+        assertEquals("1", bean.a);
+        assertEquals(Map.of(), bean.other);
+        assertEquals(Map.of("x", "3"), bean.unwrapped.other);
     }
 }

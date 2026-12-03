@@ -28,6 +28,10 @@ No changes since 3.1
 #6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
   fail with `StackOverflowError` for very deep pointers
  (fix by @pjfanning)
+#6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` -> `["a","b"]`)
+  since 3.1.0
+ (reported by @mihohren)
+ (fix by @pjfanning)
 
 3.1.9 (24-Nov-2026)
 

@@ -1,0 +1,23 @@
+# Preview all CLA decisions before enabling posting in a follow-up.
+name: CLA nudge
+
+on:
+  pull_request_target:
+    types: [labeled]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cla-nudge:
+    if: github.event_name != 'pull_request_target' || github.event.label.name == 'cla-needed'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: FasterXML/jackson/.github/workflows/cla-nudge.yml@9a0df2fd929fe99d3d8229a9dd6b5da654f6a7c5
+    with:
+      interval-days: 3
+      dry-run: true

@@ -75,7 +75,6 @@ public abstract class ReferenceTypeDeserializer<T>
     // [databind#2736]: look through ReferenceType wrapper so that `@JsonUnwrapped`
     //   applied to a reference-typed property (e.g. Optional<Child>) delegates
     //   unwrapping support to the referenced value's deserializer.
-    @SuppressWarnings("unchecked")
     @Override
     public ValueDeserializer<T> unwrappingDeserializer(DeserializationContext ctxt,
             NameTransformer unwrapper) {
@@ -240,8 +239,8 @@ public abstract class ReferenceTypeDeserializer<T>
         Object contents;
         // 26-Oct-2016, tatu: first things first; see if we should be able to merge:
         Boolean B = _valueDeserializer.supportsUpdate(ctxt.getConfig());
-        // if explicitly stated that merge won't work...
-        if (B.equals(Boolean.FALSE) ||  (_valueTypeDeserializer != null)) {
+        // if explicitly stated that merge won't work... (`null` means "may be possible")
+        if (Boolean.FALSE.equals(B) ||  (_valueTypeDeserializer != null)) {
             contents = (_valueTypeDeserializer == null)
                     ? _valueDeserializer.deserialize(p, ctxt)
                     : _valueDeserializer.deserializeWithType(p, ctxt, _valueTypeDeserializer);

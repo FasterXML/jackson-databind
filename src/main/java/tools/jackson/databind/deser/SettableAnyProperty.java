@@ -147,6 +147,7 @@ public abstract class SettableAnyProperty
         _skipNulls = NullsConstantProvider.isSkipper(nullProvider);
         _failOnNulls = (nullProvider instanceof NullsFailProvider);
         _inclusionChecker = inclusionChecker;
+        _viewMatcher = src._viewMatcher;
     }
 
     public static SettableAnyProperty constructForMethod(DeserializationContext ctxt,
@@ -218,17 +219,6 @@ public abstract class SettableAnyProperty
      */
     public void setViews(Class<?>[] views) {
         _viewMatcher = (views == null) ? null : ViewMatcher.construct(views);
-    }
-
-    /**
-     * Helper method for copying view information from original instance
-     * when constructing a new, modified instance.
-     *
-     * @since 3.4
-     */
-    protected SettableAnyProperty _withViewsFrom(SettableAnyProperty src) {
-        _viewMatcher = src._viewMatcher;
-        return this;
     }
 
     /**
@@ -543,20 +533,17 @@ public abstract class SettableAnyProperty
 
         @Override
         public SettableAnyProperty withValueDeserializer(ValueDeserializer<Object> deser) {
-            return new MethodAnyProperty(this, deser, _nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MethodAnyProperty(this, deser, _nullProvider, _inclusionChecker);
         }
 
         @Override
         public SettableAnyProperty withNullProvider(NullValueProvider nullProvider) {
-            return new MethodAnyProperty(this, _valueDeserializer, nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MethodAnyProperty(this, _valueDeserializer, nullProvider, _inclusionChecker);
         }
 
         @Override
         protected SettableAnyProperty withInclusionChecker(IgnorePropertiesUtil.Checker inclusionChecker) {
-            return new MethodAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MethodAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker);
         }
     }
 
@@ -600,20 +587,17 @@ public abstract class SettableAnyProperty
 
         @Override
         public SettableAnyProperty withValueDeserializer(ValueDeserializer<Object> deser) {
-            return new MapFieldAnyProperty(this, deser, _nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MapFieldAnyProperty(this, deser, _nullProvider, _inclusionChecker);
         }
 
         @Override
         public SettableAnyProperty withNullProvider(NullValueProvider nullProvider) {
-            return new MapFieldAnyProperty(this, _valueDeserializer, nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MapFieldAnyProperty(this, _valueDeserializer, nullProvider, _inclusionChecker);
         }
 
         @Override
         protected SettableAnyProperty withInclusionChecker(IgnorePropertiesUtil.Checker inclusionChecker) {
-            return new MapFieldAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MapFieldAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker);
         }
 
         @SuppressWarnings("unchecked")
@@ -724,14 +708,12 @@ public abstract class SettableAnyProperty
 
         @Override
         public SettableAnyProperty withNullProvider(NullValueProvider nullProvider) {
-            return new JsonNodeFieldAnyProperty(this, nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new JsonNodeFieldAnyProperty(this, nullProvider, _inclusionChecker);
         }
 
         @Override
         protected SettableAnyProperty withInclusionChecker(IgnorePropertiesUtil.Checker inclusionChecker) {
-            return new JsonNodeFieldAnyProperty(this, _nullProvider, inclusionChecker)
-                    ._withViewsFrom(this);
+            return new JsonNodeFieldAnyProperty(this, _nullProvider, inclusionChecker);
         }
     }
 
@@ -778,22 +760,19 @@ public abstract class SettableAnyProperty
         @Override
         public SettableAnyProperty withValueDeserializer(ValueDeserializer<Object> deser)
         {
-            return new MapParameterAnyProperty(this, deser, _nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MapParameterAnyProperty(this, deser, _nullProvider, _inclusionChecker);
         }
 
         @Override
         public SettableAnyProperty withNullProvider(NullValueProvider nullProvider)
         {
-            return new MapParameterAnyProperty(this, _valueDeserializer, nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MapParameterAnyProperty(this, _valueDeserializer, nullProvider, _inclusionChecker);
         }
 
         @Override
         protected SettableAnyProperty withInclusionChecker(IgnorePropertiesUtil.Checker inclusionChecker)
         {
-            return new MapParameterAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker)
-                    ._withViewsFrom(this);
+            return new MapParameterAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker);
         }
 
         @SuppressWarnings("unchecked")
@@ -863,14 +842,12 @@ public abstract class SettableAnyProperty
 
         @Override
         public SettableAnyProperty withNullProvider(NullValueProvider nullProvider) {
-            return new JsonNodeParameterAnyProperty(this, nullProvider, _inclusionChecker)
-                    ._withViewsFrom(this);
+            return new JsonNodeParameterAnyProperty(this, nullProvider, _inclusionChecker);
         }
 
         @Override
         protected SettableAnyProperty withInclusionChecker(IgnorePropertiesUtil.Checker inclusionChecker) {
-            return new JsonNodeParameterAnyProperty(this, _nullProvider, inclusionChecker)
-                    ._withViewsFrom(this);
+            return new JsonNodeParameterAnyProperty(this, _nullProvider, inclusionChecker);
         }
 
         @Override

@@ -155,8 +155,8 @@ public abstract class SettableAnyProperty
             AnnotatedMember field, JavaType valueType,
             KeyDeserializer keyDeser,
             ValueDeserializer<Object> valueDeser, TypeDeserializer typeDeser) {
-        return new MethodAnyProperty(property, field, valueType,
-                keyDeser, valueDeser, typeDeser);
+        return _withViews(ctxt, field, new MethodAnyProperty(property, field, valueType,
+                keyDeser, valueDeser, typeDeser));
     }
 
     public static SettableAnyProperty constructForMapField(DeserializationContext ctxt,
@@ -173,17 +173,17 @@ public abstract class SettableAnyProperty
             mapType = LinkedHashMap.class;
         }
         ValueInstantiator vi = JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
-        return new MapFieldAnyProperty(property, field, valueType,
+        return _withViews(ctxt, field, new MapFieldAnyProperty(property, field, valueType,
                 keyDeser, valueDeser, typeDeser,
-                vi);
+                vi));
     }
 
     public static SettableAnyProperty constructForJsonNodeField(DeserializationContext ctxt,
             BeanProperty property,
             AnnotatedMember field, JavaType valueType, ValueDeserializer<Object> valueDeser) {
-        return new JsonNodeFieldAnyProperty(property, field, valueType,
+        return _withViews(ctxt, field, new JsonNodeFieldAnyProperty(property, field, valueType,
                 valueDeser,
-                ctxt.getNodeFactory());
+                ctxt.getNodeFactory()));
     }
 
     /**
@@ -201,25 +201,36 @@ public abstract class SettableAnyProperty
             mapType = LinkedHashMap.class;
         }
         ValueInstantiator vi = JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
-        return new MapParameterAnyProperty(property, field, valueType, keyDeser, valueDeser, typeDeser, vi, parameterIndex);
+        return _withViews(ctxt, field, new MapParameterAnyProperty(property, field, valueType,
+                keyDeser, valueDeser, typeDeser, vi, parameterIndex));
     }
 
     public static SettableAnyProperty constructForJsonNodeParameter(DeserializationContext ctxt, BeanProperty prop,
             AnnotatedMember mutator, JavaType valueType, ValueDeserializer<Object> valueDeser, int parameterIndex
     ) {
-        return new JsonNodeParameterAnyProperty(prop, mutator, valueType, valueDeser, ctxt.getNodeFactory(), parameterIndex);
+        return _withViews(ctxt, mutator, new JsonNodeParameterAnyProperty(prop, mutator, valueType,
+                valueDeser, ctxt.getNodeFactory(), parameterIndex));
+    }
+
+    /**
+     * Helper method called by factory methods to assign views (if any) the newly
+     * constructed any-setter is to be visible in. Only explicit {@code @JsonView}
+     * on the any-setter accessor is considered (not class-level default views)
+     * to retain behavior for un-annotated any-setters.
+     */
+    private static SettableAnyProperty _withViews(DeserializationContext ctxt,
+            AnnotatedMember mutator, SettableAnyProperty anySetter)
+    {
+        Class<?>[] views = ctxt.getAnnotationIntrospector().findViews(ctxt.getConfig(), mutator);
+        if (views != null) {
+            anySetter._viewMatcher = ViewMatcher.construct(views);
+        }
+        return anySetter;
     }
 
 
     // Abstract @since 2.14
     public abstract SettableAnyProperty withValueDeserializer(ValueDeserializer<Object> deser);
-
-    /**
-     * @since 3.4
-     */
-    public void setViews(Class<?>[] views) {
-        _viewMatcher = (views == null) ? null : ViewMatcher.construct(views);
-    }
 
     /**
      * Fluent factory for creating instance that uses specified {@link NullValueProvider}

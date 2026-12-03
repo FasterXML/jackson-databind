@@ -739,16 +739,16 @@ public class BeanDeserializerFactory
             for (SettableBeanProperty prop : creatorProps) {
                 AnnotatedMember member = prop.getMember();
                 if (member != null && Boolean.TRUE.equals(ctxt.getAnnotationIntrospector().hasAnySetter(ctxt.getConfig(), member))) {
-                    return _withAnySetterViews(ctxt, member,
-                            constructAnySetter(ctxt, beanDescRef, member));
+                    return _withAnySetterViews(ctxt, member, _withAnySetterInclusion(ctxt, member,
+                            constructAnySetter(ctxt, beanDescRef, member)));
                 }
             }
         }
         // else find the regular method/field level any-setter
         AnnotatedMember anySetter = beanDescRef.get().findAnySetterAccessor();
         if (anySetter != null) {
-            return _withAnySetterViews(ctxt, anySetter,
-                    constructAnySetter(ctxt, beanDescRef, anySetter));
+            return _withAnySetterViews(ctxt, anySetter, _withAnySetterInclusion(ctxt, anySetter,
+                    constructAnySetter(ctxt, beanDescRef, anySetter)));
         }
         // not found, that's fine, too
         return null;
@@ -763,6 +763,19 @@ public class BeanDeserializerFactory
             anySetter.setViews(ctxt.getAnnotationIntrospector().findViews(ctxt.getConfig(), mutator));
         }
         return anySetter;
+    }
+
+    // [databind#6264]: apply `@JsonIgnoreProperties` / `@JsonIncludeProperties` declared
+    // on the any-setter itself to the property names it accepts.
+    private SettableAnyProperty _withAnySetterInclusion(DeserializationContext ctxt,
+            AnnotatedMember mutator, SettableAnyProperty anySetter)
+    {
+        if (anySetter == null) {
+            return null;
+        }
+        IgnorePropertiesUtil.Checker checker = IgnorePropertiesUtil.buildCheckerFor(
+                ctxt.getConfig(), mutator, false);
+        return (checker == null) ? anySetter : anySetter.withInclusionChecker(checker);
     }
 
     private boolean _isSetterlessType(Class<?> rawType) {

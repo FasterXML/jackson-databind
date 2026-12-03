@@ -262,6 +262,8 @@ public class VisibilityChecker
      * Builder method that will return a checker instance that has
      * specified minimum visibility level for creator methods
      * (constructors, factory methods)
+     *<p>
+     * For implicit scalar constructors, use {@link #withScalarConstructorVisibility}.
      */
     public VisibilityChecker withCreatorVisibility(Visibility v) {
         if (v == Visibility.DEFAULT) v = DEFAULT._creatorMinLevel;
@@ -271,6 +273,12 @@ public class VisibilityChecker
     }
 
     /**
+     * Sets the minimum visibility for implicit scalar constructors.
+     * The default threshold (for the default checker) is {@link Visibility#NON_PRIVATE};
+     * passing {@link Visibility#DEFAULT} resets to that threshold.
+     *
+     * @see tools.jackson.databind.cfg.MapperBuilder#changeDefaultVisibility
+     *
      * @since 3.0
      */
     public VisibilityChecker withScalarConstructorVisibility(Visibility v) {

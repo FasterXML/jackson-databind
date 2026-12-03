@@ -9,6 +9,37 @@ Project: jackson-databind
 #6309: Serializing an Enum whose `toString()` returns `null` as a Map key fails
   with `WRITE_ENUMS_USING_TO_STRING`
  (reported, fixed by @Marti2203)
+#6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
+ (reported by @Marti2203)
+ (fix by @nu11Po1nter1)
+#6443: JDK deserialization of a `JsonNode` with a negative length prefix throws
+  `NegativeArraySizeException` instead of an `IOException`; corrupt content now
+  also fails with an `IOException` (`InvalidObjectException`), not `IllegalArgumentException`
+ (reported, fixed by @Marti2203)
+#6461: `ReferenceTypeDeserializer` NPE when updating with a value deserializer whose
+  `supportsUpdate()` returns `null` (the default)
+ (reported, fixed by @Marti2203)
+#6463: `TypeFactory.constructSpecializedType()` throws `IndexOutOfBoundsException`
+  for a raw nested type argument in the subtype's supertype
+ (reported, fixed by @Marti2203)
+#6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
+  fail with `StackOverflowError` for very deep pointers
+ (fix by @pjfanning)
+
+2.23.1 (not yet released)
+
+#6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
+  `ObjectMapper.enableDefaultTyping()`
+ (reported by @abdessattar23)
+ (fix by @cowtowncoder, w/ Claude code)
+#6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
+  [GHSA-wvjw-39xc-4jxc]
+ (fix by @cowtowncoder, w/ Claude code)
+#6496: Polymorphic type validation should use resolved content types if possible (not raw)
+  [GHSA-268j-6pjg-73vh]
+  NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
+ (reported by @Mengxi-Xu)
+ (fix by @cowtowncoder, w/ Claude code)
 
 2.23.0 (07-Nov-2026)
 
@@ -148,7 +179,18 @@ Project: jackson-databind
  (requested by @SaiKrishna369)
  (contributed by Lee Jiwon)
 
-2.21.9 (not yet released)
+2.21.10 (not yet released)
+
+#6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
+  [GHSA-wvjw-39xc-4jxc]
+ (fix by @cowtowncoder, w/ Claude code)
+#6496: Polymorphic type validation should use resolved content types if possible (not raw)
+  [GHSA-268j-6pjg-73vh]
+  NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
+ (reported by @Mengxi-Xu)
+ (fix by @cowtowncoder, w/ Claude code)
+
+2.21.9 (24-Nov-2026)
 
 #6315: Map key deserializers should apply same type checks as bean deserializers
  (reported by @ab310013)
@@ -156,6 +198,10 @@ Project: jackson-databind
 #6329: Add JDK-bundled `RowSet` gadget siblings of `JdbcRowSetImpl` to
   deserialization deny-list (`CachedRowSetImpl`, `WebRowSetImpl`,
   `FilteredRowSetImpl`, `JoinRowSetImpl`)
+#6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
+  `ObjectMapper.enableDefaultTyping()`
+ (reported by @abdessattar23)
+ (fix by @cowtowncoder, w/ Claude code)
 
 2.21.8 (17-Oct-2026)
 
@@ -528,6 +574,19 @@ No changes since 2.19.2
 #6315: Map key deserializers should apply same type checks as bean deserializers
  (reported by @ab310013)
  (fix by @pjfanning)
+#6329: Add JDK-bundled `RowSet` gadget siblings of `JdbcRowSetImpl` to
+  deserialization deny-list (`CachedRowSetImpl`, `WebRowSetImpl`,
+  `FilteredRowSetImpl`, `JoinRowSetImpl`)
+ (fix by @cowtowncoder)
+#6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
+  `ObjectMapper.enableDefaultTyping()`
+ (reported by @abdessattar23)
+ (fix by @cowtowncoder, w/ Claude code)
+#6496: Polymorphic type validation should use resolved content types if possible (not raw)
+  [GHSA-268j-6pjg-73vh]
+  NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
+ (reported by @Mengxi-Xu)
+ (fix by @cowtowncoder, w/ Claude code)
 
 2.18.12 (17-Oct-2026)
 

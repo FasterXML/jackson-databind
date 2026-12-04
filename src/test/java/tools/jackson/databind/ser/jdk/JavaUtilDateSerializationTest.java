@@ -410,6 +410,24 @@ public class JavaUtilDateSerializationTest
         assertEquals(a2q("{'date':'1970-01-01T01:00:00.000+01:00'}"), json);
     }
 
+    @Test
+    public void testContextualUtcOffsetWithDifferentWriters() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder().build();
+        var numericOffset = mapper.writer().with(DateTimeFeature.WRITE_UTC_AS_OFFSET);
+        var zuluOffset = mapper.writer().without(DateTimeFeature.WRITE_UTC_AS_OFFSET);
+        Object[] beans = { new DateAsDefaultStringBean(0L), new DateAsDefaultBeanWithLocale(0L) };
+
+        for (Object bean : beans) {
+            assertEquals(a2q("{'date':'1970-01-01T00:00:00.000+00:00'}"),
+                    numericOffset.writeValueAsString(bean));
+            assertEquals(a2q("{'date':'1970-01-01T00:00:00.000Z'}"),
+                    zuluOffset.writeValueAsString(bean));
+            assertEquals(a2q("{'date':'1970-01-01T00:00:00.000+00:00'}"),
+                    numericOffset.writeValueAsString(bean));
+        }
+    }
+
     // [databind#1648]: contextual default format should be used
     @Test
     public void testFormatWithoutPattern() throws Exception

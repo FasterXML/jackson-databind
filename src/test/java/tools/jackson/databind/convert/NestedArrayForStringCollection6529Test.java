@@ -93,37 +93,23 @@ public class NestedArrayForStringCollection6529Test
         _verifyStartArrayFailure(() -> mapper.readValue(NESTED, STRING_LIST));
     }
 
-    // Problem handler providing the value must not leave rest of the nested Array
-    // to be read as elements of the outer Collection, whether or not parser was
-    // advanced into the nested Array (for empty-Array check) before handler call
+    // Problem handler is called at START_ARRAY of the nested Array; if it consumes
+    // the nested Array (as per handler contract), value it provides is used and
+    // outer Collection is read normally
     @Test
     public void nestedArrayWithProblemHandler() throws Exception {
-        _verifyProblemHandler(false, false);
-        _verifyProblemHandler(false, true);
-        _verifyProblemHandler(true, false);
-        _verifyProblemHandler(true, true);
-    }
-
-    private void _verifyProblemHandler(boolean coerceEmptyArray, boolean handlerSkips)
-        throws Exception
-    {
-        JsonMapper.Builder b = JsonMapper.builder()
+        JsonMapper mapper = JsonMapper.builder()
                 .addHandler(new DeserializationProblemHandler() {
                     @Override
                     public Object handleUnexpectedToken(DeserializationContext ctxt,
                             JavaType targetType, JsonToken t, JsonParser p, String failureMsg)
                     {
-                        if (handlerSkips || p.currentToken() == JsonToken.START_ARRAY) {
-                            p.skipChildren();
-                        }
+                        assertEquals(JsonToken.START_ARRAY, p.currentToken());
+                        p.skipChildren();
                         return "X";
                     }
-                });
-        if (coerceEmptyArray) {
-            b = b.withCoercionConfig(LogicalType.Collection, cfg ->
-                    cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsNull));
-        }
-        JsonMapper mapper = b.build();
+                })
+                .build();
         for (String doc : new String[] {
                 NESTED,
                 """

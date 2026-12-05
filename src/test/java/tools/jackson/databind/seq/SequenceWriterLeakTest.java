@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.StreamWriteFeature;
-import tools.jackson.core.util.DefaultPrettyPrinter;
+import tools.jackson.core.util.MinimalPrettyPrinter;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectWriter;
@@ -135,32 +135,27 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         assertTrue(out.closed, "OutputStream should have been closed by failed createGenerator()");
     }
 
-    private static DefaultPrettyPrinter failingEndArrayPrinter() {
-        return new DefaultPrettyPrinter() {
-            private static final long serialVersionUID = 1L;
+    // Not `Instantiatable`, so used as-is (no per-generator copy)
+    private final ObjectWriter FAILING_END_ARRAY_WRITER = newJsonMapper().writer()
+            .with(new MinimalPrettyPrinter() {
+                @Override
+                public void writeEndArray(JsonGenerator g, int nrOfValues) {
+                    throw new IllegalStateException("writeEndArray failed");
+                }
+            });
 
-            @Override
-            public DefaultPrettyPrinter createInstance() {
-                return this;
-            }
-
-            @Override
-            public void writeEndArray(JsonGenerator g, int nrOfValues) {
-                throw new IllegalStateException("writeEndArray failed");
-            }
-        };
+    private IllegalStateException writeAndFailClose(SequenceWriter seq) {
+        seq.write(VALUE);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
+        assertEquals("writeEndArray failed", ex.getMessage());
+        return ex;
     }
 
     @Test
     public void writeValuesAsArrayClosesOwnedGeneratorWhenWriteEndArrayFails() throws Exception
     {
         CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        ObjectMapper mapper = newJsonMapper();
-
-        SequenceWriter seq = mapper.writer().with(failingEndArrayPrinter()).writeValuesAsArray(out);
-        seq.write(VALUE);
-        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
-        assertEquals("writeEndArray failed", ex.getMessage());
+        IllegalStateException ex = writeAndFailClose(FAILING_END_ARRAY_WRITER.writeValuesAsArray(out));
         assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
         // and generator's close() must not retry (and fail) writeEndArray()
         assertEquals(0, ex.getSuppressed().length);
@@ -176,12 +171,7 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
                 throw new IOException("close failed");
             }
         };
-        ObjectMapper mapper = newJsonMapper();
-
-        SequenceWriter seq = mapper.writer().with(failingEndArrayPrinter()).writeValuesAsArray(out);
-        seq.write(VALUE);
-        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
-        assertEquals("writeEndArray failed", ex.getMessage());
+        IllegalStateException ex = writeAndFailClose(FAILING_END_ARRAY_WRITER.writeValuesAsArray(out));
         assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
         // Close failure recorded as suppressed (wrapped by generator)
         assertEquals(1, ex.getSuppressed().length);
@@ -195,13 +185,8 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
     public void writeValuesAsArrayLeavesCallerGeneratorOpenWhenWriteEndArrayFails() throws Exception
     {
         CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        ObjectWriter w = newJsonMapper().writer().with(failingEndArrayPrinter());
-        JsonGenerator g = w.createGenerator(out);
-
-        SequenceWriter seq = w.writeValuesAsArray(g);
-        seq.write(VALUE);
-        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
-        assertEquals("writeEndArray failed", ex.getMessage());
+        JsonGenerator g = FAILING_END_ARRAY_WRITER.createGenerator(out);
+        writeAndFailClose(FAILING_END_ARRAY_WRITER.writeValuesAsArray(g));
         assertFalse(g.isClosed(), "Caller-supplied generator should not be closed");
         assertFalse(out.closed, "Caller-supplied generator's OutputStream should not be closed");
 

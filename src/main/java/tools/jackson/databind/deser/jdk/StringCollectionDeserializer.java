@@ -241,10 +241,25 @@ public final class StringCollectionDeserializer
                     // and only if so configured: otherwise report error against the
                     // START_ARRAY token (and not whatever follows it), for consistency
                     // with other Array-to-String coercion failures
-                    if ((act == CoercionAction.Fail) || (p.nextToken() != JsonToken.END_ARRAY)) {
+                    if (act == CoercionAction.Fail) {
                         value = (String) ctxt.handleUnexpectedToken(
                                 ctxt.constructType(String.class),
                                 JsonToken.START_ARRAY, p, null);
+                    } else if (p.nextToken() != JsonToken.END_ARRAY) {
+                        // Nesting depth of the nested Array's contents
+                        final int depth = _nestingDepth(p)
+                                - (p.currentToken().isStructStart() ? 1 : 0);
+                        value = (String) ctxt.handleUnexpectedToken(
+                                ctxt.constructType(String.class),
+                                JsonToken.START_ARRAY, p, null);
+                        // Only get here if a problem handler provided the value: but
+                        // unlike above, parser has already been advanced into the nested
+                        // Array, so handler cannot have skipped all of it. Need to skip
+                        // the rest (wherever handler left parser) so contents are not
+                        // read as elements of this Collection
+                        while (_nestingDepth(p) >= depth && p.nextToken() != null) {
+                            ;
+                        }
                     } else if (act == CoercionAction.AsEmpty) {
                         // Since we are using default/standard deserialization (not
                         // custom) one, can hard-code empty String
@@ -271,6 +286,16 @@ public final class StringCollectionDeserializer
                     new JacksonException.Reference(result, result.size()));
         }
         return result;
+    }
+
+    // Not `TokenStreamContext.getNestingDepth()` since not all parsers (like
+    // `TreeTraversingParser`) maintain it
+    private static int _nestingDepth(JsonParser p) {
+        int depth = 0;
+        for (TokenStreamContext c = p.streamReadContext(); c != null; c = c.getParent()) {
+            ++depth;
+        }
+        return depth;
     }
 
     private Collection<String> deserializeUsingCustom(JsonParser p, DeserializationContext ctxt,

@@ -4,11 +4,16 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.type.LogicalType;
@@ -70,6 +75,52 @@ public class NestedArrayForStringCollection6529Test
         assertEquals("c", result.get(1));
 
         _verifyStartArrayFailure(() -> mapper.readValue(NESTED, STRING_LIST));
+    }
+
+    // Problem handler providing the value must not leave rest of the nested Array
+    // to be read as elements of the outer Collection, whether or not parser was
+    // advanced into the nested Array (for empty-Array check) before handler call
+    @Test
+    public void nestedArrayWithProblemHandler() throws Exception {
+        _verifyProblemHandler(false, false);
+        _verifyProblemHandler(false, true);
+        _verifyProblemHandler(true, false);
+        _verifyProblemHandler(true, true);
+    }
+
+    private void _verifyProblemHandler(boolean coerceEmptyArray, boolean handlerSkips)
+        throws Exception
+    {
+        JsonMapper.Builder b = JsonMapper.builder()
+                .addHandler(new DeserializationProblemHandler() {
+                    @Override
+                    public Object handleUnexpectedToken(DeserializationContext ctxt,
+                            JavaType targetType, JsonToken t, JsonParser p, String failureMsg)
+                    {
+                        if (handlerSkips || p.currentToken() == JsonToken.START_ARRAY) {
+                            p.skipChildren();
+                        }
+                        return "X";
+                    }
+                });
+        if (coerceEmptyArray) {
+            b = b.withCoercionConfig(LogicalType.Collection, cfg ->
+                    cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsNull));
+        }
+        JsonMapper mapper = b.build();
+        for (String doc : new String[] {
+                NESTED,
+                """
+                [[["a"],{"b":["d"]}],"c"]
+                """,
+                """
+                [[{"a":[1]},"b",[]],"c"]
+                """
+        }) {
+            assertEquals(List.of("X", "c"), mapper.readValue(doc, STRING_LIST), doc);
+            assertEquals(List.of("X", "c"),
+                    mapper.convertValue(mapper.readTree(doc), STRING_LIST), doc);
+        }
     }
 
     private void _verifyStartArrayFailure(Runnable r) {

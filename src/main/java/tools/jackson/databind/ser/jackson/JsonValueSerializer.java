@@ -3,7 +3,9 @@ package tools.jackson.databind.ser.jackson;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -92,6 +94,11 @@ public class JsonValueSerializer
      * @since 3.4
      */
     protected final boolean _keySerializer;
+
+    /**
+     * Context attribute key for per-call contextualization lock.
+     */
+    private static final Object KEY_JSON_VALUE_CONTEXTUAL_LOCK = new Object();
 
     /**
      * Transformer applied to dynamically resolved value serializers (to apply
@@ -274,39 +281,61 @@ public class JsonValueSerializer
         //   but not to key serializers, which get the enclosing property as is
         final BeanProperty valueProp = _keySerializer ? property : _accessorProperty(property);
         ValueSerializer<?> ser = _valueSerializer;
-        if (ser == null) {
-            // Can only assign serializer statically if the declared type is final:
-            // if not, we don't really know the actual type until we get the instance.
 
-            // 10-Mar-2010, tatu: Except if static typing is to be used
-            if (_staticTyping || ctxt.isEnabled(MapperFeature.USE_STATIC_TYPING)
-                    || _valueType.isFinal()) {
-                // false -> no need to cache
-                /* 10-Mar-2010, tatu: Ideally we would actually separate out type
-                 *   serializer from value serializer; but, alas, there's no access
-                 *   to serializer factory at this point...
-                 */
-                // I _think_ this can be considered a primary property...
-                ser = ctxt.findPrimaryPropertySerializer(_valueType, valueProp);
-                ser = _withIgnoreProperties(ser, _ignoredProperties);
-                /* 09-Dec-2010, tatu: Turns out we must add special handling for
-                 *   cases where "native" (aka "natural") type is being serialized,
-                 *   using standard serializer
-                 */
-                boolean forceTypeInformation = isNaturalTypeWithStdHandling(_valueType.getRawClass(), ser);
-                return withResolved(valueProp, vts, ser, forceTypeInformation)
-                        .withEmptyCheckDisabled(emptyCheckDisabled);
-            }
-            // [databind#2822]: better hold on to "property", regardless. For the non-final
-            //   value type the serializer is resolved dynamically at write time via
-            //   `_property` in `StdDynamicSerializer#_findAndAddDynamic`.
+        // [databind#6537]: accessor identity is shared by contextual copies,
+        // which reference serializers may contextualize again.
+        @SuppressWarnings("unchecked")
+        Map<Object,Object> locks = (Map<Object,Object>) ctxt.getAttribute(KEY_JSON_VALUE_CONTEXTUAL_LOCK);
+        if (locks != null && locks.containsKey(_accessor)) {
+            // Avoid contextualizing this accessor again; retain any resolved delegate.
             return withResolved(valueProp, vts, ser, _forceTypeInformation)
                     .withEmptyCheckDisabled(emptyCheckDisabled);
         }
-        // 05-Sep-2013, tatu: I _think_ this can be considered a primary property...
-        ser = ctxt.handlePrimaryContextualization(ser, valueProp);
-        return withResolved(valueProp, vts, ser, _forceTypeInformation)
-                .withEmptyCheckDisabled(emptyCheckDisabled);
+        if (locks == null) {
+            locks = new IdentityHashMap<>();
+            ctxt.setAttribute(KEY_JSON_VALUE_CONTEXTUAL_LOCK, locks);
+        }
+        locks.put(_accessor, Boolean.TRUE);
+        try {
+            if (ser == null) {
+                // Can only assign serializer statically if the declared type is final:
+                // if not, we don't really know the actual type until we get the instance.
+
+                // 10-Mar-2010, tatu: Except if static typing is to be used
+                if (_staticTyping || ctxt.isEnabled(MapperFeature.USE_STATIC_TYPING)
+                        || _valueType.isFinal()) {
+                    // false -> no need to cache
+                    /* 10-Mar-2010, tatu: Ideally we would actually separate out type
+                     *   serializer from value serializer; but, alas, there's no access
+                     *   to serializer factory at this point...
+                     */
+                    // I _think_ this can be considered a primary property...
+                    ser = ctxt.findPrimaryPropertySerializer(_valueType, valueProp);
+                    ser = _withIgnoreProperties(ser, _ignoredProperties);
+                    /* 09-Dec-2010, tatu: Turns out we must add special handling for
+                     *   cases where "native" (aka "natural") type is being serialized,
+                     *   using standard serializer
+                     */
+                    boolean forceTypeInformation = isNaturalTypeWithStdHandling(_valueType.getRawClass(), ser);
+                    return withResolved(valueProp, vts, ser, forceTypeInformation)
+                            .withEmptyCheckDisabled(emptyCheckDisabled);
+                }
+                // [databind#2822]: better hold on to "property", regardless. For the non-final
+                //   value type the serializer is resolved dynamically at write time via
+                //   `_property` in `StdDynamicSerializer#_findAndAddDynamic`.
+                return withResolved(valueProp, vts, ser, _forceTypeInformation)
+                        .withEmptyCheckDisabled(emptyCheckDisabled);
+            }
+            // 05-Sep-2013, tatu: I _think_ this can be considered a primary property...
+            ser = ctxt.handlePrimaryContextualization(ser, valueProp);
+            return withResolved(valueProp, vts, ser, _forceTypeInformation)
+                    .withEmptyCheckDisabled(emptyCheckDisabled);
+        } finally {
+            locks.remove(_accessor);
+            if (locks.isEmpty()) {
+                ctxt.setAttribute(KEY_JSON_VALUE_CONTEXTUAL_LOCK, null);
+            }
+        }
     }
 
     /**

@@ -232,6 +232,8 @@ public class SequenceWriter
                 } catch (Throwable e) {
                     if (_closeGenerator) {
                         try {
+                            // Avoid generator re-trying (and failing) to close the open Array
+                            _generator.configure(StreamWriteFeature.AUTO_CLOSE_CONTENT, false);
                             _generator.close();
                         } catch (Throwable e2) {
                             e.addSuppressed(e2);

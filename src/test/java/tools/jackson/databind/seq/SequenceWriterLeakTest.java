@@ -11,6 +11,7 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.util.DefaultPrettyPrinter;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.SequenceWriter;
 import tools.jackson.databind.SerializationConfig;
 import tools.jackson.databind.cfg.GeneratorInitializer;
@@ -160,6 +161,8 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
         assertEquals("writeEndArray failed", ex.getMessage());
         assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
+        // and generator's close() must not retry (and fail) writeEndArray()
+        assertEquals(0, ex.getSuppressed().length);
     }
 
     @Test
@@ -179,6 +182,43 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
         assertEquals("writeEndArray failed", ex.getMessage());
         assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
-        assertEquals(1, ex.getSuppressed().length, "Close failure should be recorded as suppressed");
+        assertTrue(ex.getSuppressed().length >= 1, "Close failure should be recorded as suppressed");
+        assertTrue(hasInChain(ex, IOException.class, "close failed"),
+                "Close failure should be reachable from suppressed exceptions");
+    }
+
+    // But a caller-supplied generator must not be closed, even if writeEndArray fails
+    @Test
+    public void writeValuesAsArrayLeavesCallerGeneratorOpenWhenWriteEndArrayFails() throws Exception
+    {
+        CloseTrackingOutputStream out = new CloseTrackingOutputStream();
+        ObjectWriter w = newJsonMapper().writer().with(failingEndArrayPrinter());
+        // Not closed at the end: closing would auto-close the open array and fail again
+        JsonGenerator g = w.createGenerator(out);
+
+        SequenceWriter seq = w.writeValuesAsArray(g);
+        seq.write(VALUE);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
+        assertEquals("writeEndArray failed", ex.getMessage());
+        assertFalse(g.isClosed(), "Caller-supplied generator should not be closed");
+        assertFalse(out.closed, "Caller-supplied generator's OutputStream should not be closed");
+    }
+
+    // Looks for matching exception among suppressed exceptions (and their causes/suppressed)
+    private static boolean hasInChain(Throwable t, Class<? extends Throwable> type, String msg) {
+        for (Throwable s : t.getSuppressed()) {
+            for (Throwable c = s; c != null; c = c.getCause()) {
+                if (type.isInstance(c) && msg.equals(c.getMessage())) {
+                    return true;
+                }
+                if (c != s && hasInChain(c, type, msg)) {
+                    return true;
+                }
+            }
+            if (hasInChain(s, type, msg)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

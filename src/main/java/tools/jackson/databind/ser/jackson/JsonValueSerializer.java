@@ -662,7 +662,15 @@ public class JsonValueSerializer
 
     protected ValueSerializer<Object> _findSerializer(SerializationContext ctxt, Object value) {
         // [databind#6392]: must check for already resolved serializer first
-        return _findCachedOrAddDynamic(ctxt, _valueType, value.getClass(), _ignoredPropertiesTransformer);
+        // [databind#6537]: deferred static resolution must retain the declared type.
+        Class<?> rawType;
+        if (_staticTyping || ctxt.isEnabled(MapperFeature.USE_STATIC_TYPING)
+                || _valueType.isFinal()) {
+            rawType = _valueType.getRawClass();
+        } else {
+            rawType = value.getClass();
+        }
+        return _findCachedOrAddDynamic(ctxt, _valueType, rawType, _ignoredPropertiesTransformer);
     }
 
     /**

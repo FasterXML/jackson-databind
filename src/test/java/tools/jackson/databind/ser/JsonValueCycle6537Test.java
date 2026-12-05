@@ -14,6 +14,7 @@ import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,6 +54,34 @@ public class JsonValueCycle6537Test
     }
 
     record Wrapper(GenericValue<GenericValue<BaseValue>> value) {}
+
+    @JsonPropertyOrder({ "base", "child" })
+    static class RecursiveDeclaredTypeBaseContent {
+        public String base = "base";
+        public RecursiveDeclaredTypeNode child;
+
+        RecursiveDeclaredTypeBaseContent(RecursiveDeclaredTypeNode child) {
+            this.child = child;
+        }
+    }
+
+    @JsonPropertyOrder({ "base", "child", "extra" })
+    static class RecursiveDeclaredTypeDerivedContent extends RecursiveDeclaredTypeBaseContent {
+        public String extra = "extra";
+
+        RecursiveDeclaredTypeDerivedContent(RecursiveDeclaredTypeNode child) {
+            super(child);
+        }
+    }
+
+    static class RecursiveDeclaredTypeNode {
+        @JsonValue
+        final RecursiveDeclaredTypeBaseContent value;
+
+        RecursiveDeclaredTypeNode(RecursiveDeclaredTypeBaseContent value) {
+            this.value = value;
+        }
+    }
 
     private static ObjectMapper mapper(boolean staticTyping) {
         JsonMapper.Builder builder = JsonMapper.builder();
@@ -173,4 +202,34 @@ public class JsonValueCycle6537Test
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
         }
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void recursiveDeclaredTypeGlobalTypingWarmOrderIndependent(boolean staticTyping) throws Exception {
+        RecursiveDeclaredTypeNode outer = new RecursiveDeclaredTypeNode(
+                new RecursiveDeclaredTypeDerivedContent(
+                        new RecursiveDeclaredTypeNode(new RecursiveDeclaredTypeDerivedContent(null))));
+        String expected = staticTyping
+                ? "{\"base\":\"base\",\"child\":{\"base\":\"base\",\"child\":null}}"
+                : "{\"base\":\"base\",\"child\":{\"base\":\"base\",\"child\":null,\"extra\":\"extra\"},\"extra\":\"extra\"}";
+
+        ObjectMapper nodeFirst = mapper(staticTyping);
+        String nodeFirst1 = nodeFirst.writeValueAsString(outer);
+        String nodeFirst2 = nodeFirst.writeValueAsString(outer);
+
+        ObjectMapper baseFirst = mapper(staticTyping);
+        String baseFirstPlain = baseFirst.writeValueAsString(
+                new RecursiveDeclaredTypeBaseContent(null));
+        String baseFirstOuter1 = baseFirst.writeValueAsString(outer);
+        String baseFirstOuter2 = baseFirst.writeValueAsString(outer);
+
+        assertAll(
+            () -> assertEquals(expected, nodeFirst1),
+            () -> assertEquals(expected, nodeFirst2),
+            () -> assertEquals("{\"base\":\"base\",\"child\":null}", baseFirstPlain),
+            () -> assertEquals(expected, baseFirstOuter1),
+            () -> assertEquals(expected, baseFirstOuter2)
+        );
+    }
+
 }

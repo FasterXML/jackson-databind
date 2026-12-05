@@ -30,6 +30,7 @@ Project: jackson-databind
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
+  [CVE-2026-142548]
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`

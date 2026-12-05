@@ -1012,3 +1012,8 @@ Shivam Srivastav (@iam-ssrivastav)
  * Contributed fix for #6520: `SequenceWriter.close()` skips closing its owned
    generator if `writeEndArray()` fails
   [3.4.0]
+
+@mihohren
+ * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
+   `["a","b"]`) since 3.1.0
+  [3.3.1]

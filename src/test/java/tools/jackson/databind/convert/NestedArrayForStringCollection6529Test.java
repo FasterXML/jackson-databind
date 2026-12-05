@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
@@ -46,7 +47,9 @@ public class NestedArrayForStringCollection6529Test
     @Test
     public void nestedArrayViaReadValue() throws Exception {
         _verifyStartArrayFailure(() -> MAPPER.readValue(NESTED, STRING_LIST));
-        _verifyStartArrayFailure(() -> MAPPER.readValue("[[\"a\"]]", STRING_LIST));
+        _verifyStartArrayFailure(() -> MAPPER.readValue("""
+                [["a"]]
+                """, STRING_LIST));
     }
 
     @Test
@@ -62,6 +65,17 @@ public class NestedArrayForStringCollection6529Test
         _verifyStartArrayFailure(() -> MAPPER.readValue("[[", STRING_LIST));
     }
 
+    // With empty-Array coercion enabled, parser must look past START_ARRAY, so
+    // truncated input fails as such: but must still fail
+    @Test
+    public void truncatedNestedArrayWithEmptyArrayCoercion() throws Exception {
+        JsonMapper mapper = JsonMapper.builder()
+                .withCoercionConfig(LogicalType.Collection, cfg ->
+                        cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsNull))
+                .build();
+        assertThrows(StreamReadException.class, () -> mapper.readValue("[[", STRING_LIST));
+    }
+
     // Allowing coercion of an empty Array must not let non-empty one through
     @Test
     public void nestedArrayWithEmptyArrayCoercion() throws Exception {
@@ -69,7 +83,9 @@ public class NestedArrayForStringCollection6529Test
                 .withCoercionConfig(LogicalType.Collection, cfg ->
                         cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsNull))
                 .build();
-        List<String> result = mapper.readValue("[[],\"c\"]", STRING_LIST);
+        List<String> result = mapper.readValue("""
+                [[],"c"]
+                """, STRING_LIST);
         assertEquals(2, result.size());
         assertNull(result.get(0));
         assertEquals("c", result.get(1));

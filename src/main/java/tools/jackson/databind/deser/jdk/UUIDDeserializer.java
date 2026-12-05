@@ -34,12 +34,18 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
         return new UUID(0L, 0L);
     }
 
+    /**
+     * Decodes the standard 36-char representation directly from parser's text
+     * buffer when possible, to avoid constructing a {@code String}; all other
+     * values (and invalid ones) are handled by {@link #_deserialize}.
+     *<p>
+     * NOTE: optimization is only used by this exact class, not sub-classes,
+     * since they may override {@link #_deserialize}: sub-classes always decode
+     * from {@code String}.
+     */
     @Override
     public UUID deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
-        // Optimized handling of the standard 36-char representation, directly from
-        // parser's text buffer (to avoid constructing a `String`). Only for standard
-        // configuration as sub-classes may override `_deserialize()`.
         if (p.hasToken(JsonToken.VALUE_STRING) && p.hasStringCharacters()
                 && (getClass() == UUIDDeserializer.class)
                 && (p.getStringLength() == 36)) {
@@ -110,6 +116,8 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
     /**
      * @return UUID decoded from standard 36-char representation at given offset;
      *   or {@code null} if content is not valid
+     *
+     * @since 3.4
      */
     private static UUID _fromChars(char[] buf, int offset)
     {

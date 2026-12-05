@@ -92,6 +92,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @iam-ssrivastav)
 #6526: Decode `UUID` values directly from parser text buffer (avoid intermediate `String`)
  (contributed by @pjfanning)
+#6527: Optimize `StdDateFormat` (`java.util.Date`, `Calendar`) reading and writing
+  of common ISO-8601 forms
+ (contributed by @pjfanning, w/ Claude code)
 
 3.3.1 (not yet released)
 

@@ -14,10 +14,12 @@ import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.util.TokenBuffer;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static tools.jackson.databind.testutil.DatabindTestUtil.jsonMapperBuilder;
 import static tools.jackson.databind.testutil.DatabindTestUtil.newJsonMapper;
 import static tools.jackson.databind.testutil.JacksonTestUtilBase.q;
 import static tools.jackson.databind.testutil.JacksonTestUtilBase.verifyException;
@@ -225,6 +227,26 @@ public class UUIDDeserializationTest
                         MAPPER.treeToValue(MAPPER.readTree(json), UUID.class)), "JSON: " + json);
             }
         }
+    }
+
+    // Replacement value from problem handler must be used for misplaced hyphens too
+    @Test
+    void invalidHyphensWithProblemHandler() throws Exception
+    {
+        final UUID fallback = new UUID(0L, 0L);
+        final ObjectMapper mapper = jsonMapperBuilder()
+                .addHandler(new DeserializationProblemHandler() {
+                    @Override
+                    public Object handleWeirdStringValue(DeserializationContext ctxt,
+                            Class<?> targetType, String valueToConvert, String failureMsg) {
+                        return fallback;
+                    }
+                })
+                .build();
+        // 36 hex digits, no hyphens
+        final String json = q("0123456789abcdef0123456789abcdef0123");
+        assertSame(fallback, mapper.readValue(json, UUID.class));
+        assertSame(fallback, mapper.treeToValue(mapper.readTree(json), UUID.class));
     }
 
     private static String _failureMessage(java.util.concurrent.Callable<?> call) throws Exception

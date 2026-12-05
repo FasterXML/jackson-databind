@@ -80,7 +80,7 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
         // verify hyphens first:
         if ((id.charAt(8) != '-') || (id.charAt(13) != '-')
                 || (id.charAt(18) != '-') || (id.charAt(23) != '-')) {
-            _badFormat(id, ctxt);
+            return _badFormat(id, ctxt);
         }
         long l1 = intFromChars(id, 0, ctxt);
         l1 <<= 32;

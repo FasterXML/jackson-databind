@@ -780,3 +780,8 @@ Tiefang Hu (@hutiefang76)
  * Contributed fix for #6484: `configureForJackson2()` forgets
    `MapperFeature.DEFAULT_VIEW_INCLUSION`
   [3.1.10]
+
+@mihohren
+ * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
+   `["a","b"]`) since 3.1.0
+  [3.1.10]

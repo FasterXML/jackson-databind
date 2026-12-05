@@ -33,7 +33,7 @@ Project: jackson-databind
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
-  [GHSA-wvjw-39xc-4jxc]
+  [CVE-2026-142546]
  (fix by @cowtowncoder, w/ Claude code)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)
   [GHSA-268j-6pjg-73vh]

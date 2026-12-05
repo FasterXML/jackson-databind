@@ -8,8 +8,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.util.DefaultPrettyPrinter;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SequenceWriter;
 import tools.jackson.databind.SerializationConfig;
 import tools.jackson.databind.cfg.GeneratorInitializer;
 import tools.jackson.databind.json.JsonMapper;
@@ -129,5 +131,54 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         assertThrows(IllegalStateException.class,
                 () -> FAILING_MAPPER.writer().createGenerator(out));
         assertTrue(out.closed, "OutputStream should have been closed by failed createGenerator()");
+    }
+
+    private static DefaultPrettyPrinter failingEndArrayPrinter() {
+        return new DefaultPrettyPrinter() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public DefaultPrettyPrinter createInstance() {
+                return this;
+            }
+
+            @Override
+            public void writeEndArray(JsonGenerator g, int nrOfValues) {
+                throw new IllegalStateException("writeEndArray failed");
+            }
+        };
+    }
+
+    @Test
+    public void writeValuesAsArrayClosesOwnedGeneratorWhenWriteEndArrayFails() throws Exception
+    {
+        CloseTrackingOutputStream out = new CloseTrackingOutputStream();
+        ObjectMapper mapper = newJsonMapper();
+
+        SequenceWriter seq = mapper.writer().with(failingEndArrayPrinter()).writeValuesAsArray(out);
+        seq.write(VALUE);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
+        assertEquals("writeEndArray failed", ex.getMessage());
+        assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
+    }
+
+    @Test
+    public void writeValuesAsArrayPreservesWriteEndArrayExceptionWhenCloseAlsoFails() throws Exception
+    {
+        CloseTrackingOutputStream out = new CloseTrackingOutputStream() {
+            @Override
+            public void close() throws IOException {
+                super.close();
+                throw new IOException("close failed");
+            }
+        };
+        ObjectMapper mapper = newJsonMapper();
+
+        SequenceWriter seq = mapper.writer().with(failingEndArrayPrinter()).writeValuesAsArray(out);
+        seq.write(VALUE);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
+        assertEquals("writeEndArray failed", ex.getMessage());
+        assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
+        assertEquals(1, ex.getSuppressed().length, "Close failure should be recorded as suppressed");
     }
 }

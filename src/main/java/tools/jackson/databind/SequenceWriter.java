@@ -227,7 +227,18 @@ public class SequenceWriter
             _closed = true;
             if (_openArray) {
                 _openArray = false;
-                _generator.writeEndArray();
+                try {
+                    _generator.writeEndArray();
+                } catch (Throwable e) {
+                    if (_closeGenerator) {
+                        try {
+                            _generator.close();
+                        } catch (Throwable e2) {
+                            e.addSuppressed(e2);
+                        }
+                    }
+                    throw e;
+                }
             }
             if (_closeGenerator) {
                 _generator.close();

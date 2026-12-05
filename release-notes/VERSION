@@ -31,7 +31,7 @@ Versions: 3.x (for earlier see VERSION-2.x)
   for a raw nested type argument in the subtype's supertype
  (reported, fixed by @Marti2203)
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
-  [GHSA-wvjw-39xc-4jxc]
+  [CVE-2026-142546]
  (fix by @cowtowncoder, w/ Claude code)
 #6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`
  (reported by @Mengxi-Xu)

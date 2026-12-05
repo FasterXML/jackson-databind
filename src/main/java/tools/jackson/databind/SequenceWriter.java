@@ -229,15 +229,9 @@ public class SequenceWriter
                 _openArray = false;
                 try {
                     _generator.writeEndArray();
-                } catch (Throwable e) {
+                } catch (RuntimeException e) {
                     if (_closeGenerator) {
-                        try {
-                            // Avoid generator re-trying (and failing) to close the open Array
-                            _generator.configure(StreamWriteFeature.AUTO_CLOSE_CONTENT, false);
-                            _generator.close();
-                        } catch (Throwable e2) {
-                            e.addSuppressed(e2);
-                        }
+                        ClassUtil.closeOnFailAndThrowAsJacksonE(_generator, e);
                     }
                     throw e;
                 }

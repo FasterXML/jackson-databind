@@ -8,6 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.core.util.DefaultPrettyPrinter;
 
 import tools.jackson.databind.ObjectMapper;
@@ -182,9 +183,11 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         IllegalStateException ex = assertThrows(IllegalStateException.class, seq::close);
         assertEquals("writeEndArray failed", ex.getMessage());
         assertTrue(out.closed, "Owned OutputStream should be closed even when writeEndArray fails");
-        assertTrue(ex.getSuppressed().length >= 1, "Close failure should be recorded as suppressed");
-        assertTrue(hasInChain(ex, IOException.class, "close failed"),
-                "Close failure should be reachable from suppressed exceptions");
+        // Close failure recorded as suppressed (wrapped by generator)
+        assertEquals(1, ex.getSuppressed().length);
+        Throwable closeFail = ex.getSuppressed()[0].getCause();
+        assertInstanceOf(IOException.class, closeFail);
+        assertEquals("close failed", closeFail.getMessage());
     }
 
     // But a caller-supplied generator must not be closed, even if writeEndArray fails
@@ -193,7 +196,6 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
     {
         CloseTrackingOutputStream out = new CloseTrackingOutputStream();
         ObjectWriter w = newJsonMapper().writer().with(failingEndArrayPrinter());
-        // Not closed at the end: closing would auto-close the open array and fail again
         JsonGenerator g = w.createGenerator(out);
 
         SequenceWriter seq = w.writeValuesAsArray(g);
@@ -202,23 +204,10 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         assertEquals("writeEndArray failed", ex.getMessage());
         assertFalse(g.isClosed(), "Caller-supplied generator should not be closed");
         assertFalse(out.closed, "Caller-supplied generator's OutputStream should not be closed");
-    }
 
-    // Looks for matching exception among suppressed exceptions (and their causes/suppressed)
-    private static boolean hasInChain(Throwable t, Class<? extends Throwable> type, String msg) {
-        for (Throwable s : t.getSuppressed()) {
-            for (Throwable c = s; c != null; c = c.getCause()) {
-                if (type.isInstance(c) && msg.equals(c.getMessage())) {
-                    return true;
-                }
-                if (c != s && hasInChain(c, type, msg)) {
-                    return true;
-                }
-            }
-            if (hasInChain(s, type, msg)) {
-                return true;
-            }
-        }
-        return false;
+        // Caller cleans up: must avoid auto-closing the open array (would fail again)
+        g.configure(StreamWriteFeature.AUTO_CLOSE_CONTENT, false);
+        g.close();
+        assertTrue(out.closed);
     }
 }

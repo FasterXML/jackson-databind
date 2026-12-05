@@ -1002,3 +1002,13 @@ JIN (@jin-sungdae)
  * Reported #6517: `@JsonFormat` on `@JsonValue` accessor ignored when accessor has
    explicit serializer (`@JsonSerialize(using=...)`)
   [3.4.0]
+
+@AlwaysPS
+ * Reported #6520: `SequenceWriter.close()` skips closing its owned generator if
+   `writeEndArray()` fails
+  [3.4.0]
+
+Shivam Srivastav (@iam-ssrivastav)
+ * Contributed fix for #6520: `SequenceWriter.close()` skips closing its owned
+   generator if `writeEndArray()` fails
+  [3.4.0]

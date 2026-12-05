@@ -5,6 +5,8 @@ import java.util.UUID;
 
 import tools.jackson.core.Base64Variants;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.deser.std.FromStringDeserializer;
@@ -30,6 +32,30 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
     @Override // since 2.12
     public Object getEmptyValue(DeserializationContext ctxt) {
         return new UUID(0L, 0L);
+    }
+
+    /**
+     * Decodes the standard 36-char representation directly from parser's text
+     * buffer when possible, to avoid constructing a {@code String}; all other
+     * values (and invalid ones) are handled by {@link #_deserialize}.
+     *<p>
+     * NOTE: optimization is only used by this exact class, not sub-classes,
+     * since they may override {@link #_deserialize}: sub-classes always decode
+     * from {@code String}.
+     */
+    @Override
+    public UUID deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
+    {
+        if (p.hasToken(JsonToken.VALUE_STRING) && p.hasStringCharacters()
+                && (getClass() == UUIDDeserializer.class)
+                && (p.getStringLength() == 36)) {
+            UUID result = _fromChars(p.getStringCharacters(), p.getStringOffset());
+            if (result != null) {
+                return result;
+            }
+            // anything invalid is left for regular handling to report
+        }
+        return super.deserialize(p, ctxt);
     }
 
     @Override
@@ -60,7 +86,7 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
         // verify hyphens first:
         if ((id.charAt(8) != '-') || (id.charAt(13) != '-')
                 || (id.charAt(18) != '-') || (id.charAt(23) != '-')) {
-            _badFormat(id, ctxt);
+            return _badFormat(id, ctxt);
         }
         long l1 = intFromChars(id, 0, ctxt);
         l1 <<= 32;
@@ -85,6 +111,46 @@ public class UUIDDeserializer extends FromStringDeserializer<UUID>
             return _fromBytes(byteArray, ctxt);
         }
         return super._deserializeEmbedded(ob, ctxt);
+    }
+
+    /**
+     * @return UUID decoded from standard 36-char representation at given offset;
+     *   or {@code null} if content is not valid
+     *
+     * @since 3.4
+     */
+    private static UUID _fromChars(char[] buf, int offset)
+    {
+        if ((buf[offset + 8] != '-') || (buf[offset + 13] != '-')
+                || (buf[offset + 18] != '-') || (buf[offset + 23] != '-')) {
+            return null;
+        }
+        final long timeLow = _hexFromChars(buf, offset, 8);
+        final long timeMid = _hexFromChars(buf, offset + 9, 4);
+        final long timeHi = _hexFromChars(buf, offset + 14, 4);
+        final long clockSeq = _hexFromChars(buf, offset + 19, 4);
+        final long node = _hexFromChars(buf, offset + 24, 12);
+        // any invalid one is negative
+        if ((timeLow | timeMid | timeHi | clockSeq | node) < 0L) {
+            return null;
+        }
+        return new UUID((timeLow << 32) | (timeMid << 16) | timeHi,
+                (clockSeq << 48) | node);
+    }
+
+    // @return Value of given number (at most 15) of hex digits; or -1 if any is not one
+    private static long _hexFromChars(char[] buf, int offset, int count)
+    {
+        long result = 0L;
+        for (final int end = offset + count; offset < end; ++offset) {
+            final char c = buf[offset];
+            final int digit;
+            if ((c >= HEX_ARRAY_LEN) || ((digit = HEX_DIGITS[c]) < 0)) {
+                return -1L;
+            }
+            result = (result << 4) | digit;
+        }
+        return result;
     }
 
     private UUID _badFormat(String uuidStr, DeserializationContext ctxt)

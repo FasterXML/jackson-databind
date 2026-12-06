@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -102,7 +103,10 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
         OffsetTime result;
 
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = _fromDefaultFormat(p);
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -201,6 +205,24 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
             context.isEnabled(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
     }
 
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private OffsetTime _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((_formatter == DateTimeFormatter.ISO_OFFSET_TIME) && (getClass() == OffsetTimeDeserializer.class)
+                && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseOffsetTime(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
+    }
+
     protected OffsetTime _fromString(JsonParser p, DeserializationContext ctxt,
             String string0)
         throws JacksonException
@@ -213,6 +235,13 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
             return _fromEmptyString(p, ctxt, string);
         }
         try {
+            if (_formatter == DateTimeFormatter.ISO_OFFSET_TIME) {
+                // Optimized handling for common valid cases; `null` for anything else
+                OffsetTime result = IsoDateTimeParser.parseOffsetTime(string);
+                if (result != null) {
+                    return result;
+                }
+            }
             return OffsetTime.parse(string, _formatter);
         } catch (DateTimeException e) {
             return _handleDateTimeFormatException(ctxt, e, _formatter, string);

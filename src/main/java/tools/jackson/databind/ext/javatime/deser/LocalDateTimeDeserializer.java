@@ -28,6 +28,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -101,7 +102,10 @@ public class LocalDateTimeDeserializer
         LocalDateTime result;
 
         if (p.hasTokenId(JsonTokenId.ID_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = _fromDefaultFormat(p);
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -187,6 +191,24 @@ public class LocalDateTimeDeserializer
             context.isEnabled(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
     }
 
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private LocalDateTime _fromDefaultFormat(JsonParser p)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((_formatter == DEFAULT_FORMATTER) && (getClass() == LocalDateTimeDeserializer.class)
+                && p.hasStringCharacters()) {
+            return IsoDateTimeParser.parseLocalDateTime(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
+    }
+
     protected LocalDateTime _fromString(JsonParser p, DeserializationContext ctxt,
             String string0)
         throws JacksonException
@@ -203,6 +225,11 @@ public class LocalDateTimeDeserializer
             // 21-Oct-2020, tatu: Changed as per [modules-base#94] for 2.12,
             //    had bad timezone handle change from [modules-base#56]
             if (_formatter == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                LocalDateTime result = IsoDateTimeParser.parseLocalDateTime(string);
+                if (result != null) {
+                    return result;
+                }
                 // ... only allow iff lenient mode enabled since
                 // JavaScript by default includes time and zone in JSON serialized Dates (UTC/ISO instant format).
                 if (string.length() > 10 && string.charAt(10) == 'T') {

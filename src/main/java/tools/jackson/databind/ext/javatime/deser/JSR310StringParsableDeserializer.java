@@ -29,6 +29,7 @@ import tools.jackson.core.JsonToken;
 
 import tools.jackson.core.util.VersionUtil;
 
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
@@ -111,6 +112,17 @@ public class JSR310StringParsableDeserializer
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
+            // Optimized handling directly from parser's text buffer (to avoid
+            // constructing a `String`); only for standard configuration as
+            // sub-classes may override `_fromString()`
+            if ((_typeSelector == TYPE_PERIOD) && p.hasStringCharacters()
+                    && (getClass() == JSR310StringParsableDeserializer.class)) {
+                Period result = IsoDateTimeParser.parsePeriod(p.getStringCharacters(),
+                        p.getStringOffset(), p.getStringLength());
+                if (result != null) {
+                    return result;
+                }
+            }
             return _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
@@ -173,7 +185,11 @@ _coercedTypeDesc());
         try {
             switch (_typeSelector) {
             case TYPE_PERIOD:
-                return Period.parse(string);
+                {
+                    // Optimized handling for common valid cases; `null` for anything else
+                    Period result = IsoDateTimeParser.parsePeriod(string);
+                    return (result != null) ? result : Period.parse(string);
+                }
             case TYPE_ZONE_ID:
                 return ZoneId.of(string);
             case TYPE_ZONE_OFFSET:

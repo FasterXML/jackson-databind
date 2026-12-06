@@ -12,6 +12,7 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.std.StdScalarSerializer;
+import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 import tools.jackson.databind.util.RawValue;
@@ -266,6 +267,25 @@ public class JsonValueSerializationTest
         }
     }
 
+    // [databind#6535]
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@kind")
+    @JsonTypeName("map")
+    static class TypedMapValue6535 {
+        @JsonValue
+        public Map<String, Boolean> value() {
+            return Map.of("k", true);
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@kind")
+    @JsonTypeName("scalar")
+    static class TypedScalarValue6535 {
+        @JsonValue
+        public CharSequence value() {
+            return "hello";
+        }
+    }
+
     /*
     /**********************************************************************
     /* Test cases, @JsonValue
@@ -396,6 +416,40 @@ public class JsonValueSerializationTest
         final String json = MAPPER.writeValueAsString(new A2822("desc",
                 new B2822(BigDecimal.ONE)));
         assertEquals(a2q("{'description':'desc','b':'1'}"), json);
+    }
+
+    @Test
+    public void typePropertyForMapJsonValue() throws Exception
+    {
+        assertEquals("""
+                {"@kind":"map","k":true}""",
+                MAPPER.writeValueAsString(new TypedMapValue6535()));
+    }
+
+    @Test
+    public void typeIdForDynamicScalarJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["scalar","hello"]""",
+                MAPPER.writeValueAsString(new TypedScalarValue6535()));
+    }
+
+    @Test
+    public void typeIdForCustomDynamicJsonValueSerializer() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule().addSerializer(String.class,
+                        new StdSerializer<>(String.class) {
+                            @Override
+                            public void serialize(String value, JsonGenerator gen,
+                                    SerializationContext ctxt) {
+                                gen.writeString("custom " + value);
+                            }
+                        }))
+                .build();
+        assertEquals("""
+                ["scalar","custom hello"]""",
+                mapper.writeValueAsString(new TypedScalarValue6535()));
     }
 
     /*

@@ -712,7 +712,12 @@ public class JsonValueSerializer
 
         // 09-Dec-2010, tatu: To work around natural type's refusal to add type info, we do
         //    this (note: type is for the wrapper type, not enclosed value!)
-        if (_forceTypeInformation) {
+        // [databind#6535]: Let dynamic delegates write the type property for
+        // object-shaped values. Custom serializers may not support serializeWithType().
+        if (_forceTypeInformation && (_valueSerializer != null
+                || typeSer0.getTypeInclusion() != As.PROPERTY
+                || isNaturalTypeWithStdHandling(value.getClass(), ser)
+                || !isDefaultSerializer(ser))) {
             // Confusing? Type id is for POJO and NOT for value returned by JsonValue accessor...
             WritableTypeId typeIdDef = typeSer0.writeTypePrefix(gen, ctxt,
                     typeSer0.typeId(bean, JsonToken.VALUE_STRING));

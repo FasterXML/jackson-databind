@@ -183,6 +183,15 @@ public enum MapperFeature
      * parameter names were not available as Implicit Names unless the external module
      * was explicitly registered (NOTE: there is no 3.x version of
      * {@code jackson-parameter-names} module).
+     * Names from {@code @java.beans.ConstructorProperties} are still used
+     * even if this feature is disabled (as of Jackson 3.3).
+     * <p>
+     * Note that this feature also affects serialization: when a constructor is
+     * auto-detected as a properties-based Creator, its parameters are considered
+     * Creator properties, and with {@link #SORT_CREATOR_PROPERTIES_FIRST} enabled
+     * (default), they are serialized before other properties.
+     * Disabling this feature may therefore change serialization property order;
+     * it can also be used to restore Jackson 2.x ordering.
      * <p>
      * Note that for constructor and factory method parameter names to be
      * available at runtime, classes must be compiled with the Java compiler
@@ -331,6 +340,10 @@ public enum MapperFeature
      * meaning that non-annotated
      * properties are not included views if there is no
      * {@link com.fasterxml.jackson.annotation.JsonView} annotation.
+     *<p>
+     * Note: enabled by
+     * {@link tools.jackson.databind.cfg.MapperBuilder#configureForJackson2()}
+     * (and so by {@code builderWithJackson2Defaults()}) to match 2.x behavior.
      */
     DEFAULT_VIEW_INCLUSION(false),
 

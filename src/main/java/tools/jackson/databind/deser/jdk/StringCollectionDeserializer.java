@@ -236,26 +236,22 @@ public final class StringCollectionDeserializer
                     }
                 } else if (t == JsonToken.START_ARRAY) {
                     // [databind#2124]: Support for empty array coercion to null String
-                    JsonToken nextToken = p.nextToken();
-                    if (nextToken == JsonToken.END_ARRAY) {
-                        CoercionAction act = _findCoercionFromEmptyArray(ctxt);
-                        if (act == CoercionAction.AsNull || act == CoercionAction.TryConvert) {
-                            value = null;
-                        } else if (act == CoercionAction.AsEmpty) {
-                            // Since we are using default/standard deserialization (not
-                            // custom) one, can hard-code empty String
-                            value = "";
-                        } else {
-                            // [databind#6040]: Fail case: report error against the
-                            // START_ARRAY token (not the END_ARRAY we just advanced to),
-                            // for consistency with other Array-to-String coercion failures
-                            value = (String) ctxt.handleUnexpectedToken(
-                                    ctxt.constructType(String.class),
-                                    JsonToken.START_ARRAY, p, null);
-                        }
-                    } else {
-                        // Non-empty array: delegate to _parseString which will throw proper error
-                        value = _parseString(p, ctxt, _nullProvider);
+                    final CoercionAction act = _findCoercionFromEmptyArray(ctxt);
+                    // [databind#6040], [databind#6529]: only an empty Array may be coerced,
+                    // and only if so configured: otherwise report error, for consistency
+                    // with other Array-to-String coercion failures. Note: if coercion is
+                    // enabled, parser has had to advance past START_ARRAY to see whether
+                    // Array is empty (same as `StdDeserializer._deserializeFromArray()`)
+                    if ((act == CoercionAction.Fail) || (p.nextToken() != JsonToken.END_ARRAY)) {
+                        value = (String) ctxt.handleUnexpectedToken(
+                                ctxt.constructType(String.class),
+                                JsonToken.START_ARRAY, p, null);
+                    } else if (act == CoercionAction.AsEmpty) {
+                        // Since we are using default/standard deserialization (not
+                        // custom) one, can hard-code empty String
+                        value = "";
+                    } else { // AsNull, TryConvert
+                        value = null;
                     }
                 } else {
                     value = _parseString(p, ctxt, _nullProvider);

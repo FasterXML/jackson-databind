@@ -151,10 +151,10 @@ public class JsonValueDynamicCaching6392Test extends DatabindTestUtil
     public void ignoredPropertiesAppliedWithTypeInfo() throws Exception
     {
         assertEquals("""
-                ["TI",{"p2":"world"}]""",
+                {"@type":"TI","p2":"world"}""",
                 MAPPER.writeValueAsString(new TypedIgnoring()));
         assertEquals("""
-                ["TI",{"p2":"world"}]""",
+                {"@type":"TI","p2":"world"}""",
                 MAPPER.writeValueAsString(new TypedIgnoring()));
     }
 }

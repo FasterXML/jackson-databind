@@ -8,8 +8,11 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonToken;
+import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.std.StdScalarSerializer;
 import tools.jackson.databind.ser.std.StdSerializer;
@@ -435,7 +438,7 @@ public class JsonValueSerializationTest
     }
 
     @Test
-    public void typeIdForCustomDynamicJsonValueSerializer() throws Exception
+    public void typePropertyForCustomDynamicJsonValueSerializer() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .addModule(new SimpleModule().addSerializer(String.class,
@@ -443,12 +446,23 @@ public class JsonValueSerializationTest
                             @Override
                             public void serialize(String value, JsonGenerator gen,
                                     SerializationContext ctxt) {
-                                gen.writeString("custom " + value);
+                                gen.writeStartObject();
+                                gen.writeStringProperty("value", value);
+                                gen.writeEndObject();
+                            }
+
+                            @Override
+                            public void serializeWithType(String value, JsonGenerator gen,
+                                    SerializationContext ctxt, TypeSerializer typeSer) {
+                                WritableTypeId typeId = typeSer.writeTypePrefix(gen, ctxt,
+                                        typeSer.typeId(value, JsonToken.START_OBJECT));
+                                gen.writeStringProperty("value", value);
+                                typeSer.writeTypeSuffix(gen, ctxt, typeId);
                             }
                         }))
                 .build();
         assertEquals("""
-                ["scalar","custom hello"]""",
+                {"@kind":"scalar","value":"hello"}""",
                 mapper.writeValueAsString(new TypedScalarValue6535()));
     }
 

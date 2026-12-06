@@ -12,6 +12,7 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.std.StdScalarSerializer;
+import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 import tools.jackson.databind.util.RawValue;
@@ -431,6 +432,24 @@ public class JsonValueSerializationTest
         assertEquals("""
                 ["scalar","hello"]""",
                 MAPPER.writeValueAsString(new TypedScalarValue6535()));
+    }
+
+    @Test
+    public void typeIdForCustomDynamicJsonValueSerializer() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule().addSerializer(String.class,
+                        new StdSerializer<>(String.class) {
+                            @Override
+                            public void serialize(String value, JsonGenerator gen,
+                                    SerializationContext ctxt) {
+                                gen.writeString("custom " + value);
+                            }
+                        }))
+                .build();
+        assertEquals("""
+                ["scalar","custom hello"]""",
+                mapper.writeValueAsString(new TypedScalarValue6535()));
     }
 
     /*

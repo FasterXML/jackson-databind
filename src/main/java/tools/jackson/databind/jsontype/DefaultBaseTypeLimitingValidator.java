@@ -107,7 +107,10 @@ ClassUtil.classNameOf(getClass()), ClassUtil.classNameOf(baseType.getRawClass())
         return true;
     }
 
-    private final static class UnsafeBaseTypes {
+    /**
+     * Note: only {@code public} since 3.4.
+     */
+    public final static class UnsafeBaseTypes {
         public final static UnsafeBaseTypes instance = new UnsafeBaseTypes();
 
         private final Set<String> UNSAFE = new HashSet<>();

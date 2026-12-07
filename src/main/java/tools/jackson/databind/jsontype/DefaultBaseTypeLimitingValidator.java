@@ -113,6 +113,8 @@ ClassUtil.classNameOf(getClass()), ClassUtil.classNameOf(baseType.getRawClass())
     public final static class UnsafeBaseTypes {
         public final static UnsafeBaseTypes instance = new UnsafeBaseTypes();
 
+        private UnsafeBaseTypes() { }
+
         private final Set<String> UNSAFE = new HashSet<>();
         {
             // first add names of types in `java.base`

@@ -1,18 +1,8 @@
 package tools.jackson.databind;
 
-import java.io.File;
 import java.lang.reflect.Type;
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.net.URI;
-import java.nio.file.Path;
-import java.util.Calendar;
-import java.util.Currency;
-import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.Locale;
 import java.util.TimeZone;
-import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.*;
 
@@ -370,7 +360,7 @@ public abstract class DatabindContext
     /**
      * Helper for validating a class named in a type id as type parameter (or as element
      * type of an array type): it gets the same checks a class named directly as type id
-     * would get. Unless it is a safe type (see {@link #_isSafeTypeParameter}) or exactly
+     * would get. Unless it is a safe type (see {@link PolymorphicTypeValidator#isKnownSafeType}) or exactly
      * its declared type, the {@link SubTypeValidator} deny list applies, and:
      *<ul>
      * <li>If assignable to polymorphic base type, checked as if a direct type id for it
@@ -424,7 +414,7 @@ public abstract class DatabindContext
             JavaType param, PolymorphicTypeValidator ptv,
             boolean fromDeclaration)
     {
-        if (!_isSafeTypeParameter(param)
+        if (!PolymorphicTypeValidator.isKnownSafeType(param)
                 && !((declaredType != null) && param.hasRawClass(declaredType.getRawClass()))) {
             final PolymorphicTypeValidator vldr;
             final JavaType vldBaseType;
@@ -612,65 +602,6 @@ public abstract class DatabindContext
             vld = vldr.validateSubType(this, baseType, subType);
         }
         return (vld == Validity.ALLOWED);
-    }
-
-    /**
-     * Types that may be used as type parameters without validation: ones that
-     * cannot be used as "gadget" types, since no attacker-controlled
-     * constructor or setter can be invoked.
-     *<p>
-     * {@code Object} is the canonical resolution of wildcards and unbound parameters;
-     * enum types are JVM-managed singletons resolved by name lookup;
-     * {@code String}, primitive types (including wrappers), {@code Number},
-     * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
-     * as scalars (subtypes of {@code Number} other than these need type ids); and arrays
-     * and {@code java.util} container (Collection, Map, reference) types are JDK types
-     * whose contained types are validated separately.
-     *<p>
-     * [databind#6496]: also value types read from scalars by standard deserializers:
-     * {@code java.time} types (from {@code java.time} package itself, not sub-packages),
-     * {@code Date}, {@code Calendar}, {@code GregorianCalendar}, {@code Locale},
-     * {@code Currency} and {@code TimeZone} (but not all of {@code java.util}:
-     * some types there have side effects on construction, like {@code Timer});
-     * {@code java.net.URI}, {@code java.io.File} and {@code java.nio.file.Path} (no file
-     * access); {@code java.sql.Date}, {@code java.sql.Time} and {@code java.sql.Timestamp}
-     * (matched by name: {@code java.sql} is an optional module); {@code CharSequence}
-     * (read as {@code String}); and {@link JsonNode} (and its standard subtypes), read by
-     * tree model deserializers. NOTE: not {@code Serializable}, although read as
-     * {@code Object} (untyped values only) by default.
-     * NOTE: not {@code java.net.URL} or {@code java.net.InetAddress}, use of which may
-     * cause DNS lookups.
-     */
-    private static boolean _isSafeTypeParameter(JavaType param)
-    {
-        if (param.isJavaLangObject() || param.isEnumType() || param.isArrayType()) {
-            return true;
-        }
-        final Class<?> raw = param.getRawClass();
-        if ((param.isContainerType() || param.isReferenceType())
-                && raw.getName().startsWith("java.util.")) {
-            return true;
-        }
-        if ((raw == String.class) || (ClassUtil.primitiveType(raw) != null)
-                || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)) {
-            return true;
-        }
-        // [databind#6496]: well-known value types
-        if ((raw == Date.class) || (raw == Calendar.class) || (raw == GregorianCalendar.class)
-                || (raw == Locale.class) || (raw == Currency.class) || (raw == TimeZone.class)
-                || (raw == URI.class) || (raw == File.class) || (raw == Path.class)
-                || (raw == CharSequence.class) || (raw == JsonNode.class)
-                // only standard node types: others may have custom deserializers
-                || (JsonNode.class.isAssignableFrom(raw)
-                        && raw.getName().startsWith("tools.jackson.databind.node."))) {
-            return true;
-        }
-        final String name = raw.getName();
-        if (name.startsWith("java.sql.")) {
-            return name.equals("java.sql.Date") || name.equals("java.sql.Time")
-                    || name.equals("java.sql.Timestamp");
-        }
-        return name.startsWith("java.time.") && (name.indexOf('.', "java.time.".length()) < 0);
     }
 
     protected <T> T _throwNotASubtype(JavaType baseType, String subType) throws DatabindException {

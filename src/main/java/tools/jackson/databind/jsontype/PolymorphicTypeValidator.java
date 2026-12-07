@@ -1,8 +1,21 @@
 package tools.jackson.databind.jsontype;
 
+import java.io.File;
 import java.io.Serial;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Calendar;
+import java.util.Currency;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.UUID;
 
 import tools.jackson.databind.*;
+import tools.jackson.databind.util.ClassUtil;
 
 /**
  * Interface for classes that handle validation of class-name - based subtypes used
@@ -207,6 +220,81 @@ public abstract class PolymorphicTypeValidator
     public boolean isContainerTypeAllowedExplicitly(DatabindContext ctxt, JavaType baseType,
             JavaType containerType) {
         return false;
+    }
+
+    /**
+     * Helper method for checking whether given type is known to be safe to resolve
+     * from a type id without further validation: one that cannot be used as a
+     * "gadget" type, since no attacker-controlled constructor or setter can be invoked.
+     * Used by {@link DatabindContext#resolveAndValidateSubType} for classes named
+     * as type parameters (and array element types) of type ids; may also be used
+     * by validators, see
+     * {@link BasicPolymorphicTypeValidator.Builder#allowIfSubTypeIsKnownSafe()}.
+     *<p>
+     * NOTE: array types and {@code java.util} container types are only safe as long
+     * as their element (key, content) types are validated separately, as
+     * {@link DatabindContext#resolveAndValidateSubType} does: a validator allowing
+     * a type due to this check must not be used for resolving types any other way.
+     *<p>
+     * {@code Object} is the canonical resolution of wildcards and unbound parameters;
+     * enum types are JVM-managed singletons resolved by name lookup;
+     * {@code String}, primitive types (including wrappers), {@code Number},
+     * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
+     * as scalars (subtypes of {@code Number} other than these need type ids); and arrays
+     * and {@code java.util} container (Collection, Map, reference) types are JDK types
+     * whose contained types are validated separately.
+     *<p>
+     * [databind#6496]: also value types read from scalars by standard deserializers:
+     * {@code java.time} types (from {@code java.time} package itself, not sub-packages),
+     * {@code Date}, {@code Calendar}, {@code GregorianCalendar}, {@code Locale},
+     * {@code Currency} and {@code TimeZone} (but not all of {@code java.util}:
+     * some types there have side effects on construction, like {@code Timer});
+     * {@code java.net.URI}, {@code java.io.File} and {@code java.nio.file.Path} (no file
+     * access); {@code java.sql.Date}, {@code java.sql.Time} and {@code java.sql.Timestamp}
+     * (matched by name: {@code java.sql} is an optional module); {@code CharSequence}
+     * (read as {@code String}); and {@link JsonNode} (and its standard subtypes), read by
+     * tree model deserializers. NOTE: not {@code Serializable}, although read as
+     * {@code Object} (untyped values only) by default.
+     * NOTE: not {@code java.net.URL} or {@code java.net.InetAddress}, use of which may
+     * cause DNS lookups.
+     *
+     * @param type Type to check
+     *
+     * @return {@code true} if type is known to be safe (as explained above);
+     *    {@code false} otherwise
+     *
+     * @since 3.4
+     */
+    public static boolean isKnownSafeType(JavaType type)
+    {
+        if (type.isJavaLangObject() || type.isEnumType() || type.isArrayType()) {
+            return true;
+        }
+        final Class<?> raw = type.getRawClass();
+        if ((type.isContainerType() || type.isReferenceType())
+                && raw.getName().startsWith("java.util.")) {
+            return true;
+        }
+        if ((raw == String.class) || (ClassUtil.primitiveType(raw) != null)
+                || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)) {
+            return true;
+        }
+        // [databind#6496]: well-known value types
+        if ((raw == Date.class) || (raw == Calendar.class) || (raw == GregorianCalendar.class)
+                || (raw == Locale.class) || (raw == Currency.class) || (raw == TimeZone.class)
+                || (raw == URI.class) || (raw == File.class) || (raw == Path.class)
+                || (raw == CharSequence.class) || (raw == JsonNode.class)
+                // only standard node types: others may have custom deserializers
+                || (JsonNode.class.isAssignableFrom(raw)
+                        && raw.getName().startsWith("tools.jackson.databind.node."))) {
+            return true;
+        }
+        final String name = raw.getName();
+        if (name.startsWith("java.sql.")) {
+            return name.equals("java.sql.Date") || name.equals("java.sql.Time")
+                    || name.equals("java.sql.Timestamp");
+        }
+        return name.startsWith("java.time.") && (name.indexOf('.', "java.time.".length()) < 0);
     }
 
     /**

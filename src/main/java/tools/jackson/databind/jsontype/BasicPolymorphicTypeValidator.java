@@ -393,6 +393,29 @@ public class BasicPolymorphicTypeValidator
             });
         }
 
+        /**
+         * Method for appending matcher that will allow subtypes known to be safe, as
+         * determined by {@link PolymorphicTypeValidator#isKnownSafeType}: JDK scalar
+         * and value types (like {@code String}, {@code UUID} or {@code java.time} types),
+         * enum types, standard {@code JsonNode} types, and arrays and {@code java.util}
+         * container types (whose element types are validated separately).
+         *<p>
+         * Useful for allowing "natural" types of untyped values (along with explicitly
+         * allowed subtypes) when polymorphic base type is {@link java.lang.Object}.
+         *
+         * @return This Builder to allow call chaining
+         *
+         * @since 3.4
+         */
+        public Builder allowIfSubTypeIsKnownSafe() {
+            return _appendSubClassMatcher(new TypeMatcher() {
+                @Override
+                public boolean match(DatabindContext ctxt, Class<?> clazz) {
+                    return PolymorphicTypeValidator.isKnownSafeType(ctxt.constructType(clazz));
+                }
+            });
+        }
+
         public BasicPolymorphicTypeValidator build() {
             return new BasicPolymorphicTypeValidator(_invalidBaseTypes,
                     (_baseTypeMatchers == null) ? null : _baseTypeMatchers.toArray(new TypeMatcher[0]),

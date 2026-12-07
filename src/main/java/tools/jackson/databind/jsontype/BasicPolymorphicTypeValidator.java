@@ -395,45 +395,24 @@ public class BasicPolymorphicTypeValidator
 
         /**
          * Method for appending matcher that will allow subtypes known to be safe, as
-         * determined by {@link PolymorphicTypeValidator#isKnownSafeType}:
-         *<ul>
-         * <li>{@code Object} (values of which are read as "untyped", or have type
-         *   ids of their own), {@code Number} and {@code CharSequence}
-         *  </li>
-         * <li>JDK scalar and value types (like {@code String}, {@code UUID} or
-         *   {@code java.time} date/time types)
-         *  </li>
-         * <li>Enum types
-         *  </li>
-         * <li>Standard {@code JsonNode} types
-         *  </li>
-         * <li>{@code java.util} container types: Collections, Maps and reference types
-         *   (like {@code Optional} and {@code AtomicReference}), including ones in
-         *   sub-packages (like {@code java.util.concurrent}) and JDK-internal
-         *   implementation types (like ones {@code List.of()} returns)
-         *  </li>
-         * <li>Array types with (innermost) element type that is one of above (like
-         *   {@code Object[]} and {@code String[]}): for arrays of other allowed types,
-         *   see {@link #allowIfSubTypeIsArray()}
-         *  </li>
-         *</ul>
+         * determined by {@link PolymorphicTypeValidator#isKnownSafeType} (see for
+         * full list): {@code Object}, JDK scalar and value types (like {@code String},
+         * {@code UUID} or {@code java.time} date/time types), enum types, standard
+         * {@code JsonNode} types, {@code java.util} container types, and arrays of
+         * these (for arrays of other allowed types, see {@link #allowIfSubTypeIsArray()}).
+         * Useful for allowing "natural" types of untyped values (along with explicitly
+         * allowed subtypes) when polymorphic base type is {@link java.lang.Object}.
          *<p>
-         * NOTE: enum types are allowed regardless of where they come from (any enum
-         * on the classpath), so any {@code @JsonCreator} factory method an enum type
-         * declares may be invoked with content of the polymorphic value.
+         * NOTE: all enum types are allowed (any enum on the classpath), so
+         * {@code @JsonCreator} factory method of any of them may get invoked.
          *<p>
-         * NOTE: {@code java.util} container types are checked as "raw" types, without
-         * actual type parameters: these (and key/content types the container class
-         * declares) are validated separately when type ids are resolved by
+         * NOTE: {@code java.util} container types are checked as "raw" types: actual
+         * type parameters (and key/content types the container class declares)
+         * are validated separately when type ids are resolved by
          * {@link DatabindContext#resolveAndValidateSubType}, but not if
          * {@link PolymorphicTypeValidator#validateSubType} is called by other code.
          * Types with a type parameter bound that is not known safe (like
-         * {@code java.util.concurrent.DelayQueue}, with {@code E extends Delayed})
-         * are not allowed. Others are allowed even if not deserializable as "raw"
-         * types (like {@code EnumSet} and {@code EnumMap}).
-         *<p>
-         * Useful for allowing "natural" types of untyped values (along with explicitly
-         * allowed subtypes) when polymorphic base type is {@link java.lang.Object}.
+         * {@code java.util.concurrent.DelayQueue}) are not allowed.
          *
          * @return This Builder to allow call chaining
          *

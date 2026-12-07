@@ -232,61 +232,57 @@ public abstract class PolymorphicTypeValidator
      * from a type id without further validation: one that cannot be used as a
      * "gadget" type, since no attacker-controlled constructor or setter can be invoked.
      * Used by {@link DatabindContext#resolveAndValidateSubType} for classes named
-     * as type parameters (and array element types) of type ids, other than array
-     * and {@code java.util} container types (which it accepts as such, validating
-     * their contained types separately); may also be used by validators, see
+     * as type parameters (and array element types) of type ids; may also be used
+     * by validators, see
      * {@link BasicPolymorphicTypeValidator.Builder#allowIfSubTypeIsKnownSafe()}.
      *<p>
-     * Array types are known safe if their element type is; and {@code java.util}
-     * container (Collection, Map, reference) types -- including ones in sub-packages
-     * (like {@code java.util.concurrent}) and JDK-internal implementation types
-     * (like ones {@code List.of()} and {@code Collections.unmodifiableList()} return)
-     * -- if their key and content types are. Type parameters of "raw" types resolve
-     * to their bounds (usually {@code Object}), so for example {@code ArrayList} and
-     * {@code ArrayList<String>} are known safe, but {@code ArrayList<Gadget>} is not.
+     * Known safe types are:
+     *<ul>
+     * <li>{@code Object} (values are read as "untyped", or have type ids of their own)
+     *  </li>
+     * <li>Enum types (all of them, not just JDK ones: note that an enum type may
+     *   declare {@code @JsonCreator} factory method), and {@code java.lang.Enum}
+     *   itself (as bound of type parameters of {@code EnumSet} and {@code EnumMap});
+     *   but not classes of enum constants with body
+     *  </li>
+     * <li>Scalar types: {@code String}, {@code CharSequence}, {@code StringBuilder},
+     *   {@code StringBuffer}, primitive types (and wrappers), {@code Number},
+     *   {@code BigDecimal}, {@code BigInteger}, {@code AtomicBoolean},
+     *   {@code AtomicInteger}, {@code AtomicLong} and {@code UUID}
+     *  </li>
+     * <li>Date/time value types: {@code Date}, {@code Calendar},
+     *   {@code GregorianCalendar}, {@code TimeZone}; {@code java.sql.Date},
+     *   {@code java.sql.Time}, {@code java.sql.Timestamp}; and from {@code java.time}
+     *   {@code Duration}, {@code Instant}, {@code LocalDate}, {@code LocalDateTime},
+     *   {@code LocalTime}, {@code MonthDay}, {@code OffsetDateTime}, {@code OffsetTime},
+     *   {@code Period}, {@code Year}, {@code YearMonth}, {@code ZonedDateTime},
+     *   {@code ZoneId} and {@code ZoneOffset} (but not others, like {@code Clock})
+     *  </li>
+     * <li>Other value types: {@code Locale}, {@code Currency}, {@code java.net.URI},
+     *   {@code java.io.File} and {@code java.nio.file.Path} (no file access)
+     *  </li>
+     * <li>{@link JsonNode} and its standard subtypes
+     *  </li>
+     * <li>{@code java.util} container (Collection, Map, reference) types -- including
+     *   ones in sub-packages and JDK-internal implementation types -- if their
+     *   key and content types are known safe ({@code ArrayList} and
+     *   {@code ArrayList<String>} are, {@code ArrayList<Gadget>} is not)
+     *  </li>
+     * <li>Array types, if their element type is known safe
+     *  </li>
+     *</ul>
+     * Notably NOT included are {@code Serializable}, other types of {@code java.util}
+     * (some have side effects on construction, like {@code Timer}), and
+     * {@code java.net.URL} and {@code java.net.InetAddress} (may cause DNS lookups).
      *<p>
-     * NOTE: subtype passed to {@link #validateSubType} has type parameters from
-     * polymorphic base type as well ({@code ArrayList<Foo>} for type id
-     * {@code java.util.ArrayList} of property declared as {@code Collection<Foo>}),
-     * not just ones from type id: validators that only want to check the class named
-     * by type id (leaving contained types for caller to validate) should pass
-     * type-erased type ({@code ctxt.constructType(subType.getRawClass())}) instead.
+     * NOTE: subtype passed to {@link #validateSubType} also has type parameters from
+     * polymorphic base type ({@code ArrayList<Foo>} for type id {@code java.util.ArrayList}
+     * of property declared as {@code Collection<Foo>}): validators that only want to
+     * check the class named by type id should pass type-erased type
+     * ({@code ctxt.constructType(subType.getRawClass())}) instead.
      *<p>
-     * NOTE: being known safe does not mean type can be deserialized: for example
-     * "raw" {@code EnumSet} and {@code EnumMap} are known safe (as {@code Enum} is
-     * as their content, key type) but fail on deserialization as they do not
-     * specify actual enum type.
-     *<p>
-     * {@code Object} is the canonical resolution of wildcards and unbound parameters
-     * (values are read as "untyped" ones, or have type ids of their own);
-     * enum types (all of them, not just JDK ones) are JVM-managed singletons resolved
-     * by name lookup (or by {@code @JsonCreator} factory method the enum declares:
-     * {@code java.lang.Enum} itself is included as bound of type parameters of
-     * {@code EnumSet} and {@code EnumMap}, although it cannot be deserialized;
-     * classes of enum constants with body are not);
-     * {@code String}, primitive types (including wrappers), {@code Number},
-     * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
-     * as scalars (subtypes of {@code Number} other than these need type ids), as are
-     * {@code AtomicBoolean}, {@code AtomicInteger}, {@code AtomicLong},
-     * {@code StringBuilder} and {@code StringBuffer}.
-     *<p>
-     * [databind#6496]: also value types read from scalars by standard deserializers:
-     * {@code java.time} date/time value types ({@code Duration}, {@code Instant},
-     * {@code LocalDate}, {@code LocalDateTime}, {@code LocalTime}, {@code MonthDay},
-     * {@code OffsetDateTime}, {@code OffsetTime}, {@code Period}, {@code Year},
-     * {@code YearMonth}, {@code ZonedDateTime}, {@code ZoneId} and {@code ZoneOffset};
-     * not other types of the package, like {@code Clock}, or ones in sub-packages),
-     * {@code Date}, {@code Calendar}, {@code GregorianCalendar}, {@code Locale},
-     * {@code Currency} and {@code TimeZone} (but not all of {@code java.util}:
-     * some types there have side effects on construction, like {@code Timer});
-     * {@code java.net.URI}, {@code java.io.File} and {@code java.nio.file.Path} (no file
-     * access); {@code java.sql.Date}, {@code java.sql.Time} and {@code java.sql.Timestamp}
-     * (matched by name: {@code java.sql} is an optional module); {@code CharSequence}
-     * (read as {@code String}); and {@link JsonNode} (and its standard subtypes), read by
-     * tree model deserializers. NOTE: not {@code Serializable}, although read as
-     * {@code Object} (untyped values only) by default.
-     * NOTE: not {@code java.net.URL} or {@code java.net.InetAddress}, use of which may
-     * cause DNS lookups.
+     * NOTE: known safe does not mean deserializable: for example "raw" {@code EnumSet}
+     * is known safe but does not specify enum type to use.
      *
      * @param type Type to check
      *

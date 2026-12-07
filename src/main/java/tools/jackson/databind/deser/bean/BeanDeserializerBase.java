@@ -1856,7 +1856,7 @@ ClassUtil.getTypeDescription(ct));
             }
 
             return _valueInstantiator.createFromBigDecimal(ctxt,
-                    ctxt.validateBigDecimalScale(p.getDecimalValue()));
+                    ctxt.validateBigDecimalScale(p, p.getDecimalValue()));
         }
 
         return ctxt.handleMissingInstantiator(handledType(), getValueInstantiator(), p,

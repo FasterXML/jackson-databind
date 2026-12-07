@@ -61,7 +61,10 @@ public enum DeserializationFeature implements ConfigFeature
      *<p>
      * This feature applies when binding JSON numbers to {@link java.math.BigDecimal},
      * as well as when untyped values or tree values are materialized as
-     * {@link java.math.BigDecimal}s.
+     * {@link java.math.BigDecimal}s. The active parser's
+     * {@link tools.jackson.core.StreamReadConstraints} are used; this also applies
+     * to in-memory conversions (including {@code convertValue}, {@code treeToValue}
+     * and {@code updateValue}) that deserialize through a parser-backed representation.
      *<p>
      * Feature is disabled by default to retain existing behavior.
      *

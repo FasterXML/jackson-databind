@@ -335,8 +335,30 @@ public abstract class DeserializationContext
     public BigDecimal validateBigDecimalScale(BigDecimal value)
         throws StreamConstraintsException
     {
+        return validateBigDecimalScale(_parser, value);
+    }
+
+    /**
+     * Variant of {@link #validateBigDecimalScale(BigDecimal)} that uses the
+     * constraints and location of the parser currently materializing the value.
+     */
+    public BigDecimal validateBigDecimalScale(JsonParser p, BigDecimal value)
+        throws StreamConstraintsException
+    {
+        if (value == null) {
+            return null;
+        }
         if (isEnabled(DeserializationFeature.FAIL_ON_BIG_DECIMAL_SCALE_OVERFLOW)) {
-            streamReadConstraints().validateBigIntegerScale(value.scale());
+            StreamReadConstraints constraints = (p == null)
+                    ? streamReadConstraints() : p.streamReadConstraints();
+            try {
+                constraints.validateBigIntegerScale(value.scale());
+            } catch (StreamConstraintsException e) {
+                if (p == null) {
+                    throw e;
+                }
+                throw new StreamConstraintsException(e.getMessage(), p.currentTokenLocation());
+            }
         }
         return value;
     }

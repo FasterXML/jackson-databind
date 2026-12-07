@@ -77,6 +77,13 @@ public final class InnerClassProperty
             value = _valueDeserializer.getNullValue(ctxt);
         } else if (_valueTypeDeserializer != null) {
             value = _valueDeserializer.deserializeWithType(p, ctxt, _valueTypeDeserializer);
+        } else if ((t != JsonToken.START_OBJECT)
+                && !(_valueDeserializer instanceof BeanAsArrayDeserializer)) {
+            // [databind#6543]: "updating" deserialization below only handles JSON Objects
+            // (silently leaving other tokens unconsumed), except for "as-array" variant:
+            // for anything else use regular deserialization, for usual coercion
+            // and/or failure reporting
+            value = _valueDeserializer.deserialize(p, ctxt);
         } else  { // the usual case
             try {
                 value = _creator.newInstance(bean);

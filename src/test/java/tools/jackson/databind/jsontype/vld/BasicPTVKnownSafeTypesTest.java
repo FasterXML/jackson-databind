@@ -2,8 +2,12 @@ package tools.jackson.databind.jsontype.vld;
 
 import java.io.Serializable;
 import java.net.URL;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -55,20 +59,43 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
             .build();
 
     @Test
-    void knownSafeTypes()
+    void knownSafeTypes() throws Exception
     {
         final TypeFactory tf = MAPPER.getTypeFactory();
         for (Class<?> cls : new Class<?>[] { Object.class, String.class, Integer.class,
-                Integer.TYPE, UUID.class, AnEnum.class, ArrayList.class, HashMap.class,
-                Optional.class, LocalDate.class, NotAllowed[].class }) {
+                Integer.TYPE, Number.class, CharSequence.class, UUID.class, AnEnum.class,
+                ArrayList.class, HashMap.class, EnumSet.class, EnumMap.class,
+                Optional.class, AtomicReference.class, ConcurrentHashMap.class,
+                List.of().getClass(),
+                LocalDate.class, ZoneId.class,
+                Object[].class, String[].class, int[][].class, AnEnum[].class }) {
             assertTrue(PolymorphicTypeValidator.isKnownSafeType(tf.constructType(cls)),
                     "Should be known safe: "+cls.getName());
         }
+        assertTrue(PolymorphicTypeValidator.isKnownSafeType(
+                tf.constructCollectionType(ArrayList.class, String.class)));
+        assertTrue(PolymorphicTypeValidator.isKnownSafeType(
+                tf.constructMapType(TreeMap.class, String.class, LocalDate[].class)));
+
         for (Class<?> cls : new Class<?>[] { NotAllowed.class, Allowed.class,
-                Serializable.class, URL.class, Timer.class }) {
+                Serializable.class, URL.class, Timer.class,
+                // not all of `java.time`, nor `Enum` itself
+                Clock.class, Class.forName("java.time.Clock$FixedClock"),
+                Class.forName("java.time.Ser"), Enum.class, Enum[].class,
+                // arrays only if element type is safe
+                NotAllowed[].class, NotAllowed[][].class }) {
             assertFalse(PolymorphicTypeValidator.isKnownSafeType(tf.constructType(cls)),
                     "Should not be known safe: "+cls.getName());
         }
+        // ... as are containers, only if key and content types are
+        assertFalse(PolymorphicTypeValidator.isKnownSafeType(
+                tf.constructCollectionType(ArrayList.class, NotAllowed.class)));
+        assertFalse(PolymorphicTypeValidator.isKnownSafeType(
+                tf.constructMapType(HashMap.class, NotAllowed.class, String.class)));
+        assertFalse(PolymorphicTypeValidator.isKnownSafeType(
+                tf.constructMapType(HashMap.class, String.class, NotAllowed[].class)));
+        assertFalse(PolymorphicTypeValidator.isKnownSafeType(
+                tf.constructReferenceType(Optional.class, tf.constructType(NotAllowed.class))));
     }
 
     @Test
@@ -89,6 +116,22 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
                 {"value":["%s","B"]}
                 """.formatted(AnEnum.class.getName()), Wrapper.class);
         assertEquals(AnEnum.B, w.value);
+
+        // `Object` (untyped), `Object[]`, reference types
+        w = MAPPER.readValue("""
+                {"value":["java.lang.Object",{"a":1}]}
+                """, Wrapper.class);
+        assertEquals(Map.of("a", 1), w.value);
+
+        w = MAPPER.readValue("""
+                {"value":["[Ljava.lang.Object;",["a",1]]}
+                """, Wrapper.class);
+        assertArrayEquals(new Object[] { "a", 1 }, (Object[]) w.value);
+
+        w = MAPPER.readValue("""
+                {"value":["java.util.Optional<java.lang.String>","abc"]}
+                """, Wrapper.class);
+        assertEquals(Optional.of("abc"), w.value);
     }
 
     @Test
@@ -149,7 +192,7 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         final String name = NotAllowed.class.getName();
         // directly, as type parameter of safe container, and as array element type
         for (String typeId : new String[] { name, "java.util.ArrayList<"+name+">",
-                "[L"+name+";" }) {
+                "[L"+name+";", "java.time.Clock", "java.time.Ser", "java.lang.Enum" }) {
             assertThrows(InvalidTypeIdException.class,
                     () -> MAPPER.readValue("""
                             {"value":["%s",[]]}

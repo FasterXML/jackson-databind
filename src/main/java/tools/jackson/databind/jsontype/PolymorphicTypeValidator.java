@@ -6,11 +6,13 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.*;
 import java.util.Calendar;
 import java.util.Currency;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
 
@@ -231,22 +233,29 @@ public abstract class PolymorphicTypeValidator
      * by validators, see
      * {@link BasicPolymorphicTypeValidator.Builder#allowIfSubTypeIsKnownSafe()}.
      *<p>
-     * NOTE: array types and {@code java.util} container types are only safe as long
-     * as their element (key, content) types are validated separately, as
-     * {@link DatabindContext#resolveAndValidateSubType} does: a validator allowing
-     * a type due to this check must not be used for resolving types any other way.
+     * Array types are known safe if their element type is; and {@code java.util}
+     * container (Collection, Map, reference) types -- including ones in sub-packages
+     * (like {@code java.util.concurrent}) and JDK-internal implementation types
+     * (like ones {@code List.of()} and {@code Collections.unmodifiableList()} return)
+     * -- if their key and content types are. Type parameters of "raw" types resolve
+     * to their bounds (usually {@code Object}), so for example {@code ArrayList} and
+     * {@code ArrayList<String>} are known safe, but {@code ArrayList<Gadget>} is not.
      *<p>
-     * {@code Object} is the canonical resolution of wildcards and unbound parameters;
+     * {@code Object} is the canonical resolution of wildcards and unbound parameters
+     * (values are read as "untyped" ones, or have type ids of their own);
      * enum types (all of them, not just JDK ones) are JVM-managed singletons resolved
-     * by name lookup (or by {@code @JsonCreator} factory method the enum declares);
+     * by name lookup (or by {@code @JsonCreator} factory method the enum declares:
+     * {@code java.lang.Enum} itself is only known safe as key or content type);
      * {@code String}, primitive types (including wrappers), {@code Number},
      * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
-     * as scalars (subtypes of {@code Number} other than these need type ids); and arrays
-     * and {@code java.util} container (Collection, Map, reference) types are JDK types
-     * whose contained types are validated separately.
+     * as scalars (subtypes of {@code Number} other than these need type ids).
      *<p>
      * [databind#6496]: also value types read from scalars by standard deserializers:
-     * {@code java.time} types (from {@code java.time} package itself, not sub-packages),
+     * {@code java.time} date/time value types ({@code Duration}, {@code Instant},
+     * {@code LocalDate}, {@code LocalDateTime}, {@code LocalTime}, {@code MonthDay},
+     * {@code OffsetDateTime}, {@code OffsetTime}, {@code Period}, {@code Year},
+     * {@code YearMonth}, {@code ZonedDateTime}, {@code ZoneId} and {@code ZoneOffset};
+     * not other types of the package, like {@code Clock}, or ones in sub-packages),
      * {@code Date}, {@code Calendar}, {@code GregorianCalendar}, {@code Locale},
      * {@code Currency} and {@code TimeZone} (but not all of {@code java.util}:
      * some types there have side effects on construction, like {@code Timer});
@@ -266,15 +275,31 @@ public abstract class PolymorphicTypeValidator
      *
      * @since 3.4
      */
-    public static boolean isKnownSafeType(JavaType type)
+    public static boolean isKnownSafeType(JavaType type) {
+        return _isKnownSafeType(type, false);
+    }
+
+    private static boolean _isKnownSafeType(JavaType type, boolean contained)
     {
-        if (type.isJavaLangObject() || type.isEnumType() || type.isArrayType()) {
+        // Arrays are as safe as their element types
+        while (type.isArrayType()) {
+            type = type.getContentType();
+        }
+        if (type.isJavaLangObject()) {
             return true;
+        }
+        if (type.isEnumType()) {
+            // `Enum` itself only as bound of key/content type (`EnumSet`, `EnumMap`)
+            return contained || !type.hasRawClass(Enum.class);
         }
         final Class<?> raw = type.getRawClass();
         if ((type.isContainerType() || type.isReferenceType())
                 && raw.getName().startsWith("java.util.")) {
-            return true;
+            // ... and containers as safe as their key, content types
+            final JavaType keyType = type.getKeyType();
+            final JavaType contentType = type.getContentType();
+            return ((keyType == null) || _isKnownSafeType(keyType, true))
+                    && ((contentType == null) || _isKnownSafeType(contentType, true));
         }
         if ((raw == String.class) || (ClassUtil.primitiveType(raw) != null)
                 || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)) {
@@ -295,8 +320,16 @@ public abstract class PolymorphicTypeValidator
             return name.equals("java.sql.Date") || name.equals("java.sql.Time")
                     || name.equals("java.sql.Timestamp");
         }
-        return name.startsWith("java.time.") && (name.indexOf('.', "java.time.".length()) < 0);
+        return SAFE_JAVA_TIME_TYPES.contains(raw);
     }
+
+    // Value types of `java.time` (enums of it are safe as enums): not all types
+    // of the package, like `Clock` or (non-public) `Ser`
+    private final static Set<Class<?>> SAFE_JAVA_TIME_TYPES = Set.of(
+            Duration.class, Instant.class, LocalDate.class, LocalDateTime.class,
+            LocalTime.class, MonthDay.class, OffsetDateTime.class, OffsetTime.class,
+            Period.class, Year.class, YearMonth.class, ZonedDateTime.class,
+            ZoneId.class, ZoneOffset.class);
 
     /**
      * Shared base class with partial implementation (with all validation calls returning

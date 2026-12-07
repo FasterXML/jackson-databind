@@ -360,7 +360,7 @@ public abstract class DatabindContext
     /**
      * Helper for validating a class named in a type id as type parameter (or as element
      * type of an array type): it gets the same checks a class named directly as type id
-     * would get. Unless it is a safe type (see {@link PolymorphicTypeValidator#isKnownSafeType}) or exactly
+     * would get. Unless it is a safe type (see {@link #_isSafeTypeParameter}) or exactly
      * its declared type, the {@link SubTypeValidator} deny list applies, and:
      *<ul>
      * <li>If assignable to polymorphic base type, checked as if a direct type id for it
@@ -414,7 +414,7 @@ public abstract class DatabindContext
             JavaType param, PolymorphicTypeValidator ptv,
             boolean fromDeclaration)
     {
-        if (!PolymorphicTypeValidator.isKnownSafeType(param)
+        if (!_isSafeTypeParameter(param)
                 && !((declaredType != null) && param.hasRawClass(declaredType.getRawClass()))) {
             final PolymorphicTypeValidator vldr;
             final JavaType vldBaseType;
@@ -602,6 +602,25 @@ public abstract class DatabindContext
             vld = vldr.validateSubType(this, baseType, subType);
         }
         return (vld == Validity.ALLOWED);
+    }
+
+    /**
+     * Types that may be used as type parameters without validation of the type
+     * itself: ones known to be safe (see {@link PolymorphicTypeValidator#isKnownSafeType}),
+     * as well as all array, enum and {@code java.util} container (Collection, Map,
+     * reference) types, regardless of their contained types: those are validated
+     * separately.
+     */
+    private static boolean _isSafeTypeParameter(JavaType param)
+    {
+        if (param.isArrayType() || param.isEnumType()) {
+            return true;
+        }
+        if ((param.isContainerType() || param.isReferenceType())
+                && param.getRawClass().getName().startsWith("java.util.")) {
+            return true;
+        }
+        return PolymorphicTypeValidator.isKnownSafeType(param);
     }
 
     protected <T> T _throwNotASubtype(JavaType baseType, String subType) throws DatabindException {

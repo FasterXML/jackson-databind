@@ -395,11 +395,28 @@ public class BasicPolymorphicTypeValidator
 
         /**
          * Method for appending matcher that will allow subtypes known to be safe, as
-         * determined by {@link PolymorphicTypeValidator#isKnownSafeType}: JDK scalar
-         * and value types (like {@code String}, {@code UUID} or {@code java.time} types),
-         * enum types, standard {@code JsonNode} types, and {@code java.util} container types.
-         * Array types are allowed only if their (innermost) element type is known safe:
-         * for arrays of other allowed types, see {@link #allowIfSubTypeIsArray()}.
+         * determined by {@link PolymorphicTypeValidator#isKnownSafeType}:
+         *<ul>
+         * <li>{@code Object} (values of which are read as "untyped", or have type
+         *   ids of their own), {@code Number} and {@code CharSequence}
+         *  </li>
+         * <li>JDK scalar and value types (like {@code String}, {@code UUID} or
+         *   {@code java.time} date/time types)
+         *  </li>
+         * <li>Enum types
+         *  </li>
+         * <li>Standard {@code JsonNode} types
+         *  </li>
+         * <li>{@code java.util} container types: Collections, Maps and reference types
+         *   (like {@code Optional} and {@code AtomicReference}), including ones in
+         *   sub-packages (like {@code java.util.concurrent}) and JDK-internal
+         *   implementation types (like ones {@code List.of()} returns)
+         *  </li>
+         * <li>Array types with (innermost) element type that is one of above (like
+         *   {@code Object[]} and {@code String[]}): for arrays of other allowed types,
+         *   see {@link #allowIfSubTypeIsArray()}
+         *  </li>
+         *</ul>
          *<p>
          * NOTE: enum types are allowed regardless of where they come from (any enum
          * on the classpath), so any {@code @JsonCreator} factory method an enum type
@@ -422,12 +439,9 @@ public class BasicPolymorphicTypeValidator
             return _appendSubClassMatcher(new TypeMatcher() {
                 @Override
                 public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    // Array types only if element type is safe ([databind#5981]: approval
-                    // of an array type must not rely on its element type being validated
-                    // by caller); for others `allowIfSubTypeIsArray()` is needed
-                    while (clazz.isArray()) {
-                        clazz = clazz.getComponentType();
-                    }
+                    // NOTE: array types only if element type is safe ([databind#5981]:
+                    // approval of an array type must not rely on its element type being
+                    // validated by caller); for others `allowIfSubTypeIsArray()` is needed
                     return PolymorphicTypeValidator.isKnownSafeType(ctxt.constructType(clazz));
                 }
             });

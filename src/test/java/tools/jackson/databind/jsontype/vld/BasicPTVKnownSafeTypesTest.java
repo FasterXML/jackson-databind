@@ -106,6 +106,42 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         assertEquals(Allowed.class, ((List<?>) w.value).get(0).getClass());
     }
 
+    // Arrays only allowed if element type is known safe: not relying on
+    // element type being validated separately
+    @Test
+    void arrayTypes()
+    {
+        Wrapper w = MAPPER.readValue("""
+                {"value":["[Ljava.lang.String;",["a","b"]]}
+                """, Wrapper.class);
+        assertArrayEquals(new String[] { "a", "b" }, (String[]) w.value);
+
+        w = MAPPER.readValue("""
+                {"value":["[[I",[[1,2]]]}
+                """, Wrapper.class);
+        assertArrayEquals(new int[][] { { 1, 2 } }, (int[][]) w.value);
+
+        // Arrays of explicitly allowed types are not known safe...
+        final String typeId = "[L"+Allowed.class.getName()+";";
+        assertThrows(InvalidTypeIdException.class,
+                () -> MAPPER.readValue("""
+                        {"value":["%s",[{"x":"foo"}]]}
+                        """.formatted(typeId), Wrapper.class));
+
+        // ... but may be allowed as such
+        ObjectMapper mapper = jsonMapperBuilder()
+                .polymorphicTypeValidator(BasicPolymorphicTypeValidator.builder()
+                        .allowIfSubTypeIsKnownSafe()
+                        .allowIfSubType(Allowed.class)
+                        .allowIfSubTypeIsArray()
+                        .build())
+                .build();
+        w = mapper.readValue("""
+                {"value":["%s",[{"x":"foo"}]]}
+                """.formatted(typeId), Wrapper.class);
+        assertEquals("foo", ((Allowed[]) w.value)[0].x);
+    }
+
     @Test
     void deniesOtherTypes()
     {

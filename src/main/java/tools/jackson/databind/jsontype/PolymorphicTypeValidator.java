@@ -237,7 +237,8 @@ public abstract class PolymorphicTypeValidator
      * a type due to this check must not be used for resolving types any other way.
      *<p>
      * {@code Object} is the canonical resolution of wildcards and unbound parameters;
-     * enum types are JVM-managed singletons resolved by name lookup;
+     * enum types (all of them, not just JDK ones) are JVM-managed singletons resolved
+     * by name lookup (or by {@code @JsonCreator} factory method the enum declares);
      * {@code String}, primitive types (including wrappers), {@code Number},
      * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
      * as scalars (subtypes of {@code Number} other than these need type ids); and arrays

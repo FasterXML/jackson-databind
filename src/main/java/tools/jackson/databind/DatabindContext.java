@@ -607,13 +607,13 @@ public abstract class DatabindContext
     /**
      * Types that may be used as type parameters without validation of the type
      * itself: ones known to be safe (see {@link PolymorphicTypeValidator#isKnownSafeType}),
-     * as well as all array, enum and {@code java.util} container (Collection, Map,
+     * as well as all array and {@code java.util} container (Collection, Map,
      * reference) types, regardless of their contained types: those are validated
      * separately.
      */
     private static boolean _isSafeTypeParameter(JavaType param)
     {
-        if (param.isArrayType() || param.isEnumType()) {
+        if (param.isArrayType()) {
             return true;
         }
         if ((param.isContainerType() || param.isReferenceType())

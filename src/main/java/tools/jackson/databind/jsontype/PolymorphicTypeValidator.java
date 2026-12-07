@@ -229,8 +229,8 @@ public abstract class PolymorphicTypeValidator
      * from a type id without further validation: one that cannot be used as a
      * "gadget" type, since no attacker-controlled constructor or setter can be invoked.
      * Used by {@link DatabindContext#resolveAndValidateSubType} for classes named
-     * as type parameters (and array element types) of type ids, other than array,
-     * enum and {@code java.util} container types (which it accepts as such, validating
+     * as type parameters (and array element types) of type ids, other than array
+     * and {@code java.util} container types (which it accepts as such, validating
      * their contained types separately); may also be used by validators, see
      * {@link BasicPolymorphicTypeValidator.Builder#allowIfSubTypeIsKnownSafe()}.
      *<p>

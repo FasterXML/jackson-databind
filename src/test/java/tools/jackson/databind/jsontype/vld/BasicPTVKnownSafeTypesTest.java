@@ -205,10 +205,13 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         // directly, as type parameter of safe container, and as array element type
         for (String typeId : new String[] { name, "java.util.ArrayList<"+name+">",
                 "[L"+name+";", "java.time.Clock",
-                "java.util.concurrent.DelayQueue" }) {
+                "java.util.concurrent.DelayQueue",
+                // class of enum constant with body is not an enum type
+                "java.util.ArrayList<"+EnumWithBody.A.getClass().getName()+">" }) {
+            // with content, to verify nothing gets instantiated
             assertThrows(InvalidTypeIdException.class,
                     () -> MAPPER.readValue("""
-                            {"value":["%s",[]]}
+                            {"value":["%s",[{"x":"foo"}]]}
                             """.formatted(typeId), Wrapper.class),
                     "Should deny type id: "+typeId);
         }

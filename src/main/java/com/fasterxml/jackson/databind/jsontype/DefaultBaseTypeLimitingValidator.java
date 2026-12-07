@@ -94,7 +94,10 @@ public class DefaultBaseTypeLimitingValidator
         return true;
     }
 
-    private final static class UnsafeBaseTypes {
+    /**
+     * Note: only {@code public} since 2.24.
+     */
+    public final static class UnsafeBaseTypes {
         public final static UnsafeBaseTypes instance = new UnsafeBaseTypes();
 
         private final Set<String> UNSAFE = new HashSet<>();

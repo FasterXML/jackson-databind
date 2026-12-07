@@ -15,6 +15,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.util.ClassUtil;
@@ -263,7 +266,9 @@ public abstract class PolymorphicTypeValidator
      * classes of enum constants with body are not);
      * {@code String}, primitive types (including wrappers), {@code Number},
      * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
-     * as scalars (subtypes of {@code Number} other than these need type ids).
+     * as scalars (subtypes of {@code Number} other than these need type ids), as are
+     * {@code AtomicBoolean}, {@code AtomicInteger}, {@code AtomicLong},
+     * {@code StringBuilder} and {@code StringBuffer}.
      *<p>
      * [databind#6496]: also value types read from scalars by standard deserializers:
      * {@code java.time} date/time value types ({@code Duration}, {@code Instant},
@@ -315,7 +320,9 @@ public abstract class PolymorphicTypeValidator
                     && ((contentType == null) || isKnownSafeType(contentType));
         }
         if ((raw == String.class) || (ClassUtil.primitiveType(raw) != null)
-                || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)) {
+                || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)
+                || (raw == AtomicBoolean.class) || (raw == AtomicInteger.class) || (raw == AtomicLong.class)
+                || (raw == StringBuilder.class) || (raw == StringBuffer.class)) {
             return true;
         }
         // [databind#6496]: well-known value types

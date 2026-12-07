@@ -8,7 +8,7 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.DelayQueue;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.*;
 
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +68,8 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         for (Class<?> cls : new Class<?>[] { Object.class, String.class, Integer.class,
                 Integer.TYPE, Number.class, CharSequence.class, UUID.class, AnEnum.class,
                 EnumWithBody.class, Enum.class,
+                AtomicBoolean.class, AtomicInteger.class, AtomicLong.class, StringBuilder.class,
+                StringBuffer.class,
                 ArrayList.class, HashMap.class, EnumSet.class, EnumMap.class,
                 Optional.class, AtomicReference.class, ConcurrentHashMap.class,
                 List.of().getClass(),
@@ -128,6 +130,21 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
                 {"value":["java.util.EnumSet<%s>",["B"]]}
                 """.formatted(AnEnum.class.getName()), Wrapper.class);
         assertEquals(EnumSet.of(AnEnum.B), w.value);
+
+        w = MAPPER.readValue("""
+                {"value":["java.util.concurrent.atomic.AtomicLong",123]}
+                """, Wrapper.class);
+        assertEquals(123L, ((AtomicLong) w.value).get());
+
+        w = MAPPER.readValue("""
+                {"value":["java.lang.StringBuilder","abc"]}
+                """, Wrapper.class);
+        assertEquals("abc", ((StringBuilder) w.value).toString());
+
+        w = MAPPER.readValue("""
+                {"value":["java.lang.StringBuffer","abc"]}
+                """, Wrapper.class);
+        assertEquals("abc", ((StringBuffer) w.value).toString());
 
         // `Object` (untyped), `Object[]`, reference types
         w = MAPPER.readValue("""

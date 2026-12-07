@@ -6,7 +6,6 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
 import java.nio.file.Path;
-import java.time.*;
 import java.util.Calendar;
 import java.util.Currency;
 import java.util.Date;
@@ -336,16 +335,18 @@ public abstract class PolymorphicTypeValidator
             return name.equals("java.sql.Date") || name.equals("java.sql.Time")
                     || name.equals("java.sql.Timestamp");
         }
-        return SAFE_JAVA_TIME_TYPES.contains(raw);
+        return name.startsWith("java.time.") && SAFE_JAVA_TIME_TYPES.contains(name);
     }
 
-    // Value types of `java.time` (enums of it are safe as enums): not all types
-    // of the package, like `Clock` or (non-public) `Ser`
-    private final static Set<Class<?>> SAFE_JAVA_TIME_TYPES = Set.of(
-            Duration.class, Instant.class, LocalDate.class, LocalDateTime.class,
-            LocalTime.class, MonthDay.class, OffsetDateTime.class, OffsetTime.class,
-            Period.class, Year.class, YearMonth.class, ZonedDateTime.class,
-            ZoneId.class, ZoneOffset.class);
+    // Names of value types of `java.time` (enums of it are safe as enums): not all
+    // types of the package, like `Clock` or (non-public) `Ser`. Names, not classes,
+    // to avoid loading these classes when this class is loaded
+    private final static Set<String> SAFE_JAVA_TIME_TYPES = Set.of(
+            "java.time.Duration", "java.time.Instant", "java.time.LocalDate",
+            "java.time.LocalDateTime", "java.time.LocalTime", "java.time.MonthDay",
+            "java.time.OffsetDateTime", "java.time.OffsetTime", "java.time.Period",
+            "java.time.Year", "java.time.YearMonth", "java.time.ZonedDateTime",
+            "java.time.ZoneId", "java.time.ZoneOffset");
 
     /**
      * Shared base class with partial implementation (with all validation calls returning

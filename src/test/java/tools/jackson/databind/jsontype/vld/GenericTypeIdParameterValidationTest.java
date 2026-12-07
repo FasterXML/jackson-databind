@@ -792,7 +792,7 @@ public class GenericTypeIdParameterValidationTest extends DatabindTestUtil
     }
 
     // A name rule for JDK arrays matches every array of a JDK element type, so
-    // the element type is validated on its own (`Date` here: not exempt, not
+    // the element type is validated on its own (`BitSet` here: not exempt, not
     // allow-listed, and harmless if ever constructed)
     @Test
     public void arrayRuleMatchingJdkArraysRejected() throws Exception
@@ -805,10 +805,10 @@ public class GenericTypeIdParameterValidationTest extends DatabindTestUtil
                     .polymorphicTypeValidator(b.build())
                     .build();
             InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                    () -> mapper.readValue(a2q("{'value':['[Ljava.lang.StringBuilder;',['x']]}"),
+                    () -> mapper.readValue(a2q("{'value':['[Ljava.util.BitSet;',['x']]}"),
                             ObjectValueWrapper.class), String.valueOf(rule));
             verifyException(e, "denied resolution of contained type");
-            verifyException(e, "java.lang.StringBuilder");
+            verifyException(e, "java.util.BitSet");
         }
     }
 

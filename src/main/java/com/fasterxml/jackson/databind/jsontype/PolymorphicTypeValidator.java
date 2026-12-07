@@ -1,7 +1,27 @@
 package com.fasterxml.jackson.databind.jsontype;
 
+import java.io.File;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Currency;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.cfg.MapperConfig;
+import com.fasterxml.jackson.databind.util.ClassUtil;
 
 /**
  * Interface for classes that handle validation of class-name - based subtypes used
@@ -207,6 +227,127 @@ public abstract class PolymorphicTypeValidator
             JavaType containerType) throws JsonMappingException {
         return false;
     }
+
+    /**
+     * Helper method for checking whether given type is known to be safe to resolve
+     * from a type id without further validation: one that cannot be used as a
+     * "gadget" type, since no attacker-controlled constructor or setter can be invoked.
+     * May be used by validators, see
+     * {@link BasicPolymorphicTypeValidator.Builder#allowIfSubTypeIsKnownSafe()}.
+     *<p>
+     * Known safe types are:
+     *<ul>
+     * <li>{@code Object} (values are read as "untyped", or have type ids of their own)
+     *  </li>
+     * <li>Enum types (all of them, not just JDK ones: note that an enum type may
+     *   declare {@code @JsonCreator} factory method), and {@code java.lang.Enum}
+     *   itself (as bound of type parameters of {@code EnumSet} and {@code EnumMap});
+     *   but not classes of enum constants with body
+     *  </li>
+     * <li>Scalar types: {@code String}, {@code CharSequence}, {@code StringBuilder},
+     *   {@code StringBuffer}, primitive types (and wrappers), {@code Number},
+     *   {@code BigDecimal}, {@code BigInteger}, {@code AtomicBoolean},
+     *   {@code AtomicInteger}, {@code AtomicLong} and {@code UUID}
+     *  </li>
+     * <li>Date/time value types: {@code Date}, {@code Calendar},
+     *   {@code GregorianCalendar}, {@code TimeZone}; {@code java.sql.Date},
+     *   {@code java.sql.Time}, {@code java.sql.Timestamp}; and from {@code java.time}
+     *   {@code Duration}, {@code Instant}, {@code LocalDate}, {@code LocalDateTime},
+     *   {@code LocalTime}, {@code MonthDay}, {@code OffsetDateTime}, {@code OffsetTime},
+     *   {@code Period}, {@code Year}, {@code YearMonth}, {@code ZonedDateTime},
+     *   {@code ZoneId} and {@code ZoneOffset} (but not others, like {@code Clock})
+     *  </li>
+     * <li>Other value types: {@code Locale}, {@code Currency}, {@code java.net.URI},
+     *   {@code java.io.File} and {@code java.nio.file.Path} (no file access)
+     *  </li>
+     * <li>{@link JsonNode} and its standard subtypes
+     *  </li>
+     * <li>{@code java.util} container (Collection, Map, reference) types -- including
+     *   ones in sub-packages and JDK-internal implementation types -- if their
+     *   key and content types are known safe ({@code ArrayList} and
+     *   {@code ArrayList<String>} are, {@code ArrayList<Gadget>} is not)
+     *  </li>
+     * <li>Array types, if their element type is known safe
+     *  </li>
+     *</ul>
+     * Notably NOT included are {@code Serializable}, other types of {@code java.util}
+     * (some have side effects on construction, like {@code Timer}), and
+     * {@code java.net.URL} and {@code java.net.InetAddress} (may cause DNS lookups).
+     *<p>
+     * NOTE: subtype passed to {@link #validateSubType} also has type parameters from
+     * polymorphic base type ({@code ArrayList<Foo>} for type id {@code java.util.ArrayList}
+     * of property declared as {@code Collection<Foo>}): validators that only want to
+     * check the class named by type id should pass type-erased type
+     * ({@code config.constructType(subType.getRawClass())}) instead.
+     *<p>
+     * NOTE: known safe does not mean deserializable: for example "raw" {@code EnumSet}
+     * is known safe but does not specify enum type to use.
+     *
+     * @param type Type to check
+     *
+     * @return {@code true} if type is known to be safe (as explained above);
+     *    {@code false} otherwise
+     *
+     * @since 2.24
+     */
+    public static boolean isKnownSafeType(JavaType type)
+    {
+        // Arrays are as safe as their element types
+        while (type.isArrayType()) {
+            type = type.getContentType();
+        }
+        if (type.isJavaLangObject()) {
+            return true;
+        }
+        final Class<?> raw = type.getRawClass();
+        if (type.isEnumType()) {
+            // Only actual enum types (not classes of enum constants with body); and
+            // `Enum` itself (not deserializable) as bound of key/content type of
+            // `EnumSet`, `EnumMap`
+            return raw.isEnum() || (raw == Enum.class);
+        }
+        if ((type.isContainerType() || type.isReferenceType())
+                && raw.getName().startsWith("java.util.")) {
+            // ... and containers as safe as their key, content types
+            final JavaType keyType = type.getKeyType();
+            final JavaType contentType = type.getContentType();
+            return ((keyType == null) || isKnownSafeType(keyType))
+                    && ((contentType == null) || isKnownSafeType(contentType));
+        }
+        if ((raw == String.class) || (ClassUtil.primitiveType(raw) != null)
+                || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)
+                || (raw == AtomicBoolean.class) || (raw == AtomicInteger.class) || (raw == AtomicLong.class)
+                || (raw == StringBuilder.class) || (raw == StringBuffer.class)) {
+            return true;
+        }
+        // [databind#6496]: well-known value types
+        if ((raw == Date.class) || (raw == Calendar.class) || (raw == GregorianCalendar.class)
+                || (raw == Locale.class) || (raw == Currency.class) || (raw == TimeZone.class)
+                || (raw == URI.class) || (raw == File.class) || (raw == Path.class)
+                || (raw == CharSequence.class) || (raw == JsonNode.class)
+                // only standard node types: others may have custom deserializers
+                || (JsonNode.class.isAssignableFrom(raw)
+                        && raw.getName().startsWith("com.fasterxml.jackson.databind.node."))) {
+            return true;
+        }
+        final String name = raw.getName();
+        if (name.startsWith("java.sql.")) {
+            return name.equals("java.sql.Date") || name.equals("java.sql.Time")
+                    || name.equals("java.sql.Timestamp");
+        }
+        return name.startsWith("java.time.") && SAFE_JAVA_TIME_TYPES.contains(name);
+    }
+
+    // Names of value types of `java.time` (enums of it are safe as enums): not all
+    // types of the package, like `Clock` or (non-public) `Ser`. Names, not classes,
+    // to avoid loading these classes when this class is loaded
+    private final static Set<String> SAFE_JAVA_TIME_TYPES = new HashSet<>(Arrays.asList(
+            "java.time.Duration", "java.time.Instant", "java.time.LocalDate",
+            "java.time.LocalDateTime", "java.time.LocalTime", "java.time.MonthDay",
+            "java.time.OffsetDateTime", "java.time.OffsetTime", "java.time.Period",
+            "java.time.Year", "java.time.YearMonth", "java.time.ZonedDateTime",
+            "java.time.ZoneId", "java.time.ZoneOffset"));
+
 
     /**
      * Shared base class with partial implementation (with all validation calls returning

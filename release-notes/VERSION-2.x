@@ -25,6 +25,10 @@ Project: jackson-databind
 #6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
   fail with `StackOverflowError` for very deep pointers
  (fix by @pjfanning)
+#6545: Add `PolymorphicTypeValidator.isKnownSafeType()`,
+  `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
+  `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
+ (fix by @cowtowncoder, w/ Claude code)
 
 2.23.1 (not yet released)
 

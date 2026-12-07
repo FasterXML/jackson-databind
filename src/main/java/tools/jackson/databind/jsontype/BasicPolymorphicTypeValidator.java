@@ -422,11 +422,15 @@ public class BasicPolymorphicTypeValidator
          * on the classpath), so any {@code @JsonCreator} factory method an enum type
          * declares may be invoked with content of the polymorphic value.
          *<p>
-         * NOTE: {@code java.util} container types are allowed regardless of their
-         * type parameters: these (and key/content types the container class declares)
-         * are validated separately when type ids are resolved by
+         * NOTE: {@code java.util} container types are checked as "raw" types, without
+         * actual type parameters: these (and key/content types the container class
+         * declares) are validated separately when type ids are resolved by
          * {@link DatabindContext#resolveAndValidateSubType}, but not if
          * {@link PolymorphicTypeValidator#validateSubType} is called by other code.
+         * Types with a type parameter bound that is not known safe (like
+         * {@code java.util.concurrent.DelayQueue}, with {@code E extends Delayed})
+         * are not allowed. Others are allowed even if not deserializable as "raw"
+         * types (like {@code EnumSet} and {@code EnumMap}).
          *<p>
          * Useful for allowing "natural" types of untyped values (along with explicitly
          * allowed subtypes) when polymorphic base type is {@link java.lang.Object}.

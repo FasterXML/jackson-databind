@@ -229,8 +229,9 @@ public abstract class PolymorphicTypeValidator
      * from a type id without further validation: one that cannot be used as a
      * "gadget" type, since no attacker-controlled constructor or setter can be invoked.
      * Used by {@link DatabindContext#resolveAndValidateSubType} for classes named
-     * as type parameters (and array element types) of type ids; may also be used
-     * by validators, see
+     * as type parameters (and array element types) of type ids, other than array,
+     * enum and {@code java.util} container types (which it accepts as such, validating
+     * their contained types separately); may also be used by validators, see
      * {@link BasicPolymorphicTypeValidator.Builder#allowIfSubTypeIsKnownSafe()}.
      *<p>
      * Array types are known safe if their element type is; and {@code java.util}
@@ -240,6 +241,18 @@ public abstract class PolymorphicTypeValidator
      * -- if their key and content types are. Type parameters of "raw" types resolve
      * to their bounds (usually {@code Object}), so for example {@code ArrayList} and
      * {@code ArrayList<String>} are known safe, but {@code ArrayList<Gadget>} is not.
+     *<p>
+     * NOTE: subtype passed to {@link #validateSubType} has type parameters from
+     * polymorphic base type as well ({@code ArrayList<Foo>} for type id
+     * {@code java.util.ArrayList} of property declared as {@code Collection<Foo>}),
+     * not just ones from type id: validators that only want to check the class named
+     * by type id (leaving contained types for caller to validate) should pass
+     * type-erased type ({@code ctxt.constructType(subType.getRawClass())}) instead.
+     *<p>
+     * NOTE: being known safe does not mean type can be deserialized: for example
+     * "raw" {@code EnumSet} and {@code EnumMap} are known safe (as {@code Enum} is
+     * as their content, key type) but fail on deserialization as they do not
+     * specify actual enum type.
      *<p>
      * {@code Object} is the canonical resolution of wildcards and unbound parameters
      * (values are read as "untyped" ones, or have type ids of their own);

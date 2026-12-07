@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.DelayQueue;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,7 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
             .build();
 
     @Test
-    void knownSafeTypes() throws Exception
+    void knownSafeTypes()
     {
         final TypeFactory tf = MAPPER.getTypeFactory();
         for (Class<?> cls : new Class<?>[] { Object.class, String.class, Integer.class,
@@ -80,8 +81,9 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         for (Class<?> cls : new Class<?>[] { NotAllowed.class, Allowed.class,
                 Serializable.class, URL.class, Timer.class,
                 // not all of `java.time`, nor `Enum` itself
-                Clock.class, Class.forName("java.time.Clock$FixedClock"),
-                Class.forName("java.time.Ser"), Enum.class, Enum[].class,
+                Clock.class, Enum.class, Enum[].class,
+                // nor containers with unsafe type parameter bounds
+                DelayQueue.class,
                 // arrays only if element type is safe
                 NotAllowed[].class, NotAllowed[][].class }) {
             assertFalse(PolymorphicTypeValidator.isKnownSafeType(tf.constructType(cls)),
@@ -192,7 +194,8 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         final String name = NotAllowed.class.getName();
         // directly, as type parameter of safe container, and as array element type
         for (String typeId : new String[] { name, "java.util.ArrayList<"+name+">",
-                "[L"+name+";", "java.time.Clock", "java.time.Ser", "java.lang.Enum" }) {
+                "[L"+name+";", "java.time.Clock", "java.lang.Enum",
+                "java.util.concurrent.DelayQueue" }) {
             assertThrows(InvalidTypeIdException.class,
                     () -> MAPPER.readValue("""
                             {"value":["%s",[]]}

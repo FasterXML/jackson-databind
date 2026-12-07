@@ -47,6 +47,8 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
 
     public enum AnEnum { A, B }
 
+    public enum EnumWithBody { A { }, B }
+
     static class Wrapper {
         @JsonTypeInfo(use = Id.CLASS, include = As.WRAPPER_ARRAY)
         public Object value;
@@ -65,6 +67,7 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         final TypeFactory tf = MAPPER.getTypeFactory();
         for (Class<?> cls : new Class<?>[] { Object.class, String.class, Integer.class,
                 Integer.TYPE, Number.class, CharSequence.class, UUID.class, AnEnum.class,
+                EnumWithBody.class, Enum.class,
                 ArrayList.class, HashMap.class, EnumSet.class, EnumMap.class,
                 Optional.class, AtomicReference.class, ConcurrentHashMap.class,
                 List.of().getClass(),
@@ -80,8 +83,10 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
 
         for (Class<?> cls : new Class<?>[] { NotAllowed.class, Allowed.class,
                 Serializable.class, URL.class, Timer.class,
-                // not all of `java.time`, nor `Enum` itself
-                Clock.class, Enum.class, Enum[].class,
+                // not all of `java.time`
+                Clock.class,
+                // nor classes of enum constants
+                EnumWithBody.A.getClass(),
                 // nor containers with unsafe type parameter bounds
                 DelayQueue.class,
                 // arrays only if element type is safe
@@ -118,6 +123,11 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
                 {"value":["%s","B"]}
                 """.formatted(AnEnum.class.getName()), Wrapper.class);
         assertEquals(AnEnum.B, w.value);
+
+        w = MAPPER.readValue("""
+                {"value":["java.util.EnumSet<%s>",["B"]]}
+                """.formatted(AnEnum.class.getName()), Wrapper.class);
+        assertEquals(EnumSet.of(AnEnum.B), w.value);
 
         // `Object` (untyped), `Object[]`, reference types
         w = MAPPER.readValue("""
@@ -194,7 +204,7 @@ public class BasicPTVKnownSafeTypesTest extends DatabindTestUtil
         final String name = NotAllowed.class.getName();
         // directly, as type parameter of safe container, and as array element type
         for (String typeId : new String[] { name, "java.util.ArrayList<"+name+">",
-                "[L"+name+";", "java.time.Clock", "java.lang.Enum",
+                "[L"+name+";", "java.time.Clock",
                 "java.util.concurrent.DelayQueue" }) {
             assertThrows(InvalidTypeIdException.class,
                     () -> MAPPER.readValue("""

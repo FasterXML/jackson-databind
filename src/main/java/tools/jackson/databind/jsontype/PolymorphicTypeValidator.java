@@ -258,7 +258,9 @@ public abstract class PolymorphicTypeValidator
      * (values are read as "untyped" ones, or have type ids of their own);
      * enum types (all of them, not just JDK ones) are JVM-managed singletons resolved
      * by name lookup (or by {@code @JsonCreator} factory method the enum declares:
-     * {@code java.lang.Enum} itself is only known safe as key or content type);
+     * {@code java.lang.Enum} itself is included as bound of type parameters of
+     * {@code EnumSet} and {@code EnumMap}, although it cannot be deserialized;
+     * classes of enum constants with body are not);
      * {@code String}, primitive types (including wrappers), {@code Number},
      * {@code BigDecimal}, {@code BigInteger} and {@code UUID} are handled by Jackson
      * as scalars (subtypes of {@code Number} other than these need type ids).
@@ -288,11 +290,7 @@ public abstract class PolymorphicTypeValidator
      *
      * @since 3.4
      */
-    public static boolean isKnownSafeType(JavaType type) {
-        return _isKnownSafeType(type, false);
-    }
-
-    private static boolean _isKnownSafeType(JavaType type, boolean contained)
+    public static boolean isKnownSafeType(JavaType type)
     {
         // Arrays are as safe as their element types
         while (type.isArrayType()) {
@@ -301,18 +299,20 @@ public abstract class PolymorphicTypeValidator
         if (type.isJavaLangObject()) {
             return true;
         }
-        if (type.isEnumType()) {
-            // `Enum` itself only as bound of key/content type (`EnumSet`, `EnumMap`)
-            return contained || !type.hasRawClass(Enum.class);
-        }
         final Class<?> raw = type.getRawClass();
+        if (type.isEnumType()) {
+            // Only actual enum types (not classes of enum constants with body); and
+            // `Enum` itself (not deserializable) as bound of key/content type of
+            // `EnumSet`, `EnumMap`
+            return raw.isEnum() || (raw == Enum.class);
+        }
         if ((type.isContainerType() || type.isReferenceType())
                 && raw.getName().startsWith("java.util.")) {
             // ... and containers as safe as their key, content types
             final JavaType keyType = type.getKeyType();
             final JavaType contentType = type.getContentType();
-            return ((keyType == null) || _isKnownSafeType(keyType, true))
-                    && ((contentType == null) || _isKnownSafeType(contentType, true));
+            return ((keyType == null) || isKnownSafeType(keyType))
+                    && ((contentType == null) || isKnownSafeType(contentType));
         }
         if ((raw == String.class) || (ClassUtil.primitiveType(raw) != null)
                 || (raw == Number.class) || (raw == BigDecimal.class) || (raw == BigInteger.class) || (raw == UUID.class)) {

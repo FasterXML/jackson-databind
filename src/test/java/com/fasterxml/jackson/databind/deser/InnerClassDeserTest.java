@@ -7,6 +7,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -166,6 +168,46 @@ public class InnerClassDeserTest extends DatabindTestUtil
         assertEquals(5, result.inner.x);
         assertEquals(6, result.inner.y);
         assertEquals(42, result.tail);
+    }
+
+    // [databind#6543]: empty/blank String coerced "as empty" (default for XML)
+    // must still construct inner instance using enclosing bean
+    @Test
+    public void nonStaticInnerFromEmptyStringAsEmpty6543() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .withCoercionConfigDefaults(cfg -> cfg
+                        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty)
+                        .setAcceptBlankAsEmpty(true))
+                .build();
+        for (String value : new String[] { "''", "'  '" }) {
+            Outer6543 result = mapper.readValue(a2q("{'inner':" + value + ",'tail':42}"),
+                    Outer6543.class);
+            assertNotNull(result.inner, "Should get empty instance for: " + value);
+            assertEquals(0, result.inner.x);
+            assertEquals(42, result.tail);
+        }
+    }
+
+    // [databind#6543]: empty String with "as null" coercion, or no coercion (fail)
+    @Test
+    public void nonStaticInnerFromEmptyStringOther6543() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .withCoercionConfigDefaults(cfg -> cfg
+                        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsNull))
+                .build();
+        Outer6543 result = mapper.readValue(a2q("{'inner':'','tail':42}"), Outer6543.class);
+        assertNull(result.inner);
+        assertEquals(42, result.tail);
+
+        try {
+            MAPPER.readValue(a2q("{'inner':'','tail':42}"), Outer6543.class);
+            fail("Should not pass");
+        } catch (JsonMappingException e) {
+            verifyException(e, "Outer6543$Inner");
+            _verifyPath6543(e);
+        }
     }
 
     private void _verifyPath6543(JsonMappingException e) {

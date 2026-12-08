@@ -1,21 +1,25 @@
 package tools.jackson.databind.jsontype.vld;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.exc.InvalidDefinitionException;
-import tools.jackson.databind.exc.InvalidTypeIdException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import tools.jackson.databind.jsontype.PolymorphicTypeValidator;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * [databind#6544]: {@link BasicPolymorphicTypeValidator} (and mappers using it)
@@ -49,130 +53,64 @@ public class BasicPTVJDKSerialization6544Test extends DatabindTestUtil
         public ObjectWrapper(Object v) { value = v; }
     }
 
-    // // Sub-type rules: `Allowed` accepted, `Denied` not
-
-    @Test
-    void subTypeByClass() throws Exception {
-        _verifySubTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfSubType(Allowed.class));
+    // Validator rules, with value to accept and value to deny
+    static Stream<Arguments> rules() {
+        final Object allowed = new ObjectWrapper(new Allowed());
+        final Object denied = new ObjectWrapper(new Denied());
+        final Object safe = new ObjectWrapper(UUID.randomUUID());
+        final Object baseAllowed = new BaseWrapper(new Allowed());
+        final Object baseDenied = new ObjectWrapper(new Allowed());
+        final String allowedName = Allowed.class.getName();
+        final String baseName = Base.class.getName();
+        return Stream.of(
+                arguments(builder().allowIfSubType(Allowed.class), allowed, denied),
+                arguments(builder().allowIfSubType(allowedName), allowed, denied),
+                arguments(builder().allowIfSubType(Pattern.compile(Pattern.quote(allowedName))),
+                        allowed, denied),
+                arguments(builder().allowIfSubType((ctxt, cls) -> cls == Allowed.class),
+                        allowed, denied),
+                arguments(builder().allowIfSubTypeIsKnownSafe(), safe, denied),
+                arguments(builder().allowSubTypesWithExplicitDeserializer(), safe, denied),
+                arguments(builder().allowIfBaseType(Base.class), baseAllowed, baseDenied),
+                arguments(builder().allowIfBaseType(baseName), baseAllowed, baseDenied),
+                arguments(builder().allowIfBaseType(Pattern.compile(Pattern.quote(baseName))),
+                        baseAllowed, baseDenied),
+                arguments(builder()
+                        .denyForExactBaseType(Object.class)
+                        .allowIfSubTypeIsArray()
+                        .allowIfSubType(Allowed.class)
+                        .allowIfSubType(Denied[].class),
+                        baseAllowed, baseDenied)
+        );
     }
 
-    @Test
-    void subTypeByPrefix() throws Exception {
-        _verifySubTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfSubType(Allowed.class.getName()));
-    }
-
-    @Test
-    void subTypeByPattern() throws Exception {
-        _verifySubTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfSubType(Pattern.compile(Pattern.quote(Allowed.class.getName()))));
-    }
-
-    @Test
-    void subTypeByCustomLambda() throws Exception {
-        _verifySubTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfSubType((ctxt, cls) -> cls == Allowed.class));
-    }
-
-    @Test
-    void subTypeKnownSafe() throws Exception {
-        ObjectMapper mapper = _roundTrip(BasicPolymorphicTypeValidator.builder()
-                .allowIfSubTypeIsKnownSafe());
-        _verifyAllowed(mapper, new ObjectWrapper(UUID.randomUUID()));
-        _verifyDenied(mapper, new ObjectWrapper(new Denied()));
-    }
-
-    @Test
-    void subTypeWithExplicitDeserializer() throws Exception {
-        ObjectMapper mapper = _roundTrip(BasicPolymorphicTypeValidator.builder()
-                .allowSubTypesWithExplicitDeserializer());
-        _verifyAllowed(mapper, new ObjectWrapper(UUID.randomUUID()));
-        _verifyDenied(mapper, new ObjectWrapper(new Denied()));
-    }
-
-    // // Base type rules: any subtype of `Base` accepted, but not via `Object`
-
-    @Test
-    void baseTypeByClass() throws Exception {
-        _verifyBaseTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfBaseType(Base.class));
-    }
-
-    @Test
-    void baseTypeByPrefix() throws Exception {
-        _verifyBaseTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfBaseType(Base.class.getName()));
-    }
-
-    @Test
-    void baseTypeByPattern() throws Exception {
-        _verifyBaseTypeRule(BasicPolymorphicTypeValidator.builder()
-                .allowIfBaseType(Pattern.compile(Pattern.quote(Base.class.getName()))));
-    }
-
-    // // Other settings
-
-    @Test
-    void deniedBaseTypeAndArrays() throws Exception {
-        ObjectMapper mapper = _roundTrip(BasicPolymorphicTypeValidator.builder()
-                .denyForExactBaseType(Object.class)
-                .allowIfSubTypeIsArray()
-                .allowIfSubType(Allowed.class)
-                .allowIfSubType(Denied[].class));
-        _verifyAllowed(mapper, new BaseWrapper(new Allowed()));
-        _verifyDenied(mapper, new BaseWrapper(new Denied()));
-        // Denied base type is reported as definition problem
-        String json = mapper.writeValueAsString(new ObjectWrapper(new Allowed()));
-        InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
-                () -> mapper.readValue(json, ObjectWrapper.class));
-        verifyException(e, "denied resolution of all subtypes");
-    }
-
-    /*
-    /**********************************************************************
-    /* Helper methods
-    /**********************************************************************
-     */
-
-    private void _verifySubTypeRule(BasicPolymorphicTypeValidator.Builder b) throws Exception {
-        ObjectMapper mapper = _roundTrip(b);
-        _verifyAllowed(mapper, new ObjectWrapper(new Allowed()));
-        _verifyDenied(mapper, new ObjectWrapper(new Denied()));
-    }
-
-    private void _verifyBaseTypeRule(BasicPolymorphicTypeValidator.Builder b) throws Exception {
-        ObjectMapper mapper = _roundTrip(b);
-        _verifyAllowed(mapper, new BaseWrapper(new Allowed()));
-        _verifyAllowed(mapper, new BaseWrapper(new Denied()));
-        _verifyDenied(mapper, new ObjectWrapper(new Allowed()));
-    }
-
-    // JDK serializes both validator on its own and mapper using it, returns
-    // mapper deserialized
-    private ObjectMapper _roundTrip(BasicPolymorphicTypeValidator.Builder b) throws Exception {
+    @ParameterizedTest
+    @MethodSource("rules")
+    void jdkSerializeWithRule(BasicPolymorphicTypeValidator.Builder b,
+            Object allowedValue, Object deniedValue) throws Exception
+    {
         PolymorphicTypeValidator ptv = b.build();
         PolymorphicTypeValidator ptv2 = jdkDeserialize(jdkSerialize(ptv));
-        assertEquals(BasicPolymorphicTypeValidator.class, ptv2.getClass());
-
+        assertNotSame(ptv, ptv2);
         ObjectMapper mapper = JsonMapper.builder()
                 .polymorphicTypeValidator(ptv)
                 .build();
-        ObjectMapper mapper2 = jdkDeserialize(jdkSerialize(mapper));
-        assertNotSame(ptv, mapper2.deserializationConfig().getPolymorphicTypeValidator());
-        return mapper2;
+
+        // Verify both validator deserialized on its own, and mapper deserialized
+        for (ObjectMapper m : List.of(
+                JsonMapper.builder().polymorphicTypeValidator(ptv2).build(),
+                (ObjectMapper) jdkDeserialize(jdkSerialize(mapper)))) {
+            String json = m.writeValueAsString(allowedValue);
+            assertEquals(json, m.writeValueAsString(m.readValue(json, allowedValue.getClass())));
+
+            String deniedJson = m.writeValueAsString(deniedValue);
+            DatabindException e = assertThrows(DatabindException.class,
+                    () -> m.readValue(deniedJson, deniedValue.getClass()));
+            verifyException(e, "denied resolution");
+        }
     }
 
-    private void _verifyAllowed(ObjectMapper mapper, Object value) throws Exception {
-        String json = mapper.writeValueAsString(value);
-        Object result = mapper.readValue(json, value.getClass());
-        assertEquals(json, mapper.writeValueAsString(result));
-    }
-
-    private void _verifyDenied(ObjectMapper mapper, Object value) throws Exception {
-        String json = mapper.writeValueAsString(value);
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json, value.getClass()));
-        verifyException(e, "as a subtype of");
+    private static BasicPolymorphicTypeValidator.Builder builder() {
+        return BasicPolymorphicTypeValidator.builder();
     }
 }

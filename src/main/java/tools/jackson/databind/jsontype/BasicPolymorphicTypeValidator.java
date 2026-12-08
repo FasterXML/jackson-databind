@@ -73,20 +73,20 @@ public class BasicPolymorphicTypeValidator
     }
 
     // [databind#6544]: named (not anonymous) implementations of matchers
-    // `Builder` adds, for stable JDK serialized form
+    // `Builder` adds, for stable JDK serialized form; protected to allow sub-classing
 
     /**
      * Matcher for classes assignable to given class.
      *
      * @since 3.4
      */
-    private static final class AssignableToMatcher implements TypeMatcher {
+    protected static class AssignableToMatcher implements TypeMatcher {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final Class<?> _type;
+        protected final Class<?> _type;
 
-        AssignableToMatcher(Class<?> type) { _type = type; }
+        protected AssignableToMatcher(Class<?> type) { _type = type; }
 
         @Override
         public boolean match(DatabindContext ctxt, Class<?> clazz) {
@@ -99,13 +99,13 @@ public class BasicPolymorphicTypeValidator
      *
      * @since 3.4
      */
-    private static final class NamePrefixMatcher implements TypeMatcher, NameMatcher {
+    protected static class NamePrefixMatcher implements TypeMatcher, NameMatcher {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final String _prefix;
+        protected final String _prefix;
 
-        NamePrefixMatcher(String prefix) { _prefix = prefix; }
+        protected NamePrefixMatcher(String prefix) { _prefix = prefix; }
 
         @Override
         public boolean match(DatabindContext ctxt, Class<?> clazz) {
@@ -123,13 +123,13 @@ public class BasicPolymorphicTypeValidator
      *
      * @since 3.4
      */
-    private static final class NamePatternMatcher implements TypeMatcher, NameMatcher {
+    protected static class NamePatternMatcher implements TypeMatcher, NameMatcher {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final Pattern _pattern;
+        protected final Pattern _pattern;
 
-        NamePatternMatcher(Pattern pattern) { _pattern = pattern; }
+        protected NamePatternMatcher(Pattern pattern) { _pattern = pattern; }
 
         @Override
         public boolean match(DatabindContext ctxt, Class<?> clazz) {
@@ -147,7 +147,7 @@ public class BasicPolymorphicTypeValidator
      *
      * @since 3.4
      */
-    private static final class ExplicitDeserializerMatcher implements TypeMatcher {
+    protected static class ExplicitDeserializerMatcher implements TypeMatcher {
         @Serial
         private static final long serialVersionUID = 1L;
 
@@ -162,7 +162,7 @@ public class BasicPolymorphicTypeValidator
      *
      * @since 3.4
      */
-    private static final class KnownSafeTypeMatcher implements TypeMatcher {
+    protected static class KnownSafeTypeMatcher implements TypeMatcher {
         @Serial
         private static final long serialVersionUID = 1L;
 

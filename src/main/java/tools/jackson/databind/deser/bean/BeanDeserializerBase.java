@@ -709,7 +709,7 @@ public abstract class BeanDeserializerBase
         if (unwrapped != null) { // we consider this non-standard, to offline handling
             _nonStandardCreation = true;
             // [databind#650]: Initialize unwrapped property names for hasUnwrappedProperty()
-            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames();
+            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt);
         } else {
             _unwrappedPropertyHandler = null;
         }
@@ -1349,6 +1349,26 @@ ClassUtil.getTypeDescription(ct));
     @Override
     public boolean hasAnySetter() {
         return _anySetter != null;
+    }
+
+    @Override // @since 3.4
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
+        // Same names as with `collectAllPropertyNamesTo()`, but only ones that are
+        // matched case-insensitively
+        if (_beanProperties.isCaseInsensitive()) {
+            final Locale locale = _beanProperties.getLocale();
+            Set<String> ownNames = new HashSet<>();
+            for (SettableBeanProperty prop : _beanProperties) {
+                ownNames.add(prop.getName());
+            }
+            _beanProperties.collectAliasNames(ownNames);
+            for (String name : ownNames) {
+                names.add(name.toLowerCase(locale));
+            }
+        }
+        if (_unwrappedPropertyHandler != null) {
+            _unwrappedPropertyHandler.collectCaseInsensitivePropertyNamesTo(names);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@ package tools.jackson.databind.cfg;
 import java.io.Serial;
 import java.text.DateFormat;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.TimeZone;
 
 import tools.jackson.core.Base64Variant;
@@ -105,6 +106,17 @@ public final class BaseSettings
     protected final Locale _locale;
 
     /**
+     * {@link java.util.Locale} used for case folding of property names (and aliases)
+     * when names are matched case-insensitively (see
+     * {@link tools.jackson.databind.MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}).
+     * Separate from {@link #_locale} which is used for values (like date/time values).
+     * Default value is {@link Locale#ROOT}.
+     *
+     * @since 3.4
+     */
+    protected final Locale _propertyNameLocale;
+
+    /**
      * Default {@link java.util.TimeZone} used with serialization formats,
      * if (and only if!) explicitly set by use; otherwise `null` to indicate
      * "use default", which means "UTC" (from Jackson 2.7); earlier versions
@@ -152,6 +164,23 @@ public final class BaseSettings
             CacheProvider cacheProvider, JsonNodeFactory nodeFactory,
             ConstructorDetector ctorDetector)
     {
+        this(ai, pns, ens, accNaming, defaultTyper, ptv, dateFormat, hi,
+                locale, tz, defaultBase64, cacheProvider, nodeFactory, ctorDetector,
+                Locale.ROOT);
+    }
+
+    /**
+     * @since 3.4
+     */
+    public BaseSettings(AnnotationIntrospector ai,
+            PropertyNamingStrategy pns, EnumNamingStrategy ens,
+            AccessorNamingStrategy.Provider accNaming,
+            TypeResolverBuilder<?> defaultTyper, PolymorphicTypeValidator ptv,
+            DateFormat dateFormat, HandlerInstantiator hi,
+            Locale locale, TimeZone tz, Base64Variant defaultBase64,
+            CacheProvider cacheProvider, JsonNodeFactory nodeFactory,
+            ConstructorDetector ctorDetector, Locale propertyNameLocale)
+    {
         _annotationIntrospector = ai;
         _propertyNamingStrategy = pns;
         _enumNamingStrategy = ens;
@@ -166,6 +195,7 @@ public final class BaseSettings
         _cacheProvider = cacheProvider;
         _nodeFactory = nodeFactory;
         _ctorDetector = ctorDetector;
+        _propertyNameLocale = Objects.requireNonNull(propertyNameLocale);
     }
 
     /*
@@ -180,7 +210,7 @@ public final class BaseSettings
         }
         return new BaseSettings(ai, _propertyNamingStrategy, _enumNamingStrategy, _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings withInsertedAnnotationIntrospector(AnnotationIntrospector ai) {
@@ -197,7 +227,7 @@ public final class BaseSettings
         }
         return new BaseSettings(_annotationIntrospector, pns, _enumNamingStrategy, _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(EnumNamingStrategy ens) {
@@ -206,7 +236,7 @@ public final class BaseSettings
         }
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, ens, _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(AccessorNamingStrategy.Provider p) {
@@ -215,7 +245,7 @@ public final class BaseSettings
         }
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy, p,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(TypeResolverBuilder<?> typer) {
@@ -225,7 +255,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 typer, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(PolymorphicTypeValidator ptv) {
@@ -235,7 +265,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, ptv, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(DateFormat df) {
@@ -250,7 +280,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, df, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(HandlerInstantiator hi) {
@@ -260,7 +290,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, hi, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(Locale l) {
@@ -270,7 +300,23 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, l,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
+    }
+
+    /**
+     * Fluent factory for constructing a new instance that uses specified
+     * {@link Locale} for case folding of property names.
+     *
+     * @since 3.4
+     */
+    public BaseSettings withPropertyNameLocale(Locale l) {
+        if (_propertyNameLocale.equals(l)) {
+            return this;
+        }
+        return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
+                _accessorNaming,
+                _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, l);
     }
 
     /**
@@ -287,7 +333,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, df, _handlerInstantiator, _locale,
-                tz, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector);
+                tz, _defaultBase64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(Base64Variant base64) {
@@ -297,7 +343,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, base64, _cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, base64, _cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     /**
@@ -312,7 +358,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, cacheProvider, _nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, cacheProvider, _nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(JsonNodeFactory nodeFactory) {
@@ -322,7 +368,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, nodeFactory, _ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, nodeFactory, _ctorDetector, _propertyNameLocale);
     }
 
     public BaseSettings with(ConstructorDetector ctorDetector) {
@@ -332,7 +378,7 @@ public final class BaseSettings
         return new BaseSettings(_annotationIntrospector, _propertyNamingStrategy, _enumNamingStrategy,
                 _accessorNaming,
                 _defaultTyper, _typeValidator, _dateFormat, _handlerInstantiator, _locale,
-                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, ctorDetector);
+                _timeZone, _defaultBase64, _cacheProvider, _nodeFactory, ctorDetector, _propertyNameLocale);
     }
 
     /*
@@ -375,6 +421,13 @@ public final class BaseSettings
 
     public Locale getLocale() {
         return _locale;
+    }
+
+    /**
+     * @since 3.4
+     */
+    public Locale getPropertyNameLocale() {
+        return _propertyNameLocale;
     }
 
     public TimeZone getTimeZone() {

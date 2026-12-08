@@ -1560,6 +1560,24 @@ public abstract class MapperBuilder<M extends ObjectMapper,
         return _this();
     }
 
+    /**
+     * Method for overriding {@link Locale} to use for case folding of property
+     * names (and aliases), when names are matched case-insensitively
+     * (see {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}).
+     * Separate from {@link #defaultLocale(Locale)} which is used for values
+     * (like date/time values), and which can be changed on per-call basis.
+     * Default value used is {@link Locale#ROOT}.
+     *
+     * @param locale Locale to use (must not be {@code null})
+     *
+     * @since 3.4
+     */
+    public B propertyNameLocale(Locale locale) {
+        _baseSettings = _baseSettings.withPropertyNameLocale(
+                Objects.requireNonNull(locale, "locale"));
+        return _this();
+    }
+
     /*
     /**********************************************************************
     /* Changing settings, formatting

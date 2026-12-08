@@ -24,6 +24,7 @@ public class CaseInsensitiveDeser953Test extends DatabindTestUtil
     private final ObjectMapper INSENSITIVE_MAPPER_EN = jsonMapperBuilder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .defaultLocale(LOCALE_EN)
+            .propertyNameLocale(LOCALE_EN)
             .build();
 
     @SuppressWarnings("deprecation") // Locale constructors deprecated in JDK 19
@@ -32,6 +33,8 @@ public class CaseInsensitiveDeser953Test extends DatabindTestUtil
     private final ObjectMapper INSENSITIVE_MAPPER_TR = jsonMapperBuilder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .defaultLocale(LOCALE_TR)
+            // [databind#6553]: Locale for property names is separate setting
+            .propertyNameLocale(LOCALE_TR)
             .build();
 
     @Test

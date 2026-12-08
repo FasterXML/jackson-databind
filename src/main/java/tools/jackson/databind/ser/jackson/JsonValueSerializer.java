@@ -236,7 +236,7 @@ public class JsonValueSerializer
 
     /**
      * Mutant factory method for constructing instance marked as having cyclic
-     * value type (see {@link #_cyclicValueType}), with no value serializer.
+     * value type (see {@link #_cyclicValueType}).
      * Called by {@link #createContextual} when the value type is found to lead
      * back to this serializer, before {@link #withResolved} and
      * {@link #withEmptyCheckDisabled}.
@@ -252,11 +252,10 @@ public class JsonValueSerializer
      */
     public JsonValueSerializer withCyclicValueType()
     {
-        if (_cyclicValueType && (_valueSerializer == null)) {
+        if (_cyclicValueType) {
             return this;
         }
-        return new JsonValueSerializer(this, _keySerializer, true)
-                .withResolved(_property, _valueTypeSerializer, null, _forceTypeInformation);
+        return new JsonValueSerializer(this, _keySerializer, true);
     }
 
     /*
@@ -427,6 +426,14 @@ public class JsonValueSerializer
         // back to the enclosing `property` unchanged (i.e. pre-[databind#4762] behavior).
         if (_accessor == null) {
             return property;
+        }
+        // [databind#6537]: with cyclic types may get property that already wraps
+        //   this accessor: if so, must not wrap again (nothing to add; and nesting
+        //   would grow along with nesting of values)
+        for (BeanProperty p = property; p instanceof JsonValueProperty jvp; p = jvp._enclosing) {
+            if (_accessor.equals(jvp._accessorProp.getMember())) {
+                return property;
+            }
         }
         PropertyName name = (property == null)
                 ? PropertyName.construct(_accessor.getName()) : property.getFullName();

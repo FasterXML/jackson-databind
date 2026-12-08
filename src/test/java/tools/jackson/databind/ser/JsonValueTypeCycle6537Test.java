@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -99,6 +101,24 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
         @JsonValue
         public TypedInner inner() { return inner; }
     }
+
+    record NonEmptyHolder(@JsonInclude(JsonInclude.Include.NON_EMPTY) DirectNode direct,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) OptionalNode optional) {}
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.WRAPPER_ARRAY)
+    @JsonTypeName("N")
+    record TypedListNode(@JsonValue List<TypedListNode> children) {}
+
+    // Cycle through Bean property, with ignorals on accessor
+    @JsonPropertyOrder({ "a", "child" })
+    static final class IgnoringInner {
+        public int a = 1;
+        public IgnoringWrapper child;
+
+        IgnoringInner(IgnoringWrapper child) { this.child = child; }
+    }
+
+    record IgnoringWrapper(@JsonValue @JsonIgnoreProperties("a") IgnoringInner inner) {}
 
     record Leaf(int x) {}
 
@@ -329,6 +349,56 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
                     mapper.writeValueAsString(new MapNode(Map.of("a",
                             new MapNode(Map.of("b", new MapNode(Map.of())))))));
             assertEquals("{}", mapper.writeValueAsString(new MapNode(Map.of())));
+        }
+    }
+
+    // Other access paths for lazily resolved value serializer
+
+    @Test
+    public void isEmptyWithCycle() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            // chain of `DirectNode`s always ends up with `null`, so is empty;
+            // whereas present `Optional` is not
+            assertEquals("""
+                    {"optional":null}""",
+                    mapper.writeValueAsString(new NonEmptyHolder(
+                            new DirectNode(new DirectNode(new DirectNode(new DirectNode(null)))),
+                            new OptionalNode(Optional.of(new OptionalNode(Optional.empty()))))));
+            assertEquals("{}", mapper.writeValueAsString(new NonEmptyHolder(
+                    new DirectNode(null),
+                    new OptionalNode(Optional.empty()))));
+        }
+    }
+
+    @Test
+    public void typeInfoWithSelfCycle() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals("""
+                    ["N",[["N",[["N",[]]]],["N",[]]]]""",
+                    mapper.writeValueAsString(new TypedListNode(List.of(
+                            new TypedListNode(List.of(new TypedListNode(List.of()))),
+                            new TypedListNode(List.of())))));
+            assertEquals("""
+                    ["N",[]]""",
+                    mapper.writeValueAsString(new TypedListNode(List.of())));
+        }
+    }
+
+    @Test
+    public void ignoralsWithBeanPropertyCycle() throws Exception {
+        final IgnoringWrapper wrapper = new IgnoringWrapper(new IgnoringInner(
+                new IgnoringWrapper(new IgnoringInner(null))));
+        final String expWrapper = """
+                {"child":{"child":null}}""";
+        final String expInner = """
+                {"a":1,"child":{"child":null}}""";
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals(expWrapper, mapper.writeValueAsString(wrapper));
+            assertEquals(expInner, mapper.writeValueAsString(wrapper.inner()));
+        }
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals(expInner, mapper.writeValueAsString(wrapper.inner()));
+            assertEquals(expWrapper, mapper.writeValueAsString(wrapper));
         }
     }
 

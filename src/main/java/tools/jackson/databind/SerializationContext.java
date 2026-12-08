@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
+import java.util.function.Supplier;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -1180,30 +1181,34 @@ public abstract class SerializationContext
 
     /**
      * Method that serializers which eagerly resolve value serializers during
-     * contextualization may call before doing so, to detect type-level cycles.
-     * If this method returns {@code true}, caller MUST call
-     * {@link #endEagerResolution} once done; if {@code false}, resolution of
-     * the type is already in progress and caller should fall back to dynamic
+     * contextualization (from within {@link ValueSerializer#createContextual})
+     * may use to detect type-level cycles: calls given {@code resolver} unless
+     * resolution of {@code type} is already in progress, in which case
+     * {@code null} is returned and caller should fall back to dynamic
      * resolution at serialization time.
+     *<p>
+     * NOTE: {@code resolver} should not return {@code null} as that is used
+     * to indicate a cycle.
+     *
+     * @param type Type for which serializer is to be resolved
+     * @param resolver Callback that resolves the serializer
+     *
+     * @return Value {@code resolver} returned, if called; {@code null} if
+     *    resolution of {@code type} is already in progress (cyclic type)
      *
      * @since 3.4
      */
-    public boolean startEagerResolution(JavaType type) {
-        if (LinkedNode.contains(_typesBeingResolved, type)) {
-            return false;
+    public <T> T resolveEagerly(JavaType type, Supplier<T> resolver) {
+        final LinkedNode<JavaType> prev = _typesBeingResolved;
+        if (LinkedNode.contains(prev, type)) {
+            return null;
         }
-        _typesBeingResolved = new LinkedNode<>(type, _typesBeingResolved);
-        return true;
-    }
-
-    /**
-     * Method to call after successful {@link #startEagerResolution} call, once
-     * resolution of given type is done.
-     *
-     * @since 3.4
-     */
-    public void endEagerResolution(JavaType type) {
-        _typesBeingResolved = _typesBeingResolved.next();
+        _typesBeingResolved = new LinkedNode<>(type, prev);
+        try {
+            return resolver.get();
+        } finally {
+            _typesBeingResolved = prev;
+        }
     }
 
     /**

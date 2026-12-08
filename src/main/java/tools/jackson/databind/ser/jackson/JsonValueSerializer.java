@@ -304,16 +304,13 @@ public class JsonValueSerializer
                 // [databind#6537]: type-level cycle (via final or statically typed
                 //   value type): leave for dynamic resolution at serialization time
                 //   (marked so that re-contextualization will not try again)
-                if (!ctxt.startEagerResolution(_valueType)) {
+                // I _think_ this can be considered a primary property...
+                ser = ctxt.resolveEagerly(_valueType,
+                        () -> ctxt.findPrimaryPropertySerializer(_valueType, valueProp));
+                if (ser == null) {
                     return new JsonValueSerializer(this, _keySerializer, true)
                             .withResolved(valueProp, vts, null, _forceTypeInformation)
                             .withEmptyCheckDisabled(emptyCheckDisabled);
-                }
-                try {
-                    // I _think_ this can be considered a primary property...
-                    ser = ctxt.findPrimaryPropertySerializer(_valueType, valueProp);
-                } finally {
-                    ctxt.endEagerResolution(_valueType);
                 }
                 ser = _withIgnoreProperties(ser, _ignoredProperties);
                 /* 09-Dec-2010, tatu: Turns out we must add special handling for

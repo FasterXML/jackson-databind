@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonValue;
 
@@ -63,6 +64,18 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
     }
 
     record Wrapper(@JsonValue Inner inner) {}
+
+    // Cycle through Bean property, with accessor annotation that changes shape
+    // of the value: must apply at all levels
+    @JsonPropertyOrder({ "a", "child" })
+    static final class ShapedInner {
+        public int a = 1;
+        public ShapedWrapper child;
+
+        ShapedInner(ShapedWrapper child) { this.child = child; }
+    }
+
+    record ShapedWrapper(@JsonValue @JsonFormat(shape = JsonFormat.Shape.ARRAY) ShapedInner inner) {}
 
     record Leaf(int x) {}
 
@@ -203,6 +216,33 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
 
     private Wrapper _wrapper() {
         return new Wrapper(new SubInner(new Wrapper(new SubInner(null))));
+    }
+
+    // Cycle via Bean property: accessor's `@JsonFormat(shape)` must apply at all
+    // levels, regardless of which type gets serialized first
+
+    @Test
+    public void beanPropertyCycleShapeWrapperFirst() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals("[1,[1,null]]", mapper.writeValueAsString(_shapedWrapper()));
+            assertEquals("""
+                    {"a":1,"child":[1,null]}""",
+                    mapper.writeValueAsString(new ShapedInner(_shapedWrapper().inner().child)));
+        }
+    }
+
+    @Test
+    public void beanPropertyCycleShapeBeanFirst() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals("""
+                    {"a":1,"child":[1,null]}""",
+                    mapper.writeValueAsString(new ShapedInner(_shapedWrapper().inner().child)));
+            assertEquals("[1,[1,null]]", mapper.writeValueAsString(_shapedWrapper()));
+        }
+    }
+
+    private ShapedWrapper _shapedWrapper() {
+        return new ShapedWrapper(new ShapedInner(new ShapedWrapper(new ShapedInner(null))));
     }
 
     // And no change for non-cyclic case

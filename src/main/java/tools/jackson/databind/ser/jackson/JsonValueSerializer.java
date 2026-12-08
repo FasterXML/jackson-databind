@@ -97,7 +97,7 @@ public class JsonValueSerializer
      * Flag set when the value serializer must be resolved lazily (during serialization),
      * even if {@link #_valueType} is final or static typing is enabled, because the
      * value type forms a type-level cycle back to this serializer: see [databind#6537].
-     * If static typing is enabled, serializer is still located using declared value type.
+     * Serializer is still located using declared value type, same as when resolved eagerly.
      *
      * @since 3.4
      */
@@ -673,13 +673,20 @@ public class JsonValueSerializer
     }
 
     protected ValueSerializer<Object> _findSerializer(SerializationContext ctxt, Object value) {
-        // [databind#6537]: with cyclic value type, static typing could not be applied
-        //   during contextualization: if so, need to use declared type here
-        final Class<?> type = (_cyclicValueType
-                && (_staticTyping || ctxt.isEnabled(MapperFeature.USE_STATIC_TYPING)))
-                        ? _valueType.getRawClass() : value.getClass();
+        // [databind#6537]: with cyclic value type, serializer for declared type could
+        //   not be resolved during contextualization: do the same lookup here, lazily
+        if (_cyclicValueType) {
+            final Class<?> rawType = _valueType.getRawClass();
+            ValueSerializer<Object> ser = _dynamicValueSerializers.serializerFor(rawType);
+            if (ser == null) {
+                ser = _applyIgnoredProperties(
+                        ctxt.findPrimaryPropertySerializer(_valueType, _property));
+                _dynamicValueSerializers = _dynamicValueSerializers.newWith(rawType, ser);
+            }
+            return ser;
+        }
         // [databind#6392]: must check for already resolved serializer first
-        return _findCachedOrAddDynamic(ctxt, _valueType, type, _ignoredPropertiesTransformer);
+        return _findCachedOrAddDynamic(ctxt, _valueType, value.getClass(), _ignoredPropertiesTransformer);
     }
 
     /**

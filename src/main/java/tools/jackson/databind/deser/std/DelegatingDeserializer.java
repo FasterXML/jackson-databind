@@ -2,6 +2,7 @@ package tools.jackson.databind.deser.std;
 
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -192,7 +193,7 @@ public abstract class DelegatingDeserializer
     }
 
     @Override // @since 3.4
-    public Locale findCaseInsensitivityLocale() {
-        return _delegatee.findCaseInsensitivityLocale();
+    public void collectCaseInsensitivePropertyNamesTo(Map<Locale, Set<String>> names) {
+        _delegatee.collectCaseInsensitivePropertyNamesTo(names);
     }
 }

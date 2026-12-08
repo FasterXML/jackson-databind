@@ -2,6 +2,7 @@ package tools.jackson.databind;
 
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import tools.jackson.core.JacksonException;
@@ -504,21 +505,21 @@ public abstract class ValueDeserializer<T>
     }
 
     /**
-     * Method to check whether deserializer matches names of properties of an Object
-     * value case-insensitively (see {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}),
-     * and if so, {@link Locale} it uses for lower-casing names to match.
+     * Method to collect names of properties (including nested unwrapped properties)
+     * that deserializer matches case-insensitively (see
+     * {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}), if any: names are
+     * added lower-cased, keyed by {@link Locale} used for lower-casing names to match.
      * Needed to match names of "unwrapped" properties (see
      * {@link com.fasterxml.jackson.annotation.JsonUnwrapped}) the same way as the
      * deserializer itself does.
+     *<p>
+     * Default implementation adds nothing (no case-insensitive matching).
      *
-     * @return Locale used for case-insensitive matching of property names, if
-     *    names are matched case-insensitively; {@code null} if not.
+     * @param names (not null) Map to add lower-cased property names to, by Locale
      *
      * @since 3.4
      */
-    public Locale findCaseInsensitivityLocale() {
-        return null;
-    }
+    public void collectCaseInsensitivePropertyNamesTo(Map<Locale, Set<String>> names) { }
 
     /*
     /**********************************************************************

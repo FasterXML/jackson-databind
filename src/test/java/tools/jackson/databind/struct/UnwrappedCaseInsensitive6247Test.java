@@ -109,6 +109,47 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
         public Map<String, Object> any = new LinkedHashMap<>();
     }
 
+    // Case-sensitive type that unwraps case-insensitive one
+    static class CSMiddle {
+        @JsonUnwrapped
+        public CIInner ci;
+    }
+
+    static class OuterOfCSMiddle {
+        @JsonUnwrapped
+        public CSMiddle middle;
+    }
+
+    // Case-insensitive type that unwraps case-sensitive one
+    @JsonFormat(with = JsonFormat.Feature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+    static class CIMiddle {
+        public String label;
+
+        @JsonUnwrapped
+        public CSInner cs;
+    }
+
+    static class OuterOfCIMiddle {
+        @JsonUnwrapped
+        public CIMiddle middle;
+
+        @JsonAnySetter
+        public Map<String, Object> any = new LinkedHashMap<>();
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+    @JsonSubTypes(@JsonSubTypes.Type(value = PolySub.class, name = "sub"))
+    static class PolyBase {
+        public int value;
+    }
+
+    static class PolySub extends PolyBase { }
+
+    static class PolyOuter {
+        @JsonUnwrapped
+        public PolyBase poly;
+    }
+
     private final ObjectMapper CI_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .build();
@@ -210,6 +251,41 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
         assertEquals("t", result.ci.title);
         assertNull(result.cs.foo);
         assertEquals(Map.of("FOO", "f"), result.any);
+    }
+
+    // Case-insensitive type unwrapped via case-sensitive one
+    @Test
+    void nestedCaseInsensitiveInCaseSensitive() throws Exception
+    {
+        assertEquals("t", STRICT_MAPPER.readValue("""
+                {"TITLE":"t"}""", OuterOfCSMiddle.class).middle.ci.title);
+    }
+
+    // Case-sensitive type unwrapped via case-insensitive one: only names of
+    // the case-insensitive one are matched regardless of case
+    @Test
+    void nestedCaseSensitiveInCaseInsensitive() throws Exception
+    {
+        OuterOfCIMiddle result = STRICT_MAPPER.readValue("""
+                {"LABEL":"l","FOO":"x","foo":"f"}""", OuterOfCIMiddle.class);
+        assertEquals("l", result.middle.label);
+        assertEquals("f", result.middle.cs.foo);
+        assertEquals(Map.of("FOO", "x"), result.any);
+    }
+
+    // Type id property of polymorphic unwrapped value
+    @Test
+    void polymorphicTypeId() throws Exception
+    {
+        PolyOuter result = CI_MAPPER.readValue("""
+                {"TYPE":"sub","VALUE":1}""", PolyOuter.class);
+        assertInstanceOf(PolySub.class, result.poly);
+        assertEquals(1, result.poly.value);
+
+        // but not unless enabled
+        assertThrows(DatabindException.class,
+                () -> STRICT_MAPPER.readValue("""
+                        {"TYPE":"sub","value":1}""", PolyOuter.class));
     }
 
     // Without case-insensitivity, names that differ in case are not unwrapped

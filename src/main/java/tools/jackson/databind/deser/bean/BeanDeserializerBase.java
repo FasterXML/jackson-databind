@@ -709,7 +709,7 @@ public abstract class BeanDeserializerBase
         if (unwrapped != null) { // we consider this non-standard, to offline handling
             _nonStandardCreation = true;
             // [databind#650]: Initialize unwrapped property names for hasUnwrappedProperty()
-            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames();
+            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt);
         } else {
             _unwrappedPropertyHandler = null;
         }
@@ -1352,8 +1352,24 @@ ClassUtil.getTypeDescription(ct));
     }
 
     @Override // @since 3.4
-    public Locale findCaseInsensitivityLocale() {
-        return _beanProperties.isCaseInsensitive() ? _beanProperties.getLocale() : null;
+    public void collectCaseInsensitivePropertyNamesTo(Map<Locale, Set<String>> names) {
+        // Same names as with `collectAllPropertyNamesTo()`, but only ones that are
+        // matched case-insensitively
+        if (_beanProperties.isCaseInsensitive()) {
+            final Locale locale = _beanProperties.getLocale();
+            Set<String> ownNames = new HashSet<>();
+            for (SettableBeanProperty prop : _beanProperties) {
+                ownNames.add(prop.getName());
+            }
+            _beanProperties.collectAliasNames(ownNames);
+            Set<String> lowerCased = names.computeIfAbsent(locale, l -> new HashSet<>());
+            for (String name : ownNames) {
+                lowerCased.add(name.toLowerCase(locale));
+            }
+        }
+        if (_unwrappedPropertyHandler != null) {
+            _unwrappedPropertyHandler.collectCaseInsensitivePropertyNamesTo(names);
+        }
     }
 
     /**

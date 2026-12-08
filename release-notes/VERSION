@@ -32,6 +32,10 @@ No changes since 3.1
   since 3.1.0
  (reported by @mihohren)
  (fix by @pjfanning)
+#6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed:
+  silently ignores value or fails with misleading exception
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.1.9 (24-Nov-2026)
 

@@ -25,6 +25,10 @@ Project: jackson-databind
 #6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
   fail with `StackOverflowError` for very deep pointers
  (fix by @pjfanning)
+#6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed:
+  silently drops other properties (or ignores value) instead of failing
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
 #6545: Add `PolymorphicTypeValidator.isKnownSafeType()`,
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public

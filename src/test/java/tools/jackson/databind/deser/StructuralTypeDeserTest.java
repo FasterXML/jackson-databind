@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.databind.*;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.exc.InvalidDefinitionException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,6 +46,32 @@ public class StructuralTypeDeserTest
 
           public String parentName() { return name; }
       }
+    }
+
+    // [databind#6543]
+    static class Outer6543
+    {
+        public Inner inner;
+        public int tail;
+
+        // note: non-static
+        public class Inner {
+            public int x;
+        }
+    }
+
+    // [databind#6543]
+    static class OuterAsArray6543
+    {
+        public Inner inner;
+        public int tail;
+
+        // note: non-static
+        @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+        @JsonPropertyOrder({ "x", "y" })
+        public class Inner {
+            public int x, y;
+        }
     }
 
     /*
@@ -238,5 +266,85 @@ public class StructuralTypeDeserTest
 
         output = MAPPER.readValue(MAPPER.writeValueAsString(input), Dog.class);
         assertNull(output.brain);
+    }
+
+    // [databind#6543]: regular Object values still work, with following properties
+    @Test
+    public void nonStaticInnerFromObject6543() throws Exception
+    {
+        _verifyInner(_readOuter(MAPPER, """
+                {"x":7}"""), 7);
+        _verifyInner(_readOuter(MAPPER, "{}"), 0);
+    }
+
+    // [databind#6543]: non-Object values must fail, not be silently skipped
+    // (scalars) or leave parser out of sync, failing for wrong type (Arrays)
+    @Test
+    public void nonStaticInnerFromScalarOrArray6543() throws Exception
+    {
+        for (String value : new String[] { "123", q("abc"), "true" }) {
+            _verifyFailure(MAPPER, value, "Cannot construct instance of");
+        }
+        for (String value : new String[] { "[1,2]", "[]", "[{}]" }) {
+            _verifyFailure(MAPPER, value, "from Array value");
+        }
+    }
+
+    // [databind#6543]: "as-array" inner classes worked before fix, must still do
+    @Test
+    public void nonStaticInnerAsArray6543() throws Exception
+    {
+        OuterAsArray6543 result = MAPPER.readValue("""
+                {"inner":[5,6],"tail":42}
+                """, OuterAsArray6543.class);
+        assertNotNull(result.inner);
+        assertEquals(5, result.inner.x);
+        assertEquals(6, result.inner.y);
+        assertEquals(42, result.tail);
+    }
+
+    // [databind#6543]: empty String must follow coercion config; "as empty"
+    // (default for XML) must still construct instance using enclosing bean
+    @Test
+    public void nonStaticInnerFromEmptyString6543() throws Exception
+    {
+        ObjectMapper asEmpty = jsonMapperBuilder()
+                .withCoercionConfigDefaults(cfg -> cfg
+                        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty)
+                        .setAcceptBlankAsEmpty(true))
+                .build();
+        _verifyInner(_readOuter(asEmpty, q("")), 0);
+        _verifyInner(_readOuter(asEmpty, q("  ")), 0);
+
+        ObjectMapper asNull = jsonMapperBuilder()
+                .withCoercionConfigDefaults(cfg -> cfg
+                        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsNull))
+                .build();
+        Outer6543 result = _readOuter(asNull, q(""));
+        assertNull(result.inner);
+        assertEquals(42, result.tail);
+
+        _verifyFailure(MAPPER, q(""), "empty String");
+    }
+
+    private Outer6543 _readOuter(ObjectMapper mapper, String innerJson) {
+        return mapper.readValue("""
+                {"inner":%s,"tail":42}
+                """.formatted(innerJson), Outer6543.class);
+    }
+
+    private void _verifyInner(Outer6543 result, int expX) {
+        assertNotNull(result.inner);
+        assertEquals(expX, result.inner.x);
+        assertEquals(42, result.tail);
+    }
+
+    private void _verifyFailure(ObjectMapper mapper, String innerJson, String expMsg) {
+        DatabindException e = assertThrows(DatabindException.class,
+                () -> _readOuter(mapper, innerJson), "Should fail for: " + innerJson);
+        verifyException(e, "Outer6543$Inner");
+        verifyException(e, expMsg);
+        assertEquals(1, e.getPath().size());
+        assertEquals("inner", e.getPath().get(0).getPropertyName());
     }
 }

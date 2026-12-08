@@ -243,8 +243,9 @@ public class JsonValueSerializer
      *<p>
      * NOTE: sub-classes MUST override this method (in addition to
      * {@link #withResolved} and {@link #withEmptyCheckDisabled}) to retain their
-     * type: default implementation constructs plain {@link JsonValueSerializer},
-     * which {@link #createContextual} reports as bad definition (failing with
+     * type: default implementation constructs plain {@link JsonValueSerializer}.
+     * {@link #createContextual} reports instance of any other class than that
+     * of the serializer itself as bad definition (failing with
      * {@link tools.jackson.databind.exc.InvalidDefinitionException}).
      * This includes cases where cycle goes through a regular POJO property
      * (handled without this method before 3.4).
@@ -337,9 +338,8 @@ public class JsonValueSerializer
                     // (no forcing of type information: only for "natural" types
                     // which cannot be cyclic)
                     final JsonValueSerializer cyclic = withCyclicValueType();
-                    // must not silently replace sub-class with base class
-                    if ((cyclic.getClass() == JsonValueSerializer.class)
-                            && (getClass() != JsonValueSerializer.class)) {
+                    // must not silently replace sub-class with (one of) its base class(es)
+                    if (cyclic.getClass() != getClass()) {
                         return ctxt.reportBadDefinition(handledType(),
                                 "Sub-class %s (of class %s) must override method 'withCyclicValueType' (to support cyclic value type %s)"
                                 .formatted(getClass().getName(), JsonValueSerializer.class.getName(),

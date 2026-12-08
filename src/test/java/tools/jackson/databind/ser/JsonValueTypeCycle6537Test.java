@@ -203,6 +203,32 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
         }
     }
 
+    // and sub-class of that one, which does not
+    static class LeafJsonValueSerializer extends OverridingJsonValueSerializer {
+        LeafJsonValueSerializer(JsonValueSerializer src, AtomicInteger calls) {
+            super(src, calls);
+        }
+
+        LeafJsonValueSerializer(CustomJsonValueSerializer src, BeanProperty property,
+                TypeSerializer vts, ValueSerializer<?> ser, boolean forceTypeInfo,
+                boolean emptyCheckDisabled) {
+            super(src, property, vts, ser, forceTypeInfo, emptyCheckDisabled);
+        }
+
+        @Override
+        public JsonValueSerializer withResolved(BeanProperty property,
+                TypeSerializer vts, ValueSerializer<?> ser, boolean forceTypeInfo) {
+            return new LeafJsonValueSerializer(this, property, vts, ser, forceTypeInfo,
+                    _emptyCheckDisabled);
+        }
+
+        @Override
+        public JsonValueSerializer withEmptyCheckDisabled(boolean state) {
+            return new LeafJsonValueSerializer(this, _property, _valueTypeSerializer,
+                    _valueSerializer, _forceTypeInformation, state);
+        }
+    }
+
     record Leaf(int x) {}
 
     // Non-cyclic case for comparison
@@ -495,6 +521,18 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
         InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
                 () -> mapper.writeValueAsString(_wrapper()));
         verifyException(e, "CustomJsonValueSerializer");
+        verifyException(e, "must override method 'withCyclicValueType'");
+    }
+
+    // override by intermediate class is not enough
+    @Test
+    public void subClassWithInheritedOverrideFails() throws Exception {
+        final AtomicInteger calls = new AtomicInteger();
+        ObjectMapper mapper = _subClassMapper(
+                jvs -> new LeafJsonValueSerializer(jvs, calls));
+        InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
+                () -> mapper.writeValueAsString(_wrapper()));
+        verifyException(e, "LeafJsonValueSerializer");
         verifyException(e, "must override method 'withCyclicValueType'");
     }
 

@@ -150,6 +150,33 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
         public PolyBase poly;
     }
 
+    static class IdCreatorInner {
+        final int id;
+
+        @JsonCreator
+        IdCreatorInner(@JsonProperty("id") int id) {
+            this.id = id;
+        }
+    }
+
+    static class IdCreatorOuter {
+        @JsonUnwrapped
+        public IdCreatorInner inner;
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes(@JsonSubTypes.Type(value = KindSub.class, name = "sub"))
+    static class KindBase {
+        public int value;
+    }
+
+    static class KindSub extends KindBase { }
+
+    static class KindOuter {
+        @JsonUnwrapped
+        public KindBase poly;
+    }
+
     private final ObjectMapper CI_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .build();
@@ -286,6 +313,25 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
         assertThrows(DatabindException.class,
                 () -> STRICT_MAPPER.readValue("""
                         {"TYPE":"sub","value":1}""", PolyOuter.class));
+    }
+
+    // Creator properties and type ids are matched regardless of Locale: so must
+    // unwrapped ones, even with Locale that has special rules for lower-casing
+    @Test
+    void localeWithSpecialCasing() throws Exception
+    {
+        ObjectMapper mapper = JsonMapper.builder()
+                .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .defaultLocale(Locale.forLanguageTag("tr-TR"))
+                .build();
+        assertEquals(1, mapper.readValue("""
+                {"ID":1}""", IdCreatorOuter.class).inner.id);
+
+        KindOuter result = mapper.readValue("""
+                {"KIND":"sub","value":2}""", KindOuter.class);
+        assertInstanceOf(KindSub.class, result.poly);
+        assertEquals(2, result.poly.value);
     }
 
     // Without case-insensitivity, names that differ in case are not unwrapped

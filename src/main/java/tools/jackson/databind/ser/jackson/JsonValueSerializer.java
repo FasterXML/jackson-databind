@@ -244,9 +244,9 @@ public class JsonValueSerializer
      * NOTE: sub-classes MUST override this method (in addition to
      * {@link #withResolved} and {@link #withEmptyCheckDisabled}) to retain their
      * type: default implementation constructs plain {@link JsonValueSerializer},
-     * so without override sub-class is not used for values of cyclic types
-     * beyond the first level. This includes cases where cycle goes through
-     * a regular POJO property (handled without this method before 3.4).
+     * and fails with {@link IllegalStateException} if called on a sub-class.
+     * This includes cases where cycle goes through a regular POJO property
+     * (handled without this method before 3.4).
      *
      * @since 3.4
      */
@@ -255,6 +255,7 @@ public class JsonValueSerializer
         if (_cyclicValueType) {
             return this;
         }
+        ClassUtil.verifyMustOverride(JsonValueSerializer.class, this, "withCyclicValueType");
         return new JsonValueSerializer(this, _keySerializer, true);
     }
 

@@ -1,7 +1,9 @@
 package tools.jackson.databind.ser;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +15,11 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
 
+import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.*;
+import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.jackson.JsonValueSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -119,6 +125,82 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
     }
 
     record IgnoringWrapper(@JsonValue @JsonIgnoreProperties("a") IgnoringInner inner) {}
+
+    // Sub-class that does not override `withCyclicValueType()`
+    static class CustomJsonValueSerializer extends JsonValueSerializer {
+        final AtomicInteger calls;
+
+        CustomJsonValueSerializer(JsonValueSerializer src, AtomicInteger calls) {
+            super(src, null, null, null, true);
+            this.calls = calls;
+        }
+
+        CustomJsonValueSerializer(CustomJsonValueSerializer src, BeanProperty property,
+                TypeSerializer vts, ValueSerializer<?> ser, boolean forceTypeInfo,
+                boolean emptyCheckDisabled) {
+            super(src, property, vts, ser, forceTypeInfo, emptyCheckDisabled);
+            calls = src.calls;
+        }
+
+        CustomJsonValueSerializer(CustomJsonValueSerializer src, boolean cyclicValueType) {
+            super(src, src._keySerializer, cyclicValueType);
+            calls = src.calls;
+        }
+
+        @Override
+        public JsonValueSerializer withResolved(BeanProperty property,
+                TypeSerializer vts, ValueSerializer<?> ser, boolean forceTypeInfo) {
+            return new CustomJsonValueSerializer(this, property, vts, ser, forceTypeInfo,
+                    _emptyCheckDisabled);
+        }
+
+        @Override
+        public JsonValueSerializer withEmptyCheckDisabled(boolean state) {
+            return new CustomJsonValueSerializer(this, _property, _valueTypeSerializer,
+                    _valueSerializer, _forceTypeInformation, state);
+        }
+
+        @Override
+        public void serialize(Object bean, JsonGenerator gen, SerializationContext ctxt) {
+            calls.incrementAndGet();
+            super.serialize(bean, gen, ctxt);
+        }
+    }
+
+    // and one that does
+    static class OverridingJsonValueSerializer extends CustomJsonValueSerializer {
+        OverridingJsonValueSerializer(JsonValueSerializer src, AtomicInteger calls) {
+            super(src, calls);
+        }
+
+        OverridingJsonValueSerializer(CustomJsonValueSerializer src, BeanProperty property,
+                TypeSerializer vts, ValueSerializer<?> ser, boolean forceTypeInfo,
+                boolean emptyCheckDisabled) {
+            super(src, property, vts, ser, forceTypeInfo, emptyCheckDisabled);
+        }
+
+        OverridingJsonValueSerializer(CustomJsonValueSerializer src, boolean cyclicValueType) {
+            super(src, cyclicValueType);
+        }
+
+        @Override
+        public JsonValueSerializer withResolved(BeanProperty property,
+                TypeSerializer vts, ValueSerializer<?> ser, boolean forceTypeInfo) {
+            return new OverridingJsonValueSerializer(this, property, vts, ser, forceTypeInfo,
+                    _emptyCheckDisabled);
+        }
+
+        @Override
+        public JsonValueSerializer withEmptyCheckDisabled(boolean state) {
+            return new OverridingJsonValueSerializer(this, _property, _valueTypeSerializer,
+                    _valueSerializer, _forceTypeInformation, state);
+        }
+
+        @Override
+        public JsonValueSerializer withCyclicValueType() {
+            return _cyclicValueType ? this : new OverridingJsonValueSerializer(this, true);
+        }
+    }
 
     record Leaf(int x) {}
 
@@ -400,6 +482,50 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
             assertEquals(expInner, mapper.writeValueAsString(wrapper.inner()));
             assertEquals(expWrapper, mapper.writeValueAsString(wrapper));
         }
+    }
+
+    // Sub-classes of `JsonValueSerializer` must override `withCyclicValueType()`
+
+    @Test
+    public void subClassWithoutOverrideFails() throws Exception {
+        final AtomicInteger calls = new AtomicInteger();
+        ObjectMapper mapper = _subClassMapper(
+                jvs -> new CustomJsonValueSerializer(jvs, calls));
+        Exception e = assertThrows(Exception.class,
+                () -> mapper.writeValueAsString(_wrapper()));
+        verifyException(e, "CustomJsonValueSerializer");
+        verifyException(e, "must override method 'withCyclicValueType'");
+    }
+
+    @Test
+    public void subClassWithOverrideRetained() throws Exception {
+        final AtomicInteger calls = new AtomicInteger();
+        ObjectMapper mapper = _subClassMapper(
+                jvs -> new OverridingJsonValueSerializer(jvs, calls));
+        assertEquals("""
+                {"a":1,"child":{"a":1,"child":null}}""",
+                mapper.writeValueAsString(_wrapper()));
+        // both root and nested `Wrapper`
+        assertEquals(2, calls.get());
+    }
+
+    private ObjectMapper _subClassMapper(
+            UnaryOperator<JsonValueSerializer> subClasser) {
+        return jsonMapperBuilder()
+                .enable(MapperFeature.USE_STATIC_TYPING)
+                .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public ValueSerializer<?> modifySerializer(SerializationConfig config,
+                            BeanDescription.Supplier beanDesc, ValueSerializer<?> serializer) {
+                        if (serializer instanceof JsonValueSerializer jvs) {
+                            return subClasser.apply(jvs);
+                        }
+                        return serializer;
+                    }
+                }))
+                .build();
     }
 
     // And no change for non-cyclic case

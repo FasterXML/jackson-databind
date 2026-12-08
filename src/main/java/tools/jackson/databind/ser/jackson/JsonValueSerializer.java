@@ -237,7 +237,16 @@ public class JsonValueSerializer
     /**
      * Mutant factory method for constructing instance marked as having cyclic
      * value type (see {@link #_cyclicValueType}), with no value serializer.
-     * Sub-classes need to override to retain their type.
+     * Called by {@link #createContextual} when the value type is found to lead
+     * back to this serializer, before {@link #withResolved} and
+     * {@link #withEmptyCheckDisabled}.
+     *<p>
+     * NOTE: sub-classes MUST override this method (in addition to
+     * {@link #withResolved} and {@link #withEmptyCheckDisabled}) to retain their
+     * type: default implementation constructs plain {@link JsonValueSerializer},
+     * so without override sub-class is not used for values of cyclic types
+     * beyond the first level. This includes cases where cycle goes through
+     * a regular POJO property (handled without this method before 3.4).
      *
      * @since 3.4
      */

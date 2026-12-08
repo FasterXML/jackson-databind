@@ -5,8 +5,11 @@ import java.lang.reflect.Constructor;
 
 import com.fasterxml.jackson.core.*;
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.deser.SettableBeanProperty;
 import com.fasterxml.jackson.databind.introspect.*;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.databind.util.ClassUtil;
 
 /**
@@ -77,6 +80,14 @@ public final class InnerClassProperty
             value = _valueDeserializer.getNullValue(ctxt);
         } else if (_valueTypeDeserializer != null) {
             value = _valueDeserializer.deserializeWithType(p, ctxt, _valueTypeDeserializer);
+        } else if ((t != JsonToken.START_OBJECT)
+                && !(_valueDeserializer instanceof BeanAsArrayDeserializer)
+                && !_isEmptyStringAsEmpty(p, ctxt)) {
+            // [databind#6543]: "updating" deserialization below only handles JSON Objects
+            // (silently leaving other tokens unconsumed), except for "as-array" variant:
+            // for anything else use regular deserialization, for usual coercion
+            // and/or failure reporting
+            value = _valueDeserializer.deserialize(p, ctxt);
         } else  { // the usual case
             try {
                 value = _creator.newInstance(bean);
@@ -89,6 +100,32 @@ _creator.getDeclaringClass().getName(), e.getMessage()));
             _valueDeserializer.deserialize(p, ctxt, value);
         }
         set(bean, value);
+    }
+
+    /**
+     * Helper method for checking whether current token is an empty (or blank)
+     * String to be coerced into "empty" value: if so, must construct instance
+     * with enclosing bean, as value deserializer cannot do that.
+     *
+     * @since 2.24
+     */
+    private boolean _isEmptyStringAsEmpty(JsonParser p, DeserializationContext ctxt)
+        throws IOException
+    {
+        if (!p.hasToken(JsonToken.VALUE_STRING)) {
+            return false;
+        }
+        final String text = p.getText();
+        // only empty or blank (all-whitespace, same as `StdDeserializer._isBlank()`)
+        if ((text == null) || !text.trim().isEmpty()) {
+            return false;
+        }
+        final LogicalType logicalType = _valueDeserializer.logicalType();
+        final Class<?> rawType = getType().getRawClass();
+        final CoercionAction act = text.isEmpty()
+                ? ctxt.findCoercionAction(logicalType, rawType, CoercionInputShape.EmptyString)
+                : ctxt.findCoercionFromBlankString(logicalType, rawType, CoercionAction.Fail);
+        return act == CoercionAction.AsEmpty;
     }
 
     @Override

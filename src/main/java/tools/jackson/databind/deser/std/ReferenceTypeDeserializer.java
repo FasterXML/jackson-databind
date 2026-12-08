@@ -1,7 +1,5 @@
 package tools.jackson.databind.deser.std;
 
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 import tools.jackson.core.JacksonException;
@@ -105,7 +103,7 @@ public abstract class ReferenceTypeDeserializer<T>
     }
 
     @Override // @since 3.4
-    public void collectCaseInsensitivePropertyNamesTo(Map<Locale, Set<String>> names) {
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
         if (_valueDeserializer != null) {
             _valueDeserializer.collectCaseInsensitivePropertyNamesTo(names);
         }

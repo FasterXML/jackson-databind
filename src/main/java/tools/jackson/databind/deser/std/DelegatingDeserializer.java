@@ -1,8 +1,6 @@
 package tools.jackson.databind.deser.std;
 
 import java.util.Collection;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -193,7 +191,7 @@ public abstract class DelegatingDeserializer
     }
 
     @Override // @since 3.4
-    public void collectCaseInsensitivePropertyNamesTo(Map<Locale, Set<String>> names) {
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
         _delegatee.collectCaseInsensitivePropertyNamesTo(names);
     }
 }

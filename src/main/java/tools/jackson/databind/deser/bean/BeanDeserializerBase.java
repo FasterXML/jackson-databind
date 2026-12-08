@@ -1352,7 +1352,7 @@ ClassUtil.getTypeDescription(ct));
     }
 
     @Override // @since 3.4
-    public void collectCaseInsensitivePropertyNamesTo(Map<Locale, Set<String>> names) {
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
         // Same names as with `collectAllPropertyNamesTo()`, but only ones that are
         // matched case-insensitively
         if (_beanProperties.isCaseInsensitive()) {
@@ -1362,9 +1362,8 @@ ClassUtil.getTypeDescription(ct));
                 ownNames.add(prop.getName());
             }
             _beanProperties.collectAliasNames(ownNames);
-            Set<String> lowerCased = names.computeIfAbsent(locale, l -> new HashSet<>());
             for (String name : ownNames) {
-                lowerCased.add(name.toLowerCase(locale));
+                names.add(name.toLowerCase(locale));
             }
         }
         if (_unwrappedPropertyHandler != null) {

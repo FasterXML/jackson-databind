@@ -51,6 +51,7 @@ public class CaseInsensitiveDeser953Test extends DatabindTestUtil
     {
         // Sanity check first
         assertEquals(locale, mapper.deserializationConfig().getLocale());
+        assertEquals(locale, mapper.deserializationConfig().getPropertyNameLocale());
 
         final String ORIGINAL_KEY = "someId";
 

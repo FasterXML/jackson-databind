@@ -24,8 +24,9 @@ import tools.jackson.databind.util.StdDateFormat;
 public final class BaseSettings
     implements java.io.Serializable
 {
+    // 3.4: bumped due to addition of `_propertyNameLocale` [databind#6553]
     @Serial
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     /**
      * We will use a default TimeZone as the baseline.

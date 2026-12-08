@@ -1575,6 +1575,11 @@ public abstract class MapperBuilder<M extends ObjectMapper,
      * and their aliases; also when used for
      * {@link com.fasterxml.jackson.annotation.JsonTypeInfo.Id#DEDUCTION}): not for
      * other names matched case-insensitively, like Type Id property names.
+     *<p>
+     * NOTE: with {@link Locale} that has special rules for case folding (like
+     * Turkish), names that differ only by case of ASCII letters do not necessarily
+     * match: for example, with Turkish rules name {@code "someid"} does not match
+     * property {@code "someId"} (in which "I" lower-cases to dotless small i).
      *
      * @param locale Locale to use (must not be {@code null})
      *

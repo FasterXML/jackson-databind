@@ -116,6 +116,9 @@ public class PropertyNameLocale6553Test extends DatabindTestUtil
         // with Turkish rules dotted capital I is a different letter from "I"
         assertThrows(UnrecognizedPropertyException.class,
                 () -> TR_NAMES_MAPPER.readValue(json(UPPER_TR), FieldId.class));
+        // and "I" lower-cases to dotless small i, not "i"
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> TR_NAMES_MAPPER.readValue(json("someid"), FieldId.class));
     }
 
     @Test
@@ -127,6 +130,9 @@ public class PropertyNameLocale6553Test extends DatabindTestUtil
         // with Turkish rules dotted capital I is a different letter from "I"
         assertThrows(UnrecognizedPropertyException.class,
                 () -> TR_NAMES_MAPPER.readValue(json(UPPER_TR), CreatorId.class));
+        // and "I" lower-cases to dotless small i, not "i"
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> TR_NAMES_MAPPER.readValue(json("someid"), CreatorId.class));
     }
 
     // Locale for values, changed for a call, has no effect on names

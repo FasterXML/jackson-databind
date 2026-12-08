@@ -177,6 +177,29 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
         public KindBase poly;
     }
 
+    static class UpperIdInner {
+        public int ID;
+    }
+
+    static class UpperIdOuter {
+        @JsonUnwrapped
+        public UpperIdInner inner;
+    }
+
+    static class UpperIdCreatorInner {
+        final int id;
+
+        @JsonCreator
+        UpperIdCreatorInner(@JsonProperty("ID") int id) {
+            this.id = id;
+        }
+    }
+
+    static class UpperIdCreatorOuter {
+        @JsonUnwrapped
+        public UpperIdCreatorInner inner;
+    }
+
     private final ObjectMapper CI_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .build();
@@ -315,15 +338,16 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
                         {"TYPE":"sub","value":1}""", PolyOuter.class));
     }
 
-    // Creator properties and type ids are matched regardless of Locale: so must
-    // unwrapped ones, even with Locale that has special rules for lower-casing
+    // Names are lower-cased with Locale configured for property names
+    // ([databind#6553]), not one for values
     @Test
     void localeWithSpecialCasing() throws Exception
     {
+        final Locale turkish = Locale.forLanguageTag("tr-TR");
         ObjectMapper mapper = JsonMapper.builder()
                 .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .defaultLocale(Locale.forLanguageTag("tr-TR"))
+                .defaultLocale(turkish)
                 .build();
         assertEquals(1, mapper.readValue("""
                 {"ID":1}""", IdCreatorOuter.class).inner.id);
@@ -332,6 +356,19 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
                 {"KIND":"sub","value":2}""", KindOuter.class);
         assertInstanceOf(KindSub.class, result.poly);
         assertEquals(2, result.poly.value);
+
+        // With Turkish rules for names, "I" lower-cases to dotless small i
+        final String dotless = "id".toUpperCase(Locale.ROOT).toLowerCase(turkish);
+        assertEquals('\u0131', dotless.charAt(0));
+        final String json = """
+                {"%s":1}""".formatted(dotless);
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> mapper.readValue(json, UpperIdOuter.class));
+        ObjectMapper trNamesMapper = mapper.rebuild()
+                .propertyNameLocale(turkish)
+                .build();
+        assertEquals(1, trNamesMapper.readValue(json, UpperIdOuter.class).inner.ID);
+        assertEquals(1, trNamesMapper.readValue(json, UpperIdCreatorOuter.class).inner.id);
     }
 
     // Without case-insensitivity, names that differ in case are not unwrapped

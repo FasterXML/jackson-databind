@@ -1360,11 +1360,6 @@ ClassUtil.getTypeDescription(ct));
             Set<String> ownNames = new HashSet<>();
             for (SettableBeanProperty prop : _beanProperties) {
                 ownNames.add(prop.getName());
-                // Creator properties are matched by `PropertyBasedCreator`,
-                // which lower-cases names with `Locale.ROOT`
-                if (prop.isCreatorProperty()) {
-                    names.add(prop.getName().toLowerCase(Locale.ROOT));
-                }
             }
             _beanProperties.collectAliasNames(ownNames);
             for (String name : ownNames) {

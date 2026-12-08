@@ -94,6 +94,16 @@ public class JsonValueSerializer
     protected final boolean _keySerializer;
 
     /**
+     * Flag set when the value serializer must be resolved lazily (during serialization),
+     * even if {@link #_valueType} is final or static typing is enabled, because the
+     * value type forms a type-level cycle back to this serializer: see [databind#6537].
+     * Serializer is still located using declared value type, same as when resolved eagerly.
+     *
+     * @since 3.4
+     */
+    protected final boolean _cyclicValueType;
+
+    /**
      * Transformer applied to dynamically resolved value serializers (to apply
      * {@link #_ignoredProperties}); held to avoid allocation on every lookup.
      */
@@ -126,6 +136,7 @@ public class JsonValueSerializer
         _ignoredProperties = ignoredProperties;
         _emptyCheckDisabled = false;
         _keySerializer = false;
+        _cyclicValueType = false;
     }
 
     protected JsonValueSerializer(JsonValueSerializer src, BeanProperty property,
@@ -149,12 +160,14 @@ public class JsonValueSerializer
         _ignoredProperties = src._ignoredProperties;
         _emptyCheckDisabled = emptyCheckDisabled;
         _keySerializer = src._keySerializer;
+        _cyclicValueType = src._cyclicValueType;
     }
 
     /**
      * @since 3.4
      */
-    protected JsonValueSerializer(JsonValueSerializer src, boolean keySerializer)
+    protected JsonValueSerializer(JsonValueSerializer src, boolean keySerializer,
+            boolean cyclicValueType)
     {
         super(src, src._property, src._valueTypeSerializer, src._valueSerializer);
         _valueType = src._valueType;
@@ -164,6 +177,7 @@ public class JsonValueSerializer
         _ignoredProperties = src._ignoredProperties;
         _emptyCheckDisabled = src._emptyCheckDisabled;
         _keySerializer = keySerializer;
+        _cyclicValueType = cyclicValueType;
     }
 
     public static JsonValueSerializer construct(SerializationConfig config,
@@ -191,7 +205,7 @@ public class JsonValueSerializer
             ValueSerializer<?> keySer, AnnotatedMember accessor)
     {
         return new JsonValueSerializer(construct(config, nominalType, valueType,
-                false, null, keySer, accessor), true);
+                false, null, keySer, accessor), true, false);
     }
 
     public JsonValueSerializer withResolved(BeanProperty property,
@@ -218,6 +232,32 @@ public class JsonValueSerializer
         }
         return new JsonValueSerializer(this, _property, _valueTypeSerializer,
                 _valueSerializer, _forceTypeInformation, state);
+    }
+
+    /**
+     * Mutant factory method for constructing instance marked as having cyclic
+     * value type (see {@link #_cyclicValueType}).
+     * Called by {@link #createContextual} when the value type is found to lead
+     * back to this serializer, before {@link #withResolved} and
+     * {@link #withEmptyCheckDisabled}.
+     *<p>
+     * NOTE: sub-classes MUST override this method (in addition to
+     * {@link #withResolved} and {@link #withEmptyCheckDisabled}) to retain their
+     * type: default implementation constructs plain {@link JsonValueSerializer}.
+     * {@link #createContextual} reports instance of any other class than that
+     * of the serializer itself as bad definition (failing with
+     * {@link tools.jackson.databind.exc.InvalidDefinitionException}).
+     * This includes cases where cycle goes through a regular POJO property
+     * (handled without this method before 3.4).
+     *
+     * @since 3.4
+     */
+    public JsonValueSerializer withCyclicValueType()
+    {
+        if (_cyclicValueType) {
+            return this;
+        }
+        return new JsonValueSerializer(this, _keySerializer, true);
     }
 
     /*
@@ -279,15 +319,36 @@ public class JsonValueSerializer
             // if not, we don't really know the actual type until we get the instance.
 
             // 10-Mar-2010, tatu: Except if static typing is to be used
-            if (_staticTyping || ctxt.isEnabled(MapperFeature.USE_STATIC_TYPING)
-                    || _valueType.isFinal()) {
+            // [databind#6537]: ... unless value type is known to be cyclic
+            if (!_cyclicValueType
+                    && (_staticTyping || ctxt.isEnabled(MapperFeature.USE_STATIC_TYPING)
+                            || _valueType.isFinal())) {
                 // false -> no need to cache
                 /* 10-Mar-2010, tatu: Ideally we would actually separate out type
                  *   serializer from value serializer; but, alas, there's no access
                  *   to serializer factory at this point...
                  */
+                // [databind#6537]: type-level cycle (via final or statically typed
+                //   value type): leave for dynamic resolution at serialization time
+                //   (marked so that re-contextualization will not try again)
                 // I _think_ this can be considered a primary property...
-                ser = ctxt.findPrimaryPropertySerializer(_valueType, valueProp);
+                ser = ctxt.resolveEagerly(_valueType,
+                        () -> ctxt.findPrimaryPropertySerializer(_valueType, valueProp));
+                if (ser == null) {
+                    // (no forcing of type information: only for "natural" types
+                    // which cannot be cyclic)
+                    final JsonValueSerializer cyclic = withCyclicValueType();
+                    // must not silently replace sub-class with (one of) its base class(es)
+                    if (cyclic.getClass() != getClass()) {
+                        return ctxt.reportBadDefinition(handledType(),
+                                "Sub-class %s (of class %s) must override method 'withCyclicValueType' (to support cyclic value type %s)"
+                                .formatted(getClass().getName(), JsonValueSerializer.class.getName(),
+                                        ClassUtil.getTypeDescription(_valueType)));
+                    }
+                    return cyclic
+                            .withResolved(valueProp, vts, null, false)
+                            .withEmptyCheckDisabled(emptyCheckDisabled);
+                }
                 ser = _withIgnoreProperties(ser, _ignoredProperties);
                 /* 09-Dec-2010, tatu: Turns out we must add special handling for
                  *   cases where "native" (aka "natural") type is being serialized,
@@ -375,6 +436,14 @@ public class JsonValueSerializer
         // back to the enclosing `property` unchanged (i.e. pre-[databind#4762] behavior).
         if (_accessor == null) {
             return property;
+        }
+        // [databind#6537]: with cyclic types may get property that already wraps
+        //   this accessor: if so, must not wrap again (nothing to add; and nesting
+        //   would grow along with nesting of values)
+        for (BeanProperty p = property; p instanceof JsonValueProperty jvp; p = jvp._enclosing) {
+            if (_accessor.equals(jvp._accessorProp.getMember())) {
+                return property;
+            }
         }
         PropertyName name = (property == null)
                 ? PropertyName.construct(_accessor.getName()) : property.getFullName();
@@ -632,6 +701,18 @@ public class JsonValueSerializer
     }
 
     protected ValueSerializer<Object> _findSerializer(SerializationContext ctxt, Object value) {
+        // [databind#6537]: with cyclic value type, serializer for declared type could
+        //   not be resolved during contextualization: do the same lookup here, lazily
+        if (_cyclicValueType) {
+            final Class<?> rawType = _valueType.getRawClass();
+            ValueSerializer<Object> ser = _dynamicValueSerializers.serializerFor(rawType);
+            if (ser == null) {
+                ser = _applyIgnoredProperties(
+                        ctxt.findPrimaryPropertySerializer(_valueType, _property));
+                _dynamicValueSerializers = _dynamicValueSerializers.newWith(rawType, ser);
+            }
+            return ser;
+        }
         // [databind#6392]: must check for already resolved serializer first
         return _findCachedOrAddDynamic(ctxt, _valueType, value.getClass(), _ignoredPropertiesTransformer);
     }

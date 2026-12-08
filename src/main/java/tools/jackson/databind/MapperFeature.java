@@ -432,6 +432,10 @@ public enum MapperFeature
      * names need to be lower-cased before comparison, for cases where there are upper-case
      * letters. Overhead for names that are already lower-case should be negligible.
      *<p>
+     * {@link java.util.Locale} used for lower-casing is {@link java.util.Locale#ROOT}
+     * by default: it may be changed with
+     * {@link tools.jackson.databind.cfg.MapperBuilder#propertyNameLocale}.
+     *<p>
      * Feature is disabled by default.
      */
     ACCEPT_CASE_INSENSITIVE_PROPERTIES(false),

@@ -106,6 +106,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6544: `BasicPolymorphicTypeValidator` with any `allowIf...()` rule is not JDK serializable
  (fix by @cowtowncoder, w/ Claude code)
+#6553: Add `MapperBuilder.propertyNameLocale()` for configuring `Locale` used for
+  case folding of property names (`ACCEPT_CASE_INSENSITIVE_PROPERTIES`), default `Locale.ROOT`
+  (NOTE: default (value) `Locale` no longer used for property names)
+ (implemented by @cowtowncoder, w/ Claude code)
 
 3.3.1 (not yet released)
 

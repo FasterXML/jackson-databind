@@ -1554,6 +1554,9 @@ public abstract class MapperBuilder<M extends ObjectMapper,
     /**
      * Method for overriding default locale to use for formatting.
      * Default value used is {@link Locale#getDefault()}.
+     *<p>
+     * NOTE: since 3.4 not used for case folding of property names: see
+     * {@link #propertyNameLocale(Locale)} for that.
      */
     public B defaultLocale(Locale locale) {
         _baseSettings = _baseSettings.with(locale);
@@ -1567,6 +1570,11 @@ public abstract class MapperBuilder<M extends ObjectMapper,
      * Separate from {@link #defaultLocale(Locale)} which is used for values
      * (like date/time values), and which can be changed on per-call basis.
      * Default value used is {@link Locale#ROOT}.
+     *<p>
+     * NOTE: only used for names of properties (regular and Creator properties,
+     * and their aliases; also when used for
+     * {@link com.fasterxml.jackson.annotation.JsonTypeInfo.Id#DEDUCTION}): not for
+     * other names matched case-insensitively, like Type Id property names.
      *
      * @param locale Locale to use (must not be {@code null})
      *

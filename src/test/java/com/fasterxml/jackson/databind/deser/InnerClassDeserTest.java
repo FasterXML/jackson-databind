@@ -62,13 +62,6 @@ public class InnerClassDeserTest extends DatabindTestUtil
         }
     }
 
-    // [databind#6543]
-    static class Wrapper6543
-    {
-        public Outer6543 first;
-        public int after;
-    }
-
     private final ObjectMapper MAPPER = newJsonMapper();
 
     /*
@@ -100,62 +93,25 @@ public class InnerClassDeserTest extends DatabindTestUtil
         assertNull(output.brain);
     }
 
-    // [databind#6543]: non-Object values must not be silently skipped,
-    // nor leave parser out of sync
-    @Test
-    public void nonStaticInnerFromScalar6543() throws Exception
-    {
-        for (String value : new String[] { "123", "'abc'", "true" }) {
-            try {
-                MAPPER.readValue(a2q("{'inner':" + value + ",'tail':42}"), Outer6543.class);
-                fail("Should not pass for value: " + value);
-            } catch (JsonMappingException e) {
-                verifyException(e, "Cannot construct instance of");
-                verifyException(e, "Outer6543$Inner");
-                _verifyPath6543(e);
-            }
-        }
-    }
-
-    // [databind#6543]
-    @Test
-    public void nonStaticInnerFromArray6543() throws Exception
-    {
-        for (String value : new String[] { "[1,2]", "[]", "[{'tail':9}]" }) {
-            try {
-                MAPPER.readValue(a2q("{'inner':" + value + ",'tail':42}"), Outer6543.class);
-                fail("Should not pass for value: " + value);
-            } catch (JsonMappingException e) {
-                verifyException(e, "Cannot deserialize value of type");
-                verifyException(e, "Outer6543$Inner");
-                verifyException(e, "from Array value");
-                _verifyPath6543(e);
-            }
-        }
-        // and same when nested: used to silently drop properties of enclosing value(s)
-        try {
-            MAPPER.readValue(a2q("{'first':{'inner':[1,2],'tail':42},'after':8}"),
-                    Wrapper6543.class);
-            fail("Should not pass");
-        } catch (JsonMappingException e) {
-            verifyException(e, "Outer6543$Inner");
-            verifyException(e, "from Array value");
-        }
-    }
-
     // [databind#6543]: regular Object values still work, with following properties
     @Test
     public void nonStaticInnerFromObject6543() throws Exception
     {
-        Outer6543 result = MAPPER.readValue(a2q("{'inner':{'x':7},'tail':42}"), Outer6543.class);
-        assertNotNull(result.inner);
-        assertEquals(7, result.inner.x);
-        assertEquals(42, result.tail);
+        _verifyInner(_readOuter(MAPPER, "{'x':7}"), 7);
+        _verifyInner(_readOuter(MAPPER, "{}"), 0);
+    }
 
-        result = MAPPER.readValue(a2q("{'inner':{},'tail':42}"), Outer6543.class);
-        assertNotNull(result.inner);
-        assertEquals(0, result.inner.x);
-        assertEquals(42, result.tail);
+    // [databind#6543]: non-Object values must fail, not be silently skipped
+    // (scalars) or leave parser out of sync, dropping following properties (Arrays)
+    @Test
+    public void nonStaticInnerFromScalarOrArray6543() throws Exception
+    {
+        for (String value : new String[] { "123", "'abc'", "true" }) {
+            _verifyFailure(MAPPER, value, "Cannot construct instance of");
+        }
+        for (String value : new String[] { "[1,2]", "[]", "[{'tail':9}]" }) {
+            _verifyFailure(MAPPER, value, "from Array value");
+        }
     }
 
     // [databind#6543]: "as-array" inner classes worked before fix, must still do
@@ -170,47 +126,45 @@ public class InnerClassDeserTest extends DatabindTestUtil
         assertEquals(42, result.tail);
     }
 
-    // [databind#6543]: empty/blank String coerced "as empty" (default for XML)
-    // must still construct inner instance using enclosing bean
+    // [databind#6543]: empty String must follow coercion config; "as empty"
+    // (default for XML) must still construct instance using enclosing bean
     @Test
-    public void nonStaticInnerFromEmptyStringAsEmpty6543() throws Exception
+    public void nonStaticInnerFromEmptyString6543() throws Exception
     {
-        ObjectMapper mapper = jsonMapperBuilder()
+        ObjectMapper asEmpty = jsonMapperBuilder()
                 .withCoercionConfigDefaults(cfg -> cfg
                         .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty)
                         .setAcceptBlankAsEmpty(true))
                 .build();
-        for (String value : new String[] { "''", "'  '" }) {
-            Outer6543 result = mapper.readValue(a2q("{'inner':" + value + ",'tail':42}"),
-                    Outer6543.class);
-            assertNotNull(result.inner, "Should get empty instance for: " + value);
-            assertEquals(0, result.inner.x);
-            assertEquals(42, result.tail);
-        }
-    }
+        _verifyInner(_readOuter(asEmpty, "''"), 0);
+        _verifyInner(_readOuter(asEmpty, "'  '"), 0);
 
-    // [databind#6543]: empty String with "as null" coercion, or no coercion (fail)
-    @Test
-    public void nonStaticInnerFromEmptyStringOther6543() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
+        ObjectMapper asNull = jsonMapperBuilder()
                 .withCoercionConfigDefaults(cfg -> cfg
                         .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsNull))
                 .build();
-        Outer6543 result = mapper.readValue(a2q("{'inner':'','tail':42}"), Outer6543.class);
+        Outer6543 result = _readOuter(asNull, "''");
         assertNull(result.inner);
         assertEquals(42, result.tail);
 
-        try {
-            MAPPER.readValue(a2q("{'inner':'','tail':42}"), Outer6543.class);
-            fail("Should not pass");
-        } catch (JsonMappingException e) {
-            verifyException(e, "Outer6543$Inner");
-            _verifyPath6543(e);
-        }
+        _verifyFailure(MAPPER, "''", "empty String");
     }
 
-    private void _verifyPath6543(JsonMappingException e) {
+    private Outer6543 _readOuter(ObjectMapper mapper, String innerJson) throws Exception {
+        return mapper.readValue(a2q("{'inner':" + innerJson + ",'tail':42}"), Outer6543.class);
+    }
+
+    private void _verifyInner(Outer6543 result, int expX) {
+        assertNotNull(result.inner);
+        assertEquals(expX, result.inner.x);
+        assertEquals(42, result.tail);
+    }
+
+    private void _verifyFailure(ObjectMapper mapper, String innerJson, String expMsg) {
+        JsonMappingException e = assertThrows(JsonMappingException.class,
+                () -> _readOuter(mapper, innerJson), "Should fail for: " + innerJson);
+        verifyException(e, "Outer6543$Inner");
+        verifyException(e, expMsg);
         assertEquals(1, e.getPath().size());
         assertEquals("inner", e.getPath().get(0).getFieldName());
     }

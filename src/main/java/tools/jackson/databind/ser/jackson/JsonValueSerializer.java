@@ -334,8 +334,10 @@ public class JsonValueSerializer
                 ser = ctxt.resolveEagerly(_valueType,
                         () -> ctxt.findPrimaryPropertySerializer(_valueType, valueProp));
                 if (ser == null) {
+                    // (no forcing of type information: only for "natural" types
+                    // which cannot be cyclic)
                     return withCyclicValueType()
-                            .withResolved(valueProp, vts, null, _forceTypeInformation)
+                            .withResolved(valueProp, vts, null, false)
                             .withEmptyCheckDisabled(emptyCheckDisabled);
                 }
                 ser = _withIgnoreProperties(ser, _ignoredProperties);

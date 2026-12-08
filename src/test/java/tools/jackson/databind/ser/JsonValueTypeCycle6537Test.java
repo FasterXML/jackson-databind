@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 import tools.jackson.databind.*;
@@ -76,6 +78,27 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
     }
 
     record ShapedWrapper(@JsonValue @JsonFormat(shape = JsonFormat.Shape.ARRAY) ShapedInner inner) {}
+
+    // Cycle through Bean property, with polymorphic type information for
+    // `@JsonValue` type
+    @JsonPropertyOrder({ "a", "child" })
+    static final class TypedInner {
+        public int a = 1;
+        public TypedWrapper child;
+
+        TypedInner(TypedWrapper child) { this.child = child; }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY)
+    @JsonTypeName("Wrapper")
+    static class TypedWrapper {
+        private final TypedInner inner;
+
+        TypedWrapper(TypedInner inner) { this.inner = inner; }
+
+        @JsonValue
+        public TypedInner inner() { return inner; }
+    }
 
     record Leaf(int x) {}
 
@@ -243,6 +266,70 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
 
     private ShapedWrapper _shapedWrapper() {
         return new ShapedWrapper(new ShapedInner(new ShapedWrapper(new ShapedInner(null))));
+    }
+
+    // Cycle via Bean property: type information must be written the same way
+    // regardless of which type gets serialized first
+
+    @Test
+    public void beanPropertyCycleTypeInfoWrapperFirst() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals("""
+                    {"@type":"Wrapper","a":1,"child":{"@type":"Wrapper","a":1,"child":null}}""",
+                    mapper.writeValueAsString(_typedWrapper()));
+            assertEquals("""
+                    {"a":1,"child":{"@type":"Wrapper","a":1,"child":null}}""",
+                    mapper.writeValueAsString(new TypedInner(_typedWrapper().inner().child)));
+        }
+    }
+
+    @Test
+    public void beanPropertyCycleTypeInfoBeanFirst() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals("""
+                    {"a":1,"child":{"@type":"Wrapper","a":1,"child":null}}""",
+                    mapper.writeValueAsString(new TypedInner(_typedWrapper().inner().child)));
+            assertEquals("""
+                    {"@type":"Wrapper","a":1,"child":{"@type":"Wrapper","a":1,"child":null}}""",
+                    mapper.writeValueAsString(_typedWrapper()));
+        }
+    }
+
+    private TypedWrapper _typedWrapper() {
+        return new TypedWrapper(new TypedInner(new TypedWrapper(new TypedInner(null))));
+    }
+
+    // Self-cycles, with nested value serialized first (on new mapper)
+
+    @Test
+    public void selfCyclesNestedValueFirst() throws Exception {
+        for (ObjectMapper mapper : List.of(newJsonMapper(), _staticMapper())) {
+            assertEquals("null", mapper.writeValueAsString(
+                    new DirectNode(new DirectNode(new DirectNode(null)))));
+            assertEquals("null", mapper.writeValueAsString(new DirectNode(null)));
+
+            assertEquals("null", mapper.writeValueAsString(
+                    new OptionalNode(Optional.of(new OptionalNode(Optional.of(
+                            new OptionalNode(Optional.empty())))))));
+            assertEquals("null", mapper.writeValueAsString(new OptionalNode(Optional.empty())));
+
+            assertEquals("null", mapper.writeValueAsString(
+                    new MutualB(Optional.of(new MutualA(Optional.of(
+                            new MutualB(Optional.empty())))))));
+            assertEquals("null", mapper.writeValueAsString(new MutualA(Optional.empty())));
+
+            assertEquals("[[[],[[]]]]", mapper.writeValueAsString(
+                    new ListNode(List.of(new ListNode(List.of(
+                            new ListNode(List.of()),
+                            new ListNode(List.of(new ListNode(List.of())))))))));
+            assertEquals("[]", mapper.writeValueAsString(new ListNode(List.of())));
+
+            assertEquals("""
+                    {"a":{"b":{}}}""",
+                    mapper.writeValueAsString(new MapNode(Map.of("a",
+                            new MapNode(Map.of("b", new MapNode(Map.of())))))));
+            assertEquals("{}", mapper.writeValueAsString(new MapNode(Map.of())));
+        }
     }
 
     // And no change for non-cyclic case

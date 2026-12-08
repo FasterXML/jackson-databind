@@ -49,19 +49,130 @@ public class BasicPolymorphicTypeValidator
     /**
      * General matcher interface (predicate) for validating class values
      * (base type or resolved subtype)
+     *<p>
+     * NOTE: extends {@link java.io.Serializable} since 3.4 so that validators (and
+     * mappers using them) can be JDK serialized: custom implementations are
+     * serializable only if their state is.
      */
     @FunctionalInterface
-    public interface TypeMatcher {
+    public interface TypeMatcher extends java.io.Serializable {
         public abstract boolean match(DatabindContext ctxt, Class<?> clazz);
     }
 
     /**
      * General matcher interface (predicate) for validating unresolved
      * subclass class name.
+     *<p>
+     * NOTE: extends {@link java.io.Serializable} since 3.4 so that validators (and
+     * mappers using them) can be JDK serialized: custom implementations are
+     * serializable only if their state is.
      */
     @FunctionalInterface
-    public interface NameMatcher {
+    public interface NameMatcher extends java.io.Serializable {
         public abstract boolean match(DatabindContext ctxt, String clazzName);
+    }
+
+    // [databind#6544]: named (not anonymous) implementations of matchers
+    // `Builder` adds, for stable JDK serialized form
+
+    /**
+     * Matcher for classes assignable to given class.
+     *
+     * @since 3.4
+     */
+    private static final class AssignableToMatcher implements TypeMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final Class<?> _type;
+
+        AssignableToMatcher(Class<?> type) { _type = type; }
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            return _type.isAssignableFrom(clazz);
+        }
+    }
+
+    /**
+     * Matcher for (class) names that start with given prefix.
+     *
+     * @since 3.4
+     */
+    private static final class NamePrefixMatcher implements TypeMatcher, NameMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final String _prefix;
+
+        NamePrefixMatcher(String prefix) { _prefix = prefix; }
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            return match(ctxt, clazz.getName());
+        }
+
+        @Override
+        public boolean match(DatabindContext ctxt, String clazzName) {
+            return clazzName.startsWith(_prefix);
+        }
+    }
+
+    /**
+     * Matcher for (class) names that fully match given {@link Pattern}.
+     *
+     * @since 3.4
+     */
+    private static final class NamePatternMatcher implements TypeMatcher, NameMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final Pattern _pattern;
+
+        NamePatternMatcher(Pattern pattern) { _pattern = pattern; }
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            return match(ctxt, clazz.getName());
+        }
+
+        @Override
+        public boolean match(DatabindContext ctxt, String clazzName) {
+            return _pattern.matcher(clazzName).matches();
+        }
+    }
+
+    /**
+     * Matcher for classes that have explicit deserializer.
+     *
+     * @since 3.4
+     */
+    private static final class ExplicitDeserializerMatcher implements TypeMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> valueType) {
+            return ((DeserializationContext) ctxt).hasExplicitDeserializerFor(valueType);
+        }
+    }
+
+    /**
+     * Matcher for classes known to be safe.
+     *
+     * @since 3.4
+     */
+    private static final class KnownSafeTypeMatcher implements TypeMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            // NOTE: array types only if element type is safe ([databind#5981]:
+            // approval of an array type must not rely on its element type being
+            // validated by caller); for others `allowIfSubTypeIsArray()` is needed
+            return PolymorphicTypeValidator.isKnownSafeType(ctxt.constructType(clazz));
+        }
     }
 
     /*
@@ -142,12 +253,7 @@ public class BasicPolymorphicTypeValidator
          * (assignment-compatible) subtypes.
          */
         public Builder allowIfBaseType(final Class<?> baseOfBase) {
-            return _appendBaseMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return baseOfBase.isAssignableFrom(clazz);
-                }
-            });
+            return _appendBaseMatcher(new AssignableToMatcher(baseOfBase));
         }
 
         /**
@@ -168,12 +274,7 @@ public class BasicPolymorphicTypeValidator
          * that is, it must match the whole class name, not just part.
          */
         public Builder allowIfBaseType(final Pattern patternForBase) {
-            return _appendBaseMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return patternForBase.matcher(clazz.getName()).matches();
-                }
-            });
+            return _appendBaseMatcher(new NamePatternMatcher(patternForBase));
         }
 
         /**
@@ -188,12 +289,7 @@ public class BasicPolymorphicTypeValidator
          * subtypes.
          */
         public Builder allowIfBaseType(final String prefixForBase) {
-            return _appendBaseMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return clazz.getName().startsWith(prefixForBase);
-                }
-            });
+            return _appendBaseMatcher(new NamePrefixMatcher(prefixForBase));
         }
 
         /**
@@ -254,12 +350,7 @@ public class BasicPolymorphicTypeValidator
                 }
                 _explicitSubTypes.add(subTypeBase);
             }
-            return _appendSubClassMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return subTypeBase.isAssignableFrom(clazz);
-                }
-            });
+            return _appendSubClassMatcher(new AssignableToMatcher(subTypeBase));
         }
 
         /**
@@ -279,12 +370,7 @@ public class BasicPolymorphicTypeValidator
          * that is, it must match the whole class name, not just part.
          */
         public Builder allowIfSubType(final Pattern patternForSubType) {
-            return _appendSubNameMatcher(new NameMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, String clazzName) {
-                    return patternForSubType.matcher(clazzName).matches();
-                }
-            });
+            return _appendSubNameMatcher(new NamePatternMatcher(patternForSubType));
         }
 
         /**
@@ -299,12 +385,7 @@ public class BasicPolymorphicTypeValidator
          * would be allowed.
          */
         public Builder allowIfSubType(final String prefixForSubType) {
-            return _appendSubNameMatcher(new NameMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, String clazzName) {
-                    return clazzName.startsWith(prefixForSubType);
-                }
-            });
+            return _appendSubNameMatcher(new NamePrefixMatcher(prefixForSubType));
         }
 
         /**
@@ -385,12 +466,7 @@ public class BasicPolymorphicTypeValidator
          * deserializers.
          */
         public Builder allowSubTypesWithExplicitDeserializer() {
-            return _appendSubClassMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> valueType) {
-                    return ((DeserializationContext) ctxt).hasExplicitDeserializerFor(valueType);
-                }
-            });
+            return _appendSubClassMatcher(new ExplicitDeserializerMatcher());
         }
 
         /**
@@ -419,15 +495,7 @@ public class BasicPolymorphicTypeValidator
          * @since 3.4
          */
         public Builder allowIfSubTypeIsKnownSafe() {
-            return _appendSubClassMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    // NOTE: array types only if element type is safe ([databind#5981]:
-                    // approval of an array type must not rely on its element type being
-                    // validated by caller); for others `allowIfSubTypeIsArray()` is needed
-                    return PolymorphicTypeValidator.isKnownSafeType(ctxt.constructType(clazz));
-                }
-            });
+            return _appendSubClassMatcher(new KnownSafeTypeMatcher());
         }
 
         public BasicPolymorphicTypeValidator build() {

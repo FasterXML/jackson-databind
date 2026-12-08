@@ -100,6 +100,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6541: Add `PolymorphicTypeValidator.isKnownSafeType()` and
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`
  (implemented by @cowtowncoder, w/ Claude code)
+#6544: `BasicPolymorphicTypeValidator` with any `allowIf...()` rule is not JDK serializable
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.1 (not yet released)
 

@@ -272,11 +272,33 @@ public class JsonValueSerializationTest
 
     // [databind#6535]
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@kind")
-    @JsonTypeName("map")
-    static class TypedMapValue6535 {
+    @JsonSubTypes(@JsonSubTypes.Type(value = TypedMapSubtype6535.class, name = "sub"))
+    static abstract class TypedMapValue6535 {
+        private final Map<String, Boolean> entries;
+
+        TypedMapValue6535(Map<String, Boolean> entries) {
+            this.entries = entries;
+        }
+
         @JsonValue
         public Map<String, Boolean> value() {
-            return Map.of("k", true);
+            return entries;
+        }
+    }
+
+    static final class TypedMapSubtype6535 extends TypedMapValue6535 {
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        TypedMapSubtype6535(Map<String, Boolean> entries) {
+            super(entries);
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "@kind")
+    @JsonTypeName("sub")
+    static class ExistingTypePropertyMapValue6535 {
+        @JsonValue
+        public Map<String, String> value() {
+            return Map.of("@kind", "sub");
         }
     }
 
@@ -424,9 +446,24 @@ public class JsonValueSerializationTest
     @Test
     public void typePropertyForMapJsonValue() throws Exception
     {
+        final Map<String, Boolean> value = Map.of("k", true);
+        final TypedMapValue6535 legacy = MAPPER.readValue("""
+                ["sub",{"k":true}]""", TypedMapValue6535.class);
+        assertEquals(value, assertInstanceOf(TypedMapSubtype6535.class, legacy).value());
+
+        final String json = MAPPER.writeValueAsString(new TypedMapSubtype6535(value));
         assertEquals("""
-                {"@kind":"map","k":true}""",
-                MAPPER.writeValueAsString(new TypedMapValue6535()));
+                {"@kind":"sub","k":true}""", json);
+        final TypedMapValue6535 roundTrip = MAPPER.readValue(json, TypedMapValue6535.class);
+        assertEquals(value, assertInstanceOf(TypedMapSubtype6535.class, roundTrip).value());
+    }
+
+    @Test
+    public void existingTypePropertyForMapJsonValue() throws Exception
+    {
+        assertEquals("""
+                {"@kind":"sub"}""",
+                MAPPER.writeValueAsString(new ExistingTypePropertyMapValue6535()));
     }
 
     @Test

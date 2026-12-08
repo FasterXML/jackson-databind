@@ -76,7 +76,10 @@ public class BasicPolymorphicTypeValidator
     // `Builder` adds, for stable JDK serialized form; protected to allow sub-classing
 
     /**
-     * Matcher for classes assignable to given class.
+     * {@link TypeMatcher} that matches given class and all of its subtypes
+     * (classes for which {@link Class#isAssignableFrom} returns {@code true});
+     * used by {@link Builder#allowIfBaseType(Class)} (with base type) and
+     * {@link Builder#allowIfSubType(Class)} (with resolved subtype).
      *
      * @since 3.4
      */
@@ -84,6 +87,9 @@ public class BasicPolymorphicTypeValidator
         @Serial
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Type that matched classes must be assignable to (that is, same or subtype of).
+         */
         protected final Class<?> _type;
 
         protected AssignableToMatcher(Class<?> type) { _type = type; }
@@ -95,7 +101,16 @@ public class BasicPolymorphicTypeValidator
     }
 
     /**
-     * Matcher for (class) names that start with given prefix.
+     * Matcher for fully-qualified class names that start with given prefix
+     * (as per {@link String#startsWith}): implements both {@link TypeMatcher}
+     * (matching name of given class, see {@link Class#getName()}) and
+     * {@link NameMatcher} (matching unresolved class name).
+     * Used by {@link Builder#allowIfBaseType(String)} (with base type) and
+     * {@link Builder#allowIfSubType(String)} (with subtype class name).
+     *<p>
+     * NOTE: plain String prefix match: prefix like {@code "com.mycompany"} also
+     * matches {@code "com.mycompanyevil.Gadget"}, so prefixes for packages should
+     * end with a dot (like {@code "com.mycompany."}).
      *
      * @since 3.4
      */
@@ -103,6 +118,9 @@ public class BasicPolymorphicTypeValidator
         @Serial
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Prefix that matching class names must start with.
+         */
         protected final String _prefix;
 
         protected NamePrefixMatcher(String prefix) { _prefix = prefix; }
@@ -119,7 +137,14 @@ public class BasicPolymorphicTypeValidator
     }
 
     /**
-     * Matcher for (class) names that fully match given {@link Pattern}.
+     * Matcher for fully-qualified class names that match given {@link Pattern}:
+     * implements both {@link TypeMatcher} (matching name of given class, see
+     * {@link Class#getName()}) and {@link NameMatcher} (matching unresolved class name).
+     * Used by {@link Builder#allowIfBaseType(Pattern)} (with base type) and
+     * {@link Builder#allowIfSubType(Pattern)} (with subtype class name).
+     *<p>
+     * NOTE: match is done using {@link java.util.regex.Matcher#matches()}, so
+     * pattern must match the whole class name, not just part of it.
      *
      * @since 3.4
      */
@@ -127,6 +152,9 @@ public class BasicPolymorphicTypeValidator
         @Serial
         private static final long serialVersionUID = 1L;
 
+        /**
+         * Pattern that matching class names must fully match.
+         */
         protected final Pattern _pattern;
 
         protected NamePatternMatcher(Pattern pattern) { _pattern = pattern; }
@@ -143,7 +171,14 @@ public class BasicPolymorphicTypeValidator
     }
 
     /**
-     * Matcher for classes that have explicit deserializer.
+     * {@link TypeMatcher} that matches classes for which an explicit
+     * {@link tools.jackson.databind.ValueDeserializer} is provided by
+     * {@code jackson-databind} itself or a registered module, as determined by
+     * {@link DeserializationContext#hasExplicitDeserializerFor}; used by
+     * {@link Builder#allowSubTypesWithExplicitDeserializer()}.
+     *<p>
+     * NOTE: only usable for deserialization: context passed must be a
+     * {@link DeserializationContext}.
      *
      * @since 3.4
      */
@@ -158,7 +193,10 @@ public class BasicPolymorphicTypeValidator
     }
 
     /**
-     * Matcher for classes known to be safe.
+     * {@link TypeMatcher} that matches types known to be safe, as determined by
+     * {@link PolymorphicTypeValidator#isKnownSafeType} (JDK scalar and value types,
+     * enums, {@code JsonNode} types, {@code java.util} containers and arrays of
+     * these); used by {@link Builder#allowIfSubTypeIsKnownSafe()}.
      *
      * @since 3.4
      */

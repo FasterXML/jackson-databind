@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.*;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.jackson.JsonValueSerializer;
@@ -491,7 +492,7 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
         final AtomicInteger calls = new AtomicInteger();
         ObjectMapper mapper = _subClassMapper(
                 jvs -> new CustomJsonValueSerializer(jvs, calls));
-        Exception e = assertThrows(Exception.class,
+        InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
                 () -> mapper.writeValueAsString(_wrapper()));
         verifyException(e, "CustomJsonValueSerializer");
         verifyException(e, "must override method 'withCyclicValueType'");

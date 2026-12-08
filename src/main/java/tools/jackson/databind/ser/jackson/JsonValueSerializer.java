@@ -244,7 +244,8 @@ public class JsonValueSerializer
      * NOTE: sub-classes MUST override this method (in addition to
      * {@link #withResolved} and {@link #withEmptyCheckDisabled}) to retain their
      * type: default implementation constructs plain {@link JsonValueSerializer},
-     * and fails with {@link IllegalStateException} if called on a sub-class.
+     * which {@link #createContextual} reports as bad definition (failing with
+     * {@link tools.jackson.databind.exc.InvalidDefinitionException}).
      * This includes cases where cycle goes through a regular POJO property
      * (handled without this method before 3.4).
      *
@@ -255,7 +256,6 @@ public class JsonValueSerializer
         if (_cyclicValueType) {
             return this;
         }
-        ClassUtil.verifyMustOverride(JsonValueSerializer.class, this, "withCyclicValueType");
         return new JsonValueSerializer(this, _keySerializer, true);
     }
 
@@ -336,7 +336,16 @@ public class JsonValueSerializer
                 if (ser == null) {
                     // (no forcing of type information: only for "natural" types
                     // which cannot be cyclic)
-                    return withCyclicValueType()
+                    final JsonValueSerializer cyclic = withCyclicValueType();
+                    // must not silently replace sub-class with base class
+                    if ((cyclic.getClass() == JsonValueSerializer.class)
+                            && (getClass() != JsonValueSerializer.class)) {
+                        return ctxt.reportBadDefinition(handledType(),
+                                "Sub-class %s (of class %s) must override method 'withCyclicValueType' (to support cyclic value type %s)"
+                                .formatted(getClass().getName(), JsonValueSerializer.class.getName(),
+                                        ClassUtil.getTypeDescription(_valueType)));
+                    }
+                    return cyclic
                             .withResolved(valueProp, vts, null, false)
                             .withEmptyCheckDisabled(emptyCheckDisabled);
                 }

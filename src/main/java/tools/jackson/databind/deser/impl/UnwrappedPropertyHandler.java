@@ -293,6 +293,26 @@ public class UnwrappedPropertyHandler
      * @since 3.1
      */
     public boolean hasUnwrappedProperty(String propName) {
+        return hasUnwrappedProperty(propName, null);
+    }
+
+    /**
+     * Method that checks if the given property name belongs to any unwrapped property,
+     * given names explicitly ignored for the enclosing type: name that only matches
+     * an unwrapped property case-insensitively is not considered to belong to it
+     * if it is one of ignored names. Name that matches exactly is, regardless
+     * (see [databind#1075]).
+     *
+     * @param propName Property name to check
+     * @param ignoredNames Names explicitly ignored for the enclosing type, if any
+     *    (may be {@code null})
+     *
+     * @return {@code true} if name is recognized by an unwrapped deserializer
+     *    (or if any of them has "any setter")
+     *
+     * @since 3.4
+     */
+    public boolean hasUnwrappedProperty(String propName, Set<String> ignoredNames) {
         // [databind#6001]: an "any setter" or opaque (non-introspectable) unwrapper
         //   means we cannot tell which properties are unwrapped, so accept all.
         if (_acceptsAllUnwrapped) {
@@ -302,9 +322,12 @@ public class UnwrappedPropertyHandler
             return true;
         }
         // [databind#6247]: name may differ in case, if unwrapped deserializer
-        //   matches names case-insensitively
-        return !_caseInsensitivePropertyNames.isEmpty()
-                && _caseInsensitivePropertyNames.contains(propName.toLowerCase(_caseInsensitiveLocale));
+        //   matches names case-insensitively: but not if explicitly ignored
+        if (_caseInsensitivePropertyNames.isEmpty()
+                || ((ignoredNames != null) && ignoredNames.contains(propName))) {
+            return false;
+        }
+        return _caseInsensitivePropertyNames.contains(propName.toLowerCase(_caseInsensitiveLocale));
     }
 
     /**

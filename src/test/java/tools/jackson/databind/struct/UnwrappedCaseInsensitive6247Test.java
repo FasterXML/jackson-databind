@@ -200,6 +200,12 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
         public UpperIdCreatorInner inner;
     }
 
+    @JsonIgnoreProperties("TITLE")
+    static class OuterIgnoringCaseVariant {
+        @JsonUnwrapped
+        public CIInner ci;
+    }
+
     private final ObjectMapper CI_MAPPER = JsonMapper.builder()
             .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
             .build();
@@ -369,6 +375,22 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
                 .build();
         assertEquals(1, trNamesMapper.readValue(json, UpperIdOuter.class).inner.ID);
         assertEquals(1, trNamesMapper.readValue(json, UpperIdCreatorOuter.class).inner.id);
+    }
+
+    // Name ignored for enclosing type is not passed to unwrapped value that would
+    // only match it case-insensitively
+    @Test
+    void caseVariantIgnoredByEnclosingType() throws Exception
+    {
+        OuterIgnoringCaseVariant result = STRICT_MAPPER.readValue("""
+                {"TITLE":"x"}""", OuterIgnoringCaseVariant.class);
+        assertNull(result.ci.title);
+
+        // but other variants are
+        assertEquals("t", STRICT_MAPPER.readValue("""
+                {"Title":"t"}""", OuterIgnoringCaseVariant.class).ci.title);
+        assertEquals("t", STRICT_MAPPER.readValue("""
+                {"title":"t"}""", OuterIgnoringCaseVariant.class).ci.title);
     }
 
     // Without case-insensitivity, names that differ in case are not unwrapped

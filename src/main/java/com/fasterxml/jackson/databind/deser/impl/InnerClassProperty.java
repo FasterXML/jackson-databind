@@ -116,19 +116,15 @@ _creator.getDeclaringClass().getName(), e.getMessage()));
             return false;
         }
         final String text = p.getText();
-        if (text == null) {
+        // only empty or blank (all-whitespace, same as `StdDeserializer._isBlank()`)
+        if ((text == null) || !text.trim().isEmpty()) {
             return false;
         }
         final LogicalType logicalType = _valueDeserializer.logicalType();
         final Class<?> rawType = getType().getRawClass();
-        final CoercionAction act;
-        if (text.isEmpty()) {
-            act = ctxt.findCoercionAction(logicalType, rawType, CoercionInputShape.EmptyString);
-        } else if (text.trim().isEmpty()) { // same as `StdDeserializer._isBlank()`
-            act = ctxt.findCoercionFromBlankString(logicalType, rawType, CoercionAction.Fail);
-        } else {
-            return false;
-        }
+        final CoercionAction act = text.isEmpty()
+                ? ctxt.findCoercionAction(logicalType, rawType, CoercionInputShape.EmptyString)
+                : ctxt.findCoercionFromBlankString(logicalType, rawType, CoercionAction.Fail);
         return act == CoercionAction.AsEmpty;
     }
 

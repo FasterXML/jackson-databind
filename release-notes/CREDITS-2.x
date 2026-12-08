@@ -2153,6 +2153,15 @@ Martin Mirchev (@Marti2203)
   [2.24.0]
  * Reported #6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
   [2.24.0]
+ * Reported, fixed #6443: JDK deserialization of a `JsonNode` with a negative length prefix
+   throws `NegativeArraySizeException` instead of an `IOException`
+  [2.24.0]
+ * Reported, fixed #6461: `ReferenceTypeDeserializer` NPE when updating with a value
+   deserializer whose `supportsUpdate()` returns `null` (the default)
+  [2.24.0]
+ * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
+   `IndexOutOfBoundsException` for a raw nested type argument
+  [2.24.0]
 
 DongNyoung Lee (@Dongnyoung)
  * Contributed fix for #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected
@@ -2176,3 +2185,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 @nu11Po1nter1
  * Fixed #6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
   [2.24.0]
+
+@Mengxi-Xu
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  (2.18.13)

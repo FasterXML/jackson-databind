@@ -84,6 +84,7 @@ public class UnwrappedPropertyHandler
         _unwrappedPropertyNames = Collections.emptySet();
         _acceptsAllUnwrapped = false;
         _caseInsensitivePropertyNames = Collections.emptySet();
+        // placeholder as well: not used since there are no case-insensitive names
         _caseInsensitiveLocale = Locale.ROOT;
     }
 
@@ -92,6 +93,7 @@ public class UnwrappedPropertyHandler
             Set<String> unwrappedPropertyNames,
             boolean acceptsAllUnwrapped) {
         this(creatorProps, props, unwrappedPropertyNames, acceptsAllUnwrapped,
+                // no case-insensitive names, so Locale is not used: just a placeholder
                 Collections.emptySet(), Locale.ROOT);
     }
 

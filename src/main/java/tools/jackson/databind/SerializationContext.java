@@ -1187,8 +1187,8 @@ public abstract class SerializationContext
      * {@code null} is returned and caller should fall back to dynamic
      * resolution at serialization time.
      *<p>
-     * NOTE: {@code resolver} should not return {@code null} as that is used
-     * to indicate a cycle.
+     * NOTE: {@code resolver} must not return {@code null} as that is used
+     * to indicate a cycle: if it does, {@link NullPointerException} is thrown.
      *
      * @param type Type for which serializer is to be resolved
      * @param resolver Callback that resolves the serializer
@@ -1200,12 +1200,16 @@ public abstract class SerializationContext
      */
     public <T> T resolveEagerly(JavaType type, Supplier<T> resolver) {
         final LinkedNode<JavaType> prev = _typesBeingResolved;
-        if (LinkedNode.contains(prev, type)) {
-            return null;
+        // NOTE: must compare by equality, not identity (as `LinkedNode.contains()` does)
+        for (LinkedNode<JavaType> n = prev; n != null; n = n.next()) {
+            if (type.equals(n.value())) {
+                return null;
+            }
         }
         _typesBeingResolved = new LinkedNode<>(type, prev);
         try {
-            return resolver.get();
+            return Objects.requireNonNull(resolver.get(),
+                    "`resolver` must not return `null`");
         } finally {
             _typesBeingResolved = prev;
         }

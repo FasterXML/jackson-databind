@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 import tools.jackson.databind.*;
@@ -45,6 +46,24 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
         public Optional<NonFinalOptionalNode> next() { return next; }
     }
 
+    // Cycle through `@JsonValue` and regular Bean property (worked before fix),
+    // with sub-type to verify static typing
+    @JsonPropertyOrder({ "a", "b", "child" })
+    static class Inner {
+        public int a = 1;
+        public Wrapper child;
+
+        Inner(Wrapper child) { this.child = child; }
+    }
+
+    static class SubInner extends Inner {
+        public int b = 2;
+
+        SubInner(Wrapper child) { super(child); }
+    }
+
+    record Wrapper(@JsonValue Inner inner) {}
+
     record Leaf(int x) {}
 
     // Non-cyclic case for comparison
@@ -52,9 +71,7 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
 
     private final ObjectMapper DEFAULT_MAPPER = newJsonMapper();
 
-    private final ObjectMapper STATIC_MAPPER = jsonMapperBuilder()
-            .enable(MapperFeature.USE_STATIC_TYPING)
-            .build();
+    private final ObjectMapper STATIC_MAPPER = _staticMapper();
 
     // Types with cycles through final types: fail regardless of static typing
 
@@ -80,9 +97,11 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
     @Test
     public void optionalCycleAsProperty() throws Exception {
         for (ObjectMapper mapper : _mappers()) {
-            assertEquals("{\"node\":null}", mapper.writeValueAsString(
+            assertEquals("""
+                    {"node":null}""", mapper.writeValueAsString(
                     new Holder(new OptionalNode(Optional.empty()))));
-            assertEquals("{\"node\":null}", mapper.writeValueAsString(
+            assertEquals("""
+                    {"node":null}""", mapper.writeValueAsString(
                     new Holder(new OptionalNode(Optional.of(new OptionalNode(Optional.empty()))))));
         }
     }
@@ -149,6 +168,43 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
         }
     }
 
+    // Cycle via Bean property: static typing must still use declared type,
+    // regardless of which type gets serialized first
+
+    @Test
+    public void beanPropertyCycleDynamicTyping() throws Exception {
+        final String exp = """
+                {"a":1,"b":2,"child":{"a":1,"b":2,"child":null}}""";
+        assertEquals(exp, newJsonMapper().writeValueAsString(_wrapper()));
+        assertEquals(exp, newJsonMapper().writeValueAsString(_wrapper().inner()));
+    }
+
+    @Test
+    public void beanPropertyCycleStaticTypingWrapperFirst() throws Exception {
+        ObjectMapper mapper = _staticMapper();
+        assertEquals("""
+                {"a":1,"child":{"a":1,"child":null}}""",
+                mapper.writeValueAsString(_wrapper()));
+        assertEquals("""
+                {"a":1,"child":{"a":1,"child":null}}""",
+                mapper.writerFor(Inner.class).writeValueAsString(_wrapper().inner()));
+    }
+
+    @Test
+    public void beanPropertyCycleStaticTypingBeanFirst() throws Exception {
+        ObjectMapper mapper = _staticMapper();
+        assertEquals("""
+                {"a":1,"child":{"a":1,"child":null}}""",
+                mapper.writerFor(Inner.class).writeValueAsString(_wrapper().inner()));
+        assertEquals("""
+                {"a":1,"child":{"a":1,"child":null}}""",
+                mapper.writeValueAsString(_wrapper()));
+    }
+
+    private Wrapper _wrapper() {
+        return new Wrapper(new SubInner(new Wrapper(new SubInner(null))));
+    }
+
     // And no change for non-cyclic case
 
     @Test
@@ -158,6 +214,12 @@ public class JsonValueTypeCycle6537Test extends DatabindTestUtil
                     {"x":3}""",
                     mapper.writeValueAsString(new AnyValue(Optional.of(new Leaf(3)))));
         }
+    }
+
+    private ObjectMapper _staticMapper() {
+        return jsonMapperBuilder()
+                .enable(MapperFeature.USE_STATIC_TYPING)
+                .build();
     }
 
     private List<ObjectMapper> _mappers() {

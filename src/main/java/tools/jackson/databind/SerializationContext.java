@@ -35,6 +35,7 @@ import tools.jackson.databind.ser.impl.UnknownSerializer;
 import tools.jackson.databind.ser.std.NullSerializer;
 import tools.jackson.databind.type.TypeFactory;
 import tools.jackson.databind.util.ClassUtil;
+import tools.jackson.databind.util.LinkedNode;
 import tools.jackson.databind.util.StdDateFormat;
 import tools.jackson.databind.util.TokenBuffer;
 
@@ -176,6 +177,15 @@ public abstract class SerializationContext
      * Only set for non-blueprint instances.
      */
     protected ContextAttributes _attributes;
+
+    /**
+     * Types for which serializers are currently being eagerly resolved from
+     * within {@link ValueSerializer#createContextual}: used to detect
+     * type-level cycles (see [databind#6537]).
+     *
+     * @since 3.4
+     */
+    protected transient LinkedNode<JavaType> _typesBeingResolved;
 
     /*
     /**********************************************************************
@@ -1167,6 +1177,34 @@ public abstract class SerializationContext
     /* Support for contextualization
     /**********************************************************************
      */
+
+    /**
+     * Method that serializers which eagerly resolve value serializers during
+     * contextualization may call before doing so, to detect type-level cycles.
+     * If this method returns {@code true}, caller MUST call
+     * {@link #endEagerResolution} once done; if {@code false}, resolution of
+     * the type is already in progress and caller should fall back to dynamic
+     * resolution at serialization time.
+     *
+     * @since 3.4
+     */
+    public boolean startEagerResolution(JavaType type) {
+        if (LinkedNode.contains(_typesBeingResolved, type)) {
+            return false;
+        }
+        _typesBeingResolved = new LinkedNode<>(type, _typesBeingResolved);
+        return true;
+    }
+
+    /**
+     * Method to call after successful {@link #startEagerResolution} call, once
+     * resolution of given type is done.
+     *
+     * @since 3.4
+     */
+    public void endEagerResolution(JavaType type) {
+        _typesBeingResolved = _typesBeingResolved.next();
+    }
 
     /**
      * Method called for primary property serializers (ones

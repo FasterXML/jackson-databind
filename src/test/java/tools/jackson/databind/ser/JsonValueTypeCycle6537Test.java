@@ -1,0 +1,166 @@
+package tools.jackson.databind.ser;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.annotation.JsonValue;
+
+import tools.jackson.databind.*;
+import tools.jackson.databind.testutil.DatabindTestUtil;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// [databind#6537]: type-level cycle through `@JsonValue` accessor (via final
+// types, or with static typing) must not cause `StackOverflowError` when
+// contextualizing serializers
+public class JsonValueTypeCycle6537Test extends DatabindTestUtil
+{
+    record DirectNode(@JsonValue DirectNode next) {}
+
+    record OptionalNode(@JsonValue Optional<OptionalNode> next) {}
+
+    record Holder(OptionalNode node) {}
+
+    record MutualA(@JsonValue Optional<MutualB> b) {}
+    record MutualB(@JsonValue Optional<MutualA> a) {}
+
+    record ListNode(@JsonValue List<ListNode> children) {}
+
+    record MapNode(@JsonValue Map<String, MapNode> children) {}
+
+    record ArrayNode(@JsonValue ArrayNode[] children) {}
+
+    record AtomicRefNode(@JsonValue AtomicReference<AtomicRefNode> next) {}
+
+    static class NonFinalOptionalNode {
+        private final Optional<NonFinalOptionalNode> next;
+
+        NonFinalOptionalNode(NonFinalOptionalNode next) {
+            this.next = Optional.ofNullable(next);
+        }
+
+        @JsonValue
+        public Optional<NonFinalOptionalNode> next() { return next; }
+    }
+
+    record Leaf(int x) {}
+
+    // Non-cyclic case for comparison
+    record AnyValue(@JsonValue Optional<Object> value) {}
+
+    private final ObjectMapper DEFAULT_MAPPER = newJsonMapper();
+
+    private final ObjectMapper STATIC_MAPPER = jsonMapperBuilder()
+            .enable(MapperFeature.USE_STATIC_TYPING)
+            .build();
+
+    // Types with cycles through final types: fail regardless of static typing
+
+    @Test
+    public void directCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("null", mapper.writeValueAsString(new DirectNode(null)));
+            assertEquals("null", mapper.writeValueAsString(
+                    new DirectNode(new DirectNode(new DirectNode(null)))));
+        }
+    }
+
+    @Test
+    public void optionalCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("null", mapper.writeValueAsString(new OptionalNode(Optional.empty())));
+            assertEquals("null", mapper.writeValueAsString(
+                    new OptionalNode(Optional.of(new OptionalNode(Optional.of(
+                            new OptionalNode(Optional.empty())))))));
+        }
+    }
+
+    @Test
+    public void optionalCycleAsProperty() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("{\"node\":null}", mapper.writeValueAsString(
+                    new Holder(new OptionalNode(Optional.empty()))));
+            assertEquals("{\"node\":null}", mapper.writeValueAsString(
+                    new Holder(new OptionalNode(Optional.of(new OptionalNode(Optional.empty()))))));
+        }
+    }
+
+    @Test
+    public void mutualCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("null", mapper.writeValueAsString(new MutualA(Optional.empty())));
+            assertEquals("null", mapper.writeValueAsString(
+                    new MutualA(Optional.of(new MutualB(Optional.of(
+                            new MutualA(Optional.empty())))))));
+        }
+    }
+
+    // Types with cycles through non-final types: failed only with static typing
+
+    @Test
+    public void listCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("[]", mapper.writeValueAsString(new ListNode(List.of())));
+            assertEquals("[[[],[[]]]]", mapper.writeValueAsString(
+                    new ListNode(List.of(new ListNode(List.of(
+                            new ListNode(List.of()),
+                            new ListNode(List.of(new ListNode(List.of())))))))));
+        }
+    }
+
+    @Test
+    public void mapCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("{}", mapper.writeValueAsString(new MapNode(Map.of())));
+            assertEquals("""
+                    {"a":{"b":{}}}""",
+                    mapper.writeValueAsString(new MapNode(Map.of("a",
+                            new MapNode(Map.of("b", new MapNode(Map.of())))))));
+        }
+    }
+
+    @Test
+    public void arrayCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("[]", mapper.writeValueAsString(new ArrayNode(new ArrayNode[0])));
+            assertEquals("[[[]]]", mapper.writeValueAsString(new ArrayNode(new ArrayNode[] {
+                    new ArrayNode(new ArrayNode[] { new ArrayNode(new ArrayNode[0]) })
+            })));
+        }
+    }
+
+    @Test
+    public void atomicReferenceCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("null", mapper.writeValueAsString(new AtomicRefNode(null)));
+            assertEquals("null", mapper.writeValueAsString(
+                    new AtomicRefNode(new AtomicReference<>(new AtomicRefNode(null)))));
+        }
+    }
+
+    @Test
+    public void nonFinalOptionalCycle() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("null", mapper.writeValueAsString(new NonFinalOptionalNode(null)));
+            assertEquals("null", mapper.writeValueAsString(
+                    new NonFinalOptionalNode(new NonFinalOptionalNode(null))));
+        }
+    }
+
+    // And no change for non-cyclic case
+
+    @Test
+    public void nonCyclic() throws Exception {
+        for (ObjectMapper mapper : _mappers()) {
+            assertEquals("""
+                    {"x":3}""",
+                    mapper.writeValueAsString(new AnyValue(Optional.of(new Leaf(3)))));
+        }
+    }
+
+    private List<ObjectMapper> _mappers() {
+        return List.of(DEFAULT_MAPPER, STATIC_MAPPER);
+    }
+}

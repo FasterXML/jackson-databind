@@ -95,6 +95,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6527: Optimize `StdDateFormat` (`java.util.Date`, `Calendar`) reading and writing
   of common ISO-8601 forms
  (contributed by @pjfanning, w/ Claude code)
+#6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
 #6540: Make `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public (was private)
  (fix by @cowtowncoder)
 #6541: Add `PolymorphicTypeValidator.isKnownSafeType()` and

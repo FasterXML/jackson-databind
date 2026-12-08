@@ -40,6 +40,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6303: `IllegalArgumentException` thrown by a setter is reported as a type mismatch
   ("Problem deserializing property ... expected type ... actual type")
  (reported, fixed by @caiocv18)
+#6359: Self-referencing type with property-level `@JsonIdentityInfo`: nested value
+  misses settings applied later in `resolve()`
+ (reported by @cowtowncoder)
+ (fix by @havefunatcode)
 #6392: `JsonValueSerializer` re-resolves serializer for every dynamically typed
   `@JsonValue` result, filling its cache with duplicates
  (fix by @cowtowncoder, w/ Claude code)

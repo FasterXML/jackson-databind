@@ -1,5 +1,8 @@
 package tools.jackson.databind.introspect;
 
+import java.util.Collection;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
@@ -157,5 +160,32 @@ public class TestPropertyConflicts extends DatabindTestUtil
         if (!"the string".equals(data.getStr())) {
             throw new IllegalStateException("bad value for data.str");
         }
+    }
+
+    interface CollectionValues {
+        Collection<String> getValues();
+    }
+
+    interface ListValues {
+        List<String> getValues();
+    }
+
+    interface CollectionThenList extends CollectionValues, ListValues {}
+
+    interface ListThenCollection extends ListValues, CollectionValues {}
+
+    @Test
+    public void testCovariantReturnTypeGettersPreferMostSpecific() {
+        AnnotatedClass colFirst = AnnotatedClassResolver.resolve(
+                MAPPER.serializationConfig(),
+                MAPPER.constructType(CollectionThenList.class),
+                MAPPER.serializationConfig());
+        AnnotatedClass listFirst = AnnotatedClassResolver.resolve(
+                MAPPER.serializationConfig(),
+                MAPPER.constructType(ListThenCollection.class),
+                MAPPER.serializationConfig());
+
+        assertEquals(List.class, colFirst.findMethod("getValues", new Class<?>[0]).getRawReturnType());
+        assertEquals(List.class, listFirst.findMethod("getValues", new Class<?>[0]).getRawReturnType());
     }
 }

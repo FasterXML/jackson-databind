@@ -143,15 +143,26 @@ public class AnnotatedMethodCollector
     // 03-Jan-2021, scs: But we should probably prefer more public interface methods
     //   (and respect class visibility too!) rather than relying on setAccessible
     private boolean shouldReplace(Method current, Method replace) {
-        if (accessLevel(replace) > accessLevel(current)) {
+        int currentAccess = accessLevel(current);
+        int replaceAccess = accessLevel(replace);
+        if (replaceAccess > currentAccess) {
             return true;
         }
         if (Proxy.isProxyClass(current.getDeclaringClass())
                 && !Proxy.isProxyClass(replace.getDeclaringClass())) {
             return true;
         }
-        return Modifier.isAbstract(current.getModifiers())
-                && !Modifier.isAbstract(replace.getModifiers());
+        boolean currentAbstract = Modifier.isAbstract(current.getModifiers());
+        boolean replaceAbstract = Modifier.isAbstract(replace.getModifiers());
+        if (currentAbstract && !replaceAbstract) {
+            return true;
+        }
+        if (replaceAccess == currentAccess && currentAbstract == replaceAbstract) {
+            Class<?> currRet = current.getReturnType();
+            Class<?> replRet = replace.getReturnType();
+            return currRet != replRet && currRet.isAssignableFrom(replRet);
+        }
+        return false;
     }
 
     private static int accessLevel(Method m) {

@@ -386,6 +386,16 @@ public class BeanPropertyMap
         return _caseInsensitive;
     }
 
+    /**
+     * Accessor for {@link Locale} used for case-insensitive matching of names
+     * (if enabled).
+     *
+     * @since 3.4
+     */
+    public Locale getLocale() {
+        return _locale;
+    }
+
     public boolean hasAliases() {
         return _aliasDefs != null;
     }

@@ -1,5 +1,6 @@
 package tools.jackson.databind.deser.std;
 
+import java.util.Locale;
 import java.util.Set;
 
 import tools.jackson.core.JacksonException;
@@ -100,6 +101,12 @@ public abstract class ReferenceTypeDeserializer<T>
     @Override
     public boolean hasAnySetter() {
         return (_valueDeserializer != null) && _valueDeserializer.hasAnySetter();
+    }
+
+    @Override // @since 3.4
+    public Locale findCaseInsensitivityLocale() {
+        return (_valueDeserializer == null) ? null
+                : _valueDeserializer.findCaseInsensitivityLocale();
     }
 
     /*

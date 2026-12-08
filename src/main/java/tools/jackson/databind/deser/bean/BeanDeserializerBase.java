@@ -1351,6 +1351,11 @@ ClassUtil.getTypeDescription(ct));
         return _anySetter != null;
     }
 
+    @Override // @since 3.4
+    public Locale findCaseInsensitivityLocale() {
+        return _beanProperties.isCaseInsensitive() ? _beanProperties.getLocale() : null;
+    }
+
     /**
      * Accessor for checking number of deserialized properties.
      */

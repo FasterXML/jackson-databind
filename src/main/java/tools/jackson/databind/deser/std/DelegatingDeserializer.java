@@ -1,6 +1,7 @@
 package tools.jackson.databind.deser.std;
 
 import java.util.Collection;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -188,5 +189,10 @@ public abstract class DelegatingDeserializer
     @Override
     public boolean hasAnySetter() {
     	return _delegatee.hasAnySetter();
+    }
+
+    @Override // @since 3.4
+    public Locale findCaseInsensitivityLocale() {
+        return _delegatee.findCaseInsensitivityLocale();
     }
 }

@@ -51,22 +51,48 @@ public class UnwrappedPropertyHandler
      */
     protected final boolean _acceptsAllUnwrapped;
 
+    /**
+     * Lower-cased names of unwrapped properties whose deserializers match names
+     * case-insensitively (see
+     * {@link tools.jackson.databind.MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}),
+     * keyed by {@link Locale} that deserializer uses for lower-casing
+     * (see {@link ValueDeserializer#findCaseInsensitivityLocale}).
+     * Empty if no unwrapped deserializer matches names case-insensitively.
+     *
+     * @since 3.4
+     */
+    protected final Map<Locale, Set<String>> _caseInsensitivePropertyNames;
+
     public UnwrappedPropertyHandler() {
         _creatorProperties = new ArrayList<>();
         _properties = new ArrayList<>();
         // placeholder: won't be modified in-place
         _unwrappedPropertyNames = Collections.emptySet();
         _acceptsAllUnwrapped = false;
+        _caseInsensitivePropertyNames = Collections.emptyMap();
     }
 
     protected UnwrappedPropertyHandler(List<SettableBeanProperty> creatorProps,
             List<SettableBeanProperty> props,
             Set<String> unwrappedPropertyNames,
             boolean acceptsAllUnwrapped) {
+        this(creatorProps, props, unwrappedPropertyNames, acceptsAllUnwrapped,
+                Collections.emptyMap());
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected UnwrappedPropertyHandler(List<SettableBeanProperty> creatorProps,
+            List<SettableBeanProperty> props,
+            Set<String> unwrappedPropertyNames,
+            boolean acceptsAllUnwrapped,
+            Map<Locale, Set<String>> caseInsensitivePropertyNames) {
         _creatorProperties = creatorProps;
         _properties = props;
         _unwrappedPropertyNames = unwrappedPropertyNames;
         _acceptsAllUnwrapped = acceptsAllUnwrapped;
+        _caseInsensitivePropertyNames = caseInsensitivePropertyNames;
     }
 
     /**
@@ -76,8 +102,11 @@ public class UnwrappedPropertyHandler
      */
     public UnwrappedPropertyHandler initializeUnwrappedPropertyNames() {
         Set<String> unwrappedNames = new HashSet<>();
-        boolean acceptsAll = _collectUnwrappedPropertyNames(_properties, _creatorProperties, unwrappedNames);
-        return new UnwrappedPropertyHandler(_creatorProperties, _properties, unwrappedNames, acceptsAll);
+        Map<Locale, Set<String>> ciNames = new HashMap<>();
+        boolean acceptsAll = _collectUnwrappedPropertyNames(_properties, _creatorProperties,
+                unwrappedNames, ciNames);
+        return new UnwrappedPropertyHandler(_creatorProperties, _properties, unwrappedNames,
+                acceptsAll, ciNames);
     }
 
     /**
@@ -99,9 +128,12 @@ public class UnwrappedPropertyHandler
 
         // Collect unwrapped property names and check whether we must accept all unknowns
         Set<String> names = new HashSet<>();
-        boolean acceptsAll = _collectUnwrappedPropertyNames(renamedProps, renamedCreatorProps, names);
+        Map<Locale, Set<String>> ciNames = new HashMap<>();
+        boolean acceptsAll = _collectUnwrappedPropertyNames(renamedProps, renamedCreatorProps,
+                names, ciNames);
 
-        return new UnwrappedPropertyHandler(renamedCreatorProps, renamedProps, names, acceptsAll);
+        return new UnwrappedPropertyHandler(renamedCreatorProps, renamedProps, names,
+                acceptsAll, ciNames);
     }
 
     private List<SettableBeanProperty> renameProperties(DeserializationContext ctxt,
@@ -231,7 +263,17 @@ public class UnwrappedPropertyHandler
         if (_acceptsAllUnwrapped) {
             return true;
         }
-        return _unwrappedPropertyNames.contains(propName);
+        if (_unwrappedPropertyNames.contains(propName)) {
+            return true;
+        }
+        // [databind#6247]: name may differ in case, if unwrapped deserializer
+        //   matches names case-insensitively
+        for (Map.Entry<Locale, Set<String>> entry : _caseInsensitivePropertyNames.entrySet()) {
+            if (entry.getValue().contains(propName.toLowerCase(entry.getKey()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -240,11 +282,14 @@ public class UnwrappedPropertyHandler
      * @since 3.1
      */
     public void collectUnwrappedPropertyNamesTo(Set<String> names) {
-        _collectUnwrappedPropertyNames(_properties, _creatorProperties, names);
+        _collectUnwrappedPropertyNames(_properties, _creatorProperties, names, null);
     }
 
     /**
      * Helper method to collect unwrapped property names.
+     *
+     * @param ciNames If not {@code null}, map to which lower-cased names of properties
+     *    matched case-insensitively are added (see {@link #_caseInsensitivePropertyNames})
      *
      * @return {@code true} if all otherwise-unrecognized properties must be accepted
      *    as unwrapped (some deserializer has an "any setter" or is "opaque").
@@ -253,18 +298,44 @@ public class UnwrappedPropertyHandler
      */
     private boolean _collectUnwrappedPropertyNames(List<SettableBeanProperty> properties,
             List<SettableBeanProperty> creatorProperties,
-            Set<String> names) {
+            Set<String> names, Map<Locale, Set<String>> ciNames) {
         boolean acceptsAll = false;
         for (SettableBeanProperty prop : properties) {
             if (prop != null) {
                 acceptsAll |= prop.collectValuePropertyNamesTo(names);
+                _collectCaseInsensitivePropertyNames(prop, ciNames);
             }
         }
         for (SettableBeanProperty prop : creatorProperties) {
             if (prop != null) {
                 acceptsAll |= prop.collectValuePropertyNamesTo(names);
+                _collectCaseInsensitivePropertyNames(prop, ciNames);
             }
         }
         return acceptsAll;
+    }
+
+    /**
+     * Helper method to collect lower-cased names of properties of given unwrapped
+     * property, if its deserializer matches names case-insensitively
+     * ([databind#6247]).
+     *
+     * @since 3.4
+     */
+    private static void _collectCaseInsensitivePropertyNames(SettableBeanProperty prop,
+            Map<Locale, Set<String>> ciNames) {
+        if (ciNames == null) {
+            return;
+        }
+        ValueDeserializer<Object> deser = prop.getValueDeserializer();
+        final Locale locale = (deser == null) ? null : deser.findCaseInsensitivityLocale();
+        if (locale != null) {
+            Set<String> names = new HashSet<>();
+            deser.collectAllPropertyNamesTo(names);
+            Set<String> lowerCased = ciNames.computeIfAbsent(locale, l -> new HashSet<>());
+            for (String name : names) {
+                lowerCased.add(name.toLowerCase(locale));
+            }
+        }
     }
 }

@@ -1,0 +1,223 @@
+package tools.jackson.databind.struct;
+
+import java.util.*;
+
+import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.annotation.*;
+
+import tools.jackson.databind.*;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.testutil.DatabindTestUtil;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// [databind#6247]: `ACCEPT_CASE_INSENSITIVE_PROPERTIES` not applied to `@JsonUnwrapped` properties
+public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
+{
+    static class Inner {
+        public String myName;
+    }
+
+    static class Outer {
+        @JsonUnwrapped(prefix = "inner-")
+        public Inner inner;
+    }
+
+    static class OuterNoPrefix {
+        @JsonUnwrapped
+        public Inner inner;
+    }
+
+    static class CreatorInner {
+        final String myName;
+
+        @JsonCreator
+        CreatorInner(@JsonProperty("myName") String myName) {
+            this.myName = myName;
+        }
+    }
+
+    static class CreatorOuter {
+        @JsonUnwrapped(prefix = "inner-")
+        public CreatorInner inner;
+    }
+
+    static class CreatorOuterNoPrefix {
+        @JsonUnwrapped
+        public CreatorInner inner;
+    }
+
+    static class AliasInner {
+        @JsonAlias("nickName")
+        public String myName;
+    }
+
+    static class AliasOuter {
+        @JsonUnwrapped
+        public AliasInner inner;
+    }
+
+    static class Middle {
+        @JsonUnwrapped
+        public Inner inner;
+    }
+
+    static class NestedOuter {
+        @JsonUnwrapped
+        public Middle middle;
+    }
+
+    static class IgnoringInner {
+        public String myName;
+        public String secret;
+    }
+
+    static class IgnoringOuter {
+        @JsonUnwrapped
+        @JsonIgnoreProperties("secret")
+        public IgnoringInner inner;
+    }
+
+    // Case-insensitivity enabled for one unwrapped type only
+    @JsonFormat(with = JsonFormat.Feature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+    static class CIInner {
+        public String title;
+    }
+
+    static class CSInner {
+        public String foo;
+    }
+
+    static class MixedOuter {
+        @JsonUnwrapped
+        public CIInner ci;
+
+        @JsonUnwrapped
+        public CSInner cs;
+    }
+
+    static class MixedOuterWithAnySetter {
+        @JsonUnwrapped
+        public CIInner ci;
+
+        @JsonUnwrapped
+        public CSInner cs;
+
+        @JsonAnySetter
+        public Map<String, Object> any = new LinkedHashMap<>();
+    }
+
+    private final ObjectMapper CI_MAPPER = JsonMapper.builder()
+            .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+            .build();
+
+    private final ObjectMapper STRICT_MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
+    @Test
+    void fieldWithPrefix() throws Exception
+    {
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"INNER-MYNAME":"b"}""", Outer.class).inner.myName);
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"inner-MYNAME":"b"}""", Outer.class).inner.myName);
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"inner-myName":"b"}""", Outer.class).inner.myName);
+    }
+
+    @Test
+    void fieldWithoutPrefix() throws Exception
+    {
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"MYNAME":"b"}""", OuterNoPrefix.class).inner.myName);
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"myName":"b"}""", OuterNoPrefix.class).inner.myName);
+    }
+
+    @Test
+    void creatorWithPrefix() throws Exception
+    {
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"INNER-MYNAME":"b"}""", CreatorOuter.class).inner.myName);
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"inner-myName":"b"}""", CreatorOuter.class).inner.myName);
+    }
+
+    @Test
+    void creatorWithoutPrefix() throws Exception
+    {
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"MYNAME":"b"}""", CreatorOuterNoPrefix.class).inner.myName);
+    }
+
+    @Test
+    void alias() throws Exception
+    {
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"NICKNAME":"b"}""", AliasOuter.class).inner.myName);
+    }
+
+    @Test
+    void nestedUnwrapped() throws Exception
+    {
+        assertEquals("b", CI_MAPPER.readValue("""
+                {"MYNAME":"b"}""", NestedOuter.class).middle.inner.myName);
+    }
+
+    // Properties ignored for the unwrapped property are not matched in any case
+    @Test
+    void ignoredProperties() throws Exception
+    {
+        ObjectMapper mapper = CI_MAPPER.rebuild()
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+        IgnoringOuter result = mapper.readValue("""
+                {"MYNAME":"b"}""", IgnoringOuter.class);
+        assertEquals("b", result.inner.myName);
+        assertNull(result.inner.secret);
+
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> mapper.readValue("""
+                        {"SECRET":"x"}""", IgnoringOuter.class));
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> mapper.readValue("""
+                        {"secret":"x"}""", IgnoringOuter.class));
+    }
+
+    // Case-insensitivity only applies to the unwrapped value that has it enabled
+    @Test
+    void mixedSiblings() throws Exception
+    {
+        MixedOuter result = STRICT_MAPPER.readValue("""
+                {"TITLE":"t","foo":"f"}""", MixedOuter.class);
+        assertEquals("t", result.ci.title);
+        assertEquals("f", result.cs.foo);
+
+        // but not for case-sensitive sibling
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> STRICT_MAPPER.readValue("""
+                        {"FOO":"f"}""", MixedOuter.class));
+    }
+
+    @Test
+    void mixedSiblingsWithAnySetter() throws Exception
+    {
+        MixedOuterWithAnySetter result = STRICT_MAPPER.readValue("""
+                {"TITLE":"t","FOO":"f"}""", MixedOuterWithAnySetter.class);
+        assertEquals("t", result.ci.title);
+        assertNull(result.cs.foo);
+        assertEquals(Map.of("FOO", "f"), result.any);
+    }
+
+    // Without case-insensitivity, names that differ in case are not unwrapped
+    @Test
+    void caseSensitiveByDefault() throws Exception
+    {
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> STRICT_MAPPER.readValue("""
+                        {"MYNAME":"b"}""", OuterNoPrefix.class));
+    }
+}

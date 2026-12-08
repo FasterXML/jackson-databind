@@ -119,8 +119,9 @@ public class BeanPropertyMap
             PropertyName[][] aliases,
             boolean caseInsensitive)
     {
+        // [databind#6553]: use Locale for property names, not one for values
         return new BeanPropertyMap(props, aliases,
-                config.getLocale(), caseInsensitive, true);
+                config.getPropertyNameLocale(), caseInsensitive, true);
     }
 
     /*

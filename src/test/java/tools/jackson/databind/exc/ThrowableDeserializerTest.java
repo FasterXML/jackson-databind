@@ -746,58 +746,20 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
     /**********************************************************
      */
 
-    // [databind#6542]: properties before "message" must not be lost on duplicate "message"
+    // [databind#6542]: properties before "message" must not be lost on duplicate
+    // "message" (exact or case-insensitive match)
     @Test
-    public void singleMessageAfterStackTrace() throws Exception
+    public void duplicateMessageKeepsEarlierProperties() throws Exception
     {
-        Throwable t = MAPPER.readValue("""
-                {"stackTrace":[],"message":"only"}
-                """, Throwable.class);
-        assertEquals("only", t.getMessage());
-        assertEquals(0, t.getStackTrace().length);
-    }
-
-    @Test
-    public void duplicateMessageKeepsStackTrace() throws Exception
-    {
-        Throwable t = MAPPER.readValue("""
-                {"stackTrace":[],"message":"first","message":"second"}
-                """, Throwable.class);
-        assertEquals("second", t.getMessage());
-        assertEquals(0, t.getStackTrace().length);
-    }
-
-    @Test
-    public void duplicateMessageKeepsCause() throws Exception
-    {
-        Throwable t = MAPPER.readValue("""
-                {"cause":{"stackTrace":[],"message":"root"},"message":"first","message":"second"}
-                """, Throwable.class);
-        assertEquals("second", t.getMessage());
-        assertNotNull(t.getCause());
-        assertEquals("root", t.getCause().getMessage());
-    }
-
-    @Test
-    public void duplicateMessageDifferentCaseKeepsStackTrace() throws Exception
-    {
-        Throwable t = MAPPER.readValue("""
-                {"stackTrace":[],"message":"first","MESSAGE":"second"}
-                """, Throwable.class);
-        assertEquals("second", t.getMessage());
-        assertEquals(0, t.getStackTrace().length);
-    }
-
-    @Test
-    public void duplicateMessageKeepsStackTraceAndCause() throws Exception
-    {
-        Throwable t = MAPPER.readValue("""
-                {"stackTrace":[],"cause":{"stackTrace":[],"message":"root"},"message":"first","message":"second"}
-                """, Throwable.class);
-        assertEquals("second", t.getMessage());
-        assertEquals(0, t.getStackTrace().length);
-        assertNotNull(t.getCause());
-        assertEquals("root", t.getCause().getMessage());
+        for (String dupName : new String[] { "message", "MESSAGE" }) {
+            Throwable t = MAPPER.readValue("""
+                    {"stackTrace":[],"cause":{"message":"root"},"message":"first","%s":"second"}
+                    """.formatted(dupName), Throwable.class);
+            assertEquals("second", t.getMessage());
+            assertEquals(0, t.getStackTrace().length);
+            assertNotNull(t.getCause());
+            assertEquals("root", t.getCause().getMessage());
+        }
     }
 
     /*

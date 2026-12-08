@@ -742,6 +742,66 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
 
     /*
     /**********************************************************
+    /* Tests for duplicate "message" [databind#6542]
+    /**********************************************************
+     */
+
+    // [databind#6542]: properties before "message" must not be lost on duplicate "message"
+    @Test
+    public void singleMessageAfterStackTrace() throws Exception
+    {
+        Throwable t = MAPPER.readValue("""
+                {"stackTrace":[],"message":"only"}
+                """, Throwable.class);
+        assertEquals("only", t.getMessage());
+        assertEquals(0, t.getStackTrace().length);
+    }
+
+    @Test
+    public void duplicateMessageKeepsStackTrace() throws Exception
+    {
+        Throwable t = MAPPER.readValue("""
+                {"stackTrace":[],"message":"first","message":"second"}
+                """, Throwable.class);
+        assertEquals("second", t.getMessage());
+        assertEquals(0, t.getStackTrace().length);
+    }
+
+    @Test
+    public void duplicateMessageKeepsCause() throws Exception
+    {
+        Throwable t = MAPPER.readValue("""
+                {"cause":{"stackTrace":[],"message":"root"},"message":"first","message":"second"}
+                """, Throwable.class);
+        assertEquals("second", t.getMessage());
+        assertNotNull(t.getCause());
+        assertEquals("root", t.getCause().getMessage());
+    }
+
+    @Test
+    public void duplicateMessageDifferentCaseKeepsStackTrace() throws Exception
+    {
+        Throwable t = MAPPER.readValue("""
+                {"stackTrace":[],"message":"first","MESSAGE":"second"}
+                """, Throwable.class);
+        assertEquals("second", t.getMessage());
+        assertEquals(0, t.getStackTrace().length);
+    }
+
+    @Test
+    public void duplicateMessageKeepsStackTraceAndCause() throws Exception
+    {
+        Throwable t = MAPPER.readValue("""
+                {"stackTrace":[],"cause":{"stackTrace":[],"message":"root"},"message":"first","message":"second"}
+                """, Throwable.class);
+        assertEquals("second", t.getMessage());
+        assertEquals(0, t.getStackTrace().length);
+        assertNotNull(t.getCause());
+        assertEquals("root", t.getCause().getMessage());
+    }
+
+    /*
+    /**********************************************************
     /* Helper methods
     /**********************************************************
      */

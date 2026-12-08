@@ -742,6 +742,28 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
 
     /*
     /**********************************************************
+    /* Tests for duplicate "message" [databind#6542]
+    /**********************************************************
+     */
+
+    // [databind#6542]: properties before "message" must not be lost on duplicate
+    // "message" (exact or case-insensitive match)
+    @Test
+    public void duplicateMessageKeepsEarlierProperties() throws Exception
+    {
+        for (String dupName : new String[] { "message", "MESSAGE" }) {
+            Throwable t = MAPPER.readValue("""
+                    {"stackTrace":[],"cause":{"message":"root"},"message":"first","%s":"second"}
+                    """.formatted(dupName), Throwable.class);
+            assertEquals("second", t.getMessage());
+            assertEquals(0, t.getStackTrace().length);
+            assertNotNull(t.getCause());
+            assertEquals("root", t.getCause().getMessage());
+        }
+    }
+
+    /*
+    /**********************************************************
     /* Helper methods
     /**********************************************************
      */

@@ -1554,9 +1554,40 @@ public abstract class MapperBuilder<M extends ObjectMapper,
     /**
      * Method for overriding default locale to use for formatting.
      * Default value used is {@link Locale#getDefault()}.
+     *<p>
+     * NOTE: since 3.4 not used for case folding of property names: see
+     * {@link #propertyNameLocale(Locale)} for that.
      */
     public B defaultLocale(Locale locale) {
         _baseSettings = _baseSettings.with(locale);
+        return _this();
+    }
+
+    /**
+     * Method for overriding {@link Locale} to use for case folding of property
+     * names (and aliases), when names are matched case-insensitively
+     * (see {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}).
+     * Separate from {@link #defaultLocale(Locale)} which is used for values
+     * (like date/time values), and which can be changed on per-call basis.
+     * Default value used is {@link Locale#ROOT}.
+     *<p>
+     * NOTE: only used for names of properties (regular and Creator properties,
+     * and their aliases; also when used for
+     * {@link com.fasterxml.jackson.annotation.JsonTypeInfo.Id#DEDUCTION}): not for
+     * other names matched case-insensitively, like Type Id property names.
+     *<p>
+     * NOTE: with {@link Locale} that has special rules for case folding (like
+     * Turkish), names that differ only by case of ASCII letters do not necessarily
+     * match: for example, with Turkish rules name {@code "someid"} does not match
+     * property {@code "someId"} (in which "I" lower-cases to dotless small i).
+     *
+     * @param locale Locale to use (must not be {@code null})
+     *
+     * @since 3.4
+     */
+    public B propertyNameLocale(Locale locale) {
+        _baseSettings = _baseSettings.withPropertyNameLocale(
+                Objects.requireNonNull(locale, "locale"));
         return _this();
     }
 

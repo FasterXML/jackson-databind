@@ -124,7 +124,7 @@ public class AnnotatedMethodCollector
                 Method old = b.method;
                 if (old == null) { // had "mix-over", replace
                     b.method = m;
-                } else if (shouldReplace(old, m)) {
+                } else if (shouldReplace(old, b.typeContext, m, tc)) {
                     b.method = m;
                     // 23-Aug-2017, tatu: [databind#1705] Also need to change the type resolution context if so
                     //    (note: mix-over case above shouldn't need it)
@@ -142,7 +142,8 @@ public class AnnotatedMethodCollector
     //   costlier than regular method calls)
     // 03-Jan-2021, scs: But we should probably prefer more public interface methods
     //   (and respect class visibility too!) rather than relying on setAccessible
-    private boolean shouldReplace(Method current, Method replace) {
+    private boolean shouldReplace(Method current, TypeResolutionContext currentTypeCtxt,
+            Method replace, TypeResolutionContext replaceTypeCtxt) {
         int currentAccess = accessLevel(current);
         int replaceAccess = accessLevel(replace);
         if (replaceAccess > currentAccess) {
@@ -158,8 +159,13 @@ public class AnnotatedMethodCollector
             return true;
         }
         if (replaceAccess == currentAccess && currentAbstract == replaceAbstract) {
-            Class<?> currRet = current.getReturnType();
-            Class<?> replRet = replace.getReturnType();
+            // [databind#6555]: prefer more specific return type; but must compare
+            // resolved types, not erased ones (generic `T` erases to `Object` or bound)
+            if (current.getReturnType() == replace.getReturnType()) {
+                return false;
+            }
+            Class<?> currRet = currentTypeCtxt.resolveType(current.getGenericReturnType()).getRawClass();
+            Class<?> replRet = replaceTypeCtxt.resolveType(replace.getGenericReturnType()).getRawClass();
             return currRet != replRet && currRet.isAssignableFrom(replRet);
         }
         return false;

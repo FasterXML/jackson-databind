@@ -188,4 +188,31 @@ public class TestPropertyConflicts extends DatabindTestUtil
         assertEquals(List.class, colFirst.findMethod("getValues", new Class<?>[0]).getRawReturnType());
         assertEquals(List.class, listFirst.findMethod("getValues", new Class<?>[0]).getRawReturnType());
     }
+
+    interface GenericValue<T> {
+        T getValue();
+    }
+
+    interface CharSequenceValue {
+        CharSequence getValue();
+    }
+
+    interface GenericThenCharSequence extends GenericValue<String>, CharSequenceValue {}
+
+    interface CharSequenceThenGeneric extends CharSequenceValue, GenericValue<String> {}
+
+    // [databind#6555]: must compare resolved return types, not erased ones
+    // (`T` erases to `Object`, but resolves to more specific `String` here)
+    @Test
+    public void covariantGenericReturnTypePrefersMostSpecific() {
+        for (Class<?> type : new Class<?>[] {
+                GenericThenCharSequence.class, CharSequenceThenGeneric.class }) {
+            AnnotatedClass ac = AnnotatedClassResolver.resolve(
+                    MAPPER.serializationConfig(),
+                    MAPPER.constructType(type),
+                    MAPPER.serializationConfig());
+            AnnotatedMethod getter = ac.findMethod("getValue", new Class<?>[0]);
+            assertEquals(String.class, getter.getType().getRawClass(), type.getName());
+        }
+    }
 }

@@ -243,4 +243,23 @@ public class TestPropertyConflicts extends DatabindTestUtil
             assertEquals(String.class, getter.getType().getRawClass(), type.getName());
         }
     }
+
+    static class PrivateGetterBase {
+        @SuppressWarnings("unused")
+        private String getX() { return "base"; }
+    }
+
+    static class PrivateGetterSub extends PrivateGetterBase {
+        @JsonProperty
+        @SuppressWarnings("unused")
+        private Object getX() { return "sub"; }
+    }
+
+    // [databind#6555]: non-overridden (private) super-class method with more
+    // specific return type must not replace sub-class method
+    @Test
+    public void privateSuperClassGetterNotPreferredForReturnType() throws Exception {
+        assertEquals("""
+                {"x":"sub"}""", MAPPER.writeValueAsString(new PrivateGetterSub()));
+    }
 }

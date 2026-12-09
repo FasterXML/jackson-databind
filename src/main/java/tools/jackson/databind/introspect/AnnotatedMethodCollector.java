@@ -165,13 +165,25 @@ public class AnnotatedMethodCollector
         if (currentAbstract && !replaceAbstract) {
             return true;
         }
-        if (replaceAccess == currentAccess && currentAbstract == replaceAbstract) {
+        if (replaceAccess == currentAccess && currentAbstract == replaceAbstract
+                // Only for methods from same class (bytecode, like Kotlin, may have
+                // both) or unrelated types (sibling interfaces): method from supertype
+                // either is overridden (and has no more specific return type), or is
+                // not overridden (private, package-private) and must not replace
+                && !_isStrictSuperType(replace.getDeclaringClass(), current.getDeclaringClass())) {
             // [databind#6555]: prefer more specific return type
             Class<?> currRet = _rawReturnType(current, currentTypeCtxt);
             Class<?> replRet = _rawReturnType(replace, replaceTypeCtxt);
             return currRet != replRet && currRet.isAssignableFrom(replRet);
         }
         return false;
+    }
+
+    /**
+     * @since 3.4
+     */
+    private static boolean _isStrictSuperType(Class<?> superType, Class<?> subType) {
+        return (superType != subType) && superType.isAssignableFrom(subType);
     }
 
     /**

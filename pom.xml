@@ -43,6 +43,7 @@
       -->
     <argLine>--add-opens=java.base/java.lang=tools.jackson.databind
              --add-opens=java.base/java.util=tools.jackson.databind
+             ${surefire.jvmFlags}
     </argLine>
 
     <!-- 08-Dec-2026, tatu: Settings to reduce test run time:
@@ -230,8 +231,6 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <forkCount>${surefire.forkCount}</forkCount>
-          <!-- `@{argLine}` (late-bound) to retain JaCoCo agent settings -->
-          <argLine>@{argLine} ${surefire.jvmFlags}</argLine>
         </configuration>
       </plugin>
 
@@ -324,6 +323,7 @@
              --add-opens=java.base/java.util=tools.jackson.databind
              --add-opens=tools.jackson.databind/tools.jackson.databind.jdk21=org.junit.platform.commons
              -javaagent:${settings.localRepository}/net/bytebuddy/byte-buddy-agent/${version.bytebuddy}/byte-buddy-agent-${version.bytebuddy}.jar
+             ${surefire.jvmFlags}
         </argLine>
       </properties>
       <build>

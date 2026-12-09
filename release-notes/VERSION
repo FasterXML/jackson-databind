@@ -117,6 +117,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
   case folding of property names (`ACCEPT_CASE_INSENSITIVE_PROPERTIES`), default `Locale.ROOT`
   (NOTE: default (value) `Locale` no longer used for property names)
  (implemented by @cowtowncoder, w/ Claude code)
+#6555: Prefer more specific return type in `AnnotatedMethodCollector`
+  (see [module-kotlin#1081])
+ (fix by @barthollomew)
 
 3.3.1 (not yet released)
 

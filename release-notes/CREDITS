@@ -1017,3 +1017,7 @@ Shivam Srivastav (@iam-ssrivastav)
  * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
    `["a","b"]`) since 3.1.0
   [3.3.1]
+
+Nathan Nguyen (@barthollomew)
+ * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`
+  [3.4.0]

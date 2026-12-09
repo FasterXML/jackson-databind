@@ -45,6 +45,17 @@
              --add-opens=java.base/java.util=tools.jackson.databind
     </argLine>
 
+    <!-- 08-Dec-2026, tatu: Settings to reduce test run time:
+           * C1-only JIT: C2 compilation is mostly wasted effort for short-lived
+             test JVMs (cuts CPU use by ~2/3); and Parallel GC is cheaper than G1
+           * Multiple JVMs to run test classes in parallel (each JVM still runs
+             one test class at a time)
+         Use `-Dsurefire.jvmFlags=` and/or `-Dsurefire.forkCount=1` to revert to
+         JVM defaults / single JVM.
+      -->
+    <surefire.jvmFlags>-XX:TieredStopAtLevel=1 -XX:+UseParallelGC</surefire.jvmFlags>
+    <surefire.forkCount>0.5C</surefire.forkCount>
+
     <version.bytebuddy>1.18.15</version.bytebuddy>
     <version.mockito>5.24.0</version.mockito>
 
@@ -212,6 +223,16 @@
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <forkCount>${surefire.forkCount}</forkCount>
+          <!-- `@{argLine}` (late-bound) to retain JaCoCo agent settings -->
+          <argLine>@{argLine} ${surefire.jvmFlags}</argLine>
+        </configuration>
       </plugin>
 
       <!-- Important: enable enforcer plug-in: -->

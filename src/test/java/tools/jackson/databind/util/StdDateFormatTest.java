@@ -282,7 +282,8 @@ public class StdDateFormatTest extends DatabindTestUtil
         } catch (Exception e) {
             actual = e.getClass().getName() + ": " + e.getMessage();
         }
-        assertEquals(exp, actual, "Input: '" + str + "', format: " + optimized);
+        // (lazily built message: called for tens of thousands of inputs)
+        assertEquals(exp, actual, () -> "Input: '" + str + "', format: " + optimized);
     }
 
     // Optimized formatting must give same results as `SimpleDateFormat` (for

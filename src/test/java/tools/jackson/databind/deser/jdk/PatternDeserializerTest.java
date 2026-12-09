@@ -51,7 +51,7 @@ public class PatternDeserializerTest
     @Test
     public void defaultPatternLengthUnlimited() throws Exception
     {
-        String longPattern = "a".repeat(50_000);
+        String longPattern = _longPattern(50_000);
         assertEquals(longPattern, MAPPER.readValue(q(longPattern), Pattern.class).pattern());
     }
 
@@ -78,7 +78,7 @@ public class PatternDeserializerTest
     {
         ObjectMapper mapper = _mapperWithMaxLength(PatternDeserializer.UNLIMITED_PATTERN_LENGTH);
 
-        String hugePattern = "a".repeat(50_000);
+        String hugePattern = _longPattern(50_000);
         assertEquals(hugePattern, mapper.readValue(q(hugePattern), Pattern.class).pattern());
     }
 
@@ -89,6 +89,12 @@ public class PatternDeserializerTest
         assertThrows(IllegalArgumentException.class, () -> new PatternDeserializer(-2));
         // but -1 means "unlimited", and is accepted
         assertNotNull(new PatternDeserializer(PatternDeserializer.UNLIMITED_PATTERN_LENGTH));
+    }
+
+    // Long pattern that starts with a non-literal: JDK's `Pattern.compile()` takes
+    // quadratic time (~1 second for 50k chars) to optimize long leading literals
+    private static String _longPattern(int literalLength) {
+        return "." + "a".repeat(literalLength);
     }
 
     private ObjectMapper _mapperWithMaxLength(int maxPatternLength) {

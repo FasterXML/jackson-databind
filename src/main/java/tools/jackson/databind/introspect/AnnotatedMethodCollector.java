@@ -127,10 +127,13 @@ public class AnnotatedMethodCollector
                 Method old = b.method;
                 if (old == null) { // had "mix-over", replace
                     b.method = m;
+                    // 08-Dec-2026, tatu: [databind#6555] Need to change the type resolution
+                    //    context here too: mix-in placeholder has context of the mixed-in
+                    //    class, not of the class declaring the method
+                    b.typeContext = tc;
                 } else if (shouldReplace(old, b.typeContext, m, tc)) {
                     b.method = m;
                     // 23-Aug-2017, tatu: [databind#1705] Also need to change the type resolution context if so
-                    //    (note: mix-over case above shouldn't need it)
                     b.typeContext = tc;
                 }
             }
@@ -166,10 +169,12 @@ public class AnnotatedMethodCollector
             return true;
         }
         if (replaceAccess == currentAccess && currentAbstract == replaceAbstract
-                // Only for methods from same class (bytecode, like Kotlin, may have
-                // both) or unrelated types (sibling interfaces): method from supertype
-                // either is overridden (and has no more specific return type), or is
-                // not overridden (private, package-private) and must not replace
+                // But not if `replace` is declared in a supertype of `current`'s class:
+                // such a method either is overridden (and cannot have a more specific
+                // return type), or is not overridden (private, package-private) and
+                // must not replace. Same-class methods (possible in bytecode, as with
+                // Kotlin), unrelated types (sibling interfaces) and `replace` from
+                // a subtype (if visited after its supertype) are all compared
                 && !_isStrictSuperType(replace.getDeclaringClass(), current.getDeclaringClass())) {
             // [databind#6555]: prefer more specific return type
             Class<?> currRet = _rawReturnType(current, currentTypeCtxt);

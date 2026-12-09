@@ -262,4 +262,36 @@ public class TestPropertyConflicts extends DatabindTestUtil
         assertEquals("""
                 {"x":"sub"}""", MAPPER.writeValueAsString(new PrivateGetterSub()));
     }
+
+    static class GenericValueBase<T> {
+        public T getValue() { return null; }
+    }
+
+    static class StringValueImpl extends GenericValueBase<String> { }
+
+    static abstract class GenericThenCharSequenceImpl
+        implements GenericValue<String>, CharSequenceValue { }
+
+    static abstract class GetValueMixIn {
+        @JsonProperty("renamed")
+        public abstract Object getValue();
+    }
+
+    // [databind#6555]: mix-in placeholder filled by a super-type method must use type
+    // resolution context of that super-type (not of the mixed-in class)
+    @Test
+    public void mixInGetterGenericReturnTypeResolved() {
+        for (Class<?> type : new Class<?>[] {
+                StringValueImpl.class, GenericThenCharSequenceImpl.class }) {
+            ObjectMapper mapper = jsonMapperBuilder()
+                    .addMixIn(type, GetValueMixIn.class)
+                    .build();
+            AnnotatedClass ac = AnnotatedClassResolver.resolve(
+                    mapper.serializationConfig(),
+                    mapper.constructType(type),
+                    mapper.serializationConfig());
+            AnnotatedMethod getter = ac.findMethod("getValue", new Class<?>[0]);
+            assertEquals(String.class, getter.getType().getRawClass(), type.getName());
+        }
+    }
 }

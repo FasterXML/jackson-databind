@@ -1,10 +1,12 @@
 package tools.jackson.databind.introspect;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.util.*;
 
 import tools.jackson.databind.JavaType;
@@ -143,6 +145,10 @@ public class AnnotatedMethodCollector
     //   costlier than regular method calls)
     // 03-Jan-2021, scs: But we should probably prefer more public interface methods
     //   (and respect class visibility too!) rather than relying on setAccessible
+    // 08-Dec-2026, tatu: [databind#6555] And if otherwise equal (same access level
+    //   and abstractness), prefer method with more specific (resolved) return type,
+    //   instead of relying on declaration order. Note: type resolution context is then
+    //   also switched to that of the replacing method.
     private boolean shouldReplace(Method current, TypeResolutionContext currentTypeCtxt,
             Method replace, TypeResolutionContext replaceTypeCtxt) {
         int currentAccess = accessLevel(current);
@@ -160,22 +166,28 @@ public class AnnotatedMethodCollector
             return true;
         }
         if (replaceAccess == currentAccess && currentAbstract == replaceAbstract) {
-            // [databind#6555]: prefer more specific return type; but must compare
-            // resolved types, not erased ones (generic `T` erases to `Object` or bound)
-            final Type currGenRet = current.getGenericReturnType();
-            final Type replGenRet = replace.getGenericReturnType();
-            Class<?> currRet, replRet;
-            // Can skip type resolution for non-generic return types
-            if ((currGenRet instanceof Class<?>) && (replGenRet instanceof Class<?>)) {
-                currRet = (Class<?>) currGenRet;
-                replRet = (Class<?>) replGenRet;
-            } else {
-                currRet = currentTypeCtxt.resolveType(currGenRet).getRawClass();
-                replRet = replaceTypeCtxt.resolveType(replGenRet).getRawClass();
-            }
+            // [databind#6555]: prefer more specific return type
+            Class<?> currRet = _rawReturnType(current, currentTypeCtxt);
+            Class<?> replRet = _rawReturnType(replace, replaceTypeCtxt);
             return currRet != replRet && currRet.isAssignableFrom(replRet);
         }
         return false;
+    }
+
+    /**
+     * Helper method for finding raw class of resolved return type of given method:
+     * must resolve type variables (and arrays thereof) since erased type may be less
+     * specific ({@code T} erases to {@code Object} or its bound); for other types erased type
+     * is same as resolved raw class, so we can avoid (more costly) resolution.
+     *
+     * @since 3.4
+     */
+    private static Class<?> _rawReturnType(Method m, TypeResolutionContext typeCtxt) {
+        final Type genType = m.getGenericReturnType();
+        if ((genType instanceof TypeVariable<?>) || (genType instanceof GenericArrayType)) {
+            return typeCtxt.resolveType(genType).getRawClass();
+        }
+        return m.getReturnType();
     }
 
     private static int accessLevel(Method m) {

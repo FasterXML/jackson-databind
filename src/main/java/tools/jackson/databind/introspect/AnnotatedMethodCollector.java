@@ -4,6 +4,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.Type;
 import java.util.*;
 
 import tools.jackson.databind.JavaType;
@@ -161,11 +162,17 @@ public class AnnotatedMethodCollector
         if (replaceAccess == currentAccess && currentAbstract == replaceAbstract) {
             // [databind#6555]: prefer more specific return type; but must compare
             // resolved types, not erased ones (generic `T` erases to `Object` or bound)
-            if (current.getReturnType() == replace.getReturnType()) {
-                return false;
+            final Type currGenRet = current.getGenericReturnType();
+            final Type replGenRet = replace.getGenericReturnType();
+            Class<?> currRet, replRet;
+            // Can skip type resolution for non-generic return types
+            if ((currGenRet instanceof Class<?>) && (replGenRet instanceof Class<?>)) {
+                currRet = (Class<?>) currGenRet;
+                replRet = (Class<?>) replGenRet;
+            } else {
+                currRet = currentTypeCtxt.resolveType(currGenRet).getRawClass();
+                replRet = replaceTypeCtxt.resolveType(replGenRet).getRawClass();
             }
-            Class<?> currRet = currentTypeCtxt.resolveType(current.getGenericReturnType()).getRawClass();
-            Class<?> replRet = replaceTypeCtxt.resolveType(replace.getGenericReturnType()).getRawClass();
             return currRet != replRet && currRet.isAssignableFrom(replRet);
         }
         return false;

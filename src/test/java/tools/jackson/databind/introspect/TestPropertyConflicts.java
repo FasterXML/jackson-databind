@@ -175,7 +175,7 @@ public class TestPropertyConflicts extends DatabindTestUtil
     interface ListThenCollection extends ListValues, CollectionValues {}
 
     @Test
-    public void testCovariantReturnTypeGettersPreferMostSpecific() {
+    public void covariantReturnTypeGettersPreferMostSpecific() {
         AnnotatedClass colFirst = AnnotatedClassResolver.resolve(
                 MAPPER.serializationConfig(),
                 MAPPER.constructType(CollectionThenList.class),
@@ -207,6 +207,34 @@ public class TestPropertyConflicts extends DatabindTestUtil
     public void covariantGenericReturnTypePrefersMostSpecific() {
         for (Class<?> type : new Class<?>[] {
                 GenericThenCharSequence.class, CharSequenceThenGeneric.class }) {
+            AnnotatedClass ac = AnnotatedClassResolver.resolve(
+                    MAPPER.serializationConfig(),
+                    MAPPER.constructType(type),
+                    MAPPER.serializationConfig());
+            AnnotatedMethod getter = ac.findMethod("getValue", new Class<?>[0]);
+            assertEquals(String.class, getter.getType().getRawClass(), type.getName());
+        }
+    }
+
+    interface TypeVarValueA<T> {
+        T getValue();
+    }
+
+    interface TypeVarValueB<U> {
+        U getValue();
+    }
+
+    interface CharSequenceVarThenStringVar
+        extends TypeVarValueA<CharSequence>, TypeVarValueB<String> {}
+
+    interface StringVarThenCharSequenceVar
+        extends TypeVarValueB<String>, TypeVarValueA<CharSequence> {}
+
+    // [databind#6555]: same erased return type (`Object`) but different resolved types
+    @Test
+    public void covariantTypeVariableReturnTypesPreferMostSpecific() {
+        for (Class<?> type : new Class<?>[] {
+                CharSequenceVarThenStringVar.class, StringVarThenCharSequenceVar.class }) {
             AnnotatedClass ac = AnnotatedClassResolver.resolve(
                     MAPPER.serializationConfig(),
                     MAPPER.constructType(type),

@@ -112,6 +112,16 @@ public class TestPolymorphicDeduction extends DatabindTestUtil {
   }
 
   @Test
+  public void testDeductionWithUnsafeBaseTypeBlockingEnabled() throws Exception {
+    ObjectMapper mapper = jsonMapperBuilder()
+        .enable(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)
+        .build();
+    Cat cat = mapper.readValue(liveCatJson, Cat.class);
+    assertEquals(LiveCat.class, cat.getClass());
+    assertEquals("Felix", cat.name);
+  }
+
+  @Test
   public void testSimpleInferenceOfEmptySubtype() throws Exception {
     // Given:
     ObjectMapper mapper = MAPPER;

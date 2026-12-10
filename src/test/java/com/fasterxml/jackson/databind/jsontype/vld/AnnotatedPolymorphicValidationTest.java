@@ -4,6 +4,7 @@ import java.io.*;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import com.fasterxml.jackson.databind.*;
@@ -16,7 +17,7 @@ import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -37,7 +38,12 @@ public class AnnotatedPolymorphicValidationTest
 
     static class DeductionWrapper {
         @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
+        @JsonSubTypes(@JsonSubTypes.Type(Point.class))
         public Object value;
+    }
+
+    static class Point {
+        public int x;
     }
 
     static class WrappedPolymorphicUntypedSer {
@@ -151,9 +157,9 @@ public class AnnotatedPolymorphicValidationTest
     @Test
     public void testDeductionRejectsObjectBaseTypeWhenBlockingEnabled() throws IOException
     {
-        // Use null so there is no subtype to resolve.
-        String json = a2q("{'value':null}");
-        assertNull(newJsonMapper().readValue(json, DeductionWrapper.class).value);
+        String json = a2q("{'value':{'x':3}}");
+        DeductionWrapper wrapper = newJsonMapper().readValue(json, DeductionWrapper.class);
+        assertEquals(3, assertInstanceOf(Point.class, wrapper.value).x);
 
         InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
                 () -> MAPPER.readValue(json, DeductionWrapper.class));

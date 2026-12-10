@@ -30,14 +30,40 @@ jobs:
             is_windows: 'W'
     env:
       JAVA_OPTS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+    # Fail a stuck build instead of holding a runner for the 6-hour default
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+    - name: Cache key month
+      id: month
+      shell: bash
+      run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+    # Replaces setup-java's `cache: maven`, which restores only on an exact pom-hash
+    # match: so every version bump, and every branch without an entry of its own,
+    # started from an empty repository. `restore-keys` falls back to the newest entry
+    # (other branches may read the default branch's). The month in the key starts a
+    # fresh entry monthly, so artifacts no longer used do not pile up.
+    - name: Cache Maven repository
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        restore-keys: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-
+    # Jackson snapshots (jackson-core, -annotations, parent poms) change with nearly
+    # every upstream push, so caching them saves little; and if snapshot metadata
+    # cannot be fetched (e.g. Central 503), Maven silently falls back to the cached,
+    # possibly weeks-old jar: a build meant to test the latest jackson-core would
+    # pass against an old one. Without them, such an outage fails resolution instead.
+    - name: Remove cached Jackson snapshots
+      shell: bash
+      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
     - name: Set up JDK
       uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java_version }}
-        cache: 'maven'
         server-id: central-snapshots
         server-username: CI_DEPLOY_USERNAME
         server-password: CI_DEPLOY_PASSWORD
@@ -60,9 +86,6 @@ jobs:
         CI_DEPLOY_PASSWORD: ${{ secrets.CENTRAL_DEPLOY_PASSWORD }}
         # MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
       run: ./mvnw -B -q -ff -DskipTests -ntp source:jar deploy
-    - name: Generate code coverage 
-      if: ${{ matrix.release_build && github.event_name != 'pull_request' }}
-      run: ./mvnw -B -q -ff -ntp test
     - name: Publish code coverage
       if: ${{ matrix.release_build && github.event_name != 'pull_request' }}
       uses: codecov/codecov-action@5a1091511ad55cbe89839c7260b706298ca349f7 # v5.5.1

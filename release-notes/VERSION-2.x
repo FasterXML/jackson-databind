@@ -178,6 +178,7 @@ Project: jackson-databind
   `FilteredRowSetImpl`, `JoinRowSetImpl`)
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
+  [CVE-2026-142548]
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 
@@ -558,6 +559,7 @@ No changes since 2.19.2
  (fix by @cowtowncoder)
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
+  [CVE-2026-142548]
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)

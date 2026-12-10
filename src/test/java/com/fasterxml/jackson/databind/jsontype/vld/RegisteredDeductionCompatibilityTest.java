@@ -1,16 +1,19 @@
 package com.fasterxml.jackson.databind.jsontype.vld;
 
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.annotation.JsonTypeIdResolver;
 import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
 import com.fasterxml.jackson.databind.exc.InvalidTypeIdException;
 import com.fasterxml.jackson.databind.jsontype.*;
 import com.fasterxml.jackson.databind.jsontype.impl.StdTypeResolverBuilder;
+import com.fasterxml.jackson.databind.jsontype.impl.TypeIdResolverBase;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,6 +33,30 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
         public Object shape;
     }
 
+    static class CustomHolder {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
+        @JsonSubTypes(@JsonSubTypes.Type(Point.class))
+        @JsonTypeIdResolver(PointResolver.class)
+        public Object shape;
+    }
+
+    static class DefaultHolder {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION, defaultImpl = Point.class)
+        public Object shape;
+    }
+
+    static class PointResolver extends TypeIdResolverBase {
+        @Override public JsonTypeInfo.Id getMechanism() { return JsonTypeInfo.Id.CUSTOM; }
+        @Override public String idFromValue(Object value) { return Point.class.getName(); }
+        @Override public String idFromValueAndType(Object value, Class<?> type) { return Point.class.getName(); }
+
+        @Override
+        public JavaType typeFromId(DatabindContext ctxt, String id) {
+            ((AtomicBoolean) ctxt.getAttribute(PointResolver.class)).set(true);
+            return ctxt.constructType(Point.class);
+        }
+    }
+
     private final ObjectMapper blocking = jsonMapperBuilder()
             .enable(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES).build();
     private final String pointJson = a2q("{'shape':{'x':3}}");
@@ -47,6 +74,23 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
     }
 
     @Test
+    public void customResolverHandlesRegisteredSubtype() throws Exception {
+        AtomicBoolean called = new AtomicBoolean();
+        CustomHolder holder = blocking.readerFor(CustomHolder.class)
+                .withAttribute(PointResolver.class, called).readValue(pointJson);
+        assertTrue(called.get());
+        assertEquals(3, assertInstanceOf(Point.class, holder.shape).x);
+    }
+
+    @Test
+    public void explicitDefaultWithoutRegistrations() throws Exception {
+        DefaultHolder holder = blocking.readValue(pointJson, DefaultHolder.class);
+        assertEquals(3, assertInstanceOf(Point.class, holder.shape).x);
+        holder = blocking.readValue(a2q("{'shape':{}}"), DefaultHolder.class);
+        assertInstanceOf(Point.class, holder.shape);
+    }
+
+    @Test
     public void noRegisteredTypesStillDenied() {
         assertThrows(InvalidDefinitionException.class, () -> blocking.readValue(pointJson, ModuleHolder.class));
     }
@@ -58,6 +102,8 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
                         .denyForExactBaseType(Object.class).allowIfSubType(Point.class).build())
                 .build();
         assertThrows(InvalidDefinitionException.class, () -> mapper.readValue(pointJson, ShapeHolder.class));
+        assertThrows(InvalidDefinitionException.class, () -> mapper.readValue(pointJson, DefaultHolder.class));
+        assertThrows(InvalidDefinitionException.class, () -> mapper.readValue(pointJson, CustomHolder.class));
     }
 
     @Test
@@ -68,5 +114,25 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
                         Collections.singletonList(new NamedType(Point.class))).getTypeIdResolver();
         assertEquals(Point.class, ids.typeFromId(blocking.getDeserializationContext(), Point.class.getName()).getRawClass());
         assertThrows(InvalidTypeIdException.class, () -> ids.typeFromId(blocking.getDeserializationContext(), Circle.class.getName()));
+    }
+
+    @Test
+    public void customResolverCannotReturnAnUnregisteredType() {
+        JavaType base = blocking.constructType(Object.class);
+        JavaType unregistered = blocking.constructType(Circle.class);
+        TypeIdResolver custom = new PointResolver() {
+            @Override
+            public JavaType typeFromId(DatabindContext ctxt, String id) {
+                assertEquals(Point.class.getName(), id);
+                return unregistered;
+            }
+        };
+        TypeIdResolver ids = new StdTypeResolverBuilder().init(JsonTypeInfo.Id.DEDUCTION, custom)
+                .buildTypeDeserializer(blocking.getDeserializationConfig(), base,
+                        Collections.singletonList(new NamedType(Point.class))).getTypeIdResolver();
+        assertThrows(InvalidTypeIdException.class,
+                () -> ids.typeFromId(blocking.getDeserializationContext(), Point.class.getName()));
+        assertThrows(InvalidTypeIdException.class,
+                () -> ids.typeFromId(blocking.getDeserializationContext(), Circle.class.getName()));
     }
 }

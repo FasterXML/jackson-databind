@@ -1,6 +1,8 @@
 package com.fasterxml.jackson.databind.jsontype.impl;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -160,18 +162,29 @@ public class StdTypeResolverBuilder
             }
         }
 
-        // 27-Apr-2019, tatu: Part of [databind#2195]; must first check whether any subtypes
-        //    of basetypes might be denied or allowed
-        TypeIdResolver idRes;
-        if (_idType == JsonTypeInfo.Id.DEDUCTION && subtypes != null
-                && subtypes.stream().anyMatch(t -> t.getType() != baseType.getRawClass())
-                && useRegisteredDeductionTypes(config, baseType)) {
-            idRes = new RegisteredDeductionResolver(baseType, config, subtypes);
-        } else {
-            PolymorphicTypeValidator ptv = verifyBaseTypeValidity(config, baseType);
-            idRes = idResolver(config, baseType, ptv, subtypes, false, true);
+        if (_idType == JsonTypeInfo.Id.DEDUCTION && useRegisteredDeductionTypes(config, baseType)) {
+            List<NamedType> registered = new ArrayList<>();
+            if (subtypes != null) {
+                for (NamedType subtype : subtypes) {
+                    // The subtype collector also includes the concrete base itself.
+                    if (!baseType.hasRawClass(subtype.getType())) {
+                        registered.add(subtype);
+                    }
+                }
+            }
+            JavaType fallback = defineDefaultImpl(config, baseType);
+            boolean explicitFallback = fallback != null && fallback.hasRawClass(_defaultImpl)
+                    && !fallback.hasRawClass(baseType.getRawClass());
+            if (!registered.isEmpty() || explicitFallback) {
+                TypeIdResolver ids = new RegisteredDeductionResolver(baseType, config, registered, _customIdResolver);
+                return new AsDeductionTypeDeserializer(baseType, ids, fallback, config, registered);
+            }
         }
 
+        // 27-Apr-2019, tatu: Part of [databind#2195]; must first check whether any subtypes
+        //    of basetypes might be denied or allowed
+        PolymorphicTypeValidator ptv = verifyBaseTypeValidity(config, baseType);
+        TypeIdResolver idRes = idResolver(config, baseType, ptv, subtypes, false, true);
         JavaType defaultImpl = defineDefaultImpl(config, baseType);
 
         if(_idType == JsonTypeInfo.Id.DEDUCTION) {
@@ -200,7 +213,7 @@ public class StdTypeResolverBuilder
     }
 
     private boolean useRegisteredDeductionTypes(DeserializationConfig config, JavaType baseType) {
-        if (getClass() != StdTypeResolverBuilder.class || _customIdResolver != null
+        if (getClass() != StdTypeResolverBuilder.class
                 || !config.isEnabled(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)) {
             return false;
         }

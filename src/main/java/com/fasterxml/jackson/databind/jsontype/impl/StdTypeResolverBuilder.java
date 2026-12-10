@@ -392,7 +392,7 @@ public class StdTypeResolverBuilder
     /**
      * Helper method called to check that base type is valid regarding possible constraints
      * on basetype/subtype combinations allowed for polymorphic type handling.
-     * Currently limits are verified for class name - based methods only.
+     * Base type validation applies to class-name-based and deduction-based type resolution.
      *
      * @since 2.10
      */
@@ -400,7 +400,9 @@ public class StdTypeResolverBuilder
             JavaType baseType)
     {
         final PolymorphicTypeValidator ptv = subTypeValidator(config);
-        if (_idType == JsonTypeInfo.Id.CLASS || _idType == JsonTypeInfo.Id.MINIMAL_CLASS) {
+        // 10-Dec-2026, abdessattar23: Deduction has no explicit type id, but the
+        // declared base type must still pass validation before subtype selection.
+        if (_idType == JsonTypeInfo.Id.CLASS || _idType == JsonTypeInfo.Id.MINIMAL_CLASS || _idType == JsonTypeInfo.Id.DEDUCTION) {
             final PolymorphicTypeValidator.Validity validity = ptv.validateBaseType(config, baseType);
             // If no subtypes are legal (that is, base type itself is invalid), indicate problem
             if (validity == PolymorphicTypeValidator.Validity.DENIED) {

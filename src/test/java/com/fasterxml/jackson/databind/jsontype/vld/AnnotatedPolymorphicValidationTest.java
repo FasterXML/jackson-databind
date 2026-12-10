@@ -16,7 +16,9 @@ import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -31,6 +33,11 @@ public class AnnotatedPolymorphicValidationTest
         public Object value;
 
         protected WrappedPolymorphicUntyped() { }
+    }
+
+    static class DeductionWrapper {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
+        public Object value;
     }
 
     static class WrappedPolymorphicUntypedSer {
@@ -139,6 +146,19 @@ public class AnnotatedPolymorphicValidationTest
             verifyException(e, "all subtypes of base type");
             verifyException(e, "java.io.Serializable");
         }
+    }
+
+    @Test
+    public void testDeductionRejectsObjectBaseTypeWhenBlockingEnabled() throws IOException
+    {
+        // Use null so there is no subtype to resolve.
+        String json = a2q("{'value':null}");
+        assertNull(newJsonMapper().readValue(json, DeductionWrapper.class).value);
+
+        InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
+                () -> MAPPER.readValue(json, DeductionWrapper.class));
+        verifyException(e, "denied resolution");
+        verifyException(e, "base type `java.lang.Object`");
     }
 
     // Blocking must survive JDK serialization of the mapper (default validator

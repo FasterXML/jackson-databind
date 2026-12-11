@@ -74,44 +74,10 @@ public class OptionalWithPolymorphicTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testOptionalMapsFoo() throws Exception {
-
-		Map<String, Object> foo = new LinkedHashMap<>();
-		Map<String, Object> loop = new LinkedHashMap<>();
-		loop.put("type", "Foo");
-		loop.put("foo", 42);
-
-		foo.put("name", "foo strategy");
-		foo.put("strategy", loop);
-
-		_test(MAPPER, foo);
-    }
-
-    @Test
-    public void testOptionalMapsBar() throws Exception {
-
-		Map<String, Object> bar = new LinkedHashMap<>();
-		Map<String, Object> loop = new LinkedHashMap<>();
-		loop.put("type", "Bar");
-		loop.put("bar", true);
-
-		bar.put("name", "bar strategy");
-		bar.put("strategy", loop);
-
-		_test(MAPPER, bar);
-    }
-
-    @Test
-    public void testOptionalMapsBaz() throws Exception {
-		Map<String, Object> baz = new LinkedHashMap<>();
-		Map<String, Object> loop = new LinkedHashMap<>();
-		loop.put("type", "Baz");
-		loop.put("baz", "hello world!");
-
-		baz.put("name", "bar strategy");
-		baz.put("strategy", loop);
-
-		_test(MAPPER, baz);
+    public void testOptionalMaps() throws Exception {
+        _test(MAPPER, _strategy("foo strategy", "Foo", "foo", 42));
+        _test(MAPPER, _strategy("bar strategy", "Bar", "bar", true));
+        _test(MAPPER, _strategy("bar strategy", "Baz", "baz", "hello world!"));
     }
 
     @Test
@@ -124,6 +90,17 @@ public class OptionalWithPolymorphicTest
         Object ob = result.value.get();
         assertEquals(Integer.class, ob.getClass());
         assertEquals(Integer.valueOf(5), ob);
+    }
+
+    private Map<String, Object> _strategy(String name, String type, String prop, Object value) {
+        Map<String, Object> loop = new LinkedHashMap<>();
+        loop.put("type", type);
+        loop.put(prop, value);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("name", name);
+        result.put("strategy", loop);
+        return result;
     }
 
     private void _test(ObjectMapper m, Map<String, ?> map) throws Exception {

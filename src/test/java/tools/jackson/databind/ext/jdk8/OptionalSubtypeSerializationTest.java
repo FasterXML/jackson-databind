@@ -37,54 +37,28 @@ public class OptionalSubtypeSerializationTest extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // [databind#5616]: List<Supertype> works correctly (baseline test)
-    @Test
-    public void testListWithSubtypeProperties() throws Exception
-    {
-        Supertype object = new Supertype.Subtype();
-
-        String json = MAPPER.writerFor(new TypeReference<List<Supertype>>() {})
-                .writeValueAsString(List.of(object));
-
-        // This works: subtype property "content" is included
-        assertEquals("[{\"@type\":\"subtype\",\"content\":\"hello\"}]", json);
-    }
-
-    // [databind#5616]: Optional<Supertype> loses subtype properties
+    // [databind#5616]: Optional<Supertype> lost subtype properties
     @Test
     public void testOptionalWithSubtypeProperties() throws Exception
     {
         Supertype object = new Supertype.Subtype();
 
-        String json = MAPPER.writerFor(new TypeReference<Optional<Supertype>>() {})
-                .writeValueAsString(Optional.of(object));
+        // Optional<Supertype>: subtype property "content" must be included
+        assertEquals("{\"@type\":\"subtype\",\"content\":\"hello\"}",
+                MAPPER.writerFor(new TypeReference<Optional<Supertype>>() {})
+                    .writeValueAsString(Optional.of(object)));
 
-        // This fails: actual output is '{"@type":"subtype"}' - missing "content" property
-        assertEquals("{\"@type\":\"subtype\",\"content\":\"hello\"}", json);
-    }
+        // ... same as with List<Supertype>
+        assertEquals("[{\"@type\":\"subtype\",\"content\":\"hello\"}]",
+                MAPPER.writerFor(new TypeReference<List<Supertype>>() {})
+                    .writeValueAsString(List.of(object)));
 
-    // Additional test: direct subtype serialization works
-    @Test
-    public void testDirectSubtypeSerialization() throws Exception
-    {
-        Supertype.Subtype object = new Supertype.Subtype();
+        // ... and direct serialization
+        assertEquals("{\"@type\":\"subtype\",\"content\":\"hello\"}",
+                MAPPER.writeValueAsString(object));
 
-        String json = MAPPER.writeValueAsString(object);
-
-        // Direct serialization includes all properties
-        assertEquals("{\"@type\":\"subtype\",\"content\":\"hello\"}", json);
-    }
-
-    // Additional test: Optional without TypeReference uses runtime type
-    @Test
-    public void testOptionalWithoutTypeReference() throws Exception
-    {
-        Supertype object = new Supertype.Subtype();
-
-        // When not using TypeReference, it serializes based on actual runtime type
+        // Without TypeReference, serialized based on actual runtime type
         // which is Subtype, so @type is not needed (not serializing as Supertype)
-        String json = MAPPER.writeValueAsString(Optional.of(object));
-
-        // Serializes as Subtype directly (no @type discriminator needed)
-        assertEquals("{\"content\":\"hello\"}", json);
+        assertEquals("{\"content\":\"hello\"}", MAPPER.writeValueAsString(Optional.of(object)));
     }
 }

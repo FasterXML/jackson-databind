@@ -70,39 +70,19 @@ public class OptionalInclusionTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testSerOptNonEmpty() throws Exception
+    public void testSerOptNullWithValueInclusion() throws Exception
     {
         OptionalData data = new OptionalData();
         data.myString = null;
-        String value = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_EMPTY))
-                .build()
-                .writeValueAsString(data);
-        assertEquals("{}", value);
-    }
-
-    @Test
-    public void testSerOptNonDefault() throws Exception
-    {
-        OptionalData data = new OptionalData();
-        data.myString = null;
-        String value = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_DEFAULT))
-                .build()
-                .writeValueAsString(data);
-        assertEquals("{}", value);
-    }
-
-    @Test
-    public void testSerOptNonAbsent() throws Exception
-    {
-        OptionalData data = new OptionalData();
-        data.myString = null;
-        String value = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_ABSENT))
-                .build()
-                .writeValueAsString(data);
-        assertEquals("{}", value);
+        for (JsonInclude.Include incl : new JsonInclude.Include[] {
+                JsonInclude.Include.NON_EMPTY, JsonInclude.Include.NON_DEFAULT,
+                JsonInclude.Include.NON_ABSENT }) {
+            String value = jsonMapperBuilder()
+                    .changeDefaultPropertyInclusion(i -> i.withValueInclusion(incl))
+                    .build()
+                    .writeValueAsString(data);
+            assertEquals("{}", value, "Inclusion: "+incl);
+        }
     }
 
     @Test
@@ -117,46 +97,19 @@ public class OptionalInclusionTest
     }
 
     @Test
-    public void testSerPropInclusionAlways() throws Exception
+    public void testSerPropContentInclusion() throws Exception
     {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(incl ->
-                    JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.ALWAYS))
-                .build();
-        assertEquals("{\"myData\":true}",
-                mapper.writeValueAsString(OptionalGenericData.construct(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonNull() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder().changeDefaultPropertyInclusion(
-                    i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_NULL))
-                .build();
-        assertEquals("{\"myData\":true}",
-                mapper.writeValueAsString(OptionalGenericData.construct(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonAbsent() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_ABSENT))
-                .build();
-        assertEquals("{\"myData\":true}",
-                mapper.writeValueAsString(OptionalGenericData.construct(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonEmpty() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_EMPTY))
-                .build();
-        assertEquals("{\"myData\":true}",
-                mapper.writeValueAsString(OptionalGenericData.construct(Boolean.TRUE)));
+        for (JsonInclude.Include incl : new JsonInclude.Include[] {
+                JsonInclude.Include.ALWAYS, JsonInclude.Include.NON_NULL,
+                JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_EMPTY }) {
+            ObjectMapper mapper = jsonMapperBuilder()
+                    .changeDefaultPropertyInclusion(i ->
+                        JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, incl))
+                    .build();
+            assertEquals("{\"myData\":true}",
+                    mapper.writeValueAsString(OptionalGenericData.construct(Boolean.TRUE)),
+                    "Content inclusion: "+incl);
+        }
     }
 
     // Value inclusion of NON_EMPTY alone only excludes absent Optionals;

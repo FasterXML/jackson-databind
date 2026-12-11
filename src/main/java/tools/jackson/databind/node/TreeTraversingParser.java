@@ -356,7 +356,12 @@ public class TreeTraversingParser
 
     @Override
     public BigInteger getBigIntegerValue() throws InputCoercionException {
-        return currentNumericNode(NR_BIGINT).bigIntegerValue();
+        final JsonNode node = currentNumericNode(NR_BIGINT);
+        if (isNaN()) {
+            throw _constructInputCoercion("Non-finite value cannot be converted to `BigInteger`",
+                    currentToken(), BigInteger.class);
+        }
+        return node.asBigInteger();
     }
 
     @Override
@@ -375,37 +380,12 @@ public class TreeTraversingParser
     }
 
     @Override
-    public short getShortValue() throws InputCoercionException {
-        final NumericNode node = (NumericNode) currentNumericNode(NR_INT);
-        if (!node.canConvertToShort()) {
-            String desc = _longIntegerDesc(node.asString());
-            if (!node.canConvertToExactIntegral()) {
-                throw _constructInputCoercion("Numeric value (%s) of `%s` has fractional part; cannot convert to `short`".formatted(
-                        desc, node.getClass().getSimpleName()),
-                    node.asToken(), Integer.TYPE);
-            }
-            // otherwise assume range overflow
-            _reportOverflowShort(desc, currentToken());
-        }
-        return node.shortValue();
-    }
-
-    @Override
     public int getIntValue() throws InputCoercionException {
         final NumericNode node = (NumericNode) currentNumericNode(NR_INT);
-        if (!node.canConvertToInt()) {
-            // [databind#5309] Misleading exception message for DoubleNode to `int` value conversion
-            if (!node.canConvertToExactIntegral()) {
-                throw _constructInputCoercion("Numeric value (%s) of `%s` has fractional part; cannot convert to `int`".formatted(
-                        _longIntegerDesc(node.asString()),
-                        node.getClass().getSimpleName()
-                ),
-                        node.asToken(), Integer.TYPE);
-            }
-            // otherwise assume range overflow
+        if (!node.inIntRange()) {
             _reportOverflowInt();
         }
-        return node.intValue();
+        return node._asIntValueUnchecked();
     }
 
     @Override
@@ -433,19 +413,10 @@ public class TreeTraversingParser
     @Override
     public long getLongValue() throws InputCoercionException {
         final NumericNode node = (NumericNode) currentNumericNode(NR_LONG);
-        if (!node.canConvertToLong()) {
-            // [databind#5309] Misleading exception message for DoubleNode to `long` value conversion
-            if (!node.canConvertToExactIntegral()) {
-                throw _constructInputCoercion("Numeric value (%s) of `%s` has fractional part; cannot convert to `long`".formatted(
-                        _longIntegerDesc(node.asString()),
-                        node.getClass().getSimpleName()
-                ),
-                        node.asToken(), Long.TYPE);
-            }
-            // otherwise assume range overflow
+        if (!node.inLongRange()) {
             _reportOverflowLong();
         }
-        return node.longValue();
+        return node._asLongValueUnchecked();
     }
 
     @Override

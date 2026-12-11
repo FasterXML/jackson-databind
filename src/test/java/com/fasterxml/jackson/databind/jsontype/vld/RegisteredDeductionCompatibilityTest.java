@@ -1,26 +1,29 @@
 package com.fasterxml.jackson.databind.jsontype.vld;
 
-import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.annotation.JsonTypeIdResolver;
-import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
 import com.fasterxml.jackson.databind.exc.InvalidTypeIdException;
 import com.fasterxml.jackson.databind.jsontype.*;
-import com.fasterxml.jackson.databind.jsontype.impl.StdTypeResolverBuilder;
 import com.fasterxml.jackson.databind.jsontype.impl.TypeIdResolverBase;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+// [databind#6563]: Deduction must only resolve registered subtypes, never class names
+// from input (like "wrapper array" type ids), regardless of BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES
 public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
     static class Point { public int x; }
     static class Circle { public int radius; }
+    // Not registered as a subtype anywhere
+    public static class Unregistered { public int x; }
+
     static class ShapeHolder {
         @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
         @JsonSubTypes({@JsonSubTypes.Type(value = Point.class, name = "point"),
@@ -57,94 +60,74 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
         }
     }
 
-    private final ObjectMapper blocking = jsonMapperBuilder()
-            .enable(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES).build();
     private final String pointJson = a2q("{'shape':{'x':3}}");
+    private final String unregisteredJson = a2q("{'shape':['"+Unregistered.class.getName()+"',{'x':3}]}");
 
-    @Test
-    public void annotatedRegistrationWithBlocking() throws Exception {
-        assertEquals(3, assertInstanceOf(Point.class, blocking.readValue(pointJson, ShapeHolder.class).shape).x);
-        assertEquals(5, assertInstanceOf(Circle.class, blocking.readValue(a2q("{'shape':{'radius':5}}"), ShapeHolder.class).shape).radius);
+    private ObjectMapper mapper(boolean blockUnsafe) {
+        return jsonMapperBuilder()
+                .configure(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES, blockUnsafe)
+                .build();
     }
 
-    @Test
-    public void programmaticRegistrationWithBlocking() throws Exception {
-        blocking.registerSubtypes(new NamedType(Point.class, "point"));
-        assertEquals(3, assertInstanceOf(Point.class, blocking.readValue(pointJson, ModuleHolder.class).shape).x);
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void annotatedRegistration(boolean blockUnsafe) throws Exception {
+        ObjectMapper mapper = mapper(blockUnsafe);
+        assertEquals(3, assertInstanceOf(Point.class, mapper.readValue(pointJson, ShapeHolder.class).shape).x);
+        assertEquals(5, assertInstanceOf(Circle.class,
+                mapper.readValue(a2q("{'shape':{'radius':5}}"), ShapeHolder.class).shape).radius);
     }
 
-    @Test
-    public void customResolverHandlesRegisteredSubtype() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void programmaticRegistration(boolean blockUnsafe) throws Exception {
+        ObjectMapper mapper = mapper(blockUnsafe);
+        mapper.registerSubtypes(new NamedType(Point.class, "point"));
+        assertEquals(3, assertInstanceOf(Point.class, mapper.readValue(pointJson, ModuleHolder.class).shape).x);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void customResolverHandlesRegisteredSubtype(boolean blockUnsafe) throws Exception {
         AtomicBoolean called = new AtomicBoolean();
-        CustomHolder holder = blocking.readerFor(CustomHolder.class)
+        CustomHolder holder = mapper(blockUnsafe).readerFor(CustomHolder.class)
                 .withAttribute(PointResolver.class, called).readValue(pointJson);
         assertTrue(called.get());
         assertEquals(3, assertInstanceOf(Point.class, holder.shape).x);
     }
 
-    @Test
-    public void explicitDefaultWithoutRegistrations() throws Exception {
-        DefaultHolder holder = blocking.readValue(pointJson, DefaultHolder.class);
-        assertEquals(3, assertInstanceOf(Point.class, holder.shape).x);
-        holder = blocking.readValue(a2q("{'shape':{}}"), DefaultHolder.class);
-        assertInstanceOf(Point.class, holder.shape);
+    // Class name of a registered subtype in "wrapper array" still accepted (as before)
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void registeredClassNameFromInputAccepted(boolean blockUnsafe) throws Exception {
+        String json = a2q("{'shape':['"+Point.class.getName()+"',{'x':3}]}");
+        assertEquals(3, assertInstanceOf(Point.class,
+                mapper(blockUnsafe).readValue(json, ShapeHolder.class).shape).x);
     }
 
-    @Test
-    public void noRegisteredTypesStillDenied() {
-        assertThrows(InvalidDefinitionException.class, () -> blocking.readValue(pointJson, ModuleHolder.class));
-    }
-
-    // Base type of deduction is only validated by the validator that blocking of
-    // unsafe base types puts in place: custom validators behave as before (subtypes
-    // still validated), whether blocking is enabled or not
-    @Test
-    public void customValidatorBaseDenialNotAppliedToDeduction() throws Exception {
-        for (boolean blockUnsafe : new boolean[] { false, true }) {
-            ObjectMapper mapper = jsonMapperBuilder()
-                    .configure(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES, blockUnsafe)
-                    .polymorphicTypeValidator(BasicPolymorphicTypeValidator.builder()
-                            .denyForExactBaseType(Object.class).allowIfSubType(Point.class).build())
-                    .build();
-            assertEquals(3, assertInstanceOf(Point.class, mapper.readValue(pointJson, ShapeHolder.class).shape).x);
-            assertEquals(3, assertInstanceOf(Point.class, mapper.readValue(pointJson, DefaultHolder.class).shape).x);
-            CustomHolder custom = mapper.readerFor(CustomHolder.class)
-                    .withAttribute(PointResolver.class, new AtomicBoolean())
-                    .readValue(pointJson);
-            assertEquals(3, assertInstanceOf(Point.class, custom.shape).x);
-            // but subtypes are still validated: `Circle` not allowed
-            assertThrows(InvalidTypeIdException.class,
-                    () -> mapper.readValue(a2q("{'shape':{'radius':5}}"), ShapeHolder.class));
-        }
-    }
-
-    @Test
-    public void lookupIsLimitedToRegisteredTypes() throws Exception {
-        JavaType base = blocking.constructType(Object.class);
-        TypeIdResolver ids = new StdTypeResolverBuilder().init(JsonTypeInfo.Id.DEDUCTION, null)
-                .buildTypeDeserializer(blocking.getDeserializationConfig(), base,
-                        Collections.singletonList(new NamedType(Point.class))).getTypeIdResolver();
-        assertEquals(Point.class, ids.typeFromId(blocking.getDeserializationContext(), Point.class.getName()).getRawClass());
-        assertThrows(InvalidTypeIdException.class, () -> ids.typeFromId(blocking.getDeserializationContext(), Circle.class.getName()));
-    }
-
-    @Test
-    public void customResolverCannotReturnAnUnregisteredType() {
-        JavaType base = blocking.constructType(Object.class);
-        JavaType unregistered = blocking.constructType(Circle.class);
-        TypeIdResolver custom = new PointResolver() {
-            @Override
-            public JavaType typeFromId(DatabindContext ctxt, String id) {
-                assertEquals(Point.class.getName(), id);
-                return unregistered;
-            }
-        };
-        TypeIdResolver ids = new StdTypeResolverBuilder().init(JsonTypeInfo.Id.DEDUCTION, custom)
-                .buildTypeDeserializer(blocking.getDeserializationConfig(), base,
-                        Collections.singletonList(new NamedType(Point.class))).getTypeIdResolver();
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void unregisteredClassNameFromInputRejected(boolean blockUnsafe) {
+        ObjectMapper mapper = mapper(blockUnsafe);
+        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                () -> mapper.readValue(unregisteredJson, ShapeHolder.class));
+        assertEquals(Unregistered.class.getName(), e.getTypeId());
+        // also with no subtypes at all
         assertThrows(InvalidTypeIdException.class,
-                () -> ids.typeFromId(blocking.getDeserializationContext(), Point.class.getName()));
+                () -> mapper.readValue(unregisteredJson, ModuleHolder.class));
+        // and custom resolver is not even asked
+        AtomicBoolean called = new AtomicBoolean();
         assertThrows(InvalidTypeIdException.class,
-                () -> ids.typeFromId(blocking.getDeserializationContext(), Circle.class.getName()));
+                () -> mapper.readerFor(CustomHolder.class)
+                    .withAttribute(PointResolver.class, called).readValue(unregisteredJson));
+        assertFalse(called.get());
+    }
+
+    // With `defaultImpl`, unregistered type id is handled like any unknown id
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void unregisteredClassNameFromInputUsesDefaultImpl(boolean blockUnsafe) throws Exception {
+        assertEquals(3, assertInstanceOf(Point.class,
+                mapper(blockUnsafe).readValue(unregisteredJson, DefaultHolder.class).shape).x);
     }
 }

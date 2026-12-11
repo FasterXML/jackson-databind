@@ -1,8 +1,6 @@
 package com.fasterxml.jackson.databind.jsontype.impl;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -162,29 +160,12 @@ public class StdTypeResolverBuilder
             }
         }
 
-        if (_idType == JsonTypeInfo.Id.DEDUCTION && useRegisteredDeductionTypes(config, baseType)) {
-            List<NamedType> registered = new ArrayList<>();
-            if (subtypes != null) {
-                for (NamedType subtype : subtypes) {
-                    // The subtype collector also includes the concrete base itself.
-                    if (!baseType.hasRawClass(subtype.getType())) {
-                        registered.add(subtype);
-                    }
-                }
-            }
-            JavaType fallback = defineDefaultImpl(config, baseType);
-            boolean explicitFallback = fallback != null && fallback.hasRawClass(_defaultImpl)
-                    && !fallback.hasRawClass(baseType.getRawClass());
-            if (!registered.isEmpty() || explicitFallback) {
-                TypeIdResolver ids = new RegisteredDeductionResolver(baseType, config, registered, _customIdResolver);
-                return new AsDeductionTypeDeserializer(baseType, ids, fallback, config, registered);
-            }
-        }
-
         // 27-Apr-2019, tatu: Part of [databind#2195]; must first check whether any subtypes
         //    of basetypes might be denied or allowed
-        PolymorphicTypeValidator ptv = verifyBaseTypeValidity(config, baseType);
-        TypeIdResolver idRes = idResolver(config, baseType, ptv, subtypes, false, true);
+        final PolymorphicTypeValidator subTypeValidator = verifyBaseTypeValidity(config, baseType);
+
+        TypeIdResolver idRes = idResolver(config, baseType, subTypeValidator, subtypes, false, true);
+
         JavaType defaultImpl = defineDefaultImpl(config, baseType);
 
         if(_idType == JsonTypeInfo.Id.DEDUCTION) {
@@ -210,22 +191,6 @@ public class StdTypeResolverBuilder
                     _typeProperty, _typeIdVisible, defaultImpl);
         }
         throw new IllegalStateException("Do not know how to construct standard type serializer for inclusion type: "+_includeAs);
-    }
-
-    private boolean useRegisteredDeductionTypes(DeserializationConfig config, JavaType baseType) {
-        if (getClass() != StdTypeResolverBuilder.class
-                || !config.isEnabled(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)) {
-            return false;
-        }
-        // 10-Dec-2026, abdessattar23: An explicitly configured validator can deny
-        // the base type even when the application has registered subtypes.
-        if (!(config.without(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)
-                .getPolymorphicTypeValidator() instanceof LaissezFaireSubTypeValidator)) {
-            return false;
-        }
-        PolymorphicTypeValidator ptv = subTypeValidator(config);
-        return ptv.getClass() == DefaultBaseTypeLimitingValidator.class
-                && ptv.validateBaseType(config, baseType) == PolymorphicTypeValidator.Validity.DENIED;
     }
 
     protected JavaType defineDefaultImpl(DeserializationConfig config, JavaType baseType)
@@ -427,9 +392,7 @@ public class StdTypeResolverBuilder
     /**
      * Helper method called to check that base type is valid regarding possible constraints
      * on basetype/subtype combinations allowed for polymorphic type handling.
-     * Applies to resolution through a class-name resolver; and for deduction
-     * only if {@link MapperFeature#BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES} is enabled
-     * and the validator used is {@link DefaultBaseTypeLimitingValidator}.
+     * Currently limits are verified for class name - based methods only.
      *
      * @since 2.10
      */
@@ -437,8 +400,7 @@ public class StdTypeResolverBuilder
             JavaType baseType)
     {
         final PolymorphicTypeValidator ptv = subTypeValidator(config);
-        if (_idType == JsonTypeInfo.Id.CLASS || _idType == JsonTypeInfo.Id.MINIMAL_CLASS
-                || (_idType == JsonTypeInfo.Id.DEDUCTION && _blocksUnsafeBaseTypes(config, ptv))) {
+        if (_idType == JsonTypeInfo.Id.CLASS || _idType == JsonTypeInfo.Id.MINIMAL_CLASS) {
             final PolymorphicTypeValidator.Validity validity = ptv.validateBaseType(config, baseType);
             // If no subtypes are legal (that is, base type itself is invalid), indicate problem
             if (validity == PolymorphicTypeValidator.Validity.DENIED) {
@@ -452,15 +414,6 @@ public class StdTypeResolverBuilder
             // otherwise just return validator, is to be called for each distinct type
         }
         return ptv;
-    }
-
-    // [databind#6563]: base type validation for deduction is new in 2.18.13: only
-    //    apply it for the validator that BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES puts
-    //    in place, not for custom validators (unlike with class name ids)
-    private static boolean _blocksUnsafeBaseTypes(MapperConfig<?> config,
-            PolymorphicTypeValidator ptv) {
-        return config.isEnabled(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)
-                && (ptv instanceof DefaultBaseTypeLimitingValidator);
     }
 
     /**

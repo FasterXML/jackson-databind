@@ -23,10 +23,8 @@ Project: jackson-databind
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
  (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
-#6563: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to
-  `@JsonTypeInfo(use = Id.DEDUCTION)`
-  NOTE: deduction for an unsafe base type (like `Object`) is now limited to
-  registered subtypes (and explicit `defaultImpl`)
+#6563: Polymorphic deduction (`@JsonTypeInfo(use = Id.DEDUCTION)`) accepts class
+  names of unregistered types from input (via "wrapper array" type id)
  (fix by @abdessattar23)
 
 2.18.12 (17-Oct-2026)

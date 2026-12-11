@@ -19,6 +19,8 @@ import tools.jackson.databind.type.LogicalType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static tools.jackson.databind.convert.CoercionTestUtil.coercionMapper;
+import static tools.jackson.databind.convert.CoercionTestUtil.verifyCoerceFail;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class CoerceFloatToIntTest
@@ -27,25 +29,17 @@ public class CoerceFloatToIntTest
     private final ObjectReader READER_LEGACY_FAIL = DEFAULT_MAPPER.reader()
             .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
 
-    private final ObjectMapper MAPPER_TO_EMPTY = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.Float, CoercionAction.AsEmpty))
-        .build();
+    private final ObjectMapper MAPPER_TO_EMPTY = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.Float, CoercionAction.AsEmpty);
 
-    private final ObjectMapper MAPPER_TRY_CONVERT = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.Float, CoercionAction.TryConvert))
-        .build();
+    private final ObjectMapper MAPPER_TRY_CONVERT = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.Float, CoercionAction.TryConvert);
 
-    private final ObjectMapper MAPPER_TO_NULL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.Float, CoercionAction.AsNull))
-        .build();
+    private final ObjectMapper MAPPER_TO_NULL = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.Float, CoercionAction.AsNull);
 
-    private final ObjectMapper MAPPER_TO_FAIL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.Float, CoercionAction.Fail))
-        .build();
+    private final ObjectMapper MAPPER_TO_FAIL = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.Float, CoercionAction.Fail);
 
     /*
     /********************************************************
@@ -82,131 +76,67 @@ public class CoerceFloatToIntTest
         assertEquals(95L, biggie.longValue());
     }
 
-    // [databind#5319]
+    // [databind#5319], [databind#5340]
     @Test
-    public void testLegacyDoubleToIntCoercionJsonNodeToInteger() throws Exception
+    public void testLegacyFPToIntCoercionJsonNode() throws Exception
     {
-        final JsonNodeFactory nodeF = DEFAULT_MAPPER.getNodeFactory();
-        assertEquals(1,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Integer.class));
-        assertEquals(-2,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Integer.class));
-        assertEquals(3,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Integer.class));
-
-        assertEquals(1,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Integer.TYPE));
-        assertEquals(-2,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Integer.TYPE));
-        assertEquals(3,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Integer.TYPE));
+        _verifyFPTreeToInt(Integer.class, 1, -2, 3);
+        _verifyFPTreeToInt(Integer.TYPE, 1, -2, 3);
+        _verifyFPTreeToInt(Long.class, 1L, -2L, 3L);
+        _verifyFPTreeToInt(Long.TYPE, 1L, -2L, 3L);
+        _verifyFPTreeToInt(BigInteger.class,
+                BigInteger.valueOf(1L), BigInteger.valueOf(-2L), BigInteger.valueOf(3L));
+        _verifyFPTreeToInt(Byte.class, (byte) 1, (byte) -2, (byte) 3);
+        _verifyFPTreeToInt(Byte.TYPE, (byte) 1, (byte) -2, (byte) 3);
+        _verifyFPTreeToInt(Short.class, (short) 1, (short) -2, (short) 3);
+        _verifyFPTreeToInt(Short.TYPE, (short) 1, (short) -2, (short) 3);
     }
 
-    // [databind#5319]
-    @Test
-    public void testLegacyDoubleToIntCoercionJsonNodeToLong() throws Exception
+    // Verify coercion from `double`, `float` and `BigDecimal` nodes
+    private void _verifyFPTreeToInt(Class<?> type, Object expFromDouble,
+            Object expFromFloat, Object expFromBigDecimal) throws Exception
     {
         final JsonNodeFactory nodeF = DEFAULT_MAPPER.getNodeFactory();
-        assertEquals(1L,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Long.class));
-        assertEquals(-2L,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Long.class));
-        assertEquals(3L,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Long.class));
-
-        assertEquals(1L,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Long.TYPE));
-        assertEquals(-2L,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Long.TYPE));
-        assertEquals(3L,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Long.TYPE));
-    }
-
-    // [databind#5319]
-    @Test
-    public void testLegacyDoubleToIntCoercionJsonNodeToBigInteger() throws Exception
-    {
-        final JsonNodeFactory nodeF = DEFAULT_MAPPER.getNodeFactory();
-        assertEquals(BigInteger.valueOf(1L),
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), BigInteger.class));
-        assertEquals(BigInteger.valueOf(-2L),
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), BigInteger.class));
-        assertEquals(BigInteger.valueOf(3L),
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), BigInteger.class));
-    }
-
-    // [databind#5340]
-    @Test
-    public void testLegacyFPToIntCoercionJsonNodeToByte() throws Exception
-    {
-        final JsonNodeFactory nodeF = DEFAULT_MAPPER.getNodeFactory();
-        assertEquals((byte) 1,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Byte.class));
-        assertEquals((byte) -2,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Byte.class));
-        assertEquals((byte) 3,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Byte.class));
-
-        assertEquals((byte) 1,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Byte.TYPE));
-        assertEquals((byte) -2,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Byte.TYPE));
-        assertEquals((byte) 3,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Byte.TYPE));
-    }
-
-    // [databind#5340]
-    @Test
-    public void testLegacyFPToIntCoercionJsonNodeToShort() throws Exception
-    {
-        final JsonNodeFactory nodeF = DEFAULT_MAPPER.getNodeFactory();
-        assertEquals((short) 1,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Short.class));
-        assertEquals((short) -2,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Short.class));
-        assertEquals((short) 3,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Short.class));
-
-        assertEquals((short) 1,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), Short.TYPE));
-        assertEquals((short) -2,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), Short.TYPE));
-        assertEquals((short) 3,
-                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), Short.TYPE));
+        assertEquals(expFromDouble,
+                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(1.25), type));
+        assertEquals(expFromFloat,
+                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(-2.5f), type));
+        assertEquals(expFromBigDecimal,
+                DEFAULT_MAPPER.treeToValue(nodeF.numberNode(BigDecimal.valueOf(3.75)), type));
     }
 
     @Test
     public void testLegacyFailDoubleToInt() throws Exception
     {
-        _verifyCoerceFail(READER_LEGACY_FAIL, Integer.class, "1.5", "java.lang.Integer");
-        _verifyCoerceFail(READER_LEGACY_FAIL, Integer.TYPE, "1.5", "int");
-        _verifyCoerceFail(READER_LEGACY_FAIL, IntWrapper.class, "{\"i\":-2.25 }", "int");
-        _verifyCoerceFail(READER_LEGACY_FAIL, int[].class, "[ 2.5 ]", "to `int` value");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Integer.class, "1.5", "java.lang.Integer");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Integer.TYPE, "1.5", "int");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", IntWrapper.class, "{\"i\":-2.25 }", "int");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", int[].class, "[ 2.5 ]", "to `int` value");
     }
 
     @Test
     public void testLegacyFailDoubleToLong() throws Exception
     {
-        _verifyCoerceFail(READER_LEGACY_FAIL, Long.class, "0.5");
-        _verifyCoerceFail(READER_LEGACY_FAIL, Long.TYPE, "-2.5");
-        _verifyCoerceFail(READER_LEGACY_FAIL, LongWrapper.class, "{\"l\": 7.7 }");
-        _verifyCoerceFail(READER_LEGACY_FAIL, long[].class, "[ -1.35 ]", "to `long` value");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Long.class, "0.5");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Long.TYPE, "-2.5");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", LongWrapper.class, "{\"l\": 7.7 }");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", long[].class, "[ -1.35 ]", "to `long` value");
     }
 
     @Test
     public void testLegacyFailDoubleToOther() throws Exception
     {
-        _verifyCoerceFail(READER_LEGACY_FAIL, Byte.class, "0.5");
-        _verifyCoerceFail(READER_LEGACY_FAIL, Byte.TYPE, "-2.5");
-        _verifyCoerceFail(READER_LEGACY_FAIL, byte[].class, "[ -1.35 ]", "to `byte` value");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Byte.class, "0.5");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Byte.TYPE, "-2.5");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", byte[].class, "[ -1.35 ]", "to `byte` value");
 
-        _verifyCoerceFail(READER_LEGACY_FAIL, Short.class, "0.5");
-        _verifyCoerceFail(READER_LEGACY_FAIL, Short.TYPE, "-2.5");
-        _verifyCoerceFail(READER_LEGACY_FAIL, short[].class, "[ -1.35 ]", "to `short` value");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Short.class, "0.5");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", Short.TYPE, "-2.5");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", short[].class, "[ -1.35 ]", "to `short` value");
 
-        _verifyCoerceFail(READER_LEGACY_FAIL, BigInteger.class, "25236.256");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", BigInteger.class, "25236.256");
 
-        _verifyCoerceFail(READER_LEGACY_FAIL, AtomicLong.class, "25236.256");
+        verifyCoerceFail(READER_LEGACY_FAIL, "Floating-point", AtomicLong.class, "25236.256");
     }
 
     /*
@@ -388,60 +318,25 @@ public class CoerceFloatToIntTest
     @Test
     public void testCoerceConfigFailFromFloat() throws Exception
     {
-        _verifyCoerceFail(MAPPER_TO_FAIL, Integer.class, "1.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, Integer.TYPE, "1.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, IntWrapper.class, "{\"i\":-2.25 }", "int");
-        _verifyCoerceFail(MAPPER_TO_FAIL, int[].class, "[ 2.5 ]", "to `int` value");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Integer.class, "1.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Integer.TYPE, "1.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", IntWrapper.class, "{\"i\":-2.25 }", "int");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", int[].class, "[ 2.5 ]", "to `int` value");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Long.class, "0.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, Long.TYPE, "-2.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, LongWrapper.class, "{\"l\": 7.7 }");
-        _verifyCoerceFail(MAPPER_TO_FAIL, long[].class, "[ -1.35 ]", "to `long` value");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Long.class, "0.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Long.TYPE, "-2.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", LongWrapper.class, "{\"l\": 7.7 }");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", long[].class, "[ -1.35 ]", "to `long` value");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Short.class, "0.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, Short.TYPE, "-2.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, short[].class, "[ -1.35 ]", "to `short` value");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Short.class, "0.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Short.TYPE, "-2.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", short[].class, "[ -1.35 ]", "to `short` value");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Byte.class, "0.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, Byte.TYPE, "-2.5");
-        _verifyCoerceFail(MAPPER_TO_FAIL, byte[].class, "[ -1.35 ]", "to `byte` value");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Byte.class, "0.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", Byte.TYPE, "-2.5");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", byte[].class, "[ -1.35 ]", "to `byte` value");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, BigInteger.class, "25236.256");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Floating-point", BigInteger.class, "25236.256");
     }
 
-    /*
-    /********************************************************
-    /* Helper methods
-    /********************************************************
-     */
-
-    private void _verifyCoerceFail(ObjectMapper m, Class<?> targetType,
-            String doc) throws Exception
-    {
-        _verifyCoerceFail(m.reader(), targetType, doc, targetType.getName());
-    }
-
-    private void _verifyCoerceFail(ObjectMapper m, Class<?> targetType,
-            String doc, String targetTypeDesc) throws Exception
-    {
-        _verifyCoerceFail(m.reader(), targetType, doc, targetTypeDesc);
-    }
-
-    private void _verifyCoerceFail(ObjectReader r, Class<?> targetType,
-            String doc) throws Exception
-    {
-        _verifyCoerceFail(r, targetType, doc, targetType.getName());
-    }
-
-    private void _verifyCoerceFail(ObjectReader r, Class<?> targetType,
-            String doc, String targetTypeDesc) throws Exception
-    {
-        try {
-            r.forType(targetType).readValue(doc);
-            fail("Should not accept Float for "+targetType.getName()+" by default");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot coerce Floating-point");
-            verifyException(e, targetTypeDesc);
-        }
-    }
 }

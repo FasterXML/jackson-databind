@@ -124,7 +124,7 @@ public class ValidatePolymSubTypeTest extends DatabindTestUtil
             .build();
 
     private final ObjectMapper MAPPER_DEF_TYPING_CLASS_CHECK = jsonMapperBuilder()
-            .activateDefaultTyping(new SimpleNameBasedValidator())
+            .activateDefaultTyping(new SimpleClassBasedValidator())
             .build();
 
     // // // Mappers without Default Typing (explicit annotation needed)

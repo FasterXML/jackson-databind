@@ -92,7 +92,7 @@ public class TypedArraySerTest
     }
 
     @Test
-    public void testIntList() throws Exception
+    public void testTypedLists() throws Exception
     {
         TypedList<Integer> input = new TypedList<Integer>();
         input.add(5);
@@ -100,35 +100,27 @@ public class TypedArraySerTest
         // uses WRAPPER_ARRAY inclusion:
         assertEquals("[\""+TypedList.class.getName()+"\",[5,13]]",
                 MAPPER.writeValueAsString(input));
-    }
 
-    // Similar to above, but this time let's request adding type info
-    // as property. That would not work (since there's no JSON Object to
-    // add property in), so it should revert to method used with
-    // ARRAY_WRAPPER method.
-    @Test
-    public void testStringListAsProp() throws Exception
-    {
-        TypedListAsProp<String> input = new TypedListAsProp<String>();
-        input.add("a");
-        input.add("b");
+        // Similar to above, but this time let's request adding type info
+        // as property. That would not work (since there's no JSON Object to
+        // add property in), so it should revert to method used with
+        // ARRAY_WRAPPER method.
+        TypedListAsProp<String> propInput = new TypedListAsProp<String>();
+        propInput.add("a");
+        propInput.add("b");
         assertEquals("[\""+TypedListAsProp.class.getName()+"\",[\"a\",\"b\"]]",
-                MAPPER.writeValueAsString(input));
-    }
+                MAPPER.writeValueAsString(propInput));
 
-    @Test
-    public void testStringListAsObjectWrapper() throws Exception
-    {
-        TypedListAsWrapper<Boolean> input = new TypedListAsWrapper<>();
-        input.add(true);
-        input.add(null);
-        input.add(false);
+        TypedListAsWrapper<Boolean> wrapperInput = new TypedListAsWrapper<>();
+        wrapperInput.add(true);
+        wrapperInput.add(null);
+        wrapperInput.add(false);
         // Can wrap in JSON Object for wrapped style... also, will use
         // non-qualified class name as type name, since there are no
         // annotations
         String expName = "TypedArraySerTest$TypedListAsWrapper";
         assertEquals("{\""+expName+"\":[true,null,false]}",
-                MAPPER.writeValueAsString(input));
+                MAPPER.writeValueAsString(wrapperInput));
     }
 
     /*

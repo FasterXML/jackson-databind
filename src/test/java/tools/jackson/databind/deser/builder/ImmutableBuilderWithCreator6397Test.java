@@ -120,57 +120,37 @@ class ImmutableBuilderWithCreator6397Test extends DatabindTestUtil
         assertEquals(new Value(5, 6, 7, 8), MAPPER.readValue("""
                 {"a":5,"b":6,"c":7,"d":8}
                 """, Value.class));
-    }
-
-    // Creator property completes as last property, right before END_OBJECT
-    @Test
-    void retainsBufferedObjectBuilderPropertiesCreatorLast()
-    {
+        // Creator property completes as last property, right before END_OBJECT
         assertEquals(new Value(5, 6, 7, 8), MAPPER.readValue("""
                 {"a":5,"b":6,"d":8,"c":7}
                 """, Value.class));
-    }
-
-    // Creator property missing: build happens at END_OBJECT
-    @Test
-    void retainsBufferedObjectBuilderPropertiesCreatorMissing()
-    {
+        // Creator property missing: build happens at END_OBJECT
         assertEquals(new Value(5, 6, 0, 8), MAPPER.readValue("""
                 {"a":5,"b":6,"d":8}
                 """, Value.class));
     }
 
-    // Creator property completes mid-array
     @Test
     void retainsBufferedArrayBuilderProperties()
     {
+        // Creator property completes mid-array
         assertEquals(new Value(5, 6, 7, 8), ARRAY_MAPPER.readValue("""
                 [5,6,7,8]
                 """, Value.class));
-    }
-
-    // Creator property missing: build happens at END_ARRAY
-    @Test
-    void retainsBufferedArrayBuilderPropertiesCreatorMissing()
-    {
+        // Creator property missing: build happens at END_ARRAY
         assertEquals(new Value(5, 6, 0, 0), ARRAY_MAPPER.readValue("""
                 [5,6]
                 """, Value.class));
     }
 
-    // With unwrapped property: creator property completes mid-object
     @Test
     void retainsBufferedUnwrappedBuilderProperties()
     {
+        // With unwrapped property: creator property completes mid-object
         assertEquals(new UnwrappedValue(5, 7, 3), MAPPER.readValue("""
                 {"a":5,"p.x":3,"c":7}
                 """, UnwrappedValue.class));
-    }
-
-    // With unwrapped property: creator property missing, build at END_OBJECT
-    @Test
-    void retainsBufferedUnwrappedBuilderPropertiesCreatorMissing()
-    {
+        // With unwrapped property: creator property missing, build at END_OBJECT
         assertEquals(new UnwrappedValue(5, 0, 3), MAPPER.readValue("""
                 {"a":5,"p.x":3}
                 """, UnwrappedValue.class));

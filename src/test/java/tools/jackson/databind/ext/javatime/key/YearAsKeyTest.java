@@ -40,17 +40,12 @@ public class YearAsKeyTest extends DateTimeTestBase
     }
 
     @Test
-    public void deserializeYearKey_notANumber() throws Exception {
-        assertThrows(InvalidFormatException.class, () -> {
-            READER.readValue(mapAsString("10000BC", "test"));
-        });
-    }
-
-    @Test
-    public void deserializeYearKey_notAYear() throws Exception {
-        assertThrows(InvalidFormatException.class, () -> {
-            READER.readValue(mapAsString(Integer.toString(Year.MAX_VALUE+1), "test"));
-        });
+    public void deserializeYearKey_invalid() throws Exception {
+        // not a number, not a valid year
+        for (String key : new String[] { "10000BC", Integer.toString(Year.MAX_VALUE+1) }) {
+            assertThrows(InvalidFormatException.class,
+                    () -> READER.readValue(mapAsString(key, "test")), key);
+        }
     }
 
     @Test

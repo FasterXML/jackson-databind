@@ -3,6 +3,7 @@ package tools.jackson.databind.deser.validate;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.core.json.JsonReadFeature;
@@ -84,38 +85,16 @@ public class FullStreamReadTest extends DatabindTestUtil
         _verifyCollection(strict.readValue(JSON_OK_ARRAY, List.class));
 
         // but if real content exists, will fail
-        try {
-            strict.readTree(JSON_FAIL_ARRAY);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.START_ARRAY`)");
-            verifyException(e, "value (bound as `tools.jackson.databind.JsonNode`)");
-        }
+        _verifyTrailing(() -> strict.readTree(JSON_FAIL_ARRAY),
+                "START_ARRAY", "tools.jackson.databind.JsonNode");
 
-        try {
-            strict.readValue(JSON_FAIL_ARRAY, List.class);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.START_ARRAY`)");
-            verifyException(e, "value (bound as `java.util.List`)");
-        }
+        _verifyTrailing(() -> strict.readValue(JSON_FAIL_ARRAY, List.class),
+                "START_ARRAY", "java.util.List");
 
         // others fail conditionally: will fail on comments unless enabled
 
-        try {
-            strict.readValue(JSON_OK_ARRAY_WITH_COMMENT, List.class);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
-        try {
-            strict.readTree(JSON_OK_ARRAY_WITH_COMMENT);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
+        _verifyComment(() -> strict.readValue(JSON_OK_ARRAY_WITH_COMMENT, List.class));
+        _verifyComment(() -> strict.readTree(JSON_OK_ARRAY_WITH_COMMENT));
         ObjectReader strictWithComments = strict.reader()
                 .with(JsonReadFeature.ALLOW_JAVA_COMMENTS);
         _verifyArray(strictWithComments.readTree(JSON_OK_ARRAY_WITH_COMMENT));
@@ -132,38 +111,16 @@ public class FullStreamReadTest extends DatabindTestUtil
         assertTrue(n.isNull());
 
         // but if real content exists, will fail
-        try {
-            STRICT_MAPPER.readTree(JSON_FAIL_NULL);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.VALUE_FALSE`)");
-            verifyException(e, "value (bound as `tools.jackson.databind.JsonNode`)");
-        }
+        _verifyTrailing(() -> STRICT_MAPPER.readTree(JSON_FAIL_NULL),
+                "VALUE_FALSE", "tools.jackson.databind.JsonNode");
 
-        try {
-            STRICT_MAPPER.readValue(JSON_FAIL_NULL, List.class);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.VALUE_FALSE`)");
-            verifyException(e, "value (bound as `java.util.List`)");
-        }
+        _verifyTrailing(() -> STRICT_MAPPER.readValue(JSON_FAIL_NULL, List.class),
+                "VALUE_FALSE", "java.util.List");
 
         // others fail conditionally: will fail on comments unless enabled
 
-        try {
-            STRICT_MAPPER.readValue(JSON_OK_NULL_WITH_COMMENT, Object.class);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
-        try {
-            STRICT_MAPPER.readTree(JSON_OK_NULL_WITH_COMMENT);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
+        _verifyComment(() -> STRICT_MAPPER.readValue(JSON_OK_NULL_WITH_COMMENT, Object.class));
+        _verifyComment(() -> STRICT_MAPPER.readTree(JSON_OK_NULL_WITH_COMMENT));
 
         ObjectReader strictWithComments = STRICT_R
                 .with(JsonReadFeature.ALLOW_JAVA_COMMENTS);
@@ -199,47 +156,19 @@ public class FullStreamReadTest extends DatabindTestUtil
         _verifyCollection((List<?>)strictRForList.readValue(JSON_OK_ARRAY));
 
         // Will fail hard if there is a trailing token
-        try {
-            strictRForList.readValue(JSON_FAIL_ARRAY);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.START_ARRAY`)");
-            verifyException(e, "value (bound as `java.util.List`)");
-        }
-        try {
-            STRICT_R.readTree(JSON_FAIL_ARRAY);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.START_ARRAY`)");
-            verifyException(e, "value (bound as `tools.jackson.databind.JsonNode`)");
-        }
+        _verifyTrailing(() -> strictRForList.readValue(JSON_FAIL_ARRAY),
+                "START_ARRAY", "java.util.List");
+        _verifyTrailing(() -> STRICT_R.readTree(JSON_FAIL_ARRAY),
+                "START_ARRAY", "tools.jackson.databind.JsonNode");
 
         // ... also verify that same happens with "value to update"
-        try {
-            STRICT_R.withValueToUpdate(new ArrayList<Object>())
-                .readValue(JSON_FAIL_ARRAY);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.START_ARRAY`)");
-            verifyException(e, "value (bound as `java.util.ArrayList`)");
-        }
+        _verifyTrailing(() -> STRICT_R.withValueToUpdate(new ArrayList<Object>()).readValue(JSON_FAIL_ARRAY),
+                "START_ARRAY", "java.util.ArrayList");
 
         // others conditionally: will fail on comments unless enabled
 
-        try {
-            strictRForList.readValue(JSON_OK_ARRAY_WITH_COMMENT);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
-        try {
-            STRICT_R.readTree(JSON_OK_ARRAY_WITH_COMMENT);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
+        _verifyComment(() -> strictRForList.readValue(JSON_OK_ARRAY_WITH_COMMENT));
+        _verifyComment(() -> STRICT_R.readTree(JSON_OK_ARRAY_WITH_COMMENT));
 
         // but works if comments enabled etc
 
@@ -257,38 +186,16 @@ public class FullStreamReadTest extends DatabindTestUtil
         assertTrue(n.isNull());
 
         // Will fail hard if there is a trailing token
-        try {
-            strictRForList.readValue(JSON_FAIL_NULL);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.VALUE_FALSE`)");
-            verifyException(e, "value (bound as `java.util.List`)");
-        }
+        _verifyTrailing(() -> strictRForList.readValue(JSON_FAIL_NULL),
+                "VALUE_FALSE", "java.util.List");
 
-        try {
-            STRICT_R.readTree(JSON_FAIL_NULL);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.VALUE_FALSE`)");
-            verifyException(e, "value (bound as `tools.jackson.databind.JsonNode`)");
-        }
+        _verifyTrailing(() -> STRICT_R.readTree(JSON_FAIL_NULL),
+                "VALUE_FALSE", "tools.jackson.databind.JsonNode");
 
         // others conditionally: will fail on comments unless enabled
 
-        try {
-            strictRForList.readValue(JSON_OK_NULL_WITH_COMMENT);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
-        try {
-            STRICT_R.readTree(JSON_OK_NULL_WITH_COMMENT);
-            fail("Should not have passed");
-        } catch (StreamReadException e) {
-            verifyException(e, "Unexpected character");
-            verifyException(e, "maybe a (non-standard) comment");
-        }
+        _verifyComment(() -> strictRForList.readValue(JSON_OK_NULL_WITH_COMMENT));
+        _verifyComment(() -> STRICT_R.readTree(JSON_OK_NULL_WITH_COMMENT));
 
         // but works if comments enabled etc
 
@@ -300,17 +207,24 @@ public class FullStreamReadTest extends DatabindTestUtil
     @Test
     public void testReaderFailOnTrailingWithUpdateValue()
     {
-        ObjectReader r = STRICT_R.withValueToUpdate(new HashMap<String,Object>());
-        try {
-            r.readTree("{ } false");
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Trailing token (`JsonToken.VALUE_FALSE`)");
-            verifyException(e, "value (bound as `java.util.HashMap`)");
-        }
-
+        _verifyTrailing(() -> STRICT_R.withValueToUpdate(new HashMap<String,Object>()).readTree("{ } false"),
+                "VALUE_FALSE", "java.util.HashMap");
     }
-    
+
+    private void _verifyTrailing(Executable call, String token, String boundAs)
+    {
+        MismatchedInputException e = assertThrows(MismatchedInputException.class, call);
+        verifyException(e, "Trailing token (`JsonToken."+token+"`)");
+        verifyException(e, "value (bound as `"+boundAs+"`)");
+    }
+
+    private void _verifyComment(Executable call)
+    {
+        StreamReadException e = assertThrows(StreamReadException.class, call);
+        verifyException(e, "Unexpected character");
+        verifyException(e, "maybe a (non-standard) comment");
+    }
+
     private void _verifyArray(JsonNode n)
     {
         assertTrue(n.isArray());

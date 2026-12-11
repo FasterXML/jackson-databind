@@ -534,7 +534,7 @@ public class POJOAsArrayTest extends DatabindTestUtil
      * Test that verifies that property annotation works
      */
     @Test
-    public void testReadSimplePropertyValue() throws Exception
+    public void testSimplePropertyValue() throws Exception
     {
         String json = "{\"value\":[true,\"Foobar\",42,13]}";
         PojoAsArrayWrapper p = MAPPER.readValue(json, PojoAsArrayWrapper.class);
@@ -543,13 +543,18 @@ public class POJOAsArrayTest extends DatabindTestUtil
         assertEquals("Foobar", p.value.name);
         assertEquals(42, p.value.x);
         assertEquals(13, p.value.y);
+
+        // Test that verifies that property annotation works
+        String json2 = MAPPER.writeValueAsString(new PojoAsArrayWrapper("Foobar", 42, 13, true));
+        // will have wrapper POJO, then POJO-as-array..
+        assertEquals("{\"value\":[true,\"Foobar\",42,13]}", json2);
     }
 
     /**
      * Test that verifies that Class annotation works
      */
     @Test
-    public void testReadSimpleRootValue() throws Exception
+    public void testSimpleRootValue() throws Exception
     {
         String json = "[false,\"Bubba\",1,2]";
         FlatPojo p = MAPPER.readValue(json, FlatPojo.class);
@@ -557,28 +562,11 @@ public class POJOAsArrayTest extends DatabindTestUtil
         assertEquals("Bubba", p.name);
         assertEquals(1, p.x);
         assertEquals(2, p.y);
-    }
 
-    /**
-     * Test that verifies that property annotation works
-     */
-    @Test
-    public void testWriteSimplePropertyValue() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new PojoAsArrayWrapper("Foobar", 42, 13, true));
+        // Test that verifies that Class annotation works
+        String json2 = MAPPER.writeValueAsString(new FlatPojo("Bubba", 1, 2, false));
         // will have wrapper POJO, then POJO-as-array..
-        assertEquals("{\"value\":[true,\"Foobar\",42,13]}", json);
-    }
-
-    /**
-     * Test that verifies that Class annotation works
-     */
-    @Test
-    public void testWriteSimpleRootValue() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new FlatPojo("Bubba", 1, 2, false));
-        // will have wrapper POJO, then POJO-as-array..
-        assertEquals("[false,\"Bubba\",1,2]", json);
+        assertEquals("[false,\"Bubba\",1,2]", json2);
     }
 
     // [Issue#223]
@@ -752,7 +740,7 @@ public class POJOAsArrayTest extends DatabindTestUtil
     }
 
     @Test
-    public void testWithCreatorsOrdered() throws Exception
+    public void testWithCreatorsOrderedAndShuffled() throws Exception
     {
         CreatorAsArray input = new CreatorAsArray(3, 4);
         input.a = 1;
@@ -768,26 +756,22 @@ public class POJOAsArrayTest extends DatabindTestUtil
         assertEquals(2, output.b);
         assertEquals(3, output.x);
         assertEquals(4, output.y);
-    }
 
-    // Same as above, but ordering of properties different...
-    @Test
-    public void testWithCreatorsShuffled() throws Exception
-    {
-        CreatorAsArrayShuffled input = new CreatorAsArrayShuffled(3, 4);
-        input.a = 1;
-        input.b = 2;
+        // Same as above, but ordering of properties different...
+        CreatorAsArrayShuffled input2 = new CreatorAsArrayShuffled(3, 4);
+        input2.a = 1;
+        input2.b = 2;
 
         // note: explicit ordering overrides implicit creators-first ordering:
-        String json = MAPPER_WITH_VIEWS.writeValueAsString(input);
-        assertEquals("[1,2,3,4]", json);
+        String json2 = MAPPER_WITH_VIEWS.writeValueAsString(input2);
+        assertEquals("[1,2,3,4]", json2);
 
         // and should get back in proper order, too
-        CreatorAsArrayShuffled output = MAPPER_WITH_VIEWS.readValue(json, CreatorAsArrayShuffled.class);
-        assertEquals(1, output.a);
-        assertEquals(2, output.b);
-        assertEquals(3, output.x);
-        assertEquals(4, output.y);
+        CreatorAsArrayShuffled output2 = MAPPER_WITH_VIEWS.readValue(json2, CreatorAsArrayShuffled.class);
+        assertEquals(1, output2.a);
+        assertEquals(2, output2.b);
+        assertEquals(3, output2.x);
+        assertEquals(4, output2.y);
     }
 
     /*
@@ -887,23 +871,20 @@ public class POJOAsArrayTest extends DatabindTestUtil
 
     // [databind#4961]
     @Test
-    public void testSerializeArrayWithAnyGetterWithWrapper() throws Exception {
+    public void testSerializeArrayWithAnyGetter() throws Exception {
         WrapperForAnyGetter wrapper = new WrapperForAnyGetter();
         wrapper.value = new BeanWithAnyGetter();
 
         String json = MAPPER.writeValueAsString(wrapper);
 
         assertEquals(a2q("{\"value\":[\"first\",\"second\",\"forth\",{\"third_A\":\"third_A\",\"third_B\":\"third_B\"}]}"), json);
-    }
 
-    // [databind#4961]
-    @Test
-    public void testSerializeArrayWithAnyGetterAsRoot() throws Exception {
+        // [databind#4961]
         BeanWithAnyGetter bean = new BeanWithAnyGetter();
 
-        String json = MAPPER.writeValueAsString(bean);
+        String json2 = MAPPER.writeValueAsString(bean);
 
-        assertEquals(a2q("[\"first\",\"second\",\"forth\",{\"third_A\":\"third_A\",\"third_B\":\"third_B\"}]"), json);
+        assertEquals(a2q("[\"first\",\"second\",\"forth\",{\"third_A\":\"third_A\",\"third_B\":\"third_B\"}]"), json2);
     }
 
     // [databind#646]
@@ -950,7 +931,7 @@ public class POJOAsArrayTest extends DatabindTestUtil
     }
 
     @Test
-    public void testBuilderUnknownExtraProp() throws Exception
+    public void testBuilderAndCreatorUnknownExtraProp() throws Exception
     {
         String json = "[1, 2, 3, 4]";
         try {
@@ -970,55 +951,48 @@ public class POJOAsArrayTest extends DatabindTestUtil
         // note: +1 for both so
         assertEquals(v._x, 2);
         assertEquals(v._y, 3);
-    }
 
-    // [databind#6043]: creator-based (e.g. record) POJOs-as-Array must also honor
-    // FAIL_ON_UNKNOWN_PROPERTIES when the JSON Array has more elements than properties
-    @Test
-    public void testCreatorUnknownExtraProp() throws Exception
-    {
-        String json = "[1, 2, 3, 4]";
+        // [databind#6043]: creator-based (e.g. record) POJOs-as-Array must also honor
+        // FAIL_ON_UNKNOWN_PROPERTIES when the JSON Array has more elements than properties
+        String json2 = "[1, 2, 3, 4]";
         try {
             MAPPER.readerFor(XYZParams.class)
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                    .readValue(json);
+                    .readValue(json2);
             fail("should not pass with extra element");
         } catch (MismatchedInputException e) {
             verifyException(e, "Unexpected JSON value(s)");
         }
 
         // but actually fine if skip-unknown set
-        XYZParams v = MAPPER.readerFor(XYZParams.class)
+        XYZParams v2 = MAPPER.readerFor(XYZParams.class)
                 .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .readValue(json);
-        assertNotNull(v);
-        assertEquals(1, v.x());
-        assertEquals(2, v.y());
-        assertEquals(3, v.z());
-    }
+                .readValue(json2);
+        assertNotNull(v2);
+        assertEquals(1, v2.x());
+        assertEquals(2, v2.y());
+        assertEquals(3, v2.z());
 
-    // [databind#6043]: builder-based POJOs-as-Array using a property-based creator
-    // must honor FAIL_ON_UNKNOWN_PROPERTIES too, matching the non-builder sibling
-    @Test
-    public void testBuilderCreatorUnknownExtraProp() throws Exception
-    {
-        String json = "[1, 2, 3, 4]";
+        // [databind#6043]: builder-based POJOs-as-Array using a property-based creator
+        // must honor FAIL_ON_UNKNOWN_PROPERTIES too, matching the non-builder sibling
+        String json3 = "[1, 2, 3, 4]";
         try {
             MAPPER.readerFor(CreatorValue.class)
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                    .readValue(json);
+                    .readValue(json3);
             fail("should not pass with extra element");
         } catch (MismatchedInputException e) {
             verifyException(e, "Unexpected JSON value(s)");
         }
 
         // but actually fine if skip-unknown set
-        CreatorValue v = MAPPER.readerFor(CreatorValue.class)
+        CreatorValue v3 = MAPPER.readerFor(CreatorValue.class)
                 .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .readValue(json);
-        assertNotNull(v);
-        assertEquals(1, v.a);
-        assertEquals(2, v.b);
-        assertEquals(3, v.c);
+                .readValue(json3);
+        assertNotNull(v3);
+        assertEquals(1, v3.a);
+        assertEquals(2, v3.b);
+        assertEquals(3, v3.c);
     }
+
 }

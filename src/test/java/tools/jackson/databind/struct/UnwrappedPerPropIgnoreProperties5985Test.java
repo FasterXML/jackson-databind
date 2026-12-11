@@ -65,7 +65,7 @@ public class UnwrappedPerPropIgnoreProperties5985Test extends DatabindTestUtil
 
     // (1) Per-property @JsonIgnoreProperties on @JsonUnwrapped — deserialization.
     @Test
-    public void ignorePropertiesPerPropOnUnwrapped_deser() throws Exception
+    public void perPropOnUnwrapped_deser() throws Exception
     {
         OuterIgnore r = MAPPER.readValue(
                 a2q("{'admin':'INJECTED','name':'alice'}"), OuterIgnore.class);
@@ -73,18 +73,14 @@ public class UnwrappedPerPropIgnoreProperties5985Test extends DatabindTestUtil
         assertNull(r.inner.admin,
                 "@JsonIgnoreProperties({'admin'}) on @JsonUnwrapped field"
                 + " did not filter inner; admin=" + r.inner.admin);
-    }
 
-    // (2) Per-property @JsonIncludeProperties on @JsonUnwrapped — deserialization.
-    @Test
-    public void includePropertiesPerPropOnUnwrapped_deser() throws Exception
-    {
-        OuterInclude r = MAPPER.readValue(
+        // (2) Per-property @JsonIncludeProperties on @JsonUnwrapped — deserialization.
+        OuterInclude r2 = MAPPER.readValue(
                 a2q("{'admin':'INJECTED','name':'alice'}"), OuterInclude.class);
-        assertEquals("alice", r.inner.name);
-        assertNull(r.inner.admin,
+        assertEquals("alice", r2.inner.name);
+        assertNull(r2.inner.admin,
                 "@JsonIncludeProperties({'name'}) on @JsonUnwrapped field"
-                + " did not restrict inner; admin=" + r.inner.admin);
+                + " did not restrict inner; admin=" + r2.inner.admin);
     }
 
     // (3) Per-property @JsonIgnoreProperties must also block the inner
@@ -103,7 +99,7 @@ public class UnwrappedPerPropIgnoreProperties5985Test extends DatabindTestUtil
 
     // (4) Per-property @JsonIgnoreProperties on @JsonUnwrapped — serialization.
     @Test
-    public void ignorePropertiesPerPropOnUnwrapped_ser() throws Exception
+    public void perPropOnUnwrapped_ser() throws Exception
     {
         OuterIgnore o = new OuterIgnore();
         o.inner.admin = "secret";
@@ -112,18 +108,15 @@ public class UnwrappedPerPropIgnoreProperties5985Test extends DatabindTestUtil
         assertEquals(a2q("{'name':'alice'}"), json,
                 "@JsonIgnoreProperties({'admin'}) on @JsonUnwrapped field"
                 + " did not drop 'admin' from output: " + json);
+
+        // (5) Per-property @JsonIncludeProperties on @JsonUnwrapped — serialization.
+        OuterInclude o2 = new OuterInclude();
+        o2.inner.admin = "secret";
+        o2.inner.name = "alice";
+        String json2 = MAPPER.writeValueAsString(o2);
+        assertEquals(a2q("{'name':'alice'}"), json2,
+                "@JsonIncludeProperties({'name'}) on @JsonUnwrapped field"
+                + " did not restrict output: " + json2);
     }
 
-    // (5) Per-property @JsonIncludeProperties on @JsonUnwrapped — serialization.
-    @Test
-    public void includePropertiesPerPropOnUnwrapped_ser() throws Exception
-    {
-        OuterInclude o = new OuterInclude();
-        o.inner.admin = "secret";
-        o.inner.name = "alice";
-        String json = MAPPER.writeValueAsString(o);
-        assertEquals(a2q("{'name':'alice'}"), json,
-                "@JsonIncludeProperties({'name'}) on @JsonUnwrapped field"
-                + " did not restrict output: " + json);
-    }
 }

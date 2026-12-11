@@ -215,7 +215,7 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
             .build();
 
     @Test
-    void fieldWithPrefix() throws Exception
+    void field() throws Exception
     {
         assertEquals("b", CI_MAPPER.readValue("""
                 {"INNER-MYNAME":"b"}""", Outer.class).inner.myName);
@@ -223,11 +223,7 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
                 {"inner-MYNAME":"b"}""", Outer.class).inner.myName);
         assertEquals("b", CI_MAPPER.readValue("""
                 {"inner-myName":"b"}""", Outer.class).inner.myName);
-    }
 
-    @Test
-    void fieldWithoutPrefix() throws Exception
-    {
         assertEquals("b", CI_MAPPER.readValue("""
                 {"MYNAME":"b"}""", OuterNoPrefix.class).inner.myName);
         assertEquals("b", CI_MAPPER.readValue("""
@@ -235,17 +231,13 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
     }
 
     @Test
-    void creatorWithPrefix() throws Exception
+    void creator() throws Exception
     {
         assertEquals("b", CI_MAPPER.readValue("""
                 {"INNER-MYNAME":"b"}""", CreatorOuter.class).inner.myName);
         assertEquals("b", CI_MAPPER.readValue("""
                 {"inner-myName":"b"}""", CreatorOuter.class).inner.myName);
-    }
 
-    @Test
-    void creatorWithoutPrefix() throws Exception
-    {
         assertEquals("b", CI_MAPPER.readValue("""
                 {"MYNAME":"b"}""", CreatorOuterNoPrefix.class).inner.myName);
     }
@@ -311,17 +303,13 @@ public class UnwrappedCaseInsensitive6247Test extends DatabindTestUtil
 
     // Case-insensitive type unwrapped via case-sensitive one
     @Test
-    void nestedCaseInsensitiveInCaseSensitive() throws Exception
+    void nestedMixedCaseSensitivity() throws Exception
     {
         assertEquals("t", STRICT_MAPPER.readValue("""
                 {"TITLE":"t"}""", OuterOfCSMiddle.class).middle.ci.title);
-    }
 
-    // Case-sensitive type unwrapped via case-insensitive one: only names of
-    // the case-insensitive one are matched regardless of case
-    @Test
-    void nestedCaseSensitiveInCaseInsensitive() throws Exception
-    {
+        // Case-sensitive type unwrapped via case-insensitive one: only names of
+        // the case-insensitive one are matched regardless of case
         OuterOfCIMiddle result = STRICT_MAPPER.readValue("""
                 {"LABEL":"l","FOO":"x","foo":"f"}""", OuterOfCIMiddle.class);
         assertEquals("l", result.middle.label);

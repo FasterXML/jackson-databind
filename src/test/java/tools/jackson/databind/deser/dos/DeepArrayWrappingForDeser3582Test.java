@@ -6,8 +6,9 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import static tools.jackson.databind.deser.dos.DeepNestingTestUtil.nestedDoc;
 import static tools.jackson.databind.testutil.DatabindTestUtil.jsonMapperBuilder;
 import static tools.jackson.databind.testutil.DatabindTestUtil.verifyException;
 
@@ -23,33 +24,11 @@ public class DeepArrayWrappingForDeser3582Test
     @Test
     public void testArrayWrapping() throws Exception
     {
-        final String doc = _nestedDoc(TOO_DEEP_NESTING, "[ ", "] ", "{}");
-        try {
-            MAPPER.readValue(doc, DatabindTestUtil.Point.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize");
-            verifyException(e, "nested Array");
-            verifyException(e, "only single");
-        }
+        final String doc = nestedDoc(TOO_DEEP_NESTING, "[ ", "] ", "{}");
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue(doc, DatabindTestUtil.Point.class));
+        verifyException(e, "Cannot deserialize");
+        verifyException(e, "nested Array");
+        verifyException(e, "only single");
     }
-
-    private String _nestedDoc(int nesting, String open, String close, String content) {
-        StringBuilder sb = new StringBuilder(nesting * (open.length() + close.length()));
-        for (int i = 0; i < nesting; ++i) {
-            sb.append(open);
-            if ((i & 31) == 0) {
-                sb.append("\n");
-            }
-        }
-        sb.append("\n").append(content).append("\n");
-        for (int i = 0; i < nesting; ++i) {
-            sb.append(close);
-            if ((i & 31) == 0) {
-                sb.append("\n");
-            }
-        }
-        return sb.toString();
-    }
-
 }

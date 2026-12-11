@@ -34,139 +34,63 @@ public class OffsetTimeSerTest extends DateTimeTestBase
     private final ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerializationAsTimestamp01() throws Exception
+    public void testSerializationAsTimestamp() throws Exception
     {
-        OffsetTime time = OffsetTime.of(15, 43, 0, 0, ZoneOffset.of("+0300"));
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(time);
-        assertEquals("[15,43,\"+03:00\"]", value);
-    }
+        final ObjectWriter w = MAPPER.writer().with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        final ObjectWriter nanos = w.with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        final ObjectWriter millis = w.without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
 
-    @Test
-    public void testSerializationAsTimestamp02() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(9, 22, 57, 0, ZoneOffset.of("-0630"));
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(time);
-        assertEquals("[9,22,57,\"-06:30\"]", value);
-    }
+        assertEquals("[15,43,\"+03:00\"]",
+                w.writeValueAsString(OffsetTime.of(15, 43, 0, 0, ZoneOffset.of("+0300"))));
+        assertEquals("[9,22,57,\"-06:30\"]",
+                w.writeValueAsString(OffsetTime.of(9, 22, 57, 0, ZoneOffset.of("-0630"))));
 
-    @Test
-    public void testSerializationAsTimestamp03Nanoseconds() throws Exception
-    {
         OffsetTime time = OffsetTime.of(9, 22, 0, 57, ZoneOffset.of("-0630"));
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[9,22,0,57,\"-06:30\"]", value);
+        assertEquals("[9,22,0,57,\"-06:30\"]", nanos.writeValueAsString(time));
+        assertEquals("[9,22,0,0,\"-06:30\"]", millis.writeValueAsString(time));
+
+        assertEquals("[22,31,5,829837,\"+11:00\"]",
+                nanos.writeValueAsString(OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"))));
+        assertEquals("[22,31,5,422,\"+11:00\"]",
+                millis.writeValueAsString(OffsetTime.of(22, 31, 5, 422829837, ZoneOffset.of("+1100"))));
     }
 
     @Test
-    public void testSerializationAsTimestamp03Milliseconds() throws Exception
+    public void testSerializationAsString() throws Exception
     {
-        OffsetTime time = OffsetTime.of(9, 22, 0, 57, ZoneOffset.of("-0630"));
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[9,22,0,0,\"-06:30\"]", value);
+        final ObjectWriter w = MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        for (OffsetTime time : new OffsetTime[] {
+                OffsetTime.of(15, 43, 0, 0, ZoneOffset.of("+0300")),
+                OffsetTime.of(9, 22, 57, 0, ZoneOffset.of("-0630")),
+                OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100")) }) {
+            assertEquals(q(time.toString()), w.writeValueAsString(time));
+        }
     }
 
     @Test
-    public void testSerializationAsTimestamp04Nanoseconds() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
+        final String prefix = "[\"" + OffsetTime.class.getName() + "\",";
         OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[22,31,5,829837,\"+11:00\"]", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp04Milliseconds() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 422829837, ZoneOffset.of("+1100"));
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[22,31,5,422,\"+11:00\"]", value);
-    }
-
-    @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(15, 43, 0, 0, ZoneOffset.of("+0300"));
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(9, 22, 57, 0, ZoneOffset.of("-0630"));
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString03() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo01() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-
-        final ObjectMapper mapper = newMapperBuilder()
+        ObjectMapper mapper = newMapperBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
                 .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, true)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        assertEquals("[\"" + OffsetTime.class.getName() + "\",[22,31,5,829837,\"+11:00\"]]",
-                mapper.writeValueAsString(time));
-    }
+        assertEquals(prefix + "[22,31,5,829837,\"+11:00\"]]", mapper.writeValueAsString(time));
 
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 422829837, ZoneOffset.of("+1100"));
+        mapper = newMapperBuilder()
+                .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
+                .addMixIn(Temporal.class, MockObjectConfiguration.class)
+                .build();
+        assertEquals(prefix + "\"" + time.toString() + "\"]", mapper.writeValueAsString(time));
 
-        final ObjectMapper mapper = newMapperBuilder()
+        mapper = newMapperBuilder()
             .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
             .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, false)
             .addMixIn(Temporal.class, MockObjectConfiguration.class)
             .build();
-
-        assertEquals("[\"" + OffsetTime.class.getName() + "\",[22,31,5,422,\"+11:00\"]]",
-                mapper.writeValueAsString(time));
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo03() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-
-        final ObjectMapper mapper = newMapperBuilder()
-                .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-
-        assertEquals("[\"" + OffsetTime.class.getName() + "\",\"" + time.toString() + "\"]",
-                mapper.writeValueAsString(time));
+        assertEquals(prefix + "[22,31,5,422,\"+11:00\"]]",
+                mapper.writeValueAsString(OffsetTime.of(22, 31, 5, 422829837, ZoneOffset.of("+1100"))));
     }
 }

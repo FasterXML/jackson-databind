@@ -225,42 +225,9 @@ public class PropertyAliasTest
         public String value;
     }
 
-    @Test
-    public void testAliasDeserializedToLastMatchingKey_ascendingKeys() throws Exception {
-        String ascendingOrderInput = a2q(
-            "{\"a\": \"a-value\", " +
-                "\"b\": \"b-value\", " +
-                "\"c\": \"c-value\"}");
-
-        FixedOrderAliasBean ascObj = MAPPER.readValue(ascendingOrderInput, FixedOrderAliasBean.class);
-        assertEquals("c-value", ascObj.value);
-    }
-
-    @Test
-    public void testAliasDeserializedToLastMatchingKey_descendingKeys() throws Exception {
-        String descendingOrderInput = a2q(
-            "{\"c\": \"c-value\", " +
-                "\"b\": \"b-value\", " +
-                "\"a\": \"a-value\"}");
-
-        FixedOrderAliasBean descObj = MAPPER.readValue(descendingOrderInput, FixedOrderAliasBean.class);
-        assertEquals("a-value", descObj.value);
-    }
-
     static class AscendingOrderAliasBean {
         @JsonAlias({"a", "b", "c"})
         public String value;
-    }
-
-    @Test
-    public void testAliasDeserializedToLastMatchingKey_ascendingAliases() throws Exception {
-        String input = a2q(
-                "{\"a\": \"a-value\", " +
-                "\"b\": \"b-value\", " +
-                "\"c\": \"c-value\"}");
-
-        AscendingOrderAliasBean ascObj = MAPPER.readValue(input, AscendingOrderAliasBean.class);
-        assertEquals("c-value", ascObj.value);
     }
 
     static class DescendingOrderAliasBean {
@@ -268,15 +235,22 @@ public class PropertyAliasTest
         public String value;
     }
 
+    // Last matching key wins, regardless of order of aliases
     @Test
-    public void testAliasDeserializedToLastMatchingKey_descendingAliases() throws Exception {
-        String input = a2q(
+    public void testAliasDeserializedToLastMatchingKey() throws Exception {
+        final String ascendingKeys = a2q(
             "{\"a\": \"a-value\", " +
                 "\"b\": \"b-value\", " +
                 "\"c\": \"c-value\"}");
+        final String descendingKeys = a2q(
+            "{\"c\": \"c-value\", " +
+                "\"b\": \"b-value\", " +
+                "\"a\": \"a-value\"}");
 
-        DescendingOrderAliasBean descObj = MAPPER.readValue(input, DescendingOrderAliasBean.class);
-        assertEquals("c-value", descObj.value);
+        assertEquals("c-value", MAPPER.readValue(ascendingKeys, FixedOrderAliasBean.class).value);
+        assertEquals("a-value", MAPPER.readValue(descendingKeys, FixedOrderAliasBean.class).value);
+        assertEquals("c-value", MAPPER.readValue(ascendingKeys, AscendingOrderAliasBean.class).value);
+        assertEquals("c-value", MAPPER.readValue(ascendingKeys, DescendingOrderAliasBean.class).value);
     }
 
     static class AliasTestBeanA {

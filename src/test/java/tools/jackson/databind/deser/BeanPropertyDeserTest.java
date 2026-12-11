@@ -302,17 +302,24 @@ public class BeanPropertyDeserTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleSetterlessCollectionOk() throws Exception
+    public void testSimpleSetterlessOk() throws Exception
     {
-        CollectionBean result = jsonMapperBuilder()
+        ObjectMapper m = jsonMapperBuilder()
                 .enable(MapperFeature.USE_GETTERS_AS_SETTERS)
-                .build()
-                .readValue
+                .build();
+        CollectionBean result = m.readValue
             ("{\"values\":[ \"abc\", \"def\" ]}", CollectionBean.class);
         List<String> l = result._values;
         assertEquals(2, l.size());
         assertEquals("abc", l.get(0));
         assertEquals("def", l.get(1));
+
+        MapBean mapResult = m.readValue
+            ("{\"values\":{ \"a\": 15, \"b\" : -3 }}", MapBean.class);
+        Map<String,Integer> map = mapResult._values;
+        assertEquals(2, map.size());
+        assertEquals(Integer.valueOf(15), map.get("a"));
+        assertEquals(Integer.valueOf(-3), map.get("b"));
     }
 
     /**
@@ -320,52 +327,20 @@ public class BeanPropertyDeserTest extends DatabindTestUtil
      * deserialization fail for setterless bean
      */
     @Test
-    public void testSimpleSetterlessCollectionFailure() throws Exception
+    public void testSimpleSetterlessFailure() throws Exception
     {
         ObjectMapper m = jsonMapperBuilder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
         assertFalse(m.isEnabled(MapperFeature.USE_GETTERS_AS_SETTERS));
 
-        // and now this should fail
-        try {
-            m.readValue
-                ("{\"values\":[ \"abc\", \"def\" ]}", CollectionBean.class);
-            fail("Expected an exception");
-        } catch (UnrecognizedPropertyException e) {
-            // Not a good exception, ideally could suggest a need for
-            // a setter...?
-            verifyException(e, "Unrecognized property");
-        }
-    }
+        // Not a good exception, ideally could suggest a need for
+        // a setter...?
+        UnrecognizedPropertyException e = assertThrows(UnrecognizedPropertyException.class,
+                () -> m.readValue("{\"values\":[ \"abc\", \"def\" ]}", CollectionBean.class));
+        verifyException(e, "Unrecognized property");
 
-    @Test
-    public void testSimpleSetterlessMapOk() throws Exception
-    {
-        MapBean result = jsonMapperBuilder()
-                .enable(MapperFeature.USE_GETTERS_AS_SETTERS)
-                .build()
-                .readValue
-            ("{\"values\":{ \"a\": 15, \"b\" : -3 }}", MapBean.class);
-        Map<String,Integer> m = result._values;
-        assertEquals(2, m.size());
-        assertEquals(Integer.valueOf(15), m.get("a"));
-        assertEquals(Integer.valueOf(-3), m.get("b"));
-    }
-
-    @Test
-    public void testSimpleSetterlessMapFailure() throws Exception
-    {
-        ObjectMapper m = jsonMapperBuilder()
-                .disable(MapperFeature.USE_GETTERS_AS_SETTERS)
-                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .build();
-        // so this should fail now without a setter
-        try {
-            m.readValue
-                ("{\"values\":{ \"a\":3 }}", MapBean.class);
-            fail("Expected an exception");
-        } catch (UnrecognizedPropertyException e) {
-            verifyException(e, "Unrecognized property");
-        }
+        e = assertThrows(UnrecognizedPropertyException.class,
+                () -> m.readValue("{\"values\":{ \"a\":3 }}", MapBean.class));
+        verifyException(e, "Unrecognized property");
     }
 
     /* Test for [JACKSON-328], precedence of "getter-as-setter" (for Lists) versus

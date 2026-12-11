@@ -12,7 +12,6 @@ import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static tools.jackson.databind.testutil.DatabindTestUtil.jsonMapperBuilder;
 

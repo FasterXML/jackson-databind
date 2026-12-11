@@ -125,23 +125,15 @@ public class CustomMapKeyDeserializationTest
 
     // [databind#4444]: annotation-based key deserializer should not be overwritten by mapper-level one
     @Test
-    public void testAnnotationKeyDeserWithoutMapperOverride4444() throws Exception {
+    public void annotationKeyDeserWithAndWithoutMapperOverride4444() throws Exception {
         TypeReference<Map<Key4444, String>> typeRef = new TypeReference<Map<Key4444, String>>() {};
         Map<Key4444, String> result = MAPPER.readValue("{\"foo\":null}", typeRef);
-
         assertEquals("foo-class", result.keySet().stream().findFirst().get().value);
-    }
 
-    // [databind#4444]
-    @Test
-    public void testAnnotationKeyDeserWithMapperOverride4444() throws Exception {
         SimpleModule sm = new SimpleModule();
         sm.addKeyDeserializer(Key4444.class, new Key4444ForMapper());
-
         ObjectMapper mapper = jsonMapperBuilder().addModule(sm).build();
-        TypeReference<Map<Key4444, String>> typeRef = new TypeReference<Map<Key4444, String>>() {};
-        Map<Key4444, String> result = mapper.readValue("{\"foo\":null}", typeRef);
-
+        result = mapper.readValue("{\"foo\":null}", typeRef);
         assertEquals("foo-class", result.keySet().stream().findFirst().get().value);
     }
 

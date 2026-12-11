@@ -965,9 +965,10 @@ public class DeserializationProblemHandlerTest
                 .addHandler(handler)
                 .build();
 
-            mapper.readValue(q("someString"), typeF.apply(mapper.getTypeFactory()));
+            JavaType type = typeF.apply(mapper.getTypeFactory());
+            mapper.readValue(q("someString"), type);
 
-            _verifyHandleUnexpectedTokenCalled(handler);
+            _verifyHandleUnexpectedTokenCalled(handler, type);
         }
     }
 
@@ -1178,12 +1179,18 @@ public class DeserializationProblemHandlerTest
      */
 
     private void _verifyHandleUnexpectedTokenCalled(TrackingProblemHandler handler) {
+        _verifyHandleUnexpectedTokenCalled(handler, null);
+    }
+
+    private void _verifyHandleUnexpectedTokenCalled(TrackingProblemHandler handler,
+            JavaType type) {
+        final String suffix = (type == null) ? "" : " (for " + type + ")";
         assertTrue(handler.handleUnexpectedTokenCalled,
-            "handleUnexpectedToken should have been called");
+            "handleUnexpectedToken should have been called" + suffix);
         assertFalse(handler.handleInstantiationProblemCalled,
-            "handleInstantiationProblem should NOT have been called");
+            "handleInstantiationProblem should NOT have been called" + suffix);
         assertFalse(handler.handleMissingInstantiatorCalled,
-            "handleMissingInstantiator should NOT have been called");
+            "handleMissingInstantiator should NOT have been called" + suffix);
     }
 
     // [databind#6300]: handler `null` is treated like a JSON null element

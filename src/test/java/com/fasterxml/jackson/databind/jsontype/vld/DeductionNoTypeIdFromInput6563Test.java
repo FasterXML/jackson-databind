@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.deser.DeserializationProblemHandler;
 import com.fasterxml.jackson.databind.exc.InvalidTypeIdException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import com.fasterxml.jackson.databind.jsontype.TypeIdResolver;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,6 +26,8 @@ public class DeductionNoTypeIdFromInput6563Test extends DatabindTestUtil
         @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
         @JsonSubTypes(@JsonSubTypes.Type(Point.class))
         public Object shape;
+
+        public int extra;
     }
 
     static class DefaultImplHolder {
@@ -56,7 +60,37 @@ public class DeductionNoTypeIdFromInput6563Test extends DatabindTestUtil
         assertEquals(Point.class, e.getTargetType());
     }
 
+    // Array handled as other non-deducible input: `null` if FAIL_ON_INVALID_SUBTYPE disabled
+    @Test
+    public void classNameFromInputNullifiedIfNotFailing() throws Exception {
+        Holder h = MAPPER.readerFor(Holder.class)
+                .without(DeserializationFeature.FAIL_ON_INVALID_SUBTYPE)
+                .readValue(wrapperArrayJson(Unregistered.class, ",'extra':4"));
+        assertNull(h.shape);
+        assertEquals(4, h.extra);
+    }
+
+    // ... or if problem handler says so (and Array must be skipped)
+    @Test
+    public void classNameFromInputNullifiedByProblemHandler() throws Exception {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addHandler(new DeserializationProblemHandler() {
+                    @Override
+                    public JavaType handleMissingTypeId(DeserializationContext ctxt,
+                            JavaType baseType, TypeIdResolver idResolver, String failureMsg) {
+                        return ctxt.constructType(Void.class);
+                    }
+                }).build();
+        Holder h = mapper.readValue(wrapperArrayJson(Unregistered.class, ",'extra':4"), Holder.class);
+        assertNull(h.shape);
+        assertEquals(4, h.extra);
+    }
+
     private String wrapperArrayJson(Class<?> type) {
-        return a2q("{'shape':['"+type.getName()+"',{'x':3}]}");
+        return wrapperArrayJson(type, "");
+    }
+
+    private String wrapperArrayJson(Class<?> type, String trailing) {
+        return a2q("{'shape':['"+type.getName()+"',{'x':3}]"+trailing+"}");
     }
 }

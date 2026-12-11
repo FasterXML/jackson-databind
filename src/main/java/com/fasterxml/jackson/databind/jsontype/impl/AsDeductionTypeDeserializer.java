@@ -192,13 +192,20 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
             DeserializationContext ctxt, TokenBuffer tb, String priorFailureMsg)
         throws IOException
     {
-        // Base implementation would read "wrapper array" type id: must not
+        // Base implementation would read "wrapper array" type id: must not;
+        // otherwise handle same way (but must skip Array if returning `null`)
         if (!hasDefaultImpl() && p.isExpectedStartArrayToken()) {
-            JavaType t = _handleMissingTypeId(ctxt, priorFailureMsg);
-            if (t == null) {
-                return null;
+            // "nullifying" deserializer, if FAIL_ON_INVALID_SUBTYPE disabled
+            JsonDeserializer<Object> deser = _findDefaultImplDeserializer(ctxt);
+            if (deser == null) {
+                JavaType t = _handleMissingTypeId(ctxt, priorFailureMsg);
+                if (t == null) {
+                    p.skipChildren();
+                    return null;
+                }
+                deser = ctxt.findContextualValueDeserializer(t, _property);
             }
-            return ctxt.findContextualValueDeserializer(t, _property).deserialize(p, ctxt);
+            return deser.deserialize(p, ctxt);
         }
         return super._deserializeTypedUsingDefaultImpl(p, ctxt, tb, priorFailureMsg);
     }

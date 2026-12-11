@@ -92,13 +92,11 @@ public class RecordWithJsonIgnoreTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeJsonIgnoreRecord() throws Exception {
+    public void testJsonIgnoreRecord() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithIgnore(123, "Bob"));
         assertEquals("{\"id\":123}", json);
-    }
 
-    @Test
-    public void testDeserializeJsonIgnoreRecord() throws Exception {
+        // and deserialization
         RecordWithIgnore value = MAPPER.readValue("{\"id\":123,\"name\":\"Bob\"}",
                 RecordWithIgnore.class);
         assertEquals(new RecordWithIgnore(123, null), value);
@@ -111,13 +109,11 @@ public class RecordWithJsonIgnoreTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeJsonIgnoreAndJsonPropertyRecord() throws Exception {
+    public void testJsonIgnoreAndJsonPropertyRecord() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithIgnoreJsonProperty(123, "Bob"));
         assertEquals("{\"id\":123}", json);
-    }
 
-    @Test
-    public void testDeserializeJsonIgnoreAndJsonPropertyRecord() throws Exception {
+        // and deserialization
         RecordWithIgnoreJsonProperty value = MAPPER.readValue("{\"id\":123,\"name\":\"Bob\"}",
                 RecordWithIgnoreJsonProperty.class);
         assertEquals(new RecordWithIgnoreJsonProperty(123, null), value);
@@ -137,14 +133,12 @@ public class RecordWithJsonIgnoreTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeJsonIgnoreAccessorRecord() throws Exception {
+    public void testJsonIgnoreAccessorRecord() throws Exception {
         assertEquals("{\"id\":123}",
                 MAPPER.writeValueAsString(new RecordWithIgnoreAccessor(123, "Bob")));
-    }
 
-    // [databind#4628]
-    @Test
-    public void testDeserializeJsonIgnoreAccessorRecord() throws Exception {
+        // and deserialization
+        // [databind#4628]
         RecordWithIgnoreAccessor expected = new RecordWithIgnoreAccessor(123, null);
 
         assertEquals(expected, MAPPER.readValue("{\"id\":123}", RecordWithIgnoreAccessor.class));
@@ -159,13 +153,11 @@ public class RecordWithJsonIgnoreTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeJsonIgnorePrimitiveTypeRecord() throws Exception {
+    public void testJsonIgnorePrimitiveTypeRecord() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithIgnorePrimitiveType(123, "Bob"));
         assertEquals("{\"name\":\"Bob\"}", json);
-    }
 
-    @Test
-    public void testDeserializeJsonIgnorePrimitiveTypeRecord() throws Exception {
+        // and deserialization
         RecordWithIgnorePrimitiveType value = jsonMapperBuilder()
                 .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .build()

@@ -87,13 +87,11 @@ public class RecordWithReadOnlyTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeReadOnlyProperty() throws Exception {
+    public void testReadOnlyProperty() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnly(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDeserializeReadOnlyProperty() throws Exception {
+        // and deserialization
         RecordWithReadOnly value = MAPPER.readValue(a2q("{'id':123,'name':'Bob'}"), RecordWithReadOnly.class);
         assertEquals(new RecordWithReadOnly(123, null), value);
     }
@@ -106,14 +104,12 @@ public class RecordWithReadOnlyTest extends DatabindTestUtil
 
     // [databind#4826]
     @Test
-    public void testSerializeReadOnlyNamedProperty() throws Exception {
+    public void testReadOnlyNamedProperty() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnlyNamedProperty(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    // [databind#4826]
-    @Test
-    public void testDeserializeReadOnlyNamedProperty() throws Exception {
+        // and deserialization
+        // [databind#4826]
         RecordWithReadOnlyNamedProperty value = MAPPER.readValue(a2q("{'id':123,'name':'Bob'}"),
                 RecordWithReadOnlyNamedProperty.class);
         assertEquals(new RecordWithReadOnlyNamedProperty(123, null), value);
@@ -148,13 +144,11 @@ public class RecordWithReadOnlyTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeReadOnlyAccessor() throws Exception {
+    public void testReadOnlyAccessor() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnlyAccessor(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDeserializeReadOnlyAccessor() throws Exception {
+        // and deserialization
         RecordWithReadOnlyAccessor expected = new RecordWithReadOnlyAccessor(123, null);
 
         assertEquals(expected, MAPPER.readValue(a2q("{'id':123}"), RecordWithReadOnlyAccessor.class));
@@ -170,13 +164,11 @@ public class RecordWithReadOnlyTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeReadOnlyComponentOverrideAccessor() throws Exception {
+    public void testReadOnlyComponentOverrideAccessor() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnlyComponentOverriddenAccessor(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDeserializeReadOnlyComponentOverrideAccessor() throws Exception {
+        // and deserialization
         RecordWithReadOnlyComponentOverriddenAccessor expected = new RecordWithReadOnlyComponentOverriddenAccessor(123, null);
 
         assertEquals(expected, MAPPER.readValue(a2q("{'id':123}"), RecordWithReadOnlyComponentOverriddenAccessor.class));
@@ -191,13 +183,11 @@ public class RecordWithReadOnlyTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeReadOnlyPrimitiveTypeProperty() throws Exception {
+    public void testReadOnlyPrimitiveTypeProperty() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnlyPrimitiveType(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDeserializeReadOnlyPrimitiveTypeProperty() throws Exception {
+        // and deserialization
         RecordWithReadOnlyPrimitiveType value = MAPPER.readValue(a2q("{'id':123,'name':'Bob'}"),
                 RecordWithReadOnlyPrimitiveType.class);
         assertEquals(new RecordWithReadOnlyPrimitiveType(0, "Bob"), value);
@@ -210,28 +200,25 @@ public class RecordWithReadOnlyTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeReadOnlyAllProperties() throws Exception {
+    public void testReadOnlyAllProperties() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnlyAll(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDeserializeReadOnlyAllProperties() throws Exception {
+        // and deserialization
         RecordWithReadOnlyAll value = MAPPER.readValue(a2q("{'id':123,'name':'Bob'}"),
                 RecordWithReadOnlyAll.class);
         assertEquals(new RecordWithReadOnlyAll(0, null), value);
     }
 
     @Test
-    public void testSerializeReadOnlyAllProperties_WithNoArgConstructor() throws Exception {
+    public void testReadOnlyAllProperties_WithNoArgConstructor() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithReadOnlyAllAndNoArgConstructor(123, "Bob"));
         assertEquals(a2q("{'id':123,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDeserializeReadOnlyAllProperties_WithNoArgConstructor() throws Exception {
+        // and deserialization
         RecordWithReadOnlyAllAndNoArgConstructor value = MAPPER.readValue(a2q("{'id':123,'name':'Bob'}"),
                 RecordWithReadOnlyAllAndNoArgConstructor.class);
         assertEquals(new RecordWithReadOnlyAllAndNoArgConstructor(0, null), value);
     }
+
 }

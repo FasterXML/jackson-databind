@@ -152,18 +152,6 @@ public class CaseInsensitiveDeserTest extends DatabindTestUtil
         assertEquals(result.value1.value, "apple");
     }
 
-    // [databind#1036]
-    @Test
-    public void testCaseInsensitive1036() throws Exception
-    {
-        final String json = "{\"ErrorCode\":2,\"DebugMessage\":\"Signature not valid!\"}";
-//        final String json = "{\"errorCode\":2,\"debugMessage\":\"Signature not valid!\"}";
-
-        BaseResponse response = INSENSITIVE_MAPPER.readValue(json, BaseResponse.class);
-        assertEquals(2, response.errorCode);
-        assertEquals("Signature not valid!", response.debugMessage);
-    }
-
     // [databind#1232]: allow per-property case-insensitivity
     @Test
     public void testCaseInsensitiveWithFormat() throws Exception {
@@ -173,15 +161,6 @@ public class CaseInsensitiveDeserTest extends DatabindTestUtil
         assertNotNull(w);
         assertEquals("12", w.role.ID);
         assertEquals("Foo", w.role.Name);
-    }
-
-    // [databind#1438]
-    @Test
-    public void testCreatorWithInsensitive() throws Exception
-    {
-        final String json = a2q("{'VALUE':3}");
-        InsensitiveCreator bean = INSENSITIVE_MAPPER.readValue(json, InsensitiveCreator.class);
-        assertEquals(3, bean.v);
     }
 
     // And allow config overrides too
@@ -201,9 +180,21 @@ public class CaseInsensitiveDeserTest extends DatabindTestUtil
         assertEquals("Foo", role.Name);
     }
 
+    // [databind#1036], [databind#1438], [databind#1854]
     @Test
-    public void testIssue1854() throws Exception
+    public void testCaseInsensitiveMisc() throws Exception
     {
+        // [databind#1036]
+        final String json = "{\"ErrorCode\":2,\"DebugMessage\":\"Signature not valid!\"}";
+        BaseResponse response = INSENSITIVE_MAPPER.readValue(json, BaseResponse.class);
+        assertEquals(2, response.errorCode);
+        assertEquals("Signature not valid!", response.debugMessage);
+
+        // [databind#1438]: with Creator
+        InsensitiveCreator bean = INSENSITIVE_MAPPER.readValue(a2q("{'VALUE':3}"), InsensitiveCreator.class);
+        assertEquals(3, bean.v);
+
+        // [databind#1854]
         final String DOC = a2q("{'ID': 1, 'Items': [ { 'ChildID': 10 } ]}");
         Obj1854 result = INSENSITIVE_MAPPER.readValue(DOC, Obj1854.class);
         assertNotNull(result);
@@ -211,7 +202,6 @@ public class CaseInsensitiveDeserTest extends DatabindTestUtil
         assertNotNull(result.getItems());
         assertEquals(1, result.getItems().size());
     }
-
 
     // [databind#1886]: allow case-insensitivity by default on a class
     @Test

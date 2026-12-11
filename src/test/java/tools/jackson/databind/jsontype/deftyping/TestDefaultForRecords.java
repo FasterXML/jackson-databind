@@ -34,7 +34,7 @@ public class TestDefaultForRecords
             .build();
 
     @Test
-    public void testRecordDeserializeAsObject() throws Exception
+    public void testRecordWithDefaultTyping() throws Exception
     {
         TestRecord rec = new TestRecord("test");
         String json = DEFTYPING_MAPPER.writeValueAsString(rec);
@@ -42,6 +42,19 @@ public class TestDefaultForRecords
 
         Object value = DEFTYPING_MAPPER.readValue(json, Object.class);
         assertInstanceOf(TestRecord.class, value);
+
+        // As "untyped" field
+        json = DEFTYPING_MAPPER.writeValueAsString(new RecordHolder(rec));
+        assertEquals("{\"value\":[\"tools.jackson.databind.jsontype.deftyping.TestDefaultForRecords$TestRecord\",{\"value\":\"test\"}]}", json);
+        RecordHolder holder = DEFTYPING_MAPPER.readValue(json, RecordHolder.class);
+        assertEquals(rec, holder.value);
+
+        // And in Object[]
+        json = DEFTYPING_MAPPER.writeValueAsString(new Object[] { rec });
+        assertEquals("[\"[Ljava.lang.Object;\",[[\"tools.jackson.databind.jsontype.deftyping.TestDefaultForRecords$TestRecord\",{\"value\":\"test\"}]]]", json);
+        Object[] values = DEFTYPING_MAPPER.readValue(json, Object[].class);
+        assertEquals(1, values.length);
+        assertEquals(new TestRecord("test"), values[0]);
     }
 
     @Test
@@ -56,27 +69,5 @@ public class TestDefaultForRecords
         String json = nonFinalMapper.writeValueAsString(rec);
 
         assertFalse(json.contains("TestDefaultForRecords$TestRecord"));
-    }
-
-    @Test
-    public void testRecordAsObjectField() throws Exception
-    {
-        TestRecord rec = new TestRecord("test");
-        String json = DEFTYPING_MAPPER.writeValueAsString(new RecordHolder(rec));
-        assertEquals("{\"value\":[\"tools.jackson.databind.jsontype.deftyping.TestDefaultForRecords$TestRecord\",{\"value\":\"test\"}]}", json);
-        RecordHolder holder = DEFTYPING_MAPPER.readValue(json, RecordHolder.class);
-        assertEquals(rec, holder.value);
-    }
-
-    @Test
-    public void testRecordInObjectArray() throws Exception
-    {
-        TestRecord rec = new TestRecord("test");
-        String json = DEFTYPING_MAPPER.writeValueAsString(new Object[] { rec });
-        assertEquals("[\"[Ljava.lang.Object;\",[[\"tools.jackson.databind.jsontype.deftyping.TestDefaultForRecords$TestRecord\",{\"value\":\"test\"}]]]", json);
-
-        Object[] value = DEFTYPING_MAPPER.readValue(json, Object[].class);
-        assertEquals(1, value.length);
-        assertEquals(new TestRecord("test"), value[0]);
     }
 }

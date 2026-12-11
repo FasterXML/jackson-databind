@@ -77,7 +77,7 @@ public class TestDefaultForLists
             .build();
 
     @Test
-    public void testListOfLongs() throws Exception
+    public void testListOfLongsAndNumbers() throws Exception
     {
         ListOfLongs input = new ListOfLongs(1L, 2L, 3L);
         String json = POLY_MAPPER.writeValueAsString(input);
@@ -89,27 +89,21 @@ public class TestDefaultForLists
         assertEquals(Long.valueOf(1L), output.longs.get(0));
         assertEquals(Long.valueOf(2L), output.longs.get(1));
         assertEquals(Long.valueOf(3L), output.longs.get(2));
-    }
 
-    /**
-     * Then bit more heterogenous list; also tests mixing of
-     * regular scalar types, and non-typed ones (int and double
-     * will never have type info added; other numbers will if
-     * necessary)
-     */
-    @Test
-    public void testListOfNumbers() throws Exception
-    {
-        ListOfNumbers input = new ListOfNumbers(Long.valueOf(1L), Integer.valueOf(2), Double.valueOf(3.0));
-        String json = POLY_MAPPER.writeValueAsString(input);
+        // Then bit more heterogenous list; also tests mixing of
+        // regular scalar types, and non-typed ones (int and double
+        // will never have type info added; other numbers will if
+        // necessary)
+        ListOfNumbers numInput = new ListOfNumbers(Long.valueOf(1L), Integer.valueOf(2), Double.valueOf(3.0));
+        json = POLY_MAPPER.writeValueAsString(numInput);
         assertEquals("{\"nums\":[\"java.util.ArrayList\",[[\"java.lang.Long\",1],2,3.0]]}", json);
-        ListOfNumbers output = POLY_MAPPER.readValue(json, ListOfNumbers.class);
+        ListOfNumbers numOutput = POLY_MAPPER.readValue(json, ListOfNumbers.class);
 
-        assertNotNull(output.nums);
-        assertEquals(3, output.nums.size());
-        assertEquals(Long.valueOf(1L), output.nums.get(0));
-        assertEquals(Integer.valueOf(2), output.nums.get(1));
-        assertEquals(Double.valueOf(3.0), output.nums.get(2));
+        assertNotNull(numOutput.nums);
+        assertEquals(3, numOutput.nums.size());
+        assertEquals(Long.valueOf(1L), numOutput.nums.get(0));
+        assertEquals(Integer.valueOf(2), numOutput.nums.get(1));
+        assertEquals(Double.valueOf(3.0), numOutput.nums.get(2));
     }
 
     @Test

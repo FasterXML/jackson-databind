@@ -222,100 +222,53 @@ public class BuilderWithUnwrappedTest
     /**********************************************************
      */
 
-    @Test
-    public void testWithUnwrappedAndCreatorSingleParameterAtBeginning() throws Exception {
-        final String json = a2q("{'person_id':1234,'first_name':'John','last_name':'Doe','years_old':30,'living':true}");
+    private final ObjectMapper MAPPER = new ObjectMapper();
 
-        final ObjectMapper mapper = new ObjectMapper();
-        Person person = mapper.readValue(json, Person.class);
-        assertEquals(1234, person.getId());
-        assertNotNull(person.getName());
-        assertEquals("John", person.getName().getFirst());
-        assertEquals("Doe", person.getName().getLast());
-        assertEquals(30, person.getAge());
-        assertTrue(person.isAlive());
+    // Creator property at beginning, in middle, at end
+    @Test
+    public void testWithUnwrappedAndCreatorSingleParameter() throws Exception {
+        for (String json : new String[] {
+                "{'person_id':1234,'first_name':'John','last_name':'Doe','years_old':30,'living':true}",
+                "{'first_name':'John','last_name':'Doe','person_id':1234,'years_old':30,'living':true}",
+                "{'first_name':'John','last_name':'Doe','years_old':30,'living':true,'person_id':1234}",
+        }) {
+            Person person = MAPPER.readValue(a2q(json), Person.class);
+            assertEquals(1234, person.getId());
+            _verifyName(person.getName());
+            assertEquals(30, person.getAge());
+            assertTrue(person.isAlive());
+        }
     }
 
+    // Creator properties at beginning, in middle, at end
     @Test
-    public void testWithUnwrappedAndCreatorSingleParameterInMiddle() throws Exception {
-        final String json = a2q("{'first_name':'John','last_name':'Doe','person_id':1234,'years_old':30,'living':true}");
-
-        final ObjectMapper mapper = new ObjectMapper();
-        Person person = mapper.readValue(json, Person.class);
-        assertEquals(1234, person.getId());
-        assertNotNull(person.getName());
-        assertEquals("John", person.getName().getFirst());
-        assertEquals("Doe", person.getName().getLast());
-        assertEquals(30, person.getAge());
-        assertTrue(person.isAlive());
-    }
-
-    @Test
-    public void testWithUnwrappedAndCreatorSingleParameterAtEnd() throws Exception {
-        final String json = a2q("{'first_name':'John','last_name':'Doe','years_old':30,'living':true,'person_id':1234}");
-
-        final ObjectMapper mapper = new ObjectMapper();
-        Person person = mapper.readValue(json, Person.class);
-        assertEquals(1234, person.getId());
-        assertNotNull(person.getName());
-        assertEquals("John", person.getName().getFirst());
-        assertEquals("Doe", person.getName().getLast());
-        assertEquals(30, person.getAge());
-        assertTrue(person.isAlive());
-    }
-
-    @Test
-    public void testWithUnwrappedAndCreatorMultipleParametersAtBeginning() throws Exception {
-        final String json = a2q("{'animal_id':1234,'living':true,'first_name':'John','last_name':'Doe','years_old':30}");
-
-        final ObjectMapper mapper = new ObjectMapper();
-        Animal animal = mapper.readValue(json, Animal.class);
-        assertEquals(1234, animal.getId());
-        assertNotNull(animal.getName());
-        assertEquals("John", animal.getName().getFirst());
-        assertEquals("Doe", animal.getName().getLast());
-        assertEquals(30, animal.getAge());
-        assertTrue(animal.isAlive());
-    }
-
-    @Test
-    public void testWithUnwrappedAndCreatorMultipleParametersInMiddle() throws Exception {
-        final String json = a2q("{'first_name':'John','animal_id':1234,'last_name':'Doe','living':true,'years_old':30}");
-
-        final ObjectMapper mapper = new ObjectMapper();
-        Animal animal = mapper.readValue(json, Animal.class);
-        assertEquals(1234, animal.getId());
-        assertNotNull(animal.getName());
-        assertEquals("John", animal.getName().getFirst());
-        assertEquals("Doe", animal.getName().getLast());
-        assertEquals(30, animal.getAge());
-        assertTrue(animal.isAlive());
-    }
-
-    @Test
-    public void testWithUnwrappedAndCreatorMultipleParametersAtEnd() throws Exception {
-        final String json = a2q("{'first_name':'John','last_name':'Doe','years_old':30,'living':true,'animal_id':1234}");
-
-        final ObjectMapper mapper = new ObjectMapper();
-        Animal animal = mapper.readValue(json, Animal.class);
-        assertEquals(1234, animal.getId());
-        assertNotNull(animal.getName());
-        assertEquals("John", animal.getName().getFirst());
-        assertEquals("Doe", animal.getName().getLast());
-        assertEquals(30, animal.getAge());
-        assertTrue(animal.isAlive());
+    public void testWithUnwrappedAndCreatorMultipleParameters() throws Exception {
+        for (String json : new String[] {
+                "{'animal_id':1234,'living':true,'first_name':'John','last_name':'Doe','years_old':30}",
+                "{'first_name':'John','animal_id':1234,'last_name':'Doe','living':true,'years_old':30}",
+                "{'first_name':'John','last_name':'Doe','years_old':30,'living':true,'animal_id':1234}",
+        }) {
+            Animal animal = MAPPER.readValue(a2q(json), Animal.class);
+            assertEquals(1234, animal.getId());
+            _verifyName(animal.getName());
+            assertEquals(30, animal.getAge());
+            assertTrue(animal.isAlive());
+        }
     }
 
     @Test
     public void testWithUnwrappedNoCreator() throws Exception {
         final String json = a2q("{'first_name':'John','last_name':'Doe','years_old':'30','animal_id':1234}");
 
-        final ObjectMapper mapper = new ObjectMapper();
-        AnimalNoCreator animal = mapper.readValue(json, AnimalNoCreator.class);
+        AnimalNoCreator animal = MAPPER.readValue(json, AnimalNoCreator.class);
         assertEquals(1234, animal.getId());
-        assertNotNull(animal.getName());
-        assertEquals("John", animal.getName().getFirst());
-        assertEquals("Doe", animal.getName().getLast());
+        _verifyName(animal.getName());
         assertEquals("30", animal.getAge());
+    }
+
+    private void _verifyName(Name name) {
+        assertNotNull(name);
+        assertEquals("John", name.getFirst());
+        assertEquals("Doe", name.getLast());
     }
 }

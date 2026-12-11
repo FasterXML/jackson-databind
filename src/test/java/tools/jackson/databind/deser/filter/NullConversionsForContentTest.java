@@ -3,6 +3,7 @@ package tools.jackson.databind.deser.filter;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -135,26 +136,16 @@ public class NullConversionsForContentTest
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultNullHandling(n -> n.withContentNulls(Nulls.FAIL))
                 .build();
-        try {
-            mapper.readValue(JSON, listType);
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"values\"");
-            assertEquals(String.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> mapper.readValue(JSON, listType),
+                "property \"values\"", String.class);
 
         // or configured for type:
-        mapper = jsonMapperBuilder()
+        final ObjectMapper mapper2 = jsonMapperBuilder()
                 .withConfigOverride(List.class,
                         o -> o.setNullHandling(JsonSetter.Value.forContentNulls(Nulls.FAIL)))
                 .build();
-        try {
-            mapper.readValue(JSON, listType);
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"values\"");
-            assertEquals(String.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> mapper2.readValue(JSON, listType),
+                "property \"values\"", String.class);
     }
 
     @Test
@@ -173,22 +164,13 @@ public class NullConversionsForContentTest
 
         // List<Integer>
         final String JSON = a2q("{'noNulls':[null]}");
-        try {
-            MAPPER.readValue(JSON, typeRef);
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(Integer.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON, typeRef),
+                "property \"noNulls\"", Integer.class);
 
         // List<String>
-        try {
-            MAPPER.readValue(JSON, new TypeReference<NullContentFail<List<String>>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(String.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON,
+                new TypeReference<NullContentFail<List<String>>>() { }),
+                "property \"noNulls\"", String.class);
     }
 
     @Test
@@ -196,22 +178,12 @@ public class NullConversionsForContentTest
     {
         final String JSON = a2q("{'noNulls':[null]}");
         // Object[]
-        try {
-            MAPPER.readValue(JSON, new TypeReference<NullContentFail<Object[]>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(Object.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON, new TypeReference<NullContentFail<Object[]>>() { }),
+                "property \"noNulls\"", Object.class);
 
         // String[]
-        try {
-            MAPPER.readValue(JSON, new TypeReference<NullContentFail<String[]>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(String.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON, new TypeReference<NullContentFail<String[]>>() { }),
+                "property \"noNulls\"", String.class);
     }
 
     @Test
@@ -220,78 +192,45 @@ public class NullConversionsForContentTest
         final String JSON = a2q("{'noNulls':[null]}");
 
         // boolean[]
-        try {
-            MAPPER.readValue(JSON, new TypeReference<NullContentFail<boolean[]>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(Boolean.TYPE, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON,
+                new TypeReference<NullContentFail<boolean[]>>() { }),
+                "property \"noNulls\"", Boolean.TYPE);
         // int[]
-        try {
-            MAPPER.readValue(JSON, new TypeReference<NullContentFail<int[]>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(Integer.TYPE, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON, new TypeReference<NullContentFail<int[]>>() { }),
+                "property \"noNulls\"", Integer.TYPE);
         // double[]
-        try {
-            MAPPER.readValue(JSON, new TypeReference<NullContentFail<double[]>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(Double.TYPE, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(JSON, new TypeReference<NullContentFail<double[]>>() { }),
+                "property \"noNulls\"", Double.TYPE);
     }
 
     // [databind#4200]
     @Test
     public void testDelegatingCreatorNulls4200() throws Exception
     {
-        try {
-            MAPPER.readValue(a2q("{'foo': null}"), DelegatingWrapper4200.class);
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+        _verifyNullFail(() -> MAPPER.readValue(a2q("{'foo': null}"), DelegatingWrapper4200.class),
+                "Invalid `null` value");
     }
 
     // [databind#4200]
     @Test
     public void testSetterNulls4200() throws Exception
     {
-        try {
-            MAPPER.readValue(a2q("{'value':{'foo': null}}"),
-                    SetterWrapper4200.class);
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+        _verifyNullFail(() -> MAPPER.readValue(a2q("{'value':{'foo': null}}"),
+                    SetterWrapper4200.class), "Invalid `null` value");
     }
 
     @Test
     public void testFailOnNullWithMaps() throws Exception
     {
         // Then: Map<String,String>
-        try {
-            final String MAP_JSON = a2q("{'noNulls':{'a':null}}");
-            MAPPER.readValue(MAP_JSON, new TypeReference<NullContentFail<Map<String,String>>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(String.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(a2q("{'noNulls':{'a':null}}"),
+                new TypeReference<NullContentFail<Map<String,String>>>() { }),
+                "property \"noNulls\"", String.class);
 
         // Then: EnumMap<Enum,String>
-        try {
-            final String MAP_JSON = a2q("{'noNulls':{'A':null}}");
-            MAPPER.readValue(MAP_JSON, new TypeReference<NullContentFail<EnumMap<ABC,String>>>() { });
-            fail("Should not pass");
-        } catch (InvalidNullException e) {
-            verifyException(e, "property \"noNulls\"");
-            assertEquals(String.class, e.getTargetType());
-        }
+        _verifyNullFail(() -> MAPPER.readValue(a2q("{'noNulls':{'A':null}}"),
+                new TypeReference<NullContentFail<EnumMap<ABC,String>>>() { }),
+                "property \"noNulls\"", String.class);
     }
 
     /*
@@ -583,14 +522,9 @@ public class NullConversionsForContentTest
     public void nestedListNullsDoNotPropagateCreator5742() throws Exception
     {
         // [null] -> outer content is null -> should FAIL
-        try {
-            MAPPER.readValue("""
+        _verifyNullFail(() -> MAPPER.readValue("""
                     {"foo":[null]}
-                    """, NestedListRecord5742.class);
-            fail("Should fail for null content in outer list");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedListRecord5742.class), "Invalid `null` value");
         // [[null]] -> outer content is [null] (non-null List), inner content has null -> should PASS
         NestedListRecord5742 result = MAPPER.readValue("""
                 {"foo":[[null]]}
@@ -605,14 +539,9 @@ public class NullConversionsForContentTest
     public void nestedListNullsDoNotPropagateRecord5742() throws Exception
     {
         // [null] -> outer content is null -> should FAIL
-        try {
-            MAPPER.readValue("""
+        _verifyNullFail(() -> MAPPER.readValue("""
                     {"foo":[null]}
-                    """, NestedListRecord.class);
-            fail("Should fail for null content in outer list");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedListRecord.class), "Invalid `null` value");
         // [[null]] -> outer content is [null] (non-null List), inner content has null -> should PASS
         NestedListRecord result = MAPPER.readValue("""
                 {"foo":[[null]]}
@@ -627,14 +556,9 @@ public class NullConversionsForContentTest
     public void nestedListNullsDoNotPropagate5742() throws Exception
     {
         // [null] -> outer content is null -> FAIL
-        try {
-            MAPPER.readValue("""
+        _verifyNullFail(() -> MAPPER.readValue("""
                     {"nested":[null]}
-                    """, NestedListHolder.class);
-            fail("Should fail for null content in outer list");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedListHolder.class), "Invalid `null` value");
         // [[null]] -> inner list has null -> should PASS
         NestedListHolder result = MAPPER.readValue("""
                 {"nested":[[null]]}
@@ -649,14 +573,9 @@ public class NullConversionsForContentTest
     public void nestedMapNullsDoNotPropagate5742() throws Exception
     {
         // {"nested":{"a":null}} -> outer map value is null -> FAIL
-        try {
-            MAPPER.readValue("""
+        _verifyNullFail(() -> MAPPER.readValue("""
                     {"nested":{"a":null}}
-                    """, NestedMapHolder.class);
-            fail("Should fail for null value in outer map");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedMapHolder.class), "Invalid `null` value");
         // {"nested":{"a":[null]}} -> inner list has null -> should PASS
         NestedMapHolder result = MAPPER.readValue("""
                 {"nested":{"a":[null]}}
@@ -671,14 +590,9 @@ public class NullConversionsForContentTest
     public void nested2DArrayNullsDoNotPropagate5742() throws Exception
     {
         // [null] -> outer content is null -> FAIL
-        try {
-            MAPPER.readValue("""
+        _verifyNullFail(() -> MAPPER.readValue("""
                     {"nested":[null]}
-                    """, Nested2DArrayHolder.class);
-            fail("Should fail for null content in outer array");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, Nested2DArrayHolder.class), "Invalid `null` value");
         // [[null]] -> inner array has null -> should PASS
         Nested2DArrayHolder result = MAPPER.readValue("""
                 {"nested":[[null]]}
@@ -693,14 +607,9 @@ public class NullConversionsForContentTest
     public void nestedEnumMapNullsDoNotPropagate5742() throws Exception
     {
         // {"nested":{"A":null}} -> outer map value is null -> FAIL
-        try {
-            MAPPER.readValue("""
+        _verifyNullFail(() -> MAPPER.readValue("""
                     {"nested":{"A":null}}
-                    """, NestedEnumMapHolder.class);
-            fail("Should fail for null value in outer EnumMap");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedEnumMapHolder.class), "Invalid `null` value");
         // {"nested":{"A":[null]}} -> inner list has null -> should PASS
         NestedEnumMapHolder result = MAPPER.readValue("""
                 {"nested":{"A":[null]}}
@@ -719,24 +628,14 @@ public class NullConversionsForContentTest
                 .build();
         // No annotation: global default applies at every level
         // Both [null] and [[null]] should FAIL for List<List<String>> with global default
-        try {
-            mapper.readValue("""
+        _verifyNullFail(() -> mapper.readValue("""
                     {"values":[null]}
                     """,
-                    new TypeReference<NullContentUndefined<List<List<String>>>>() { });
-            fail("Should fail for [null] with global default");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
-        try {
-            mapper.readValue("""
+                    new TypeReference<NullContentUndefined<List<List<String>>>>() { }), "Invalid `null` value");
+        _verifyNullFail(() -> mapper.readValue("""
                     {"values":[[null]]}
                     """,
-                    new TypeReference<NullContentUndefined<List<List<String>>>>() { });
-            fail("Should fail for [[null]] with global default");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    new TypeReference<NullContentUndefined<List<List<String>>>>() { }), "Invalid `null` value");
     }
 
     // [databind#5742]: regression check - ConfigOverride only should preserve existing behavior
@@ -748,24 +647,14 @@ public class NullConversionsForContentTest
                         o -> o.setNullHandling(JsonSetter.Value.forContentNulls(Nulls.FAIL)))
                 .build();
         // No annotation: nested type is also `List` so same Config Override applies
-        try {
-            mapper.readValue("""
+        _verifyNullFail(() -> mapper.readValue("""
                     {"values":[null]}
                     """,
-                    new TypeReference<NullContentUndefined<List<List<String>>>>() { });
-            fail("Should fail for [null] with ConfigOverride");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
-        try {
-            mapper.readValue("""
+                    new TypeReference<NullContentUndefined<List<List<String>>>>() { }), "Invalid `null` value");
+        _verifyNullFail(() -> mapper.readValue("""
                     {"values":[[null]]}
                     """,
-                    new TypeReference<NullContentUndefined<List<List<String>>>>() { });
-            fail("Should fail for [[null]] with ConfigOverride");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    new TypeReference<NullContentUndefined<List<List<String>>>>() { }), "Invalid `null` value");
     }
 
     // [databind#5742]: annotation FAIL + global SKIP -> inner should use global SKIP
@@ -776,14 +665,9 @@ public class NullConversionsForContentTest
                 .changeDefaultNullHandling(n -> n.withContentNulls(Nulls.SKIP))
                 .build();
         // outer [null] -> FAIL (annotation)
-        try {
-            mapper.readValue("""
+        _verifyNullFail(() -> mapper.readValue("""
                     {"nested":[null]}
-                    """, NestedListHolder.class);
-            fail("Should fail for null content in outer list");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedListHolder.class), "Invalid `null` value");
         // outer [[null]] -> inner SKIP applied: null is skipped
         NestedListHolder result = mapper.readValue("""
                 {"nested":[[null]]}
@@ -801,14 +685,9 @@ public class NullConversionsForContentTest
                         o -> o.setNullHandling(JsonSetter.Value.forContentNulls(Nulls.SKIP)))
                 .build();
         // {"nested":{"a":null}} -> outer map value null -> FAIL
-        try {
-            mapper.readValue("""
+        _verifyNullFail(() -> mapper.readValue("""
                     {"nested":{"a":null}}
-                    """, NestedMapHolder.class);
-            fail("Should fail for null value in outer map");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value");
-        }
+                    """, NestedMapHolder.class), "Invalid `null` value");
         // {"nested":{"a":[null]}} -> inner list uses ConfigOverride(List.class) SKIP
         NestedMapHolder result = mapper.readValue("""
                 {"nested":{"a":[null]}}
@@ -881,5 +760,15 @@ public class NullConversionsForContentTest
     static class Nested3ListHolder {
         @JsonSetter(contentNulls = Nulls.FAIL)
         public List<List<List<String>>> nested;
+    }
+
+    private static void _verifyNullFail(Executable call, String expMsg) {
+        verifyException(assertThrows(InvalidNullException.class, call), expMsg);
+    }
+
+    private static void _verifyNullFail(Executable call, String expMsg, Class<?> expTargetType) {
+        InvalidNullException e = assertThrows(InvalidNullException.class, call);
+        verifyException(e, expMsg);
+        assertEquals(expTargetType, e.getTargetType());
     }
 }

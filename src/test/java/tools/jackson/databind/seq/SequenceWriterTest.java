@@ -121,21 +121,17 @@ public class SequenceWriterTest extends DatabindTestUtil
         w.close();
         assertEquals(a2q("{'a':1}/{'a':2}"),
                 strw.toString());
-    }
 
-    @Test
-    public void testSimpleNonArrayNoSeparator() throws Exception
-    {
         final String EXP = a2q("{'a':1}{'a':2}");
 
         // Also, ok to specify no separator
-        StringWriter strw = new StringWriter();
+        StringWriter strw2 = new StringWriter();
         try (SequenceWriter seq = WRITER.withRootValueSeparator("")
-                .writeValues(strw)) {
+                .writeValues(strw2)) {
             seq.write(new Bean(1))
                 .write(new Bean(2));
         }
-        assertEquals(EXP, strw.toString());
+        assertEquals(EXP, strw2.toString());
 
         // 08-Mar-2021, tatu: Note that attempting to set RVS to `null`
         //   will not work in 2.x.
@@ -172,7 +168,7 @@ public class SequenceWriterTest extends DatabindTestUtil
 
     @SuppressWarnings("resource")
     @Test
-    public void testPolymorphicNonArrayWithoutType() throws Exception
+    public void testPolymorphicWithoutType() throws Exception
     {
         StringWriter strw = new StringWriter();
         SequenceWriter w = WRITER
@@ -182,20 +178,16 @@ public class SequenceWriterTest extends DatabindTestUtil
             .close();
         assertEquals(a2q("{'type':'A','value':3}\n{'type':'A','value':4}"),
                 strw.toString());
-    }
 
-    @SuppressWarnings("resource")
-    @Test
-    public void testPolymorphicArrayWithoutType() throws Exception
-    {
-        StringWriter strw = new StringWriter();
-        SequenceWriter w = WRITER
-                .writeValuesAsArray(strw);
-        w.write(new ImplA(-1))
+        // and as Array
+        StringWriter strw2 = new StringWriter();
+        SequenceWriter w2 = WRITER
+                .writeValuesAsArray(strw2);
+        w2.write(new ImplA(-1))
             .write(new ImplA(6))
             .close();
         assertEquals(a2q("[{'type':'A','value':-1},{'type':'A','value':6}]"),
-                strw.toString());
+                strw2.toString());
     }
 
     @Test

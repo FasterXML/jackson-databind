@@ -59,37 +59,29 @@ public class JsonIncludeMapContentFilter6101Test extends DatabindTestUtil
     // Before the fix this produced {"stuff":{}} because MapSerializer.isEmpty()
     // compared the content filter to the whole Map instead of to each entry value.
     @Test
-    public void mapEmptyAfterContentFilter() throws Exception {
+    public void mapContentFilter() throws Exception {
         Bean bean = new Bean().add("a", "foo").add("b", "foo");
         assertEquals("{}", MAPPER.writeValueAsString(bean));
-    }
 
-    @Test
-    public void mapKeepsSurvivingEntries() throws Exception {
-        Bean bean = new Bean().add("a", "foo").add("b", "keep");
+        Bean bean2 = new Bean().add("a", "foo").add("b", "keep");
         assertEquals("""
                 {"stuff":{"b":"keep"}}""",
-                MAPPER.writeValueAsString(bean));
-    }
+                MAPPER.writeValueAsString(bean2));
 
-    @Test
-    public void genuinelyEmptyMapOmitted() throws Exception {
         assertEquals("{}", MAPPER.writeValueAsString(new Bean()));
     }
 
     // Same bug on the fallback loop taken when the value serializer is not
     // statically known (Map<String,Object>).
     @Test
-    public void dynamicValueMapEmptyAfterContentFilter() throws Exception {
+    public void dynamicValueMapContentFilter() throws Exception {
         DynBean bean = new DynBean().add("a", "foo").add("b", "foo");
         assertEquals("{}", MAPPER.writeValueAsString(bean));
-    }
 
-    @Test
-    public void dynamicValueMapKeepsSurvivingEntries() throws Exception {
-        DynBean bean = new DynBean().add("a", "foo").add("b", "keep");
+        DynBean bean2 = new DynBean().add("a", "foo").add("b", "keep");
         assertEquals("""
                 {"stuff":{"b":"keep"}}""",
-                MAPPER.writeValueAsString(bean));
+                MAPPER.writeValueAsString(bean2));
     }
+
 }

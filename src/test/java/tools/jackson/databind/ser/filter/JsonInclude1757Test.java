@@ -49,7 +49,7 @@ public class JsonInclude1757Test extends DatabindTestUtil
 
     // [databind#1757]: default values should round-trip with global NON_DEFAULT
     @Test
-    public void testGlobalNonDefaultRoundTrip() throws Exception {
+    public void testGlobalNonDefaultString() throws Exception {
         ObjectMapper mapper = globalRealNonDefaultMapper();
 
         // Serializing a default instance should produce {}
@@ -60,43 +60,28 @@ public class JsonInclude1757Test extends DatabindTestUtil
         // Deserializing {} should restore the default value
         Entity deserialized = mapper.readValue(json, Entity.class);
         assertEquals("a default", deserialized.getSomeFieldWithDefault());
-    }
 
-    // [databind#1757]: non-default values should be included
-    @Test
-    public void testGlobalNonDefaultIncludesNonDefault() throws Exception {
-        ObjectMapper mapper = globalRealNonDefaultMapper();
+        // [databind#1757]: non-default values should be included
+        Entity entity2 = new Entity();
+        entity2.setSomeFieldWithDefault("custom value");
+        String json2 = mapper.writeValueAsString(entity2);
+        assertEquals(a2q("{'someFieldWithDefault':'custom value'}"), json2);
 
-        Entity entity = new Entity();
-        entity.setSomeFieldWithDefault("custom value");
-        String json = mapper.writeValueAsString(entity);
-        assertEquals(a2q("{'someFieldWithDefault':'custom value'}"), json);
-    }
-
-    // [databind#1757]: empty string should not be suppressed if it's not the default
-    @Test
-    public void testGlobalNonDefaultEmptyStringNonDefault() throws Exception {
-        ObjectMapper mapper = globalRealNonDefaultMapper();
-
-        Entity entity = new Entity();
-        entity.setSomeFieldWithDefault("");
-        String json = mapper.writeValueAsString(entity);
+        // [databind#1757]: empty string should not be suppressed if it's not the default
+        Entity entity3 = new Entity();
+        entity3.setSomeFieldWithDefault("");
+        String json3 = mapper.writeValueAsString(entity3);
         // Empty string is NOT the default ("a default"), so it should be included
-        assertEquals(a2q("{'someFieldWithDefault':''}"), json);
-    }
+        assertEquals(a2q("{'someFieldWithDefault':''}"), json3);
 
-    // [databind#6317]: null over non-null default written as explicit null (like per-type),
-    //  so that it round-trips
-    @Test
-    public void globalNonDefaultWritesExplicitNull() throws Exception {
-        ObjectMapper mapper = globalRealNonDefaultMapper();
-
-        Entity entity = new Entity();
-        entity.setSomeFieldWithDefault(null);
-        String json = mapper.writeValueAsString(entity);
+        // [databind#6317]: null over non-null default written as explicit null (like per-type),
+        //  so that it round-trips
+        Entity entity4 = new Entity();
+        entity4.setSomeFieldWithDefault(null);
+        String json4 = mapper.writeValueAsString(entity4);
         assertEquals("""
-                {"someFieldWithDefault":null}""", json);
-        assertNull(mapper.readValue(json, Entity.class).getSomeFieldWithDefault());
+                {"someFieldWithDefault":null}""", json4);
+        assertNull(mapper.readValue(json4, Entity.class).getSomeFieldWithDefault());
     }
 
     // [databind#1757]: global NON_DEFAULT with primitive field having non-zero default
@@ -180,7 +165,7 @@ public class JsonInclude1757Test extends DatabindTestUtil
 
     // [databind#6275]: explicit null over a non-null per-type default must round-trip
     @Test
-    public void testPerTypeNonDefaultExplicitNullRoundTrip() throws Exception {
+    public void testPerTypeNonDefaultNulls() throws Exception {
         ObjectMapper mapper = newJsonMapper();
 
         PerTypeMode bean = new PerTypeMode();
@@ -197,11 +182,8 @@ public class JsonInclude1757Test extends DatabindTestUtil
         // Non-default non-null value is included
         bean.mode = "custom";
         assertEquals(a2q("{'mode':'custom'}"), mapper.writeValueAsString(bean));
-    }
 
-    // [databind#6275]: a null real default still suppresses nulls
-    @Test
-    public void testPerTypeNonDefaultNullDefaultSuppressesNull() throws Exception {
+        // [databind#6275]: a null real default still suppresses nulls
         assertEquals("{}", newJsonMapper().writeValueAsString(new PerTypeNullDefault()));
     }
 

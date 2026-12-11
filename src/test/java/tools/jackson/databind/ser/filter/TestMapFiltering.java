@@ -217,35 +217,28 @@ public class TestMapFiltering extends DatabindTestUtil
 
     // [databind#527]
     @Test
-    public void testMapNonNullValue() throws IOException
+    public void testMapContentValueInclusion() throws IOException
     {
-        String json = MAPPER.writeValueAsString(new NoNullsStringMap()
-            .add("a", "foo")
-            .add("b", null)
-            .add("c", "bar"));
-        assertEquals(a2q("{'a':'foo','c':'bar'}"), json);
-    }
-
-    // [databind#527]
-    @Test
-    public void testMapNonEmptyValue() throws IOException
-    {
-        String json = MAPPER.writeValueAsString(new NoEmptyStringsMap()
-            .add("a", "foo")
-            .add("b", "bar")
-            .add("c", ""));
-        assertEquals(a2q("{'a':'foo','b':'bar'}"), json);
-    }
-
-    // Test to ensure absent content of AtomicReference handled properly
-    // [databind#527]
-    @Test
-    public void testMapAbsentValue() throws IOException
-    {
+        // Test to ensure absent content of AtomicReference handled properly
+        // [databind#527]
+        // (first, before String serializer gets cached)
         String json = MAPPER.writeValueAsString(new NoAbsentStringMap()
             .add("a", "foo")
             .add("b", null));
         assertEquals(a2q("{'a':'foo'}"), json);
+
+        json = MAPPER.writeValueAsString(new NoNullsStringMap()
+            .add("a", "foo")
+            .add("b", null)
+            .add("c", "bar"));
+        assertEquals(a2q("{'a':'foo','c':'bar'}"), json);
+
+        // [databind#527]
+        json = MAPPER.writeValueAsString(new NoEmptyStringsMap()
+            .add("a", "foo")
+            .add("b", "bar")
+            .add("c", ""));
+        assertEquals(a2q("{'a':'foo','b':'bar'}"), json);
     }
 
     // [databind#527]

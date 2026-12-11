@@ -428,11 +428,11 @@ public class DateDeserializationTZTest
     }
 
     /**
-     * ObjectMapper configured with a custom date format that does NOT handle the TIMEZONE.
-     * Dates must be constructed with the time zone set on the ObjectMapper.
+     * ObjectMapper configured with a custom date format that does NOT handle the TIMEZONE
+     * (dates must be constructed with the time zone set on the ObjectMapper), or does.
      */
     @Test
-    public void testDateUtil_customDateFormat_withoutTZ() throws Exception
+    public void testDateUtil_customDateFormat() throws Exception
     {
         // FIXME
         //
@@ -479,23 +479,19 @@ public class DateDeserializationTZTest
             // FIXME mapper's default TZ should have been used
             verify(mapper, "2000-01-02X04:00:00", judate(2000, 1, 2, 4, 00, 00, 00, "GMT+4"));
         }
-    }
 
-    /**
-     * ObjectMapper configured with a custom date format that DOES handle the TIMEZONE.
-     * Dates must be constructed from the timezone of the input, regardless of the one
-     * of the ObjectMapper.
-     */
-    @Test
-    public void testDateUtil_customDateFormat_withTZ() throws Exception
-    {
-        DateFormat df = new SimpleDateFormat("yyyy-MM-dd'X'HH:mm:ssZ");
-        df.setTimeZone(TimeZone.getTimeZone("GMT+4"));    // use a timezone different than the ObjectMapper and the system default
-        ObjectMapper mapper = jsonMapperBuilder()
-                .defaultDateFormat(df)
-                .build();
+        // ObjectMapper configured with a custom date format that DOES handle the TIMEZONE.
+        // Dates must be constructed from the timezone of the input, regardless of the one
+        // of the ObjectMapper.
+        {
+            DateFormat df = new SimpleDateFormat("yyyy-MM-dd'X'HH:mm:ssZ");
+            df.setTimeZone(TimeZone.getTimeZone("GMT+4"));    // use a timezone different than the ObjectMapper and the system default
+            ObjectMapper mapper = jsonMapperBuilder()
+                    .defaultDateFormat(df)
+                    .build();
 
-        verify(mapper, "2000-01-02X03:04:05+0300", judate(2000, 1, 2, 3, 4, 5, 00, "GMT+3"));
+            verify(mapper, "2000-01-02X03:04:05+0300", judate(2000, 1, 2, 3, 4, 5, 00, "GMT+3"));
+        }
     }
 
     // [databind#1153]

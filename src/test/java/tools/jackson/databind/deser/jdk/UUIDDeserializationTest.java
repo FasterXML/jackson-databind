@@ -89,26 +89,19 @@ public class UUIDDeserializationTest
     public void testUUIDInvalid() throws Exception
     {
         // and finally, exception handling too [databind#1000], for invalid cases
-        try {
-            MAPPER.readValue(q("abcde"), UUID.class);
-            fail("Should fail on invalid UUID string");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "UUID has to be represented by standard");
-        }
-        try {
-            MAPPER.readValue(q("76e6d183-5f68-4afa-b94a-922c1fdb83fx"), UUID.class);
-            fail("Should fail on invalid UUID string");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "non-hex character 'x'");
-        }
+        _verifyInvalid(q("abcde"), "UUID has to be represented by standard");
+        _verifyInvalid(q("76e6d183-5f68-4afa-b94a-922c1fdb83fx"), "non-hex character 'x'");
         // 04-May-2026, tatu: [databind#5950]: specific invalid input to try
-        try {
-            MAPPER.readValue(q("76e6d183-5f68-4afa-b94a-922c1fdb83f\u007F"), UUID.class);
-            fail("Should fail on invalid UUID string");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "non-hex character");
-            verifyException(e, "(value 0x7F)");
-        }
+        InvalidFormatException e = _verifyInvalid(q("76e6d183-5f68-4afa-b94a-922c1fdb83f\u007F"),
+                "non-hex character");
+        verifyException(e, "(value 0x7F)");
+    }
+
+    private InvalidFormatException _verifyInvalid(String json, String expMsg) {
+        InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                () -> MAPPER.readValue(json, UUID.class));
+        verifyException(e, expMsg);
+        return e;
     }
 
     @Test
@@ -149,28 +142,18 @@ public class UUIDDeserializationTest
     }
 
     @Test
-    void testCanDeserializeUUIDFromString() throws Exception {
+    void canDeserializeUUIDFromStringOrBase64() throws Exception {
         assertEquals(TEST_UUID, UUID_DESERIALIZER._deserialize(TEST_UUID.toString(), null));
-    }
 
-    @Test
-    void testCanDeserializeUUIDFromBase64() throws Exception {
-        assertEquals(TEST_UUID, UUID_DESERIALIZER._deserialize(Base64.getEncoder().encodeToString(getBytesFromUUID(TEST_UUID)), null));
-    }
-
-    @Test
-    void testCanDeserializeUUIDFromBase64WithoutPadding() throws Exception {
-        assertEquals(TEST_UUID, UUID_DESERIALIZER._deserialize(Base64.getEncoder().withoutPadding().encodeToString(getBytesFromUUID(TEST_UUID)), null));
-    }
-
-    @Test
-    void testCanDeserializeUUIDFromBase64Url() throws Exception {
-        assertEquals(TEST_UUID, UUID_DESERIALIZER._deserialize(Base64.getUrlEncoder().encodeToString(getBytesFromUUID(TEST_UUID)), null));
-    }
-
-    @Test
-    void testCanDeserializeUUIDFromBase64UrlWithoutPadding() throws Exception {
-        assertEquals(TEST_UUID, UUID_DESERIALIZER._deserialize(Base64.getUrlEncoder().withoutPadding().encodeToString(getBytesFromUUID(TEST_UUID)), null));
+        final byte[] bytes = getBytesFromUUID(TEST_UUID);
+        for (Base64.Encoder enc : new Base64.Encoder[] {
+                Base64.getEncoder(), Base64.getEncoder().withoutPadding(),
+                Base64.getUrlEncoder(), Base64.getUrlEncoder().withoutPadding()
+        }) {
+            String encoded = enc.encodeToString(bytes);
+            assertEquals(TEST_UUID, UUID_DESERIALIZER._deserialize(encoded, null),
+                    "Base64: "+encoded);
+        }
     }
 
     private static byte[] getBytesFromUUID(UUID uuid) {

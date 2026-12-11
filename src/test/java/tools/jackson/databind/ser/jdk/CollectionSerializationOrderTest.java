@@ -73,10 +73,28 @@ public class CollectionSerializationOrderTest extends DatabindTestUtil
 
     // #2: HashSet<Integer> sorted numerically (CollectionSerializer path)
     @Test
-    public void testOrderedHashSetWithIntegers() throws Exception {
+    public void testRootSetsSorted() throws Exception {
         ObjectMapper mapper = orderedMapper();
         Set<Integer> set = new LinkedHashSet<>(Arrays.asList(3, 1, 2));
         assertEquals("[1,2,3]", mapper.writeValueAsString(set));
+
+        // #9: null elements in Set → nullsLast sorting (CollectionSerializer path — root level)
+        Set<String> set2 = new LinkedHashSet<>(Arrays.asList(null, "b", "a"));
+        // nulls sorted to end
+        assertEquals("[\"a\",\"b\",null]", mapper.writeValueAsString(set2));
+
+        // #10: DayOfWeek (original issue use case)
+        Set<java.time.DayOfWeek> set3 = new LinkedHashSet<>(Arrays.asList(
+                java.time.DayOfWeek.FRIDAY,
+                java.time.DayOfWeek.MONDAY,
+                java.time.DayOfWeek.WEDNESDAY));
+        String json = mapper.writeValueAsString(set3);
+        // DayOfWeek implements Comparable; natural order is MONDAY < WEDNESDAY < FRIDAY
+        assertEquals("[\"MONDAY\",\"WEDNESDAY\",\"FRIDAY\"]", json);
+
+        // #12: LinkedHashSet (insertion order) → sorting overrides insertion order
+        Set<String> set4 = new LinkedHashSet<>(Arrays.asList("c", "a", "b"));
+        assertEquals("[\"a\",\"b\",\"c\"]", mapper.writeValueAsString(set4));
     }
 
     // #3: Set<String> bean property — verifies StringCollectionSerializer path
@@ -90,38 +108,26 @@ public class CollectionSerializationOrderTest extends DatabindTestUtil
 
     // #4: SortedSet is already sorted — no additional sorting needed
     @Test
-    public void testSortedSetUnchanged() throws Exception {
+    public void testOrderPreservingSets() throws Exception {
         ObjectMapper mapper = orderedMapper();
         Set<String> set = new TreeSet<>(Arrays.asList("c", "a", "b"));
         assertEquals("[\"a\",\"b\",\"c\"]", mapper.writeValueAsString(set));
-    }
 
-    // #4b: SortedSet with custom comparator — preserve comparator order
-    @Test
-    public void testSortedSetWithCustomComparatorPreserved() throws Exception {
-        ObjectMapper mapper = orderedMapper();
-        Set<String> set = new TreeSet<>(Comparator.reverseOrder());
-        set.addAll(Arrays.asList("a", "b", "c"));
+        // #4b: SortedSet with custom comparator — preserve comparator order
+        Set<String> set2 = new TreeSet<>(Comparator.reverseOrder());
+        set2.addAll(Arrays.asList("a", "b", "c"));
         // Even with ordering enabled, SortedSet keeps its own comparator order
-        assertEquals("[\"c\",\"b\",\"a\"]", mapper.writeValueAsString(set));
-    }
+        assertEquals("[\"c\",\"b\",\"a\"]", mapper.writeValueAsString(set2));
 
-    // #5: EnumSet preserves ordinal order — not re-sorted
-    @Test
-    public void testEnumSetOrderUnchanged() throws Exception {
-        ObjectMapper mapper = orderedMapper();
+        // #5: EnumSet preserves ordinal order — not re-sorted
         // EnumSet iteration is always by ordinal, verify it stays that way
-        Set<Thread.State> set = EnumSet.of(
+        Set<Thread.State> set3 = EnumSet.of(
                 Thread.State.TERMINATED, Thread.State.NEW, Thread.State.RUNNABLE);
-        String json = mapper.writeValueAsString(set);
+        String json = mapper.writeValueAsString(set3);
         // NEW(0), RUNNABLE(1), TERMINATED(5) — ordinal order
         assertEquals("[\"NEW\",\"RUNNABLE\",\"TERMINATED\"]", json);
-    }
 
-    // #6: empty set — no issues
-    @Test
-    public void testEmptySet() throws Exception {
-        ObjectMapper mapper = orderedMapper();
+        // #6: empty set — no issues
         assertEquals("[]", mapper.writeValueAsString(new HashSet<>()));
     }
 
@@ -133,7 +139,7 @@ public class CollectionSerializationOrderTest extends DatabindTestUtil
 
     // #7: non-Comparable elements + FAIL enabled → exception
     @Test
-    public void testNonComparableElementsFail() throws Exception {
+    public void testNonComparableElements() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(SerializationFeature.ORDER_SET_ELEMENTS)
                 .enable(SerializationFeature.FAIL_ON_ORDER_SET_BY_INCOMPARABLE_ELEMENT)
@@ -143,43 +149,18 @@ public class CollectionSerializationOrderTest extends DatabindTestUtil
         set.add(new NonComparable("y"));
         assertThrows(DatabindException.class,
                 () -> mapper.writeValueAsString(set));
-    }
 
-    // #8: non-Comparable elements + FAIL disabled → skip sorting, original order
-    @Test
-    public void testNonComparableElementsSkip() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // #8: non-Comparable elements + FAIL disabled → skip sorting, original order
+        ObjectMapper mapper2 = jsonMapperBuilder()
                 .enable(SerializationFeature.ORDER_SET_ELEMENTS)
                 .disable(SerializationFeature.FAIL_ON_ORDER_SET_BY_INCOMPARABLE_ELEMENT)
                 .build();
-        Set<Object> set = new LinkedHashSet<>();
-        set.add(new NonComparable("x"));
-        set.add(new NonComparable("y"));
+        Set<Object> set2 = new LinkedHashSet<>();
+        set2.add(new NonComparable("x"));
+        set2.add(new NonComparable("y"));
         // Sorting skipped; LinkedHashSet insertion order preserved
         assertEquals(a2q("[{'name':'x'},{'name':'y'}]"),
-                mapper.writeValueAsString(set));
-    }
-
-    // #9: null elements in Set → nullsLast sorting (CollectionSerializer path — root level)
-    @Test
-    public void testSetWithNullElements() throws Exception {
-        ObjectMapper mapper = orderedMapper();
-        Set<String> set = new LinkedHashSet<>(Arrays.asList(null, "b", "a"));
-        // nulls sorted to end
-        assertEquals("[\"a\",\"b\",null]", mapper.writeValueAsString(set));
-    }
-
-    // #10: DayOfWeek (original issue use case)
-    @Test
-    public void testDayOfWeekSet() throws Exception {
-        ObjectMapper mapper = orderedMapper();
-        Set<java.time.DayOfWeek> set = new LinkedHashSet<>(Arrays.asList(
-                java.time.DayOfWeek.FRIDAY,
-                java.time.DayOfWeek.MONDAY,
-                java.time.DayOfWeek.WEDNESDAY));
-        String json = mapper.writeValueAsString(set);
-        // DayOfWeek implements Comparable; natural order is MONDAY < WEDNESDAY < FRIDAY
-        assertEquals("[\"MONDAY\",\"WEDNESDAY\",\"FRIDAY\"]", json);
+                mapper2.writeValueAsString(set2));
     }
 
     /*
@@ -195,14 +176,6 @@ public class CollectionSerializationOrderTest extends DatabindTestUtil
         List<String> list = Arrays.asList("c", "a", "b");
         // List order preserved, not sorted
         assertEquals("[\"c\",\"a\",\"b\"]", mapper.writeValueAsString(list));
-    }
-
-    // #12: LinkedHashSet (insertion order) → sorting overrides insertion order
-    @Test
-    public void testLinkedHashSetSorted() throws Exception {
-        ObjectMapper mapper = orderedMapper();
-        Set<String> set = new LinkedHashSet<>(Arrays.asList("c", "a", "b"));
-        assertEquals("[\"a\",\"b\",\"c\"]", mapper.writeValueAsString(set));
     }
 
     /*

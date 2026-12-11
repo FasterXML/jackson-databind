@@ -296,7 +296,7 @@ public class CollectionSerializationTest
     // when they are Bean properties
     @SuppressWarnings("unchecked")
     @Test
-    public void testEmptyBeanCollection() throws IOException
+    public void testBeanCollection() throws IOException
     {
         Collection<Object> x = new ArrayList<Object>();
         x.add("foobar");
@@ -307,22 +307,17 @@ public class CollectionSerializationTest
         Collection<Object> x2 = (Collection<Object>) result.get("values");
         assertNotNull(x2);
         assertEquals(x, x2);
-    }
 
-    @Test
-    public void testNullBeanCollection()
-        throws IOException
-    {
-        CollectionBean cb = new CollectionBean(null);
-        Map<String,Object> result = writeAndMap(MAPPER, cb);
-        assertEquals(1, result.size());
-        assertTrue(result.containsKey("values"));
-        assertNull(result.get("values"));
+        CollectionBean cb2 = new CollectionBean(null);
+        Map<String,Object> result2 = writeAndMap(MAPPER, cb2);
+        assertEquals(1, result2.size());
+        assertTrue(result2.containsKey("values"));
+        assertNull(result2.get("values"));
     }
 
     @SuppressWarnings("unchecked")
     @Test
-    public void testEmptyBeanEnumMap() throws IOException
+    public void testBeanEnumMap() throws IOException
     {
         EnumMap<Key,String> map = new EnumMap<Key,String>(Key.class);
         EnumMapBean b = new EnumMapBean(map);
@@ -334,18 +329,14 @@ public class CollectionSerializationTest
         Map<Object,Object> map2 = (Map<Object,Object>) result.get("map");
         assertNotNull(map2);
         assertEquals(0, map2.size());
-    }
 
-    // Should also be able to serialize null EnumMaps as expected
-    @Test
-    public void testNullBeanEnumMap() throws IOException
-    {
-        EnumMapBean b = new EnumMapBean(null);
-        Map<String,Object> result = writeAndMap(MAPPER, b);
+        // Should also be able to serialize null EnumMaps as expected
+        EnumMapBean b2 = new EnumMapBean(null);
+        Map<String,Object> result2 = writeAndMap(MAPPER, b2);
 
-        assertEquals(1, result.size());
-        assertTrue(result.containsKey("map"));
-        assertNull(result.get("map"));
+        assertEquals(1, result2.size());
+        assertTrue(result2.containsKey("map"));
+        assertNull(result2.get("map"));
     }
 
     @Test
@@ -414,6 +405,14 @@ public class CollectionSerializationTest
     {
         assertEquals("[1,2,3]",
                 MAPPER.writeValueAsString(new IterableWrapper(new int[] { 1, 2, 3 })));
+
+        // [databind#358]
+        String json = MAPPER.writeValueAsString(new IterB());
+        assertEquals("{\"list\":[[\"Hello world.\"]]}", json);
+
+        // [databind#2390]
+        assertEquals("[1,2,3]",
+                STATIC_MAPPER.writeValueAsString(new IntIterable2390()));
     }
 
     @Test
@@ -451,18 +450,4 @@ public class CollectionSerializationTest
         assertEquals("[1,0.25]", json);
     }
 
-    // [databind#358]
-    @Test
-    public void testIterable358() throws Exception {
-        String json = MAPPER.writeValueAsString(new IterB());
-        assertEquals("{\"list\":[[\"Hello world.\"]]}", json);
-    }
-
-    // [databind#2390]
-    @Test
-    public void testIterableWithAnnotation() throws Exception
-    {
-        assertEquals("[1,2,3]",
-                STATIC_MAPPER.writeValueAsString(new IntIterable2390()));
-    }
 }

@@ -17,6 +17,7 @@ import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 public class BigNumbersDeserTest
@@ -46,62 +47,23 @@ public class BigNumbersDeserTest
     }
 
     @Test
-    public void testDouble() throws Exception
+    public void tooLongNumbers() throws Exception
     {
-        try {
-            MAPPER.readValue(generateJson("d"), DoubleWrapper.class);
-            fail("expected StreamReadException");
-        } catch (StreamConstraintsException e) {
+        final ObjectMapper unlimited = newJsonMapperWithUnlimitedNumberSizeSupport();
+        for (Object[] testCase : new Object[][] {
+                { "d", DoubleWrapper.class },
+                { "number", BigDecimalWrapper.class },
+                { "number", BigIntegerWrapper.class }
+        }) {
+            final String json = generateJson((String) testCase[0]);
+            final Class<?> type = (Class<?>) testCase[1];
+            StreamConstraintsException e = assertThrows(StreamConstraintsException.class,
+                    () -> MAPPER.readValue(json, type), type.getSimpleName());
             verifyException(e, "Number value length", "exceeds the maximum allowed");
+
+            // but fine with unlimited length
+            assertNotNull(unlimited.readValue(json, type));
         }
-    }
-
-    @Test
-    public void testDoubleUnlimited() throws Exception
-    {
-        DoubleWrapper dw =
-            newJsonMapperWithUnlimitedNumberSizeSupport().readValue(generateJson("d"), DoubleWrapper.class);
-        assertNotNull(dw);
-    }
-
-    @Test
-    public void testBigDecimal() throws Exception
-    {
-        try {
-            MAPPER.readValue(generateJson("number"), BigDecimalWrapper.class);
-            fail("expected StreamReadException");
-        } catch (StreamConstraintsException e) {
-            verifyException(e, "Number value length ", "exceeds the maximum allowed");
-        }
-    }
-
-    @Test
-    public void testBigDecimalUnlimited() throws Exception
-    {
-        BigDecimalWrapper bdw =
-                newJsonMapperWithUnlimitedNumberSizeSupport()
-                        .readValue(generateJson("number"), BigDecimalWrapper.class);
-        assertNotNull(bdw);
-    }
-
-    @Test
-    public void testBigInteger() throws Exception
-    {
-        try {
-            MAPPER.readValue(generateJson("number"), BigIntegerWrapper.class);
-            fail("expected StreamReadException");
-        } catch (StreamConstraintsException e) {
-            verifyException(e, "Number value length", "exceeds the maximum allowed");
-        }
-    }
-
-    @Test
-    public void testBigIntegerUnlimited() throws Exception
-    {
-        BigIntegerWrapper bdw =
-                newJsonMapperWithUnlimitedNumberSizeSupport()
-                        .readValue(generateJson("number"), BigIntegerWrapper.class);
-        assertNotNull(bdw);
     }
 
     // [databind#6165]
@@ -110,23 +72,21 @@ public class BigNumbersDeserTest
     // `BigInteger(String)`/`BigDecimal(String)` constructors, bounded only by the far
     // larger max-name-length limit.
     @Test
-    public void bigIntegerAsMapKey() throws Exception
+    public void numbersAsMapKeyTooLong() throws Exception
     {
         _verifyKeyTooLong(MAPPER, "1".repeat(1200), new TypeReference<Map<BigInteger, String>>() { });
-    }
-
-    @Test
-    public void bigDecimalAsMapKey() throws Exception
-    {
         _verifyKeyTooLong(MAPPER, "1".repeat(1200), new TypeReference<Map<BigDecimal, String>>() { });
-    }
-
-    // Same limit applies to `Float`/`Double` keys as well
-    @Test
-    public void floatingPointAsMapKey() throws Exception
-    {
+        // Same limit applies to `Float`/`Double` keys as well
         _verifyKeyTooLong(MAPPER, "1".repeat(1200), new TypeReference<Map<Double, String>>() { });
         _verifyKeyTooLong(MAPPER, "1".repeat(1200), new TypeReference<Map<Float, String>>() { });
+
+        // Limit is configurable for keys just like it is for values
+        JsonFactory f = JsonFactory.builder()
+                .streamReadConstraints(StreamReadConstraints.builder().maxNumberLength(20).build())
+                .build();
+        // 25 digits: acceptable with defaults, too long here
+        _verifyKeyTooLong(JsonMapper.builder(f).build(), "1".repeat(25),
+                new TypeReference<Map<BigInteger, String>>() { });
     }
 
     @Test
@@ -157,18 +117,6 @@ public class BigNumbersDeserTest
                 new TypeReference<Map<BigInteger, String>>() { });
     }
 
-    // Limit is configurable for keys just like it is for values
-    @Test
-    public void mapKeyWithLoweredLengthLimit() throws Exception
-    {
-        JsonFactory f = JsonFactory.builder()
-                .streamReadConstraints(StreamReadConstraints.builder().maxNumberLength(20).build())
-                .build();
-        // 25 digits: acceptable with defaults, too long here
-        _verifyKeyTooLong(JsonMapper.builder(f).build(), "1".repeat(25),
-                new TypeReference<Map<BigInteger, String>>() { });
-    }
-
     // Malformed (but short enough) keys must still fail as regular "weird key" problems
     @Test
     public void malformedBigNumberMapKey() throws Exception
@@ -192,22 +140,17 @@ public class BigNumbersDeserTest
         }
     }
 
-    // [databind#4435]
+    // [databind#4435], [databind#4577]
     @Test
-    public void testNumberStartingWithDot() throws Exception {
+    public void numberStartingOrEndingWithDot() throws Exception {
         _testNumberWith(".555555555555555555555555555555");
         _testNumberWith("-.555555555555555555555555555555");
         _testNumberWith("+.555555555555555555555555555555");
-    }
-
-    // [databind#4577]
-    @Test
-    public void testNumberEndingWithDot() throws Exception {
         _testNumberWith("55.");
         _testNumberWith("-55.");
         _testNumberWith("+55.");
     }
-    
+
     private void _testNumberWith(String num) throws Exception
     {
         BigDecimal exp = new BigDecimal(num);

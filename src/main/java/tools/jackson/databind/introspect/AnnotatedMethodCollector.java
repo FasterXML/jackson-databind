@@ -1,9 +1,12 @@
 package tools.jackson.databind.introspect;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.util.*;
 
 import tools.jackson.databind.JavaType;
@@ -124,10 +127,13 @@ public class AnnotatedMethodCollector
                 Method old = b.method;
                 if (old == null) { // had "mix-over", replace
                     b.method = m;
-                } else if (shouldReplace(old, m)) {
+                    // 08-Dec-2026, tatu: [databind#6555] Need to change the type resolution
+                    //    context here too: mix-in placeholder has context of the mixed-in
+                    //    class, not of the class declaring the method
+                    b.typeContext = tc;
+                } else if (shouldReplace(old, b.typeContext, m, tc)) {
                     b.method = m;
                     // 23-Aug-2017, tatu: [databind#1705] Also need to change the type resolution context if so
-                    //    (note: mix-over case above shouldn't need it)
                     b.typeContext = tc;
                 }
             }
@@ -142,16 +148,63 @@ public class AnnotatedMethodCollector
     //   costlier than regular method calls)
     // 03-Jan-2021, scs: But we should probably prefer more public interface methods
     //   (and respect class visibility too!) rather than relying on setAccessible
-    private boolean shouldReplace(Method current, Method replace) {
-        if (accessLevel(replace) > accessLevel(current)) {
+    // 08-Dec-2026, tatu: [databind#6555] And if otherwise equal (same access level
+    //   and abstractness), prefer method with more specific (resolved) return type,
+    //   instead of relying on declaration order. Note: type resolution context is then
+    //   also switched to that of the replacing method.
+    private boolean shouldReplace(Method current, TypeResolutionContext currentTypeCtxt,
+            Method replace, TypeResolutionContext replaceTypeCtxt) {
+        int currentAccess = accessLevel(current);
+        int replaceAccess = accessLevel(replace);
+        if (replaceAccess > currentAccess) {
             return true;
         }
         if (Proxy.isProxyClass(current.getDeclaringClass())
                 && !Proxy.isProxyClass(replace.getDeclaringClass())) {
             return true;
         }
-        return Modifier.isAbstract(current.getModifiers())
-                && !Modifier.isAbstract(replace.getModifiers());
+        boolean currentAbstract = Modifier.isAbstract(current.getModifiers());
+        boolean replaceAbstract = Modifier.isAbstract(replace.getModifiers());
+        if (currentAbstract && !replaceAbstract) {
+            return true;
+        }
+        if (replaceAccess == currentAccess && currentAbstract == replaceAbstract
+                // But not if `replace` is declared in a supertype of `current`'s class:
+                // such a method either is overridden (and cannot have a more specific
+                // return type), or is not overridden (private, package-private) and
+                // must not replace. Same-class methods (possible in bytecode, as with
+                // Kotlin), unrelated types (sibling interfaces) and `replace` from
+                // a subtype (if visited after its supertype) are all compared
+                && !_isStrictSuperType(replace.getDeclaringClass(), current.getDeclaringClass())) {
+            // [databind#6555]: prefer more specific return type
+            Class<?> currRet = _rawReturnType(current, currentTypeCtxt);
+            Class<?> replRet = _rawReturnType(replace, replaceTypeCtxt);
+            return currRet != replRet && currRet.isAssignableFrom(replRet);
+        }
+        return false;
+    }
+
+    /**
+     * @since 3.4
+     */
+    private static boolean _isStrictSuperType(Class<?> superType, Class<?> subType) {
+        return (superType != subType) && superType.isAssignableFrom(subType);
+    }
+
+    /**
+     * Helper method for finding raw class of resolved return type of given method:
+     * must resolve type variables (and arrays thereof) since erased type may be less
+     * specific ({@code T} erases to {@code Object} or its bound); for other types erased type
+     * is same as resolved raw class, so we can avoid (more costly) resolution.
+     *
+     * @since 3.4
+     */
+    private static Class<?> _rawReturnType(Method m, TypeResolutionContext typeCtxt) {
+        final Type genType = m.getGenericReturnType();
+        if ((genType instanceof TypeVariable<?>) || (genType instanceof GenericArrayType)) {
+            return typeCtxt.resolveType(genType).getRawClass();
+        }
+        return m.getReturnType();
     }
 
     private static int accessLevel(Method m) {

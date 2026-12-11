@@ -43,9 +43,20 @@ public class JDKStringLikeTypeDeserTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testCharset()
+    public void simpleStringLikeTypes() throws Exception
     {
         assertSame(StandardCharsets.UTF_8, MAPPER.readValue(q("UTF-8"), Charset.class));
+
+        CharSequence cs = MAPPER.readValue("\"abc\"", CharSequence.class);
+        assertEquals(String.class, cs.getClass());
+        assertEquals("abc", cs.toString());
+
+        // Not portable etc... has to do:
+        File src = new File("/test").getAbsoluteFile();
+        String abs = src.getAbsolutePath();
+        // escape backslashes (for portability with windows)
+        String json = MAPPER.writeValueAsString(abs);
+        assertEquals(abs, MAPPER.readValue(json, File.class).getAbsolutePath());
     }
 
     @Test
@@ -102,27 +113,6 @@ public class JDKStringLikeTypeDeserTest
     }
 
     @Test
-    public void testFile() throws Exception
-    {
-        // Not portable etc... has to do:
-        File src = new File("/test").getAbsoluteFile();
-        String abs = src.getAbsolutePath();
-
-        // escape backslashes (for portability with windows)
-        String json = MAPPER.writeValueAsString(abs);
-        File result = MAPPER.readValue(json, File.class);
-        assertEquals(abs, result.getAbsolutePath());
-    }
-
-    @Test
-    public void testCharSequence() throws Exception
-    {
-        CharSequence cs = MAPPER.readValue("\"abc\"", CharSequence.class);
-        assertEquals(String.class, cs.getClass());
-        assertEquals("abc", cs.toString());
-    }
-
-    @Test
     public void testInetAddress() throws Exception
     {
         // Valid IPv4 address
@@ -140,7 +130,7 @@ public class JDKStringLikeTypeDeserTest
     }
 
     @Test
-    public void testInetAddressNoDNSLookup() throws Exception
+    public void inetAddressInvalid() throws Exception
     {
         // [databind#6058]: should NOT perform DNS lookup — only IP address literals accepted
         expectInvalidInetAddress("localhost");
@@ -149,11 +139,7 @@ public class JDKStringLikeTypeDeserTest
         expectInvalidInetAddress("1.2.3.4.example.com");
         // punycode
         expectInvalidInetAddress("xn--bcher-kva.example.com");
-    }
 
-    @Test
-    public void testInetAddressNonAsciiDigits() throws Exception
-    {
         // [databind#6116], follow-up to [databind#6058]: Character.digit() accepts
         // non-ASCII digits, but InetAddress.getByName() only treats ASCII literals as
         // addresses and resolves the rest via DNS, so these must be rejected too.
@@ -168,12 +154,9 @@ public class JDKStringLikeTypeDeserTest
     }
 
     private void expectInvalidInetAddress(String address) throws Exception {
-        try {
-            MAPPER.readValue(q(address), InetAddress.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Not a valid IP address string literal");
-        }
+        InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                () -> MAPPER.readValue(q(address), InetAddress.class), address);
+        verifyException(e, "Not a valid IP address string literal");
     }
 
     @Test
@@ -263,77 +246,43 @@ public class JDKStringLikeTypeDeserTest
     }
 
     @Test
-    public void testStringBuilder() throws Exception
+    public void stringBuilderAndBuffer() throws Exception
     {
-        ObjectReader r = MAPPER.readerFor(StringBuilder.class);
-        assertEquals("abc", r.readValue(q("abc")).toString());
-        try {
-            r.readValue("[ ]");
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.lang.StringBuilder` from Array value");
+        assertEquals("abc", MAPPER.readValue(q("abc"), StringBuilder.class).toString());
+        assertEquals("def", MAPPER.readValue(q("def"), StringBuffer.class).toString());
+        for (Class<?> type : new Class<?>[] { StringBuilder.class, StringBuffer.class }) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> MAPPER.readValue("[ ]", type));
+            verifyException(e, "Cannot deserialize value of type `"+type.getName()+"` from Array value");
         }
     }
 
     @Test
-    public void testStringBuffer() throws Exception
+    public void uriAndUrl() throws Exception
     {
-        ObjectReader r = MAPPER.readerFor(StringBuffer.class);
-        assertEquals("def", r.readValue(q("def")).toString());
-        try {
-            r.readValue("[ ]");
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.lang.StringBuffer` from Array value");
-        }
-    }
-
-    @Test
-    public void testURI() throws Exception
-    {
-        final ObjectReader reader = MAPPER.readerFor(URI.class);
         final URI value = new URI("http://foo.com");
-        assertEquals(value, reader.readValue("\""+value.toString()+"\""));
+        assertEquals(value, MAPPER.readValue("\""+value.toString()+"\"", URI.class));
 
-        // and finally: broken URI should give proper failure
-        try {
-            URI result = reader.readValue(q("a b"));
-            fail("Should not accept malformed URI, instead got: "+result);
-        } catch (InvalidFormatException e) {
-            verifyException(e, "not a valid textual representation");
-        }
-    }
-
-    @Test
-    public void testURL() throws Exception
-    {
         URL exp = new URL("http://foo.com");
         assertEquals(exp, MAPPER.readValue("\""+exp.toString()+"\"", URL.class));
 
         // trivial case; null to null, embedded URL to URL
-        TokenBuffer buf = TokenBuffer.forGeneration();
-        buf.writePOJO(null);
-        assertNull(MAPPER.readValue(buf.asParser(ObjectReadContext.empty()), URL.class));
-        buf.close();
-
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            buf.writePOJO(null);
+            assertNull(MAPPER.readValue(buf.asParser(ObjectReadContext.empty()), URL.class));
+        }
         // then, URLitself come as is:
-        buf = TokenBuffer.forGeneration();
-        buf.writePOJO(exp);
-        assertSame(exp, MAPPER.readValue(buf.asParser(ObjectReadContext.empty()), URL.class));
-        buf.close();
-    }
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            buf.writePOJO(exp);
+            assertSame(exp, MAPPER.readValue(buf.asParser(ObjectReadContext.empty()), URL.class));
+        }
 
-    @Test
-    public void testURLInvalid() throws Exception
-    {
-        // and finally, invalid URL should be handled appropriately too
-        try {
-            URL result = MAPPER.readValue(q("a b"), URL.class);
-            fail("Should not accept malformed URI, instead got: "+result);
-        } catch (InvalidFormatException e) {
+        // and finally: broken URI, URL should give proper failure
+        for (Class<?> type : new Class<?>[] { URI.class, URL.class }) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(q("a b"), type),
+                    "Should not accept malformed "+type.getSimpleName());
             verifyException(e, "not a valid textual representation");
         }
     }
-
-
 }

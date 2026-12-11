@@ -102,6 +102,13 @@ public abstract class ReferenceTypeDeserializer<T>
         return (_valueDeserializer != null) && _valueDeserializer.hasAnySetter();
     }
 
+    @Override // @since 3.4
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
+        if (_valueDeserializer != null) {
+            _valueDeserializer.collectCaseInsensitivePropertyNamesTo(names);
+        }
+    }
+
     /*
     /**********************************************************************
     /* Partial NullValueProvider impl

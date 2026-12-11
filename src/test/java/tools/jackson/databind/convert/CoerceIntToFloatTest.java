@@ -6,39 +6,31 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.type.LogicalType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static tools.jackson.databind.convert.CoercionTestUtil.coercionMapper;
+import static tools.jackson.databind.convert.CoercionTestUtil.verifyCoerceFail;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class CoerceIntToFloatTest
 {
     private final ObjectMapper DEFAULT_MAPPER = newJsonMapper();
 
-    private final ObjectMapper MAPPER_TO_FAIL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Float, cfg ->
-                    cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail))
-            .build();
+    private final ObjectMapper MAPPER_TO_FAIL = coercionMapper(LogicalType.Float,
+            CoercionInputShape.Integer, CoercionAction.Fail);
 
-    private final ObjectMapper MAPPER_TRY_CONVERT = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Float, cfg ->
-                    cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.TryConvert))
-            .build();
+    private final ObjectMapper MAPPER_TRY_CONVERT = coercionMapper(LogicalType.Float,
+            CoercionInputShape.Integer, CoercionAction.TryConvert);
 
-    private final ObjectMapper MAPPER_TO_NULL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Float, cfg ->
-                    cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.AsNull))
-            .build();
+    private final ObjectMapper MAPPER_TO_NULL = coercionMapper(LogicalType.Float,
+            CoercionInputShape.Integer, CoercionAction.AsNull);
 
-    private final ObjectMapper MAPPER_TO_EMPTY = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Float, cfg ->
-                    cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.AsEmpty))
-            .build();
+    private final ObjectMapper MAPPER_TO_EMPTY = coercionMapper(LogicalType.Float,
+            CoercionInputShape.Integer, CoercionAction.AsEmpty);
 
     private final ObjectMapper LEGACY_SCALAR_COERCION_FAIL = jsonMapperBuilder()
             .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
@@ -117,17 +109,17 @@ public class CoerceIntToFloatTest
     @Test
     public void testCoerceConfigToFail() throws Exception
     {
-        _verifyCoerceFail(MAPPER_TO_FAIL, Float.class, "3");
-        _verifyCoerceFail(MAPPER_TO_FAIL, Float.TYPE, "-2");
-        _verifyCoerceFail(MAPPER_TO_FAIL, FloatWrapper.class, "{\"f\": -5}", "float");
-        _verifyCoerceFail(MAPPER_TO_FAIL, float[].class, "[ 2 ]", "to `float` value");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", Float.class, "3");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", Float.TYPE, "-2");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", FloatWrapper.class, "{\"f\": -5}", "float");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", float[].class, "[ 2 ]", "to `float` value");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Double.class, "-1");
-        _verifyCoerceFail(MAPPER_TO_FAIL, Double.TYPE, "4");
-        _verifyCoerceFail(MAPPER_TO_FAIL, DoubleWrapper.class, "{\"d\": 2}", "double");
-        _verifyCoerceFail(MAPPER_TO_FAIL, double[].class, "[ -2 ]", "to `double` value");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", Double.class, "-1");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", Double.TYPE, "4");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", DoubleWrapper.class, "{\"d\": 2}", "double");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", double[].class, "[ -2 ]", "to `double` value");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, BigDecimal.class, "73455342");
+        verifyCoerceFail(MAPPER_TO_FAIL, "Integer", BigDecimal.class, "73455342");
     }
 
     @Test
@@ -167,27 +159,4 @@ public class CoerceIntToFloatTest
         assertEquals(BigDecimal.valueOf(423451233.0d), biggie);
     }
 
-    private void _verifyCoerceFail(ObjectMapper m, Class<?> targetType,
-                                   String doc) throws Exception
-    {
-        _verifyCoerceFail(m.reader(), targetType, doc, targetType.getName());
-    }
-
-    private void _verifyCoerceFail(ObjectMapper m, Class<?> targetType,
-                                   String doc, String targetTypeDesc) throws Exception
-    {
-        _verifyCoerceFail(m.reader(), targetType, doc, targetTypeDesc);
-    }
-
-    private void _verifyCoerceFail(ObjectReader r, Class<?> targetType,
-                                   String doc, String targetTypeDesc) throws Exception
-    {
-        try {
-            r.forType(targetType).readValue(doc);
-            fail("Should not accept Integer for "+targetType.getName()+" when configured to");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot coerce Integer");
-            verifyException(e, targetTypeDesc);
-        }
-    }
 }

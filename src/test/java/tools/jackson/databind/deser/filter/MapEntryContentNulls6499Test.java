@@ -69,11 +69,8 @@ public class MapEntryContentNulls6499Test extends DatabindTestUtil
                         """, EntryFail.class));
         verifyException(e, "Invalid `null` value");
         assertEquals(List.class, e.getTargetType());
-    }
 
-    @Test
-    public void failNotPropagatedToNestedContainer() throws Exception
-    {
+        // but not propagated to nested container
         EntryFail result = MAPPER.readValue("""
                 {"v":{"a":[null]}}
                 """, EntryFail.class);

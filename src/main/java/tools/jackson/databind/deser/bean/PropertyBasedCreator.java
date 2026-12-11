@@ -96,7 +96,8 @@ public final class PropertyBasedCreator
     {
         _valueInstantiator = valueInstantiator;
         if (caseInsensitive) {
-            _propertyLookup = CaseInsensitiveMap.construct(Locale.ROOT);
+            // [databind#6553]: same Locale as other properties (see `BeanPropertyMap`)
+            _propertyLookup = CaseInsensitiveMap.construct(ctxt.getConfig().getPropertyNameLocale());
         } else {
             _propertyLookup = new HashMap<>();
         }

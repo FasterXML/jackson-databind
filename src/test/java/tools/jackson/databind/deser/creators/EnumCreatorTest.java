@@ -318,24 +318,18 @@ public class EnumCreatorTest extends DatabindTestUtil
     }
 
     @Test
-    public void testEnumWithCreatorEnumMaps() throws Exception {
-        EnumMap<EnumWithCreator,String> value = MAPPER.readValue("{\"enumA\":\"value\"}",
+    public void testEnumWithCreatorInContainers() throws Exception {
+        EnumMap<EnumWithCreator,String> enumMap = MAPPER.readValue("{\"enumA\":\"value\"}",
                 new TypeReference<EnumMap<EnumWithCreator,String>>() {});
-        assertEquals("value", value.get(EnumWithCreator.A));
-    }
+        assertEquals("value", enumMap.get(EnumWithCreator.A));
 
-    @Test
-    public void testEnumWithCreatorMaps() throws Exception {
-        HashMap<EnumWithCreator,String> value = MAPPER.readValue("{\"enumA\":\"value\"}",
+        HashMap<EnumWithCreator,String> map = MAPPER.readValue("{\"enumA\":\"value\"}",
                 new TypeReference<java.util.HashMap<EnumWithCreator,String>>() {});
-        assertEquals("value", value.get(EnumWithCreator.A));
-    }
+        assertEquals("value", map.get(EnumWithCreator.A));
 
-    @Test
-    public void testEnumWithCreatorEnumSets() throws Exception {
-        EnumSet<EnumWithCreator> value = MAPPER.readValue("[\"enumA\"]",
+        EnumSet<EnumWithCreator> set = MAPPER.readValue("[\"enumA\"]",
                 new TypeReference<EnumSet<EnumWithCreator>>() {});
-        assertTrue(value.contains(EnumWithCreator.A));
+        assertTrue(set.contains(EnumWithCreator.A));
     }
 
     @Test
@@ -452,7 +446,7 @@ public class EnumCreatorTest extends DatabindTestUtil
 
     // for [databind#3655]
     @Test
-    public void testEnumsFromIntsUnwrapped() throws Exception
+    public void testEnumsFromIntsOrStringUnwrapped() throws Exception
     {
         Object ob = MAPPER
                 .readerFor(TestEnumFromInt.class)
@@ -460,13 +454,8 @@ public class EnumCreatorTest extends DatabindTestUtil
                 .readValue("[1]");
         assertEquals(TestEnumFromInt.class, ob.getClass());
         assertSame(TestEnumFromInt.ENUM_A, ob);
-    }
 
-    // for [databind#3655]
-    @Test
-    public void testEnumsFromStringUnwrapped() throws Exception
-    {
-        Object ob = MAPPER
+        ob = MAPPER
                 .readerFor(TestEnumFromString.class)
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .readValue("[\"ENUM_A\"]");
@@ -487,27 +476,14 @@ public class EnumCreatorTest extends DatabindTestUtil
         assertEquals(DataEnum4544.TEST, data.data);
     }
 
-    // [databind#5395]: Test PROPERTIES mode: deserialize from JSON object {"code": 1}
+    // [databind#5395]
     @Test
-    public void testEnumDualModeProperties5395() throws Exception {
-        String json = a2q("{'code': 1}");
-        ChannelEnum channel = MAPPER.readValue(json, ChannelEnum.class);
-        assertSame(ChannelEnum.WECHAT, channel);
-    }
-
-    // [databind#5395]: Test DELEGATING mode: deserialize from scalar value 1
-    @Test
-    public void testEnumDualModeDelegating5395() throws Exception {
-        String json = "1";
-        ChannelEnum channel = MAPPER.readValue(json, ChannelEnum.class);
-        assertSame(ChannelEnum.WECHAT, channel);
-    }
-
-    // [databind#5395]: Test with missing "code" property: should return null
-    @Test
-    public void testEnumDualModeNoCode5395() throws Exception {
-        String json = a2q("{'desc': 'Alipay'}");
-        ChannelEnum channel = MAPPER.readValue(json, ChannelEnum.class);
-        assertNull(channel);
+    public void testEnumDualMode5395() throws Exception {
+        // PROPERTIES mode: deserialize from JSON object {"code": 1}
+        assertSame(ChannelEnum.WECHAT, MAPPER.readValue(a2q("{'code': 1}"), ChannelEnum.class));
+        // DELEGATING mode: deserialize from scalar value 1
+        assertSame(ChannelEnum.WECHAT, MAPPER.readValue("1", ChannelEnum.class));
+        // Missing "code" property: should return null
+        assertNull(MAPPER.readValue(a2q("{'desc': 'Alipay'}"), ChannelEnum.class));
     }
 }

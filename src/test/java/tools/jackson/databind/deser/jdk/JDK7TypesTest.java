@@ -116,23 +116,14 @@ public class JDK7TypesTest extends DatabindTestUtil
     public void testAllowedSchemeWithNoProvider() throws Exception
     {
         ObjectMapper mapper = _mapperWithSchemes(Arrays.asList("jimfs"));
-        try {
-            mapper.readValue(q("jimfs://bucket/foo.txt"), Path.class);
-            fail("Should not pass");
-        } catch (DatabindException e) {
-            verifyException(e, "Provider \"jimfs\" not installed");
-        }
-    }
+        DatabindException e = assertThrows(DatabindException.class,
+                () -> mapper.readValue(q("jimfs://bucket/foo.txt"), Path.class));
+        verifyException(e, "Provider \"jimfs\" not installed");
 
-    @Test
-    public void testNullAllowedSchemes() throws Exception
-    {
-        try {
-            new NioPathDeserializer(null);
-            fail("Should not pass");
-        } catch (IllegalArgumentException e) {
-            verifyException(e, "`allowedSchemes` must not be null");
-        }
+        // and null allow-list not accepted
+        IllegalArgumentException e2 = assertThrows(IllegalArgumentException.class,
+                () -> new NioPathDeserializer(null));
+        verifyException(e2, "`allowedSchemes` must not be null");
     }
 
     // NOTE: cast needed since `JDKFromStringDeserializer` is typed as

@@ -163,47 +163,16 @@ public class ArrayDeserializationTest
         assertEquals(Double.valueOf(2.0), result[4]);
     }
 
-    @Test
-    public void testIntegerArray() throws Exception
-    {
-        final int LEN = 90000;
-
-        // Let's construct array to get it big enough
-
-        StringBuilder sb = new StringBuilder();
-        sb.append('[');
-        for (int i = 0; i < LEN; ++i) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(i);
-        }
-        sb.append(']');
-
-        Integer[] result = MAPPER.readValue(sb.toString(), Integer[].class);
-        assertNotNull(result);
-
-        assertEquals(LEN, result.length);
-        for (int i = 0; i < LEN; ++i) {
-            assertEquals(i, result[i].intValue());
-        }
-    }
-
     // allow "" to mean 'null' for Arrays, List and Maps
     @Test
-    public void testFromEmptyString() throws Exception
+    public void fromEmptyString() throws Exception
     {
         ObjectReader r = MAPPER.reader()
                 .with(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
         assertNull(r.forType(Object[].class).readValue(q("")));
         assertNull(r.forType(String[].class).readValue(q("")));
         assertNull(r.forType(int[].class).readValue(q("")));
-    }
 
-    // allow "" to mean 'null' for Arrays, List and Maps
-    @Test
-    public void testFromEmptyString2() throws Exception
-    {
         ObjectMapper m = jsonMapperBuilder()
                 .enable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT,
                         DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
@@ -338,12 +307,11 @@ public class ArrayDeserializationTest
     }
 
     @Test
-    public void testByteArrayAsBase64() throws Exception
+    public void byteArraysAsBase64() throws Exception
     {
-        /* Hmmh... let's use JsonGenerator here, to hopefully ensure we
-         * get proper base64 encoding. Plus, not always using that
-         * silly sample from Wikipedia.
-         */
+        // Hmmh... let's use JsonGenerator here, to hopefully ensure we
+        // get proper base64 encoding. Plus, not always using that
+        // silly sample from Wikipedia.
         StringWriter sw = new StringWriter();
 
         int LEN = 9000;
@@ -355,25 +323,14 @@ public class ArrayDeserializationTest
         JsonGenerator g = MAPPER.createGenerator(sw);
         g.writeBinary(TEST);
         g.close();
-        String inputData = sw.toString();
+        assertArrayEquals(TEST, MAPPER.readValue(sw.toString(), byte[].class));
 
-        byte[] result = MAPPER.readValue(inputData, byte[].class);
-        assertNotNull(result);
-        assertArrayEquals(TEST, result);
-    }
-
-    /**
-     * And then bit more challenging case; let's try decoding
-     * multiple byte arrays from an array...
-     */
-    @Test
-    public void testByteArraysAsBase64() throws Exception
-    {
-        StringWriter sw = new StringWriter(1000);
-
+        // And then bit more challenging case; let's try decoding
+        // multiple byte arrays from an array...
+        sw = new StringWriter(1000);
         final int entryCount = 15;
 
-        JsonGenerator g = MAPPER.createGenerator(sw);
+        g = MAPPER.createGenerator(sw);
         g.writeStartArray();
 
         byte[][] entries = new byte[entryCount][];
@@ -388,22 +345,13 @@ public class ArrayDeserializationTest
         g.writeEndArray();
         g.close();
 
-        String inputData = sw.toString();
-
-        byte[][] result = MAPPER.readValue(inputData, byte[][].class);
-        assertNotNull(result);
-
+        byte[][] result = MAPPER.readValue(sw.toString(), byte[][].class);
         assertEquals(entryCount, result.length);
         for (int i = 0; i < entryCount; ++i) {
-            byte[] b = result[i];
-            assertArrayEquals(entries[i], b, "Comparing entry #"+i+"/"+entryCount);
+            assertArrayEquals(entries[i], result[i], "Comparing entry #"+i+"/"+entryCount);
         }
-    }
 
-    // [JACKSON-763]
-    @Test
-    public void testByteArraysWith763() throws Exception
-    {
+        // [JACKSON-763]
         String[] input = new String[] { "YQ==", "Yg==", "Yw==" };
         byte[][] data = MAPPER.convertValue(input, byte[][].class);
         assertEquals("a", new String(data[0], "US-ASCII"));
@@ -412,109 +360,53 @@ public class ArrayDeserializationTest
     }
 
     @Test
-    public void testShortArray() throws Exception
+    public void integralArrays() throws Exception
     {
-        final int LEN = 31001; // fits in signed 16-bit
-        StringBuilder sb = new StringBuilder();
-        sb.append('[');
+        // Needs to be big enough to exercise all chunk-growth paths of
+        // `ObjectBuffer` and `PrimitiveArrayBuilder`
+        final int LEN = 50000;
+        final String json = _intArrayJson(LEN);
+
+        Integer[] intObs = MAPPER.readValue(json, Integer[].class);
+        int[] ints = MAPPER.readValue(json, int[].class);
+        long[] longs = MAPPER.readValue(json, long[].class);
+        assertEquals(LEN, intObs.length);
+        assertEquals(LEN, ints.length);
+        assertEquals(LEN, longs.length);
         for (int i = 0; i < LEN; ++i) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(i);
+            final int exp = _intValue(i);
+            assertEquals(exp, intObs[i].intValue());
+            assertEquals(exp, ints[i]);
+            assertEquals((long) exp, longs[i]);
         }
-        sb.append(']');
 
-        short[] result = MAPPER.readValue(sb.toString(), short[].class);
-        assertNotNull(result);
-
-        assertEquals(LEN, result.length);
-        for (int i = 0; i < LEN; ++i) {
-            short exp = (short) i;
-            assertEquals(exp, result[i]);
+        final int SHORT_LEN = 31001; // fits in signed 16-bit
+        short[] shorts = MAPPER.readValue(_intArrayJson(SHORT_LEN), short[].class);
+        assertEquals(SHORT_LEN, shorts.length);
+        for (int i = 0; i < SHORT_LEN; ++i) {
+            assertEquals((short) _intValue(i), shorts[i]);
         }
     }
 
-    @Test
-    public void testIntArray() throws Exception
-    {
-        final int LEN = 70000;
-
-        // Let's construct array to get it big enough
-
+    private static String _intArrayJson(int len) {
         StringBuilder sb = new StringBuilder();
         sb.append('[');
-        for (int i = 0; i < LEN; ++i) {
+        for (int i = 0; i < len; ++i) {
             if (i > 0) {
                 sb.append(',');
             }
-            sb.append(-i);
+            sb.append(_intValue(i));
         }
-        sb.append(']');
+        return sb.append(']').toString();
+    }
 
-        int[] result = MAPPER.readValue(sb.toString(), int[].class);
-        assertNotNull(result);
-
-        assertEquals(LEN, result.length);
-        for (int i = 0; i < LEN; ++i) {
-            assertEquals(-i, result[i]);
-        }
+    // mix of positive and negative values
+    private static int _intValue(int index) {
+        return ((index & 1) == 0) ? index : -index;
     }
 
     @Test
-    public void testLongArray() throws Exception
-    {
-        final int LEN = 12300;
-        StringBuilder sb = new StringBuilder();
-        sb.append('[');
-        for (int i = 0; i < LEN; ++i) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(i);
-        }
-        sb.append(']');
-
-        long[] result = MAPPER.readValue(sb.toString(), long[].class);
-        assertNotNull(result);
-
-        assertEquals(LEN, result.length);
-        for (int i = 0; i < LEN; ++i) {
-            long exp = (long) i;
-            assertEquals(exp, result[i]);
-        }
-    }
-
-    @Test
-    public void testDoubleArray() throws Exception
-    {
-        final int LEN = 7000;
-        StringBuilder sb = new StringBuilder();
-        sb.append('[');
-        for (int i = 0; i < LEN; ++i) {
-            // not ideal, but has to do...
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(i).append('.').append(i % 10);
-        }
-        sb.append(']');
-
-        double[] result = MAPPER.readValue(sb.toString(), double[].class);
-        assertNotNull(result);
-
-        assertEquals(LEN, result.length);
-        for (int i = 0; i < LEN; ++i) {
-            String expStr = String.valueOf(i) + "." + String.valueOf(i % 10);
-            String actStr = String.valueOf(result[i]);
-            if (!expStr.equals(actStr)) {
-                fail("Entry #"+i+"/"+LEN+"; exp '"+expStr+"', got '"+actStr+"'");
-            }
-        }
-    }
-
-    @Test
-    public void testFloatArray() throws Exception
+    public void floatingPointArrays() throws Exception
     {
         final int LEN = 7000;
         StringBuilder sb = new StringBuilder();
@@ -526,68 +418,39 @@ public class ArrayDeserializationTest
             // not ideal, but has to do...
             sb.append(i).append('.').append(i % 10);
         }
-        sb.append(']');
+        final String json = sb.append(']').toString();
 
-        float[] result = MAPPER.readValue(sb.toString(), float[].class);
-        assertNotNull(result);
-
-        assertEquals(LEN, result.length);
+        double[] doubles = MAPPER.readValue(json, double[].class);
+        float[] floats = MAPPER.readValue(json, float[].class);
+        assertEquals(LEN, doubles.length);
+        assertEquals(LEN, floats.length);
         for (int i = 0; i < LEN; ++i) {
             String expStr = String.valueOf(i) + "." + String.valueOf(i % 10);
-            assertEquals(expStr, String.valueOf(result[i]));
+            assertEquals(expStr, String.valueOf(doubles[i]), "Entry #"+i);
+            assertEquals(expStr, String.valueOf(floats[i]), "Entry #"+i);
         }
     }
 
     @Test
-    public void testSingleStringToPrimitiveArray() throws Exception {
+    public void singleStringToPrimitiveArray() throws Exception {
        final ObjectMapper mapper = jsonMapperBuilder()
                 .enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
                 .build();
-        assertLengthValue(mapper.readValue("\"true\"", boolean[].class), true);
-        assertLengthValue(mapper.readValue("\"a\"", char[].class), 'a');
-        assertLengthValue(mapper.readValue("\"1\"", short[].class), (short) 1);
-        assertLengthValue(mapper.readValue("\"1\"", int[].class), 1);
-        assertLengthValue(mapper.readValue("\"1\"", long[].class), 1L);
+        assertSingleValue(mapper.readValue("\"true\"", boolean[].class), true);
+        assertSingleValue(mapper.readValue("\"a\"", char[].class), 'a');
+        assertSingleValue(mapper.readValue("\"1\"", short[].class), (short) 1);
+        assertSingleValue(mapper.readValue("\"1\"", int[].class), 1);
+        assertSingleValue(mapper.readValue("\"1\"", long[].class), 1L);
        // 06-Aug-2025, tatu: with [databind#5242] will try to access String
         //   as Base64-encoded bytes. Need to think of whether to try to 
         //   support Float/Double-as-single-String case or not; for now, not
-        //assertLengthValue(MAPPER.readValue("\"7.038531e-26\"", float[].class), 7.038531e-26f);
-        //assertLengthValue(MAPPER.readValue("\"1.5555\"", double[].class), 1.5555d);
+        //assertSingleValue(MAPPER.readValue("\"7.038531e-26\"", float[].class), 7.038531e-26f);
+        //assertSingleValue(MAPPER.readValue("\"1.5555\"", double[].class), 1.5555d);
     }
 
-    private void assertLengthValue(boolean[] arr, boolean expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
-    }
-
-    private void assertLengthValue(char[] arr, char expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
-    }
-
-    private void assertLengthValue(short[] arr, short expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
-    }
-
-    private void assertLengthValue(int[] arr, int expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
-    }
-
-    private void assertLengthValue(long[] arr, long expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
-    }
-
-    void assertLengthValue(float[] arr, float expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
-    }
-
-    void assertLengthValue(double[] arr, double expt) {
-        assertEquals(1, arr.length);
-        assertEquals(expt, arr[0]);
+    private void assertSingleValue(Object arr, Object exp) {
+        assertEquals(1, java.lang.reflect.Array.getLength(arr));
+        assertEquals(exp, java.lang.reflect.Array.get(arr, 0));
     }
 
     /*

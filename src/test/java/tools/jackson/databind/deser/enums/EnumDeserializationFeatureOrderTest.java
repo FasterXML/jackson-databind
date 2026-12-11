@@ -1,6 +1,7 @@
 package tools.jackson.databind.deser.enums;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -52,123 +53,75 @@ public class EnumDeserializationFeatureOrderTest
      */
 
 
+    // USING_DEFAULT_VALUE has precedence over AS_NULL, regardless of order enabled
     @Test
     public void testDeserUnknownUsingDefaultBeforeAsNull() throws Exception {
         ObjectReader reader = MAPPER
                 .readerFor(EnumFruit.class)
                 .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
                 .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL);
+        assertEquals(EnumFruit.LEMON, reader.readValue(q("")));
 
-        EnumFruit simpleEnumA = reader.readValue(q(""));
-
-        assertEquals(EnumFruit.LEMON, simpleEnumA);
-    }
-
-    @Test
-    public void testDeserUnknownUsingDefaultBeforeAsNullFlip() throws Exception {
-        ObjectReader reader = MAPPER
+        reader = MAPPER
                 .readerFor(EnumFruit.class)
                 .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
                 .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
+        assertEquals(EnumFruit.LEMON, reader.readValue(q("")));
 
-        EnumFruit simpleEnumA = reader.readValue(q(""));
-
-        assertEquals(EnumFruit.LEMON, simpleEnumA);
+        // also with alias
+        ObjectReader letterReader = MAPPER
+                .readerFor(EnumLetter.class)
+                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
+                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
+        assertEquals(EnumLetter.B, letterReader.readValue(q("unknownValue")));
     }
 
     @Test
     public void testDeserUnknownAsNull() throws Exception {
-        ObjectReader reader = MAPPER
+        assertNull(MAPPER
                 .readerFor(EnumFruit.class)
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL);
+                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
+                .readValue(q("")));
 
-        EnumFruit simpleEnumA = reader.readValue(q(""));
-
-        assertNull( simpleEnumA);
-    }
-
-    @Test
-    public void testDeserWithAliasUsingDefault() throws Exception {
-        ObjectReader reader = MAPPER
+        // also with alias
+        assertNull(MAPPER
                 .readerFor(EnumLetter.class)
                 .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
-
-        EnumLetter defaulted = reader.readValue(q("unknownValue"));
-
-        assertEquals(EnumLetter.B, defaulted);
-    }
-
-    @Test
-    public void testDeserWithAliasAsNull() throws Exception {
-        ObjectReader reader = MAPPER
-                .readerFor(EnumLetter.class)
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL);
-
-        EnumLetter defaulted = reader.readValue(q("unknownValue"));
-
-        assertNull( defaulted);
-    }
-
-    @Test
-    public void testDeserUnknownEnumMapKeyUsingDefault() throws Exception {
-        String JSON = a2q("{ 'UNknownWhatEver': 'fresh!'}");
-        ObjectReader reader = MAPPER
-                .readerFor(new TypeReference<EnumMap<EnumFruit, String>>() {})
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
-
-        EnumMap<EnumFruit, String> result = reader.readValue(JSON);
-
-        assertTrue(result.containsKey(EnumFruit.LEMON));
-        assertEquals("fresh!", result.get(EnumFruit.LEMON));
-    }
-
-    @Test
-    public void testDeserUnknownEnumMapKeyAsNull() throws Exception {
-        String JSON = a2q("{ 'UNknownWhatEver': 'fresh!'}");
-        ObjectReader reader = MAPPER
-                .readerFor(new TypeReference<EnumMap<EnumFruit, String>>() {})
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL);
-
-        EnumMap<EnumFruit, String> result = reader.readValue(JSON);
-
-        // EnumMap cannot have null as key
-        assertEquals(EnumMap.class, result.getClass());
-        assertTrue(result.isEmpty());
+                .readValue(q("unknownValue")));
     }
 
     @Test
     public void testDeserUnknownMapKeyUsingDefault() throws Exception {
         String JSON = a2q("{ 'UNknownWhatEver': 'fresh!'}");
-        ObjectReader reader = MAPPER
-                .readerFor(new TypeReference<Map<EnumFruit, String>>() {})
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL);
-
-        Map<EnumFruit, String> result = reader.readValue(JSON);
-
-        assertTrue(result.containsKey(EnumFruit.LEMON));
-        assertEquals("fresh!", result.get(EnumFruit.LEMON));
+        for (TypeReference<?> type : List.of(
+                new TypeReference<EnumMap<EnumFruit, String>>() {},
+                new TypeReference<Map<EnumFruit, String>>() {})) {
+            Map<?, ?> result = MAPPER
+                    .readerFor(type)
+                    .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
+                    .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
+                    .readValue(JSON);
+            assertTrue(result.containsKey(EnumFruit.LEMON));
+            assertEquals("fresh!", result.get(EnumFruit.LEMON));
+        }
     }
 
     @Test
     public void testDeserUnknownMapKeyAsNull() throws Exception {
-        // Arrange
         String JSON = a2q("{ 'UNknownWhatEver': 'fresh!'}");
-        ObjectReader reader = MAPPER
-                .readerFor(new TypeReference<Map<EnumFruit, String>>() {})
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL);
+        for (TypeReference<?> type : List.of(
+                new TypeReference<EnumMap<EnumFruit, String>>() {},
+                new TypeReference<Map<EnumFruit, String>>() {})) {
+            Map<?, ?> result = MAPPER
+                    .readerFor(type)
+                    .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
+                    .readValue(JSON);
 
-        Map<EnumFruit, String> result = reader.readValue(JSON);
-
-        assertFalse(result.containsKey(EnumFruit.LEMON));
-
-        // 05-Mar-2023, tatu: Will NOT allow null keys because we produce `EnumMap`
-        //    when key is Enum, even if not explicitly requested (in Jackson 3.0)
-        //        assertTrue(result.containsKey(null));
-        // assertEquals("fresh!", result.get(null));
-
-        assertEquals(0, result.size());
+            // EnumMap cannot have null as key
+            // 05-Mar-2023, tatu: Will NOT allow null keys because we produce `EnumMap`
+            //    when key is Enum, even if not explicitly requested (in Jackson 3.0)
+            assertEquals(EnumMap.class, result.getClass());
+            assertTrue(result.isEmpty());
+        }
     }
 }

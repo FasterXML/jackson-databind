@@ -49,19 +49,168 @@ public class BasicPolymorphicTypeValidator
     /**
      * General matcher interface (predicate) for validating class values
      * (base type or resolved subtype)
+     *<p>
+     * NOTE: extends {@link java.io.Serializable} since 3.4 so that validators (and
+     * mappers using them) can be JDK serialized: custom implementations are
+     * serializable only if their state is.
      */
     @FunctionalInterface
-    public interface TypeMatcher {
+    public interface TypeMatcher extends java.io.Serializable {
         public abstract boolean match(DatabindContext ctxt, Class<?> clazz);
     }
 
     /**
      * General matcher interface (predicate) for validating unresolved
      * subclass class name.
+     *<p>
+     * NOTE: extends {@link java.io.Serializable} since 3.4 so that validators (and
+     * mappers using them) can be JDK serialized: custom implementations are
+     * serializable only if their state is.
      */
     @FunctionalInterface
-    public interface NameMatcher {
+    public interface NameMatcher extends java.io.Serializable {
         public abstract boolean match(DatabindContext ctxt, String clazzName);
+    }
+
+    // [databind#6544]: named (not anonymous) implementations of matchers
+    // `Builder` adds, for stable JDK serialized form; protected to allow sub-classing
+
+    /**
+     * {@link TypeMatcher} that matches given class and all of its subtypes
+     * (classes for which {@link Class#isAssignableFrom} returns {@code true});
+     * used by {@link Builder#allowIfBaseType(Class)} (with base type) and
+     * {@link Builder#allowIfSubType(Class)} (with resolved subtype).
+     *
+     * @since 3.4
+     */
+    protected static class AssignableToMatcher implements TypeMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Type that matched classes must be assignable to (that is, same or subtype of).
+         */
+        protected final Class<?> _type;
+
+        protected AssignableToMatcher(Class<?> type) { _type = type; }
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            return _type.isAssignableFrom(clazz);
+        }
+    }
+
+    /**
+     * Matcher for fully-qualified class names that start with given prefix
+     * (as per {@link String#startsWith}): implements both {@link TypeMatcher}
+     * (matching name of given class, see {@link Class#getName()}) and
+     * {@link NameMatcher} (matching unresolved class name).
+     * Used by {@link Builder#allowIfBaseType(String)} (with base type) and
+     * {@link Builder#allowIfSubType(String)} (with subtype class name).
+     *<p>
+     * NOTE: plain String prefix match: prefix like {@code "com.mycompany"} also
+     * matches {@code "com.mycompanyevil.Gadget"}, so prefixes for packages should
+     * end with a dot (like {@code "com.mycompany."}).
+     *
+     * @since 3.4
+     */
+    protected static class NamePrefixMatcher implements TypeMatcher, NameMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Prefix that matching class names must start with.
+         */
+        protected final String _prefix;
+
+        protected NamePrefixMatcher(String prefix) { _prefix = prefix; }
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            return match(ctxt, clazz.getName());
+        }
+
+        @Override
+        public boolean match(DatabindContext ctxt, String clazzName) {
+            return clazzName.startsWith(_prefix);
+        }
+    }
+
+    /**
+     * Matcher for fully-qualified class names that match given {@link Pattern}:
+     * implements both {@link TypeMatcher} (matching name of given class, see
+     * {@link Class#getName()}) and {@link NameMatcher} (matching unresolved class name).
+     * Used by {@link Builder#allowIfBaseType(Pattern)} (with base type) and
+     * {@link Builder#allowIfSubType(Pattern)} (with subtype class name).
+     *<p>
+     * NOTE: match is done using {@link java.util.regex.Matcher#matches()}, so
+     * pattern must match the whole class name, not just part of it.
+     *
+     * @since 3.4
+     */
+    protected static class NamePatternMatcher implements TypeMatcher, NameMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Pattern that matching class names must fully match.
+         */
+        protected final Pattern _pattern;
+
+        protected NamePatternMatcher(Pattern pattern) { _pattern = pattern; }
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            return match(ctxt, clazz.getName());
+        }
+
+        @Override
+        public boolean match(DatabindContext ctxt, String clazzName) {
+            return _pattern.matcher(clazzName).matches();
+        }
+    }
+
+    /**
+     * {@link TypeMatcher} that matches classes for which an explicit
+     * {@link tools.jackson.databind.ValueDeserializer} is provided by
+     * {@code jackson-databind} itself or a registered module, as determined by
+     * {@link DeserializationContext#hasExplicitDeserializerFor}; used by
+     * {@link Builder#allowSubTypesWithExplicitDeserializer()}.
+     *<p>
+     * NOTE: only usable for deserialization: context passed must be a
+     * {@link DeserializationContext}.
+     *
+     * @since 3.4
+     */
+    protected static class ExplicitDeserializerMatcher implements TypeMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> valueType) {
+            return ((DeserializationContext) ctxt).hasExplicitDeserializerFor(valueType);
+        }
+    }
+
+    /**
+     * {@link TypeMatcher} that matches types known to be safe, as determined by
+     * {@link PolymorphicTypeValidator#isKnownSafeType} (JDK scalar and value types,
+     * enums, {@code JsonNode} types, {@code java.util} containers and arrays of
+     * these); used by {@link Builder#allowIfSubTypeIsKnownSafe()}.
+     *
+     * @since 3.4
+     */
+    protected static class KnownSafeTypeMatcher implements TypeMatcher {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public boolean match(DatabindContext ctxt, Class<?> clazz) {
+            // NOTE: array types only if element type is safe ([databind#5981]:
+            // approval of an array type must not rely on its element type being
+            // validated by caller); for others `allowIfSubTypeIsArray()` is needed
+            return PolymorphicTypeValidator.isKnownSafeType(ctxt.constructType(clazz));
+        }
     }
 
     /*
@@ -142,12 +291,7 @@ public class BasicPolymorphicTypeValidator
          * (assignment-compatible) subtypes.
          */
         public Builder allowIfBaseType(final Class<?> baseOfBase) {
-            return _appendBaseMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return baseOfBase.isAssignableFrom(clazz);
-                }
-            });
+            return _appendBaseMatcher(new AssignableToMatcher(baseOfBase));
         }
 
         /**
@@ -168,12 +312,7 @@ public class BasicPolymorphicTypeValidator
          * that is, it must match the whole class name, not just part.
          */
         public Builder allowIfBaseType(final Pattern patternForBase) {
-            return _appendBaseMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return patternForBase.matcher(clazz.getName()).matches();
-                }
-            });
+            return _appendBaseMatcher(new NamePatternMatcher(patternForBase));
         }
 
         /**
@@ -188,12 +327,7 @@ public class BasicPolymorphicTypeValidator
          * subtypes.
          */
         public Builder allowIfBaseType(final String prefixForBase) {
-            return _appendBaseMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return clazz.getName().startsWith(prefixForBase);
-                }
-            });
+            return _appendBaseMatcher(new NamePrefixMatcher(prefixForBase));
         }
 
         /**
@@ -254,12 +388,7 @@ public class BasicPolymorphicTypeValidator
                 }
                 _explicitSubTypes.add(subTypeBase);
             }
-            return _appendSubClassMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> clazz) {
-                    return subTypeBase.isAssignableFrom(clazz);
-                }
-            });
+            return _appendSubClassMatcher(new AssignableToMatcher(subTypeBase));
         }
 
         /**
@@ -279,12 +408,7 @@ public class BasicPolymorphicTypeValidator
          * that is, it must match the whole class name, not just part.
          */
         public Builder allowIfSubType(final Pattern patternForSubType) {
-            return _appendSubNameMatcher(new NameMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, String clazzName) {
-                    return patternForSubType.matcher(clazzName).matches();
-                }
-            });
+            return _appendSubNameMatcher(new NamePatternMatcher(patternForSubType));
         }
 
         /**
@@ -299,12 +423,7 @@ public class BasicPolymorphicTypeValidator
          * would be allowed.
          */
         public Builder allowIfSubType(final String prefixForSubType) {
-            return _appendSubNameMatcher(new NameMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, String clazzName) {
-                    return clazzName.startsWith(prefixForSubType);
-                }
-            });
+            return _appendSubNameMatcher(new NamePrefixMatcher(prefixForSubType));
         }
 
         /**
@@ -385,12 +504,36 @@ public class BasicPolymorphicTypeValidator
          * deserializers.
          */
         public Builder allowSubTypesWithExplicitDeserializer() {
-            return _appendSubClassMatcher(new TypeMatcher() {
-                @Override
-                public boolean match(DatabindContext ctxt, Class<?> valueType) {
-                    return ((DeserializationContext) ctxt).hasExplicitDeserializerFor(valueType);
-                }
-            });
+            return _appendSubClassMatcher(new ExplicitDeserializerMatcher());
+        }
+
+        /**
+         * Method for appending matcher that will allow subtypes known to be safe, as
+         * determined by {@link PolymorphicTypeValidator#isKnownSafeType} (see for
+         * full list): {@code Object}, JDK scalar and value types (like {@code String},
+         * {@code UUID} or {@code java.time} date/time types), enum types, standard
+         * {@code JsonNode} types, {@code java.util} container types, and arrays of
+         * these (for arrays of other allowed types, see {@link #allowIfSubTypeIsArray()}).
+         * Useful for allowing "natural" types of untyped values (along with explicitly
+         * allowed subtypes) when polymorphic base type is {@link java.lang.Object}.
+         *<p>
+         * NOTE: all enum types are allowed (any enum on the classpath), so
+         * {@code @JsonCreator} factory method of any of them may get invoked.
+         *<p>
+         * NOTE: {@code java.util} container types are checked as "raw" types: actual
+         * type parameters (and key/content types the container class declares)
+         * are validated separately when type ids are resolved by
+         * {@link DatabindContext#resolveAndValidateSubType}, but not if
+         * {@link PolymorphicTypeValidator#validateSubType} is called by other code.
+         * Types with a type parameter bound that is not known safe (like
+         * {@code java.util.concurrent.DelayQueue}) are not allowed.
+         *
+         * @return This Builder to allow call chaining
+         *
+         * @since 3.4
+         */
+        public Builder allowIfSubTypeIsKnownSafe() {
+            return _appendSubClassMatcher(new KnownSafeTypeMatcher());
         }
 
         public BasicPolymorphicTypeValidator build() {

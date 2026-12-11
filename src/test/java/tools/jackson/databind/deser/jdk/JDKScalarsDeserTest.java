@@ -4,6 +4,7 @@ import java.io.*;
 import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.function.ToLongFunction;
 
 import org.junit.jupiter.api.Test;
 
@@ -143,7 +144,7 @@ public class JDKScalarsDeserTest
      */
 
     @Test
-    public void testBooleanPrimitive() throws Exception
+    public void booleans() throws Exception
     {
         // first, simple case:
         BooleanBean result = MAPPER.readValue("{\"v\":true}", BooleanBean.class);
@@ -161,19 +162,10 @@ public class JDKScalarsDeserTest
         assertEquals(2, array.length);
         assertFalse(array[0]);
         assertFalse(array[1]);
-    }
 
-    /**
-     * Simple unit test to verify that we can map boolean values to
-     * java.lang.Boolean.
-     */
-    @Test
-    public void testBooleanWrapper() throws Exception
-    {
-        Boolean result = MAPPER.readValue("true", Boolean.class);
-        assertEquals(Boolean.TRUE, result);
-        result = MAPPER.readValue("false", Boolean.class);
-        assertEquals(Boolean.FALSE, result);
+        // and with wrapper
+        assertEquals(Boolean.TRUE, MAPPER.readValue("true", Boolean.class));
+        assertEquals(Boolean.FALSE, MAPPER.readValue("false", Boolean.class));
     }
 
     /*
@@ -183,65 +175,40 @@ public class JDKScalarsDeserTest
      */
 
     @Test
-    public void testByteWrapper() throws Exception
+    public void integralWrappers() throws Exception
     {
-        Byte result = MAPPER.readValue("   -42\t", Byte.class);
-        assertEquals(Byte.valueOf((byte)-42), result);
+        assertEquals(Byte.valueOf((byte)-42), MAPPER.readValue("   -42\t", Byte.class));
+        assertEquals(Short.valueOf((short)37), MAPPER.readValue("37", Short.class));
+        assertEquals(Integer.valueOf(-42), MAPPER.readValue("   -42\t", Integer.class));
+        assertEquals(Long.valueOf(12345678901L), MAPPER.readValue("12345678901", Long.class));
 
         // Also: should be able to coerce floats, strings:
-        result = MAPPER.readValue(" \"-12\"", Byte.class);
-        assertEquals(Byte.valueOf((byte)-12), result);
-
-        result = MAPPER.readValue(" 39.07", Byte.class);
-        assertEquals(Byte.valueOf((byte)39), result);
+        assertEquals(Byte.valueOf((byte)-12), MAPPER.readValue(" \"-12\"", Byte.class));
+        assertEquals(Byte.valueOf((byte)39), MAPPER.readValue(" 39.07", Byte.class));
+        assertEquals(Short.valueOf((short)-1009), MAPPER.readValue(" \"-1009\"", Short.class));
+        assertEquals(Short.valueOf((short)-12), MAPPER.readValue("-12.9", Short.class));
+        assertEquals(Integer.valueOf(-1200), MAPPER.readValue(" \"-1200\"", Integer.class));
+        assertEquals(Integer.valueOf(39), MAPPER.readValue(" 39.07", Integer.class));
+        assertEquals(Long.valueOf(-9876), MAPPER.readValue(" \"-9876\"", Long.class));
+        assertEquals(Long.valueOf(1918), MAPPER.readValue("1918.3", Long.class));
     }
 
     // [databind#5240]: float-to-Byte overflow must not silently wrap-around
     @Test
-    public void testByteFromFloatOverflow() throws Exception
+    public void byteFromFloatOverflow() throws Exception
     {
         // Values outside [-128, 255] (the supported byte/unsigned-byte range)
         // should fail rather than be silently truncated to a byte.
-        // Wrapper Byte:
-        try {
-            Byte b = MAPPER.readValue("300.5", Byte.class);
-            fail("Should have failed for value out of `byte` range; got "+b);
-        } catch (InputCoercionException e) {
+        for (String value : new String[] { "300.5", "-200.5" }) {
+            // Wrapper Byte:
+            InputCoercionException e = assertThrows(InputCoercionException.class,
+                    () -> MAPPER.readValue(value, Byte.class), value);
+            verifyException(e, "out of range of `byte`");
+            // Primitive byte (via property):
+            e = assertThrows(InputCoercionException.class,
+                    () -> MAPPER.readValue("{\"byteValue\":"+value+"}", PrimitivesBean.class), value);
             verifyException(e, "out of range of `byte`");
         }
-        try {
-            Byte b = MAPPER.readValue("-200.5", Byte.class);
-            fail("Should have failed for value out of `byte` range; got "+b);
-        } catch (InputCoercionException e) {
-            verifyException(e, "out of range of `byte`");
-        }
-        // Primitive byte (via property):
-        try {
-            PrimitivesBean bean = MAPPER.readValue("{\"byteValue\":300.5}", PrimitivesBean.class);
-            fail("Should have failed for value out of `byte` range; got "+bean.byteValue);
-        } catch (InputCoercionException e) {
-            verifyException(e, "out of range of `byte`");
-        }
-        try {
-            PrimitivesBean bean = MAPPER.readValue("{\"byteValue\":-200.5}", PrimitivesBean.class);
-            fail("Should have failed for value out of `byte` range; got "+bean.byteValue);
-        } catch (InputCoercionException e) {
-            verifyException(e, "out of range of `byte`");
-        }
-    }
-
-    @Test
-    public void testShortWrapper() throws Exception
-    {
-        Short result = MAPPER.readValue("37", Short.class);
-        assertEquals(Short.valueOf((short)37), result);
-
-        // Also: should be able to coerce floats, strings:
-        result = MAPPER.readValue(" \"-1009\"", Short.class);
-        assertEquals(Short.valueOf((short)-1009), result);
-
-        result = MAPPER.readValue("-12.9", Short.class);
-        assertEquals(Short.valueOf((short)-12), result);
     }
 
     @Test
@@ -278,140 +245,54 @@ public class JDKScalarsDeserTest
     }
 
     @Test
-    public void testIntWrapper() throws Exception
+    public void intAndLongPrimitives() throws Exception
     {
-        Integer result = MAPPER.readValue("   -42\t", Integer.class);
-        assertEquals(Integer.valueOf(-42), result);
-
-        // Also: should be able to coerce floats, strings:
-        result = MAPPER.readValue(" \"-1200\"", Integer.class);
-        assertEquals(Integer.valueOf(-1200), result);
-
-        result = MAPPER.readValue(" 39.07", Integer.class);
-        assertEquals(Integer.valueOf(39), result);
+        _testIntegralPrimitive(IntBean.class, int[].class, b -> ((IntBean) b)._v);
+        _testIntegralPrimitive(LongBean.class, long[].class, b -> ((LongBean) b)._v);
     }
 
-    @Test
-    public void testIntPrimitive() throws Exception
+    private void _testIntegralPrimitive(Class<?> beanType, Class<?> arrayType,
+            ToLongFunction<Object> getter) throws Exception
     {
         // first, simple case:
-        IntBean result = MAPPER.readValue("{\"v\":3}", IntBean.class);
-        assertEquals(3, result._v);
+        Object result = MAPPER.readValue("{\"v\":3}", beanType);
+        assertEquals(3L, getter.applyAsLong(result));
 
-        result = MAPPER.readValue("{\"v\":null}", IntBean.class);
+        result = MAPPER.readValue("{\"v\":null}", beanType);
         assertNotNull(result);
-        assertEquals(0, result._v);
+        assertEquals(0L, getter.applyAsLong(result));
 
         // should work with arrays too..
-        int[] array = MAPPER.readValue("[ null ]", int[].class);
-        assertNotNull(array);
-        assertEquals(1, array.length);
-        assertEquals(0, array[0]);
+        Object array = MAPPER.readValue("[ null ]", arrayType);
+        assertEquals(1, Array.getLength(array));
+        assertEquals(0L, ((Number) Array.get(array, 0)).longValue());
 
         // [databind#381]
-        try {
-            MAPPER.readerFor(IntBean.class)
-                .without(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .readValue("{\"v\":[3]}");
-            fail("Did not throw exception when reading a value from a single value array with the UNWRAP_SINGLE_VALUE_ARRAYS feature disabled");
-        } catch (MismatchedInputException exp) {
-            //Correctly threw exception
-        }
+        assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readerFor(beanType)
+                    .without(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                    .readValue("{\"v\":[3]}"),
+                "Did not throw exception when reading a value from a single value array with the UNWRAP_SINGLE_VALUE_ARRAYS feature disabled");
 
-        ObjectReader unwrappingR = MAPPER.readerFor(IntBean.class)
+        ObjectReader unwrappingR = MAPPER.readerFor(beanType)
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
 
-        result = unwrappingR.readValue("{\"v\":[3]}");
-        assertEquals(3, result._v);
+        assertEquals(3L, getter.applyAsLong(unwrappingR.readValue("{\"v\":[3]}")));
+        assertEquals(3L, getter.applyAsLong(unwrappingR.readValue("[{\"v\":[3]}]")));
 
-        result = unwrappingR.readValue("[{\"v\":[3]}]");
-        assertEquals(3, result._v);
-
-        try {
-            unwrappingR.readValue("[{\"v\":[3,3]}]");
-            fail("Did not throw exception while reading a value from a multi value array with UNWRAP_SINGLE_VALUE_ARRAY feature enabled");
-        } catch (MismatchedInputException exp) {
-            //threw exception as required
-        }
+        assertThrows(MismatchedInputException.class,
+                () -> unwrappingR.readValue("[{\"v\":[3,3]}]"),
+                "Did not throw exception while reading a value from a multi value array with UNWRAP_SINGLE_VALUE_ARRAY feature enabled");
 
         result = unwrappingR.readValue("{\"v\":[null]}");
         assertNotNull(result);
-        assertEquals(0, result._v);
+        assertEquals(0L, getter.applyAsLong(result));
 
-        array = MAPPER.readerFor(int[].class)
+        array = MAPPER.readerFor(arrayType)
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .readValue("[ [ null ] ]");
-        assertNotNull(array);
-        assertEquals(1, array.length);
-        assertEquals(0, array[0]);
-    }
-
-    @Test
-    public void testLongWrapper() throws Exception
-    {
-        Long result = MAPPER.readValue("12345678901", Long.class);
-        assertEquals(Long.valueOf(12345678901L), result);
-
-        // Also: should be able to coerce floats, strings:
-        result = MAPPER.readValue(" \"-9876\"", Long.class);
-        assertEquals(Long.valueOf(-9876), result);
-
-        result = MAPPER.readValue("1918.3", Long.class);
-        assertEquals(Long.valueOf(1918), result);
-    }
-
-    @Test
-    public void testLongPrimitive() throws Exception
-    {
-        // first, simple case:
-        LongBean result = MAPPER.readValue("{\"v\":3}", LongBean.class);
-        assertEquals(3, result._v);
-        result = MAPPER.readValue("{\"v\":null}", LongBean.class);
-        assertNotNull(result);
-        assertEquals(0, result._v);
-
-        // should work with arrays too..
-        long[] array = MAPPER.readValue("[ null ]", long[].class);
-        assertNotNull(array);
-        assertEquals(1, array.length);
-        assertEquals(0, array[0]);
-
-        // [databind#381]
-        try {
-            MAPPER.readerFor(LongBean.class)
-                .without(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .readValue("{\"v\":[3]}");
-            fail("Did not throw exception when reading a value from a single value array with the UNWRAP_SINGLE_VALUE_ARRAYS feature disabled");
-        } catch (MismatchedInputException exp) {
-            //Correctly threw exception
-        }
-
-        ObjectReader unwrappingR = MAPPER.readerFor(LongBean.class)
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
-
-        result = unwrappingR.readValue("{\"v\":[3]}");
-        assertEquals(3, result._v);
-
-        result = unwrappingR.readValue("[{\"v\":[3]}]");
-        assertEquals(3, result._v);
-
-        try {
-            unwrappingR.readValue("[{\"v\":[3,3]}]");
-            fail("Did not throw exception while reading a value from a multi value array with UNWRAP_SINGLE_VALUE_ARRAY feature enabled");
-        } catch (MismatchedInputException exp) {
-            //threw exception as required
-        }
-
-        result = unwrappingR.readValue("{\"v\":[null]}");
-        assertNotNull(result);
-        assertEquals(0, result._v);
-
-        array = MAPPER.readerFor(long[].class)
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .readValue("[ [ null ] ]");
-        assertNotNull(array);
-        assertEquals(1, array.length);
-        assertEquals(0, array[0]);
+        assertEquals(1, Array.getLength(array));
+        assertEquals(0L, ((Number) Array.get(array, 0)).longValue());
     }
 
     /**
@@ -457,7 +338,7 @@ public class JDKScalarsDeserTest
      * But still...
      */
     @Test
-    public void testFloatWrapper() throws Exception
+    public void floatAndDoubleWrappers() throws Exception
     {
         // Also: should be able to coerce floats, strings:
         String[] STRS = new String[] {
@@ -465,41 +346,18 @@ public class JDKScalarsDeserTest
         };
 
         for (String str : STRS) {
-            Float exp = Float.valueOf(str);
-            Float result;
+            final Float expF = Float.valueOf(str);
+            final Double expD = Double.valueOf(str);
 
             if (NAN_STRING != str) {
                 // First, as regular floating point value
-                result = MAPPER.readValue(str, Float.class);
-                assertEquals(exp, result);
+                assertEquals(expF, MAPPER.readValue(str, Float.class));
+                assertEquals(expD, MAPPER.readValue(str, Double.class));
             }
 
             // and then as coerced String:
-            result = MAPPER.readValue(" \""+str+"\"", Float.class);
-            assertEquals(exp, result);
-        }
-    }
-
-    @Test
-    public void testDoubleWrapper() throws Exception
-    {
-        // Also: should be able to coerce doubles, strings:
-        String[] STRS = new String[] {
-            "1.0", "0.0", "-0.3", "0.7", "42.012", "-999.0", NAN_STRING
-        };
-
-        for (String str : STRS) {
-            Double exp = Double.valueOf(str);
-            Double result;
-
-            // First, as regular double value
-            if (NAN_STRING != str) {
-                result = MAPPER.readValue(str, Double.class);
-                assertEquals(exp, result);
-            }
-            // and then as coerced String:
-            result = MAPPER.readValue(" \""+str+"\"", Double.class);
-            assertEquals(exp, result);
+            assertEquals(expF, MAPPER.readValue(" \""+str+"\"", Float.class));
+            assertEquals(expD, MAPPER.readValue(" \""+str+"\"", Double.class));
         }
     }
 
@@ -615,43 +473,22 @@ public class JDKScalarsDeserTest
      */
 
     @Test
-    public void testEmptyStringForIntegerWrappers() throws IOException
+    public void emptyStringForWrappers() throws Exception
     {
-        WrappersBean bean = MAPPER.readValue("{\"byteValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.byteValue);
-
         // char/Character is different... not sure if this should work or not:
-        bean = MAPPER.readValue("{\"charValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.charValue);
-
-        bean = MAPPER.readValue("{\"shortValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.shortValue);
-        bean = MAPPER.readValue("{\"intValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.intValue);
-        bean = MAPPER.readValue("{\"longValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.longValue);
+        for (String prop : new String[] { "byteValue", "charValue", "shortValue", "intValue", "longValue",
+                "floatValue", "doubleValue" }) {
+            WrappersBean bean = MAPPER.readValue("{\""+prop+"\":\"\"}", WrappersBean.class);
+            assertNull(bean.getClass().getField(prop).get(bean), prop);
+        }
     }
 
     @Test
-    public void testEmptyStringForFloatWrappers() throws IOException
-    {
-        WrappersBean bean = MAPPER.readValue("{\"floatValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.floatValue);
-        bean = MAPPER.readValue("{\"doubleValue\":\"\"}", WrappersBean.class);
-        assertNull(bean.doubleValue);
-    }
-
-    @Test
-    public void testEmptyStringForBooleanPrimitive() throws IOException
+    public void emptyStringForPrimitives() throws Exception
     {
         PrimitivesBean bean = MAPPER.readValue("{\"booleanValue\":\"\"}", PrimitivesBean.class);
         assertFalse(bean.booleanValue);
-    }
-
-    @Test
-    public void testEmptyStringForIntegerPrimitives() throws IOException
-    {
-        PrimitivesBean bean = MAPPER.readValue("{\"byteValue\":\"\"}", PrimitivesBean.class);
+        bean = MAPPER.readValue("{\"byteValue\":\"\"}", PrimitivesBean.class);
         assertEquals((byte) 0, bean.byteValue);
         bean = MAPPER.readValue("{\"charValue\":\"\"}", PrimitivesBean.class);
         assertEquals((char) 0, bean.charValue);
@@ -661,12 +498,7 @@ public class JDKScalarsDeserTest
         assertEquals(0, bean.intValue);
         bean = MAPPER.readValue("{\"longValue\":\"\"}", PrimitivesBean.class);
         assertEquals(0L, bean.longValue);
-    }
-
-    @Test
-    public void testEmptyStringForFloatPrimitives() throws IOException
-    {
-        PrimitivesBean bean = MAPPER.readValue("{\"floatValue\":\"\"}", PrimitivesBean.class);
+        bean = MAPPER.readValue("{\"floatValue\":\"\"}", PrimitivesBean.class);
         assertEquals(0.0f, bean.floatValue);
         bean = MAPPER.readValue("{\"doubleValue\":\"\"}", PrimitivesBean.class);
         assertEquals(0.0, bean.doubleValue);
@@ -699,102 +531,29 @@ public class JDKScalarsDeserTest
     }
 
     @Test
-    public void testNullForPrimitivesNotAllowedInts() throws IOException
+    public void nullForPrimitivesNotAllowed() throws Exception
     {
         final ObjectReader reader = MAPPER
                 .readerFor(PrimitivesBean.class)
                 .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
 
-        try {
-            reader.readValue("{\"byteValue\":null}");
-            fail("Expected failure for byte + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `byte`");
-            verifyPath(e, "byteValue");
+        for (String type : new String[] { "byte", "short", "int", "long", "float", "double",
+                "boolean", "char" }) {
+            final String prop = type + "Value";
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> reader.readValue("{\""+prop+"\":null}"),
+                    "Expected failure for "+type+" + null");
+            verifyException(e, "Cannot map `null` into type `"+type+"`");
+            verifyPath(e, prop);
         }
-        try {
-            reader.readValue("{\"shortValue\":null}");
-            fail("Expected failure for short + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `short`");
-            verifyPath(e, "shortValue");
-        }
-        try {
-            reader.readValue("{\"intValue\":null}");
-            fail("Expected failure for int + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `int`");
-            verifyPath(e, "intValue");
-        }
-        try {
-            reader.readValue("{\"longValue\":null}");
-            fail("Expected failure for long + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `long`");
-            verifyPath(e, "longValue");
-        }
-    }
 
-    @Test
-    public void testNullForPrimitivesNotAllowedFP() throws IOException
-    {
-        final ObjectReader reader = MAPPER
-                .readerFor(PrimitivesBean.class)
-                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
-        // float/double
-        try {
-            reader.readValue("{\"floatValue\":null}");
-            fail("Expected failure for float + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `float`");
-            verifyPath(e, "floatValue");
-        }
-        try {
-            reader.readValue("{\"doubleValue\":null}");
-            fail("Expected failure for double + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `double`");
-            verifyPath(e, "doubleValue");
-        }
-    }
-
-    @Test
-    public void testNullForPrimitivesNotAllowedMisc() throws IOException
-    {
-        final ObjectReader reader = MAPPER
-                .readerFor(PrimitivesBean.class)
-                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
-        // boolean
-        try {
-            reader.readValue("{\"booleanValue\":null}");
-            fail("Expected failure for boolean + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `boolean`");
-            verifyPath(e, "booleanValue");
-        }
-        try {
-            reader.readValue("{\"charValue\":null}");
-            fail("Expected failure for char + null");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `char`");
-            verifyPath(e, "charValue");
-        }
-    }
-
-    // [databind#2101]
-    @Test
-    public void testNullForPrimitivesViaCreator() throws IOException
-    {
-        try {
-            /*PrimitiveCreatorBean bean =*/ MAPPER
-                    .readerFor(PrimitiveCreatorBean.class)
-                    .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-                    .readValue(a2q("{'a': null}"));
-            fail("Expected failure for `int` and `null`");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `int`");
-            verifyPath(e, "a");
-        }
+        // [databind#2101]: also via Creator
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> reader.forType(PrimitiveCreatorBean.class)
+                    .readValue(a2q("{'a': null}")),
+                "Expected failure for `int` and `null`");
+        verifyException(e, "Cannot map `null` into type `int`");
+        verifyPath(e, "a");
     }
 
     private void verifyPath(MismatchedInputException e, String propName) {

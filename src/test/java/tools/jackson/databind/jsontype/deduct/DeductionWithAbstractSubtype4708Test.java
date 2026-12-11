@@ -97,11 +97,7 @@ public class DeductionWithAbstractSubtype4708Test extends DatabindTestUtil
         Ingredient.ItemByTag item2 = (Ingredient.ItemByTag) result2;
         assertEquals("minecraft:logs", item2.tag);
         assertEquals(32, item2.count);
-    }
 
-    @Test
-    public void testDeductionWithItemInterface() throws Exception
-    {
         // When deserializing as Item interface, should also work
         String json = a2q("{'item':'test','count':1}");
 
@@ -177,10 +173,13 @@ public class DeductionWithAbstractSubtype4708Test extends DatabindTestUtil
         assertTrue(((Cat) result2).indoor);
     }
 
-    // Test that the feature can be disabled to get old behavior
+    // Test that the feature is enabled by default, but can be disabled to get old behavior
     @Test
     public void testFeatureCanBeDisabled() throws Exception
     {
+        assertTrue(MAPPER.isEnabled(DeserializationFeature.IGNORE_ABSTRACT_TYPES_FOR_DEDUCTION),
+            "IGNORE_ABSTRACT_TYPES_FOR_DEDUCTION should be enabled by default");
+
         // When feature is disabled, abstract types participate in deduction
         // which causes signature conflicts (old buggy behavior)
         ObjectMapper mapper = jsonMapperBuilder()
@@ -197,14 +196,5 @@ public class DeductionWithAbstractSubtype4708Test extends DatabindTestUtil
         // Verify it mentions both the abstract class and concrete class
         verifyException(e, "AbstractItemById");
         verifyException(e, "ItemById");
-    }
-
-    // Test that feature is enabled by default
-    @Test
-    public void testFeatureEnabledByDefault() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        assertTrue(mapper.isEnabled(DeserializationFeature.IGNORE_ABSTRACT_TYPES_FOR_DEDUCTION),
-            "IGNORE_ABSTRACT_TYPES_FOR_DEDUCTION should be enabled by default");
     }
 }

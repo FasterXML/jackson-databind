@@ -52,13 +52,19 @@ jobs:
     # started from an empty repository. `restore-keys` falls back to the newest entry
     # (other branches may read the default branch's). The month in the key starts a
     # fresh entry monthly, so artifacts no longer used do not pile up.
-    - name: Cache Maven repository
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # Restore here; save at the end, only from the release leg (and Windows, which has
+    # its own key). Linux legs share one key, and the first leg to finish saves it: a
+    # test-only leg would leave out plugins needed only by the release leg (deploy,
+    # animal-sniffer), which then came from Central (and its 429s) on every run.
+    # The key also covers this workflow, as its steps decide what the cache must hold.
+    - name: Restore Maven repository
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.m2/repository
           ~/.m2/wrapper
-        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/workflows/main.yml') }}
         restore-keys: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-
     # Maven itself, as downloaded by the wrapper: also cached on its own, under a key
     # without the month, so the monthly fresh start above does not fetch it again
@@ -232,6 +238,20 @@ jobs:
         name: pr-comment
         path: pr-comment/
         retention-days: 1
+    # Jackson snapshots (including the one just built and deployed) are left out, as above
+    - name: Remove Jackson snapshots before saving cache
+      if: ${{ (matrix.release_build || matrix.is_windows) && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
+    # Entries are immutable, so only save when the exact key was not restored
+    - name: Save Maven repository
+      if: ${{ (matrix.release_build || matrix.is_windows) && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: ${{ steps.cache.outputs.cache-primary-key }}
 
   trigger-dep-build-v2:
     name: Trigger v2 dep builds

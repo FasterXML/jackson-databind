@@ -170,37 +170,20 @@ public class EnumSerializationTest
             .disable(EnumFeature.WRITE_ENUMS_USING_TO_STRING).build();
 
     @Test
-    public void testSimple() throws Exception
+    public void testSimpleEnums() throws Exception
     {
         assertEquals("\"B\"", MAPPER.writeValueAsString(TestEnum.B));
-    }
 
-    @Test
-    public void testEnumSet() throws Exception
-    {
         final EnumSet<TestEnum> value = EnumSet.of(TestEnum.B);
         assertEquals("[\"B\"]", MAPPER.writeValueAsString(value));
-    }
 
-    /**
-     * Whereas regular Enum serializer uses enum names, some users
-     * prefer calling toString() instead. So let's verify that
-     * this can be done using annotation for enum class.
-     */
-    @Test
-    public void testEnumUsingToString() throws Exception
-    {
+        // Whereas regular Enum serializer uses enum names, some users
+        // prefer calling toString() instead. So let's verify that
+        // this can be done using annotation for enum class.
         assertEquals("\"c2\"", MAPPER.writeValueAsString(AnnotatedTestEnum.C2));
-    }
 
-    @Test
-    public void testSubclassedEnums() throws Exception
-    {
         assertEquals("\"B\"", MAPPER.writeValueAsString(EnumWithSubClass.B));
-    }
 
-    @Test
-    public void testEnumsWithJsonValue() throws Exception {
         assertEquals("\"value:bar\"", MAPPER.writeValueAsString(EnumWithJsonValue.B));
     }
 
@@ -300,70 +283,46 @@ public class EnumSerializationTest
     // [databind#749]
 
     @Test
-    public void testEnumMapSerDefault() throws Exception {
+    public void testEnumMapSerToString() throws Exception {
+        EnumMap<LC749Enum, String> m = new EnumMap<LC749Enum, String>(LC749Enum.class);
+        m.put(LC749Enum.A, "value");
+
         final ObjectMapper mapper = jsonMapperBuilder()
                 .disable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
                 .build();
-        EnumMap<LC749Enum, String> m = new EnumMap<LC749Enum, String>(LC749Enum.class);
-        m.put(LC749Enum.A, "value");
         assertEquals("{\"A\":\"value\"}", mapper.writeValueAsString(m));
-    }
 
-    @Test
-    public void testEnumMapSerDisableToString() throws Exception {
-        final ObjectMapper mapper = newJsonMapper();
-        ObjectWriter w = mapper.writer().without(EnumFeature.WRITE_ENUMS_USING_TO_STRING);
-        EnumMap<LC749Enum, String> m = new EnumMap<LC749Enum, String>(LC749Enum.class);
-        m.put(LC749Enum.A, "value");
-        assertEquals("{\"A\":\"value\"}", w.writeValueAsString(m));
-    }
-
-    @Test
-    public void testEnumMapSerEnableToString() throws Exception {
-        final ObjectMapper mapper = newJsonMapper();
-        ObjectWriter w = mapper.writer().with(EnumFeature.WRITE_ENUMS_USING_TO_STRING);
-        EnumMap<LC749Enum, String> m = new EnumMap<LC749Enum, String>(LC749Enum.class);
-        m.put(LC749Enum.A, "value");
-        assertEquals("{\"a\":\"value\"}", w.writeValueAsString(m));
+        // (fresh mappers to avoid sharing cached serializers)
+        assertEquals("{\"A\":\"value\"}", newJsonMapper().writer()
+                .without(EnumFeature.WRITE_ENUMS_USING_TO_STRING).writeValueAsString(m));
+        assertEquals("{\"a\":\"value\"}", newJsonMapper().writer()
+                .with(EnumFeature.WRITE_ENUMS_USING_TO_STRING).writeValueAsString(m));
     }
 
     // [databind#1322]
     @Test
-    public void testEnumsWithJsonProperty() throws Exception {
-        assertEquals(q("aleph"), MAPPER.writeValueAsString(EnumWithJsonProperty.A));
-    }
-
-    @Test
-    public void testEnumsWithJsonPropertyEnableToString() throws Exception {
+    public void testEnumsWithJsonPropertyVariants() throws Exception {
+        // (root-typed write first, before serializer gets cached)
         String result = MAPPER.writerFor(EnumWithJsonProperty.class)
                 .with(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
                 .writeValueAsString(EnumWithJsonProperty.A);
         assertEquals(q("aleph"), result);
-    }
 
-    // [databind#1535]
-    @Test
-    public void testEnumKeysWithJsonProperty() throws Exception {
+        assertEquals(q("aleph"), MAPPER.writeValueAsString(EnumWithJsonProperty.A));
+
+        // [databind#1535]
         Map<EnumWithJsonProperty,Integer> input = new HashMap<EnumWithJsonProperty,Integer>();
         input.put(EnumWithJsonProperty.A, 13);
         assertEquals(a2q("{'aleph':13}"), MAPPER.writeValueAsString(input));
-    }
 
-    // [databind#1322]
-    @Test
-    public void testEnumsWithJsonPropertyInSet() throws Exception
-    {
+        // [databind#1322]
         assertEquals("[\"aleph\"]",
                 MAPPER.writeValueAsString(EnumSet.of(EnumWithJsonProperty.A)));
-    }
 
-    // [databind#1322]
-    @Test
-    public void testEnumsWithJsonPropertyAsKey() throws Exception
-    {
-        EnumMap<EnumWithJsonProperty,String> input = new EnumMap<EnumWithJsonProperty,String>(EnumWithJsonProperty.class);
-        input.put(EnumWithJsonProperty.A, "b");
-        assertEquals("{\"aleph\":\"b\"}", MAPPER.writeValueAsString(input));
+        // [databind#1322]
+        EnumMap<EnumWithJsonProperty,String> input2 = new EnumMap<EnumWithJsonProperty,String>(EnumWithJsonProperty.class);
+        input2.put(EnumWithJsonProperty.A, "b");
+        assertEquals("{\"aleph\":\"b\"}", MAPPER.writeValueAsString(input2));
     }
 
     // [databind#2871]
@@ -383,15 +342,12 @@ public class EnumSerializationTest
 
     // [databind#3053]
     @Test
-    public void testEnumFeature_WRITE_ENUMS_TO_LOWERCASE_isDisabledByDefault() {
+    public void testEnumFeature_WRITE_ENUMS_TO_LOWERCASE() {
         ObjectReader READER = MAPPER.reader();
         assertFalse(READER.isEnabled(EnumFeature.WRITE_ENUMS_TO_LOWERCASE));
         assertFalse(READER.without(EnumFeature.WRITE_ENUMS_TO_LOWERCASE)
             .isEnabled(EnumFeature.WRITE_ENUMS_TO_LOWERCASE));
-    }
 
-    @Test
-    public void testEnumFeature_WRITE_ENUMS_TO_LOWERCASE() throws Exception {
         ObjectMapper m = jsonMapperBuilder()
             .configure(EnumFeature.WRITE_ENUMS_TO_LOWERCASE, true)
             .build();

@@ -86,19 +86,13 @@ public class EnumNamingSerializationTest extends DatabindTestUtil
     }
 
     @Test
-    public void enumNamingStrategyNotApplied() throws Exception {
+    public void enumNamingStrategyUnderscores() throws Exception {
         String resultString = MAPPER.writeValueAsString(EnumSauceC.SRIRACHA_MAYO);
         assertEquals(q("SRIRACHA_MAYO"), resultString);
-    }
 
-    @Test
-    public void enumNamingStrategyStartingUnderscoreBecomesUpperCase() throws Exception {
         String flavor = MAPPER.writeValueAsString(EnumFlavorD._PEANUT_BUTTER);
         assertEquals(q("PeanutButter"), flavor);
-    }
 
-    @Test
-    public void enumNamingStrategyNonPrefixContiguousUnderscoresBecomeOne() throws Exception {
         String flavor1 = MAPPER.writeValueAsString(EnumFlavorD.PEANUT__BUTTER);
         assertEquals(q("peanutButter"), flavor1);
 
@@ -107,13 +101,10 @@ public class EnumNamingSerializationTest extends DatabindTestUtil
     }
 
     @Test
-    public void enumSetWrite() throws Exception {
+    public void enumSetAndMapWrite() throws Exception {
         final EnumSet<EnumSauceB> value = EnumSet.of(EnumSauceB.KETCH_UP);
         assertEquals("[\"ketchUp\"]", MAPPER.writeValueAsString(value));
-    }
 
-    @Test
-    public void enumMapWrite() throws Exception {
         EnumMap<EnumSauceB, String> enums = new EnumMap<>(EnumSauceB.class);
         enums.put(EnumSauceB.MAYO_NEZZ, "value");
 

@@ -205,7 +205,7 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
             .build();
 
     @Test
-    public void methodAnySetterWithView() throws Exception
+    public void anySetterWithView() throws Exception
     {
         MethodAnyBean bean = MAPPER.readerWithView(ViewA.class)
                 .forType(MethodAnyBean.class)
@@ -226,36 +226,28 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
         assertEquals("1", bean.a);
         assertEquals("2", bean.b);
         assertEquals(Map.of("x", "3", "y", 4), bean.other);
-    }
 
-    @Test
-    public void fieldAnySetterWithView() throws Exception
-    {
-        FieldAnyBean bean = MAPPER.readerWithView(ViewA.class)
+        FieldAnyBean bean2 = MAPPER.readerWithView(ViewA.class)
                 .forType(FieldAnyBean.class)
                 .readValue(JSON);
-        assertEquals("1", bean.a);
-        assertEquals(Collections.emptyMap(), bean.other);
+        assertEquals("1", bean2.a);
+        assertEquals(Collections.emptyMap(), bean2.other);
 
-        bean = MAPPER.readerWithView(ViewB.class)
+        bean2 = MAPPER.readerWithView(ViewB.class)
                 .forType(FieldAnyBean.class)
                 .readValue(JSON);
-        assertNull(bean.a);
-        assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean.other);
-    }
+        assertNull(bean2.a);
+        assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean2.other);
 
-    @Test
-    public void anySetterWithoutViewUnchanged() throws Exception
-    {
-        NoViewAnyBean bean = MAPPER.readerWithView(ViewB.class)
+        NoViewAnyBean bean3 = MAPPER.readerWithView(ViewB.class)
                 .forType(NoViewAnyBean.class)
                 .readValue(JSON);
-        assertNull(bean.a);
-        assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean.other);
+        assertNull(bean3.a);
+        assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean3.other);
     }
 
     @Test
-    public void creatorBeanAnySetterWithView() throws Exception
+    public void creatorAndBuilderAnySetterWithView() throws Exception
     {
         CreatorAnyBean bean = MAPPER.readerWithView(ViewA.class)
                 .forType(CreatorAnyBean.class)
@@ -267,11 +259,7 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
                 .forType(CreatorAnyBean.class)
                 .readValue(JSON);
         assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean.other);
-    }
 
-    @Test
-    public void creatorParameterAnySetterWithView() throws Exception
-    {
         AnyRecord rec = MAPPER.readerWithView(ViewA.class)
                 .forType(AnyRecord.class)
                 .readValue(JSON);
@@ -283,22 +271,18 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
                 .readValue(JSON);
         assertNull(rec.a());
         assertEquals(Map.of("b", "2", "x", "3", "y", 4), rec.other());
-    }
 
-    @Test
-    public void builderAnySetterWithView() throws Exception
-    {
-        BuiltBean bean = MAPPER.readerWithView(ViewA.class)
+        BuiltBean bean2 = MAPPER.readerWithView(ViewA.class)
                 .forType(BuiltBean.class)
                 .readValue(JSON);
-        assertEquals("1", bean.a);
-        assertEquals(Collections.emptyMap(), bean.other);
+        assertEquals("1", bean2.a);
+        assertEquals(Collections.emptyMap(), bean2.other);
 
-        bean = MAPPER.readerWithView(ViewB.class)
+        bean2 = MAPPER.readerWithView(ViewB.class)
                 .forType(BuiltBean.class)
                 .readValue(JSON);
-        assertNull(bean.a);
-        assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean.other);
+        assertNull(bean2.a);
+        assertEquals(Map.of("b", "2", "x", "3", "y", 4), bean2.other);
     }
 
     @Test
@@ -333,24 +317,20 @@ public class AnySetterViewDeserializationTest extends DatabindTestUtil
         assertEquals("1", bean.a);
         assertEquals("2", bean.unwrapped.b);
         assertEquals(Map.of("x", "3", "y", 4), bean.other);
-    }
 
-    @Test
-    public void unwrappedCreatorAnySetterWithView() throws Exception
-    {
-        UnwrappedCreatorAnyBean bean = DEFAULT_INCL_MAPPER.readerWithView(ViewA.class)
+        UnwrappedCreatorAnyBean bean2 = DEFAULT_INCL_MAPPER.readerWithView(ViewA.class)
                 .forType(UnwrappedCreatorAnyBean.class)
                 .readValue(JSON);
-        assertEquals("1", bean.a);
-        assertEquals("2", bean.unwrapped.b);
-        assertEquals(Collections.emptyMap(), bean.other);
+        assertEquals("1", bean2.a);
+        assertEquals("2", bean2.unwrapped.b);
+        assertEquals(Collections.emptyMap(), bean2.other);
 
-        bean = DEFAULT_INCL_MAPPER.readerWithView(ViewB.class)
+        bean2 = DEFAULT_INCL_MAPPER.readerWithView(ViewB.class)
                 .forType(UnwrappedCreatorAnyBean.class)
                 .readValue(JSON);
-        assertEquals("1", bean.a);
-        assertEquals("2", bean.unwrapped.b);
-        assertEquals(Map.of("x", "3", "y", 4), bean.other);
+        assertEquals("1", bean2.a);
+        assertEquals("2", bean2.unwrapped.b);
+        assertEquals(Map.of("x", "3", "y", 4), bean2.other);
     }
 
     @Test

@@ -40,8 +40,18 @@ public class DefaultViewTest extends DatabindTestUtil
         .build();
 
     @Test
-    public void testDeserialization() throws IOException
+    public void testSerializationAndDeserialization() throws IOException
     {
+        assertEquals(a2q("{'a':3,'b':5}"),
+                MAPPER.writeValueAsString(new Defaulting()));
+
+        assertEquals(a2q("{'a':3}"),
+                MAPPER.writerWithView(ViewA.class)
+                    .writeValueAsString(new Defaulting()));
+        assertEquals(a2q("{'b':5}"),
+                MAPPER.writerWithView(ViewB.class)
+                    .writeValueAsString(new Defaulting()));
+
         final String JSON = a2q("{'a':1,'b':2}");
 
         // first: no views:
@@ -62,19 +72,5 @@ public class DefaultViewTest extends DatabindTestUtil
                 .readValue(JSON);
         assertEquals(result.a, 3);
         assertEquals(result.b, 2);
-    }
-
-    @Test
-    public void testSerialization() throws IOException
-    {
-        assertEquals(a2q("{'a':3,'b':5}"),
-                MAPPER.writeValueAsString(new Defaulting()));
-
-        assertEquals(a2q("{'a':3}"),
-                MAPPER.writerWithView(ViewA.class)
-                    .writeValueAsString(new Defaulting()));
-        assertEquals(a2q("{'b':5}"),
-                MAPPER.writerWithView(ViewB.class)
-                    .writeValueAsString(new Defaulting()));
     }
 }

@@ -43,7 +43,7 @@ public class POJOAsArrayUpdateViewBypassTest extends DatabindTestUtil
 
     // Update under the Public view must not overwrite the Internal-only property
     @Test
-    public void updatePathHonorsView() throws Exception {
+    public void updatePathWithAndWithoutView() throws Exception {
         Account existing = new Account("orig@corp.test", "user");
 
         Account updated = MAPPER.readerWithView(Public.class)
@@ -56,6 +56,16 @@ public class POJOAsArrayUpdateViewBypassTest extends DatabindTestUtil
         // role is Internal-only -> must be left untouched under the Public view
         assertEquals("user", updated.role,
                 "view-hidden 'role' should keep its original value but was: " + updated.role);
+
+        // Without an active view every position updates as before
+        Account existing2 = new Account("orig@corp.test", "user");
+
+        Account updated2 = MAPPER.readerForUpdating(existing2)
+                .forType(Account.class)
+                .readValue("[\"mallory@evil.test\",\"ADMIN\"]");
+
+        assertEquals("mallory@evil.test", updated2.email);
+        assertEquals("ADMIN", updated2.role);
     }
 
     // Control: the create path already filters (matches update-path expectation)
@@ -67,18 +77,5 @@ public class POJOAsArrayUpdateViewBypassTest extends DatabindTestUtil
 
         assertEquals("mallory@evil.test", created.email);
         assertNull(created.role);
-    }
-
-    // Without an active view every position updates as before
-    @Test
-    public void updateWithoutViewUpdatesAll() throws Exception {
-        Account existing = new Account("orig@corp.test", "user");
-
-        Account updated = MAPPER.readerForUpdating(existing)
-                .forType(Account.class)
-                .readValue("[\"mallory@evil.test\",\"ADMIN\"]");
-
-        assertEquals("mallory@evil.test", updated.email);
-        assertEquals("ADMIN", updated.role);
     }
 }

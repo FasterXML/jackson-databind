@@ -251,26 +251,18 @@ public class ViewSerializationTest extends DatabindTestUtil
      * method/field does indicate a property.
      */
     @Test
-    public void implicitAutoDetection() throws Exception
+    public void autoDetectionAndVisibility() throws Exception
     {
         assertEquals("{\"a\":1}",
                 MAPPER.writeValueAsString(new ImplicitBean()));
-    }
 
-    @Test
-    public void visibility() throws Exception
-    {
         VisibilityBean bean = new VisibilityBean();
         // Without view setting, should only see "id"
         String json = MAPPER.writerWithView(Object.class).writeValueAsString(bean);
         //json = mapper.writeValueAsString(bean);
         assertEquals("{\"id\":\"id\"}", json);
-    }
 
-    // [JACKSON-868]
-    @Test
-    public void issue868() throws Exception
-    {
+        // [JACKSON-868]
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_DEFAULT))
                 .build();
@@ -382,13 +374,9 @@ public class ViewSerializationTest extends DatabindTestUtil
         ObjectMapper mapper = createNonNullMapper();
         String result = mapper.writerWithView(Views.View.class).writeValueAsString(new ComplexTestData());
         assertEquals(-1, result.indexOf( "nameHidden" ));
-    }
 
-    @Test
-    public void dataBindingUsageWithoutView() throws Exception
-    {
-        ObjectMapper mapper = createNonNullMapper();
-        String json = mapper.writerWithView(null).writeValueAsString(new ComplexTestData());
+        ObjectMapper mapper2 = createNonNullMapper();
+        String json = mapper2.writerWithView(null).writeValueAsString(new ComplexTestData());
         assertTrue(json.indexOf( "nameHidden" ) > 0);
     }
 

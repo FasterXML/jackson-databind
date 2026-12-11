@@ -48,23 +48,17 @@ public class JsonNodeStringValueTest
     }
 
     @Test
-    public void stringValueFailFromNonNumberScalars()
+    public void stringValueFailFromNonNumber()
     {
         _assertStringValueFailForNonString(NODES.binaryNode(new byte[3]));
         _assertStringValueFailForNonString(NODES.rawValueNode(new RawValue("abc")));
         _assertStringValueFailForNonString(NODES.pojoNode(new AtomicInteger(1)));
-    }
 
-    @Test
-    public void stringValueFromStructural()
-    {
+        // Structural types
         _assertStringValueFailForNonString(NODES.arrayNode(3));
         _assertStringValueFailForNonString(NODES.objectNode());
-    }
 
-    @Test
-    public void stringValueFromNonNumberMisc()
-    {
+        // Misc other (null, missing)
         _assertStringValueFailForNonString(NODES.missingNode());
     }
 
@@ -102,7 +96,7 @@ public class JsonNodeStringValueTest
     }
 
     @Test
-    public void asStringForNonNumberScalars()
+    public void asStringForNonNumber()
     {
         // Binary converted to Base64
         _assertAsStringSuccess("AAA=", NODES.binaryNode(new byte[2]));
@@ -111,18 +105,12 @@ public class JsonNodeStringValueTest
 
         // RawValue's won't convert
         _assertAsStringFailForNonString(NODES.rawValueNode(new RawValue("abcd")));
-    }
 
-    @Test
-    public void asStringFailForStructural()
-    {
+        // Structural types
         _assertAsStringFailForNonString(NODES.arrayNode(3));
         _assertAsStringFailForNonString(NODES.objectNode());
-    }
 
-    @Test
-    public void asStringFromNonNumberMisc()
-    {
+        // Misc other (null, missing)
         assertEquals("", NODES.nullNode().asString());
 
         // But also fallbacks

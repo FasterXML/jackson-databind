@@ -413,11 +413,8 @@ public class ArrayNodeTest
         a2.addAll(a1);
         assertEquals(0, a1.size());
         assertEquals(0, a2.size());
-    }
 
-    @Test
-    public void testNullChecking2()
-    {
+        // addAll() with non-empty
         ArrayNode src = MAPPER.createArrayNode();
         ArrayNode dest = MAPPER.createArrayNode();
         src.add("element");
@@ -565,28 +562,20 @@ public class ArrayNodeTest
     }
 
     @Test
-    public void testRemoveAll()
+    public void testRemoveAllIfNulls()
     {
         assertEquals(_arrayNode("[]"),
                 _arrayNode("['a', 2, null, true]").removeAll());
-    }
 
-    // [databind#4955]: remove methods
-    @Test
-    public void testRemoveIf()
-    {
+        // removeIf()
         assertEquals(_arrayNode("[3]"),
                 _arrayNode("[2, 1, 3]")
                 .removeIf(value -> value.asInt() <= 2));
         assertEquals(_arrayNode("[1]"),
                 _arrayNode("[1, 2, 3]")
                 .removeIf(value -> value.asInt() > 1));
-    }
 
-    // [databind#4955]: remove methods
-    @Test
-    public void testRemoveNulls()
-    {
+        // removeNulls()
         assertEquals(_arrayNode("[2]"),
                 _arrayNode("[null, null, 2, null]")
                 .removeNulls());

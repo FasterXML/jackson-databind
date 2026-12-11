@@ -5,6 +5,8 @@ import java.math.BigInteger;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.atomic.*;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -90,18 +92,14 @@ public class POJONodeTest extends NodeTestBase
                 .isInstanceOf(JsonNodeException.class)
                 .hasMessage("'POJONode' method `asBoolean()` cannot coerce value"
                         + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `boolean`: value type not coercible");
-    }
 
-    @Test
-    public void testAsBooleanDefaultValue() {
+        // with default value
         assertThat(new POJONode(null).asBoolean(true)).isTrue();
         assertThat(new POJONode(Boolean.TRUE).asBoolean(false)).isTrue();
         assertThat(new POJONode(Boolean.FALSE).asBoolean(true)).isFalse();
         assertThat(new POJONode(new Data()).asBoolean(true)).isTrue();
-    }
 
-    @Test
-    public void testAsBooleanOpt() {
+        // as Optional
         assertThat(new POJONode(null).asBooleanOpt()).isNotPresent();
         assertThat(new POJONode(Boolean.TRUE).asBooleanOpt()).hasValue(Boolean.TRUE);
         assertThat(new POJONode(Boolean.FALSE).asBooleanOpt()).hasValue(Boolean.FALSE);
@@ -117,17 +115,13 @@ public class POJONodeTest extends NodeTestBase
                 .isInstanceOf(JsonNodeException.class)
                 .hasMessage("'POJONode' method `asString()` cannot coerce value"
                         + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `java.lang.String`: value type not coercible");
-    }
 
-    @Test
-    public void testAsStringDefaultValue() {
+        // with default value
         assertThat(new POJONode(null).asString("fallback")).isEqualTo("fallback");
         assertThat(new POJONode("test").asString("fallback")).isEqualTo("test");
         assertThat(new POJONode(new Data()).asString("fallback")).isEqualTo("fallback");
-    }
 
-    @Test
-    public void testAsStringOpt() {
+        // as Optional
         assertThat(new POJONode(null).asStringOpt()).isNotPresent();
         assertThat(new POJONode("test").asStringOpt()).hasValue("test");
         assertThat(new POJONode(new Data()).asStringOpt()).isNotPresent();
@@ -135,104 +129,21 @@ public class POJONodeTest extends NodeTestBase
 
     @Test
     public void testAsShort() {
-        assertThat(new POJONode(null).asShort()).isEqualTo((short) 0);
-        assertThat(new POJONode(99.99D).asShort()).isEqualTo((short) 99);
-        assertThat(new POJONode(99L).asShort()).isEqualTo((short) 99);
-        assertThat(new POJONode(99).asShort()).isEqualTo((short) 99);
-        assertThat(new POJONode((short) 99).asShort()).isEqualTo((short) 99);
-        assertThat(new POJONode((byte) 99).asShort()).isEqualTo((short) 99);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asShort()).isEqualTo((short) 99);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asShort()).isEqualTo((short) 99);
-        assertThatThrownBy(() -> new POJONode(new Data()).asShort())
-                .isInstanceOf(JsonNodeException.class)
-                .hasMessage("'POJONode' method `asShort()` cannot coerce value"
-                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `short`: value type not coercible");
-    }
-
-    @Test
-    public void testAsShortDefaultValue() {
-        assertThat(new POJONode(null).asShort((short) 10)).isEqualTo((short) 10);
-        assertThat(new POJONode(99.99D).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode(99L).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode(99).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode((short) 99).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode((byte) 99).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asShort((short) 10)).isEqualTo((short) 99);
-        assertThat(new POJONode(new Data()).asShort((short) 10)).isEqualTo((short) 10);
-    }
-
-    @Test
-    public void testAsShortOpt() {
-        assertThat(new POJONode(null).asShortOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode(99L).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode(99).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode((short) 99).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode((byte) 99).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asShortOpt()).hasValue((short) 99);
-        assertThat(new POJONode(new Data()).asShortOpt()).isNotPresent();
+        _verifyNumberAccessors("asShort", "short", (short) 0, (short) 10, (short) 99, (short) 99,
+                POJONode::asShort, POJONode::asShort, POJONode::asShortOpt);
     }
 
     @Test
     public void testAsInt() {
-        assertThat(new POJONode(null).asInt()).isEqualTo(0);
-        assertThat(new POJONode(99.99D).asInt()).isEqualTo(99);
-        assertThat(new POJONode(99L).asInt()).isEqualTo(99);
-        assertThat(new POJONode(99).asInt()).isEqualTo(99);
-        assertThat(new POJONode((short) 99).asInt()).isEqualTo(99);
-        assertThat(new POJONode((byte) 99).asInt()).isEqualTo(99);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asInt()).isEqualTo(99);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asInt()).isEqualTo(99);
-        assertThatThrownBy(() -> new POJONode(new Data()).asInt())
-                .isInstanceOf(JsonNodeException.class)
-                .hasMessage("'POJONode' method `asInt()` cannot coerce value"
-                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `int`: value type not coercible");
-    }
-
-    @Test
-    public void testAsIntDefaultValue() {
-        assertThat(new POJONode(null).asInt(10)).isEqualTo(10);
-        assertThat(new POJONode(99.99D).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode(99L).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode(99).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode((short) 99).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode((byte) 99).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asInt(10)).isEqualTo(99);
-        assertThat(new POJONode(new Data()).asInt(10)).isEqualTo(10);
-    }
-
-    @Test
-    public void testAsIntOpt() {
-        assertThat(new POJONode(null).asIntOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asIntOpt()).hasValue(99);
-        assertThat(new POJONode(99L).asIntOpt()).hasValue(99);
-        assertThat(new POJONode(99).asIntOpt()).hasValue(99);
-        assertThat(new POJONode((short) 99).asIntOpt()).hasValue(99);
-        assertThat(new POJONode((byte) 99).asIntOpt()).hasValue(99);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asIntOpt()).hasValue(99);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asIntOpt()).hasValue(99);
-        assertThat(new POJONode(new Data()).asIntOpt()).isNotPresent();
+        _verifyNumberAccessors("asInt", "int", 0, 10, 99, 99,
+                POJONode::asInt, POJONode::asInt, n -> _opt(n.asIntOpt()));
     }
 
     @Test
     public void testAsLong() {
-        assertThat(new POJONode(null).asLong()).isEqualTo(0L);
-        assertThat(new POJONode(99.99D).asLong()).isEqualTo(99L);
+        _verifyNumberAccessors("asLong", "long", 0L, 10L, 99L, 99L,
+                POJONode::asLong, POJONode::asLong, n -> _opt(n.asLongOpt()));
         assertThat(new POJONode(33.3f).asLong()).isEqualTo(33L);
-        assertThat(new POJONode(99L).asLong()).isEqualTo(99L);
-        assertThat(new POJONode(99).asLong()).isEqualTo(99L);
-        assertThat(new POJONode((short) 99).asLong()).isEqualTo(99L);
-        assertThat(new POJONode((byte) 99).asLong()).isEqualTo(99L);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asLong()).isEqualTo(99L);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asLong()).isEqualTo(99L);
-
-        assertThatThrownBy(() -> new POJONode(new Data()).asLong())
-            .isInstanceOf(JsonNodeException.class)
-            .hasMessage("'POJONode' method `asLong()` cannot coerce value"
-                + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `long`: value type not coercible");
 
         assertThatThrownBy(() -> new POJONode((float) Long.MAX_VALUE * 2.0f).asLong())
                 .isInstanceOf(JsonNodeException.class)
@@ -255,197 +166,82 @@ public class POJONodeTest extends NodeTestBase
     }
 
     @Test
-    public void testAsLongDefaultValue() {
-        assertThat(new POJONode(null).asLong(10)).isEqualTo(10L);
-        assertThat(new POJONode(99.99D).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode(99L).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode(99).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode((short) 99).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode((byte) 99).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asLong(10)).isEqualTo(99L);
-        assertThat(new POJONode(new Data()).asLong(10)).isEqualTo(10L);
-    }
-
-    @Test
-    public void testAsLongOpt() {
-        assertThat(new POJONode(null).asLongOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode(99L).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode(99).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode((short) 99).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode((byte) 99).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asLongOpt()).hasValue(99L);
-        assertThat(new POJONode(new Data()).asLongOpt()).isNotPresent();
-    }
-
-    @Test
     public void testAsBigInteger() {
-        assertThat(new POJONode(null).asBigInteger()).isEqualTo(BigInteger.ZERO);
-        assertThat(new POJONode(99.99D).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(99L).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(99).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode((short) 99).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode((byte) 99).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(BigInteger.valueOf(99)).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asBigInteger()).isEqualTo(BigInteger.valueOf(99));
-        assertThatThrownBy(() -> new POJONode(new Data()).asBigInteger())
-                .isInstanceOf(JsonNodeException.class)
-                .hasMessage("'POJONode' method `asBigInteger()` cannot coerce value"
-                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `java.math.BigInteger`: value type not coercible");
-    }
-
-    @Test
-    public void testAsBigIntegerDefaultValue() {
-        assertThat(new POJONode(null).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.TEN);
-        assertThat(new POJONode(99.99D).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(99L).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(99).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode((short) 99).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode((byte) 99).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(BigInteger.valueOf(99)).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.valueOf(99));
-        assertThat(new POJONode(new Data()).asBigInteger(BigInteger.TEN)).isEqualTo(BigInteger.TEN);
-    }
-
-    @Test
-    public void testAsBigIntegerOpt() {
-        assertThat(new POJONode(null).asBigIntegerOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode(99L).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode(99).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode((short) 99).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode((byte) 99).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode(BigInteger.valueOf(99)).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asBigIntegerOpt()).hasValue(BigInteger.valueOf(99));
-        assertThat(new POJONode(new Data()).asBigIntegerOpt()).isNotPresent();
+        final BigInteger exp = BigInteger.valueOf(99);
+        _verifyNumberAccessors("asBigInteger", "java.math.BigInteger",
+                BigInteger.ZERO, BigInteger.TEN, exp, exp,
+                POJONode::asBigInteger, POJONode::asBigInteger, POJONode::asBigIntegerOpt);
     }
 
     @Test
     public void testAsFloat() {
-        assertThat(new POJONode(null).asFloat()).isEqualTo(0.0f);
-        assertThat(new POJONode(99.99D).asFloat()).isEqualTo(99.99f);
-        assertThat(new POJONode(99L).asFloat()).isEqualTo(99f);
-        assertThat(new POJONode(99).asFloat()).isEqualTo(99f);
-        assertThat(new POJONode((short) 99).asFloat()).isEqualTo(99f);
-        assertThat(new POJONode((byte) 99).asFloat()).isEqualTo(99f);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asFloat()).isEqualTo(99f);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asFloat()).isEqualTo(99.99f);
-        assertThatThrownBy(() -> new POJONode(new Data()).asFloat())
-                .isInstanceOf(JsonNodeException.class)
-                .hasMessage("'POJONode' method `asFloat()` cannot coerce value"
-                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `float`: value type not coercible");
-    }
-
-    @Test
-    public void testAsFloatDefaultValue() {
-        assertThat(new POJONode(null).asFloat(10.0f)).isEqualTo(10.0f);
-        assertThat(new POJONode(99.99D).asFloat(10.0f)).isEqualTo(99.99f);
-        assertThat(new POJONode(99L).asFloat(10.0f)).isEqualTo(99f);
-        assertThat(new POJONode(99).asFloat(10.0f)).isEqualTo(99f);
-        assertThat(new POJONode((short) 99).asFloat(10.0f)).isEqualTo(99f);
-        assertThat(new POJONode((byte) 99).asFloat(10.0f)).isEqualTo(99f);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asFloat(10.0f)).isEqualTo(99f);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asFloat(10.0f)).isEqualTo(99.99f);
-        assertThat(new POJONode(new Data()).asFloat(10.0f)).isEqualTo(10.0f);
-    }
-
-    @Test
-    public void testAsFloatOpt() {
-        assertThat(new POJONode(null).asFloatOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asFloatOpt()).hasValue(99.99f);
-        assertThat(new POJONode(99L).asFloatOpt()).hasValue(99f);
-        assertThat(new POJONode(99).asFloatOpt()).hasValue(99f);
-        assertThat(new POJONode((short) 99).asFloatOpt()).hasValue(99f);
-        assertThat(new POJONode((byte) 99).asFloatOpt()).hasValue(99f);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asFloatOpt()).hasValue(99f);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asFloatOpt()).hasValue(99.99f);
-        assertThat(new POJONode(new Data()).asFloatOpt()).isNotPresent();
+        _verifyNumberAccessors("asFloat", "float", 0.0f, 10.0f, 99f, 99.99f,
+                POJONode::asFloat, POJONode::asFloat, POJONode::asFloatOpt);
     }
 
     @Test
     public void testAsDouble() {
-        assertThat(new POJONode(null).asDouble()).isEqualTo(0.0D);
-        assertThat(new POJONode(99.99D).asDouble()).isEqualTo(99.99D);
-        assertThat(new POJONode(99L).asDouble()).isEqualTo(99D);
-        assertThat(new POJONode(99).asDouble()).isEqualTo(99D);
-        assertThat(new POJONode((short) 99).asDouble()).isEqualTo(99D);
-        assertThat(new POJONode((byte) 99).asDouble()).isEqualTo(99D);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asDouble()).isEqualTo(99D);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asDouble()).isEqualTo(99.99D);
-        assertThatThrownBy(() -> new POJONode(new Data()).asDouble())
-                .isInstanceOf(JsonNodeException.class)
-                .hasMessage("'POJONode' method `asDouble()` cannot coerce value"
-                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `double`: value type not coercible");
-    }
-
-    @Test
-    public void testAsDoubleDefaultValue() {
-        assertThat(new POJONode(null).asDouble(10.42D)).isEqualTo(10.42D);
-        assertThat(new POJONode(99.99D).asDouble(10.42D)).isEqualTo(99.99D);
-        assertThat(new POJONode(99L).asDouble(10.42D)).isEqualTo(99D);
-        assertThat(new POJONode(99).asDouble(10.42D)).isEqualTo(99D);
-        assertThat(new POJONode((short) 99).asDouble(10.42D)).isEqualTo(99D);
-        assertThat(new POJONode((byte) 99).asDouble(10.42D)).isEqualTo(99D);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asDouble(10.42D)).isEqualTo(99D);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asDouble(10.42D)).isEqualTo(99.99D);
-        assertThat(new POJONode(new Data()).asDouble(10.42D)).isEqualTo(10.42D);
-    }
-
-    @Test
-    public void testAsDoubleOpt() {
-        assertThat(new POJONode(null).asDoubleOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asDoubleOpt()).hasValue(99.99D);
-        assertThat(new POJONode(99L).asDoubleOpt()).hasValue(99D);
-        assertThat(new POJONode(99).asDoubleOpt()).hasValue(99D);
-        assertThat(new POJONode((short) 99).asDoubleOpt()).hasValue(99D);
-        assertThat(new POJONode((byte) 99).asDoubleOpt()).hasValue(99D);
-        assertThat(new POJONode(BigInteger.valueOf(99)).asDoubleOpt()).hasValue(99D);
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asDoubleOpt()).hasValue(99.99D);
-        assertThat(new POJONode(new Data()).asDoubleOpt()).isNotPresent();
+        _verifyNumberAccessors("asDouble", "double", 0.0D, 10.42D, 99D, 99.99D,
+                POJONode::asDouble, POJONode::asDouble, n -> _opt(n.asDoubleOpt()));
     }
 
     @Test
     public void testAsDecimal() {
-        assertThat(new POJONode(null).asDecimal()).isEqualTo(BigDecimal.ZERO);
-        assertThat(new POJONode(99.99D).asDecimal()).isEqualTo(BigDecimal.valueOf(99.99));
-        assertThat(new POJONode(99L).asDecimal()).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode(99).asDecimal()).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode((short) 99).asDecimal()).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode((byte) 99).asDecimal()).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode(BigInteger.valueOf(99)).asDecimal()).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asDecimal()).isEqualTo(BigDecimal.valueOf(99.99));
-        assertThatThrownBy(() -> new POJONode(new Data()).asDecimal())
+        _verifyNumberAccessors("asDecimal", "java.math.BigDecimal",
+                BigDecimal.ZERO, BigDecimal.TEN, BigDecimal.valueOf(99), BigDecimal.valueOf(99.99),
+                POJONode::asDecimal, POJONode::asDecimal, POJONode::asDecimalOpt);
+    }
+
+    // Number values that coerce to 99 (integral types) or 99.99 (floating-point types)
+    private final static Object[] NUMBERS_99 = { 99.99D, 99L, 99, (short) 99, (byte) 99,
+            BigInteger.valueOf(99), BigDecimal.valueOf(99.99) };
+
+    /**
+     * Verifies plain, default-value and {@code Optional}-returning numeric accessors
+     * for null, {@link #NUMBERS_99} and non-coercible POJO values.
+     *
+     * @param expIntegral Expected value for integral input and integral target types
+     * @param expFP Expected value for floating-point input ({@code 99.99})
+     */
+    private <T> void _verifyNumberAccessors(String method, String targetType,
+            T zero, T defaultValue, T expIntegral, T expFP,
+            Function<POJONode, T> plain, BiFunction<POJONode, T, T> withDefault,
+            Function<POJONode, Optional<T>> opt)
+    {
+        POJONode nullNode = new POJONode(null);
+        assertThat(plain.apply(nullNode)).isEqualTo(zero);
+        assertThat(withDefault.apply(nullNode, defaultValue)).isEqualTo(defaultValue);
+        assertThat(opt.apply(nullNode)).isNotPresent();
+
+        for (Object input : NUMBERS_99) {
+            final T exp = (input instanceof Double || input instanceof BigDecimal) ? expFP : expIntegral;
+            final String desc = method+"() for "+input.getClass().getSimpleName()+" "+input;
+            POJONode n = new POJONode(input);
+            assertThat(plain.apply(n)).as(desc).isEqualTo(exp);
+            assertThat(withDefault.apply(n, defaultValue)).as(desc).isEqualTo(exp);
+            assertThat(opt.apply(n)).as(desc).hasValue(exp);
+        }
+
+        POJONode pojo = new POJONode(new Data());
+        assertThatThrownBy(() -> plain.apply(pojo))
                 .isInstanceOf(JsonNodeException.class)
-                .hasMessage("'POJONode' method `asDecimal()` cannot coerce value"
-                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `java.math.BigDecimal`: value type not coercible");
+                .hasMessage("'POJONode' method `"+method+"()` cannot coerce value"
+                        + " {POJO of type `tools.jackson.databind.node.POJONodeTest$Data`} to `"
+                        +targetType+"`: value type not coercible");
+        assertThat(withDefault.apply(pojo, defaultValue)).isEqualTo(defaultValue);
+        assertThat(opt.apply(pojo)).isNotPresent();
     }
 
-    @Test
-    public void testAsDecimalDefaultValue() {
-        assertThat(new POJONode(null).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.TEN);
-        assertThat(new POJONode(99.99D).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99.99));
-        assertThat(new POJONode(99L).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode(99).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode((short) 99).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode((byte) 99).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode(BigInteger.valueOf(99)).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99));
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.valueOf(99.99));
-        assertThat(new POJONode(new Data()).asDecimal(BigDecimal.TEN)).isEqualTo(BigDecimal.TEN);
+    private static Optional<Integer> _opt(OptionalInt o) {
+        return o.isPresent() ? Optional.of(o.getAsInt()) : Optional.empty();
     }
 
-    @Test
-    public void testAsDecimalOpt() {
-        assertThat(new POJONode(null).asDecimalOpt()).isNotPresent();
-        assertThat(new POJONode(99.99D).asDecimalOpt()).hasValue(BigDecimal.valueOf(99.99));
-        assertThat(new POJONode(99L).asDecimalOpt()).hasValue(BigDecimal.valueOf(99));
-        assertThat(new POJONode(99).asDecimalOpt()).hasValue(BigDecimal.valueOf(99));
-        assertThat(new POJONode((short) 99).asDecimalOpt()).hasValue(BigDecimal.valueOf(99));
-        assertThat(new POJONode((byte) 99).asDecimalOpt()).hasValue(BigDecimal.valueOf(99));
-        assertThat(new POJONode(BigInteger.valueOf(99)).asDecimalOpt()).hasValue(BigDecimal.valueOf(99));
-        assertThat(new POJONode(BigDecimal.valueOf(99.99)).asDecimalOpt()).hasValue(BigDecimal.valueOf(99.99));
-        assertThat(new POJONode(new Data()).asDecimalOpt()).isNotPresent();
+    private static Optional<Long> _opt(OptionalLong o) {
+        return o.isPresent() ? Optional.of(o.getAsLong()) : Optional.empty();
+    }
+
+    private static Optional<Double> _opt(OptionalDouble o) {
+        return o.isPresent() ? Optional.of(o.getAsDouble()) : Optional.empty();
     }
 
     // NaN and infinities wrapped in a POJONode convert to BigDecimal as DoubleNode's do:

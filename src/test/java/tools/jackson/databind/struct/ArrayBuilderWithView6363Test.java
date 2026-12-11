@@ -149,13 +149,11 @@ class ArrayBuilderWithView6363Test extends DatabindTestUtil
 
         assertNull(result.id);
         assertEquals(5, result.x);
+
+        ArrayIdValue result2 = MAPPER.readValue("[null]", ArrayIdValue.class);
+
+        assertNull(result2.id);
+        assertEquals(0, result2.x);
     }
 
-    @Test
-    void retainsBuilderWithNullObjectIdOnly() throws Exception {
-        ArrayIdValue result = MAPPER.readValue("[null]", ArrayIdValue.class);
-
-        assertNull(result.id);
-        assertEquals(0, result.x);
-    }
 }

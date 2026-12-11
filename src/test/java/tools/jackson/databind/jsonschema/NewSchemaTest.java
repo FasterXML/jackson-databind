@@ -230,62 +230,21 @@ public class NewSchemaTest extends DatabindTestUtil
     }
 
     @Test
-    public void testSimpleEnum() throws Exception
+    public void testEnumValues() throws Exception
     {
-        final Set<String> values = new TreeSet<>();
-        ObjectWriter w = MAPPER.writer(EnumFeature.WRITE_ENUMS_USING_TO_STRING);
-
-        w.acceptJsonFormatVisitor(TestEnum.class, new JsonFormatVisitorWrapper.Base() {
-            @Override
-            public JsonStringFormatVisitor expectStringFormat(JavaType type) {
-                return new JsonStringFormatVisitor() {
-                    @Override
-                    public void enumTypes(Set<String> enums) {
-                        values.addAll(enums);
-                    }
-
-                    @Override
-                    public void format(JsonValueFormat format) { }
-                };
-            }
-        });
-
-        assertEquals(3, values.size());
-        TreeSet<String> exp = new TreeSet<>(Arrays.asList(
-                        "ToString:A",
-                        "ToString:B",
-                        "ToString:C"
-                        ));
-        assertEquals(exp, values);
+        assertEquals(new TreeSet<>(Arrays.asList("ToString:A", "ToString:B", "ToString:C")),
+                _visitStringFormat(MAPPER.writer(EnumFeature.WRITE_ENUMS_USING_TO_STRING),
+                        TestEnum.class, null));
+        assertEquals(new TreeSet<>(Arrays.asList("value-A", "value-B", "value-C")),
+                _visitStringFormat(MAPPER.writer(), TestEnumWithJsonValue.class, null));
     }
 
     @Test
-    public void testEnumWithJsonValue() throws Exception
+    public void testUUIDSchema() throws Exception
     {
-        final Set<String> values = new TreeSet<String>();
-        MAPPER.acceptJsonFormatVisitor(TestEnumWithJsonValue.class,
-                new JsonFormatVisitorWrapper.Base() {
-            @Override
-            public JsonStringFormatVisitor expectStringFormat(JavaType type) {
-                return new JsonStringFormatVisitor() {
-                    @Override
-                    public void enumTypes(Set<String> enums) {
-                        values.addAll(enums);
-                    }
-
-                    @Override
-                    public void format(JsonValueFormat format) { }
-                };
-            }
-        });
-
-        assertEquals(3, values.size());
-        TreeSet<String> exp = new TreeSet<String>(Arrays.asList(
-                        "value-A",
-                        "value-B",
-                        "value-C"
-                        ));
-        assertEquals(exp, values);
+        final AtomicReference<JsonValueFormat> format = new AtomicReference<>();
+        _visitStringFormat(MAPPER.writer(), UUID.class, format);
+        assertEquals(JsonValueFormat.UUID, format.get());
     }
 
     //  Ensure JsonValueFormat serializes/deserializes as expected
@@ -368,5 +327,30 @@ public class NewSchemaTest extends DatabindTestUtil
         });
         assertEquals("[optProp dec([numberType=BIG_DECIMAL])][optProp bigInt([numberType=BIG_INTEGER])]",
                 sb.toString());
+    }
+
+    private Set<String> _visitStringFormat(ObjectWriter w, Class<?> type,
+            AtomicReference<JsonValueFormat> formatRef)
+    {
+        final Set<String> values = new TreeSet<>();
+        w.acceptJsonFormatVisitor(type, new JsonFormatVisitorWrapper.Base() {
+            @Override
+            public JsonStringFormatVisitor expectStringFormat(JavaType t) {
+                return new JsonStringFormatVisitor() {
+                    @Override
+                    public void enumTypes(Set<String> enums) {
+                        values.addAll(enums);
+                    }
+
+                    @Override
+                    public void format(JsonValueFormat format) {
+                        if (formatRef != null) {
+                            formatRef.set(format);
+                        }
+                    }
+                };
+            }
+        });
+        return values;
     }
 }

@@ -206,77 +206,34 @@ public class JacksonAnnotationIntrospectorTest
 
     // [databind#4983]: findPolymorphicBaseType walks supertypes to find @JsonTypeInfo
     @Test
-    public void testFindPolymorphicBaseTypeWithAnnotatedParent() throws Exception
+    public void testFindPolymorphicBaseType() throws Exception
     {
-        ObjectMapper mapper = newJsonMapper();
-        JacksonAnnotationIntrospector intr = new JacksonAnnotationIntrospector();
-        SerializationConfig config = mapper.serializationConfig();
-
         // For a direct subclass of an annotated base, should find the base type
-        JavaType subType = mapper.constructType(AnnotatedSub.class);
-        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, subType, config);
-        JavaType result = intr.findPolymorphicBaseType(config, ac, null, subType);
-        assertNotNull(result);
-        assertEquals(AnnotatedBase.class, result.getRawClass());
-    }
-
-    @Test
-    public void testFindPolymorphicBaseTypeWithDeepHierarchy() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        JacksonAnnotationIntrospector intr = new JacksonAnnotationIntrospector();
-        SerializationConfig config = mapper.serializationConfig();
-
-        // For a sub-sub-class, should still find the annotated ancestor
-        JavaType subSubType = mapper.constructType(AnnotatedSubSub.class);
-        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, subSubType, config);
-        JavaType result = intr.findPolymorphicBaseType(config, ac, null, subSubType);
-        assertNotNull(result);
-        // Should find first annotated supertype (AnnotatedBase)
-        assertEquals(AnnotatedBase.class, result.getRawClass());
-    }
-
-    @Test
-    public void testFindPolymorphicBaseTypeNoAnnotation() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        JacksonAnnotationIntrospector intr = new JacksonAnnotationIntrospector();
-        SerializationConfig config = mapper.serializationConfig();
-
+        _verifyPolymorphicBaseType(AnnotatedSub.class, AnnotatedBase.class);
+        // For a sub-sub-class, should still find first annotated supertype
+        _verifyPolymorphicBaseType(AnnotatedSubSub.class, AnnotatedBase.class);
         // No @JsonTypeInfo anywhere in the hierarchy -> null
-        JavaType type = mapper.constructType(UnannotatedSub.class);
+        _verifyPolymorphicBaseType(UnannotatedSub.class, null);
+        // Class implementing an annotated interface -> should find the interface
+        _verifyPolymorphicBaseType(ImplOfAnnotatedIface.class, AnnotatedIface.class);
+        // The annotated class itself has no supertypes with @JsonTypeInfo -> null
+        _verifyPolymorphicBaseType(AnnotatedBase.class, null);
+    }
+
+    private void _verifyPolymorphicBaseType(Class<?> cls, Class<?> expBase)
+    {
+        ObjectMapper mapper = newJsonMapper();
+        JacksonAnnotationIntrospector intr = new JacksonAnnotationIntrospector();
+        SerializationConfig config = mapper.serializationConfig();
+        JavaType type = mapper.constructType(cls);
         AnnotatedClass ac = AnnotatedClassResolver.resolve(config, type, config);
         JavaType result = intr.findPolymorphicBaseType(config, ac, null, type);
-        assertNull(result);
-    }
-
-    @Test
-    public void testFindPolymorphicBaseTypeWithAnnotatedInterface() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        JacksonAnnotationIntrospector intr = new JacksonAnnotationIntrospector();
-        SerializationConfig config = mapper.serializationConfig();
-
-        // Class implementing an annotated interface -> should find the interface
-        JavaType implType = mapper.constructType(ImplOfAnnotatedIface.class);
-        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, implType, config);
-        JavaType result = intr.findPolymorphicBaseType(config, ac, null, implType);
-        assertNotNull(result);
-        assertEquals(AnnotatedIface.class, result.getRawClass());
-    }
-
-    @Test
-    public void testFindPolymorphicBaseTypeOnAnnotatedClassItself() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        JacksonAnnotationIntrospector intr = new JacksonAnnotationIntrospector();
-        SerializationConfig config = mapper.serializationConfig();
-
-        // The annotated class itself has no supertypes with @JsonTypeInfo -> null
-        JavaType baseType = mapper.constructType(AnnotatedBase.class);
-        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, baseType, config);
-        JavaType result = intr.findPolymorphicBaseType(config, ac, null, baseType);
-        assertNull(result);
+        if (expBase == null) {
+            assertNull(result, cls.getSimpleName());
+        } else {
+            assertNotNull(result, cls.getSimpleName());
+            assertEquals(expBase, result.getRawClass(), cls.getSimpleName());
+        }
     }
 
     // Sub-class using copy constructor, to create re-configured copies

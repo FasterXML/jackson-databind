@@ -40,7 +40,7 @@ public class SerializationConfigTest
     }
 
     @Test
-    public void testStreamWriteFeatures() throws Exception
+    public void testStreamAndFormatWriteFeatures() throws Exception
     {
         SerializationConfig config = MAPPER.serializationConfig();
         assertFalse(config.hasFormatFeature(JsonWriteFeature.ESCAPE_NON_ASCII));
@@ -52,24 +52,15 @@ public class SerializationConfigTest
         // no change to settings, same object:
         assertSame(config, config.without(JsonWriteFeature.ESCAPE_NON_ASCII));
         assertSame(config, config.withoutFeatures(StreamWriteFeature.IGNORE_UNKNOWN));
-    }
 
-    @Test
-    public void testFormatFeatures() throws Exception
-    {
-        final JsonWriteFeature DUSABLED_BY_DEFAULT = JsonWriteFeature.ESCAPE_NON_ASCII;
+        // and then format (JSON) features; one NOT enabled by default
+        // with one that IS enabled by default:
         final JsonWriteFeature ENABLED_BY_DEFAULT = JsonWriteFeature.QUOTE_PROPERTY_NAMES;
-
-        SerializationConfig config = MAPPER.serializationConfig();
-        // feature that is NOT enabled by default
-        SerializationConfig config2 = config.with(DUSABLED_BY_DEFAULT);
-        assertNotSame(config, config2);
-        // and then with one that IS enabled by default:
-        SerializationConfig config3 = config.withFeatures(DUSABLED_BY_DEFAULT, ENABLED_BY_DEFAULT);
+        SerializationConfig config3 = config.withFeatures(JsonWriteFeature.ESCAPE_NON_ASCII,
+                ENABLED_BY_DEFAULT);
         assertNotSame(config, config3);
-
         assertNotSame(config3, config3.without(ENABLED_BY_DEFAULT));
-        assertNotSame(config3, config3.withoutFeatures(DUSABLED_BY_DEFAULT,
+        assertNotSame(config3, config3.withoutFeatures(JsonWriteFeature.ESCAPE_NON_ASCII,
                 ENABLED_BY_DEFAULT));
     }
 }

@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.deser.DeserializerCache;
@@ -87,55 +88,40 @@ public class CacheProviderTest
         }
     }
 
-    static class CustomCacheProvider implements CacheProvider {
+    /**
+     * Provider that uses given caches, if any; or new default ones if not.
+     */
+    static class TestCacheProvider implements CacheProvider {
         private static final long serialVersionUID = 1L;
 
-        final SimpleTestCache _cache;
+        final LookupCache<JavaType, ValueDeserializer<Object>> _deserCache;
+        final LookupCache<TypeKey, ValueSerializer<Object>> _serCache;
+        final LookupCache<Object, JavaType> _typeFactoryCache;
+
         int createCacheCount = 0;
 
-        public CustomCacheProvider(SimpleTestCache cache) {
-            _cache = cache;
+        TestCacheProvider(LookupCache<JavaType, ValueDeserializer<Object>> deserCache,
+                LookupCache<TypeKey, ValueSerializer<Object>> serCache,
+                LookupCache<Object, JavaType> typeFactoryCache) {
+            _deserCache = deserCache;
+            _serCache = serCache;
+            _typeFactoryCache = typeFactoryCache;
         }
 
         @Override
         public LookupCache<JavaType, ValueDeserializer<Object>> forDeserializerCache(DeserializationConfig config) {
             createCacheCount++;
-            return _cache;
+            return (_deserCache == null) ? new SimpleLookupCache<>(16, 64) : _deserCache;
         }
 
         @Override
         public LookupCache<TypeKey, ValueSerializer<Object>> forSerializerCache(SerializationConfig config) {
-            return new SimpleLookupCache<>(8, 64);
+            return (_serCache == null) ? new SimpleLookupCache<>(16, 64) : _serCache;
         }
 
         @Override
         public LookupCache<Object, JavaType> forTypeFactory() {
-            return new SimpleLookupCache<>(16, 64);
-        }
-
-        int createCacheCount() {
-            return createCacheCount;
-        }
-    }
-
-    static class CustomSerCacheProvider implements CacheProvider {
-        private static final long serialVersionUID = 1L;
-
-        final CustomTestSerializerCache _cache = new CustomTestSerializerCache();
-
-        @Override
-        public LookupCache<JavaType, ValueDeserializer<Object>> forDeserializerCache(DeserializationConfig config) {
-            return new SimpleLookupCache<>(16, 64);
-        }
-
-        @Override
-        public LookupCache<TypeKey, ValueSerializer<Object>> forSerializerCache(SerializationConfig config) {
-            return _cache;
-        }
-
-        @Override
-        public LookupCache<Object, JavaType> forTypeFactory() {
-            return new SimpleLookupCache<>(16, 64);
+            return (_typeFactoryCache == null) ? new SimpleLookupCache<>(16, 64) : _typeFactoryCache;
         }
     }
 
@@ -151,28 +137,6 @@ public class CacheProviderTest
         public ValueSerializer<Object> put(TypeKey key, ValueSerializer<Object> value) {
             _isInvoked = true;
             return super.put(key, value);
-        }
-    }
-
-    static class CustomTypeFactoryCacheProvider implements CacheProvider
-    {
-        private static final long serialVersionUID = 1L;
-
-        final CustomTestTypeFactoryCache _cache = new CustomTestTypeFactoryCache();
-
-        @Override
-        public LookupCache<JavaType, ValueDeserializer<Object>> forDeserializerCache(DeserializationConfig config) {
-            return new SimpleLookupCache<>(16, 64);
-        }
-
-        @Override
-        public LookupCache<Object, JavaType> forTypeFactory() {
-            return _cache;
-        }
-
-        @Override
-        public LookupCache<TypeKey, ValueSerializer<Object>> forSerializerCache(SerializationConfig config) {
-            return new SimpleLookupCache<>(16, 64);
         }
     }
 
@@ -209,41 +173,31 @@ public class CacheProviderTest
     /**********************************************************************
      */
 
+    /**
+     * Sanity test for deserialization with {@link CacheProvider#forDeserializerCache(DeserializationConfig)}
+     */
     @Test
-    public void testDefaultCacheProviderConfigDeserializerCache() throws Exception
+    public void sanityCheckDeserializerCacheSize() throws Exception
     {
-        CacheProvider cacheProvider = DefaultCacheProvider.builder()
-                .maxDeserializerCacheSize(1234)
-                .build();
-        ObjectMapper mapper = JsonMapper.builder()
-                .cacheProvider(cacheProvider).build();
+        // with positive value
+        _verifyDeserializeSuccess(DefaultCacheProvider.builder()
+                .maxDeserializerCacheSize(1234).build());
+        // with zero value
+        _verifyDeserializeSuccess(DefaultCacheProvider.builder()
+                .maxDeserializerCacheSize(0).build());
 
-        assertNotNull(mapper.readValue("{\"point\":24}", RandomBean.class));
+        // custom
+        SimpleTestCache cache = new SimpleTestCache(123);
+        _verifyDeserializeSuccess(new TestCacheProvider(cache, null, null));
+        assertTrue(cache.isInvokedAtLeastOnce());
     }
 
-    @Test
-    public void testDefaultCacheProviderConfigDeserializerCacheSizeZero() throws Exception
+    private void _verifyDeserializeSuccess(CacheProvider cacheProvider) throws Exception
     {
-        CacheProvider cacheProvider = DefaultCacheProvider.builder()
-                .maxDeserializerCacheSize(0)
-                .build();
         ObjectMapper mapper = JsonMapper.builder()
                 .cacheProvider(cacheProvider)
                 .build();
-
         assertNotNull(mapper.readValue("{\"point\":24}", RandomBean.class));
-    }
-
-    @Test
-    public void testCustomCacheProviderConfig() throws Exception
-    {
-        SimpleTestCache cache = new SimpleTestCache(123);
-        ObjectMapper mapper = JsonMapper.builder()
-                .cacheProvider(new CustomCacheProvider(cache))
-                .build();
-
-        assertNotNull(mapper.readValue("{\"point\":24}", RandomBean.class));
-        assertTrue(cache.isInvokedAtLeastOnce());
     }
 
     @Test
@@ -251,7 +205,7 @@ public class CacheProviderTest
     {
         // Arrange
         // 1. shared CacheProvider
-        CustomCacheProvider cacheProvider = new CustomCacheProvider(new SimpleTestCache(123));
+        TestCacheProvider cacheProvider = new TestCacheProvider(new SimpleTestCache(123), null, null);
         // 2. two different mapper instances
         ObjectMapper mapper1 = JsonMapper.builder()
                 .cacheProvider(cacheProvider)
@@ -267,73 +221,61 @@ public class CacheProviderTest
 
         // Assert
         // 4. Should have created two cache instance
-        assertEquals(2, cacheProvider.createCacheCount());
+        assertEquals(2, cacheProvider.createCacheCount);
     }
 
     @Test
-    public void testBuilderUsesDefaultsForUnspecifiedCacheSizes() throws Exception
+    public void testBuilderCacheSizes() throws Exception
     {
-        DefaultCacheProvider provider = DefaultCacheProvider.builder()
-                .build();
-        assertEquals(DeserializerCache.DEFAULT_MAX_CACHE_SIZE, provider._maxDeserializerCacheSize);
-        assertEquals(SerializerCache.DEFAULT_MAX_CACHE_SIZE, provider._maxSerializerCacheSize);
-        assertEquals(TypeFactory.DEFAULT_MAX_CACHE_SIZE, provider._maxTypeFactoryCacheSize);
-
-        provider = DefaultCacheProvider.builder()
-                .maxSerializerCacheSize(1234)
-                .build();
-        assertEquals(DeserializerCache.DEFAULT_MAX_CACHE_SIZE, provider._maxDeserializerCacheSize);
-        assertEquals(1234, provider._maxSerializerCacheSize);
-        assertEquals(TypeFactory.DEFAULT_MAX_CACHE_SIZE, provider._maxTypeFactoryCacheSize);
-    }
-
-    @Test
-    public void testBuilderAllowsDisablingIndividualCaches() throws Exception
-    {
-        DefaultCacheProvider provider = DefaultCacheProvider.builder()
-                .maxDeserializerCacheSize(0)
-                .build();
-        assertEquals(0, provider._maxDeserializerCacheSize);
-        assertEquals(SerializerCache.DEFAULT_MAX_CACHE_SIZE, provider._maxSerializerCacheSize);
-        assertEquals(TypeFactory.DEFAULT_MAX_CACHE_SIZE, provider._maxTypeFactoryCacheSize);
-    }
-
-    @Test
-    public void testBuilderValueValidation() throws Exception
-    {
-        // success cases
-        DefaultCacheProvider.builder()
-                .build();
-        DefaultCacheProvider.builder()
+        // defaults for unspecified sizes
+        _verifySizes(DefaultCacheProvider.builder().build(),
+                DeserializerCache.DEFAULT_MAX_CACHE_SIZE,
+                SerializerCache.DEFAULT_MAX_CACHE_SIZE,
+                TypeFactory.DEFAULT_MAX_CACHE_SIZE);
+        _verifySizes(DefaultCacheProvider.builder().maxSerializerCacheSize(1234).build(),
+                DeserializerCache.DEFAULT_MAX_CACHE_SIZE,
+                1234,
+                TypeFactory.DEFAULT_MAX_CACHE_SIZE);
+        // can disable individual caches
+        _verifySizes(DefaultCacheProvider.builder().maxDeserializerCacheSize(0).build(),
+                0,
+                SerializerCache.DEFAULT_MAX_CACHE_SIZE,
+                TypeFactory.DEFAULT_MAX_CACHE_SIZE);
+        // and use extreme values
+        _verifySizes(DefaultCacheProvider.builder()
                 .maxDeserializerCacheSize(0)
                 .maxSerializerCacheSize(0)
                 .maxTypeFactoryCacheSize(0)
-                .build();
-        DefaultCacheProvider.builder()
+                .build(),
+                0, 0, 0);
+        _verifySizes(DefaultCacheProvider.builder()
                 .maxDeserializerCacheSize(Integer.MAX_VALUE)
                 .maxSerializerCacheSize(Integer.MAX_VALUE)
                 .maxTypeFactoryCacheSize(Integer.MAX_VALUE)
-                .build();
+                .build(),
+                Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE);
 
-        // fail cases
-        try {
-            DefaultCacheProvider.builder().maxDeserializerCacheSize(-1);
-            fail("Should not reach here");
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains("Cannot set maxDeserializerCacheSize to a negative value"));
-        }
-        try {
-            DefaultCacheProvider.builder().maxSerializerCacheSize(-1);
-            fail("Should not reach here");
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains("Cannot set maxSerializerCacheSize to a negative value"));
-        }
-        try {
-            DefaultCacheProvider.builder().maxTypeFactoryCacheSize(-1);
-            fail("Should not reach here");
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains("Cannot set maxTypeFactoryCacheSize to a negative value"));
-        }
+        // but not negative ones
+        _verifyNegativeFails(() -> DefaultCacheProvider.builder().maxDeserializerCacheSize(-1),
+                "maxDeserializerCacheSize");
+        _verifyNegativeFails(() -> DefaultCacheProvider.builder().maxSerializerCacheSize(-1),
+                "maxSerializerCacheSize");
+        _verifyNegativeFails(() -> DefaultCacheProvider.builder().maxTypeFactoryCacheSize(-1),
+                "maxTypeFactoryCacheSize");
+    }
+
+    private void _verifySizes(DefaultCacheProvider provider,
+            int expDeser, int expSer, int expTypeFactory)
+    {
+        assertEquals(expDeser, provider._maxDeserializerCacheSize);
+        assertEquals(expSer, provider._maxSerializerCacheSize);
+        assertEquals(expTypeFactory, provider._maxTypeFactoryCacheSize);
+    }
+
+    private void _verifyNegativeFails(Executable action, String sizeName)
+    {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, action);
+        assertTrue(e.getMessage().contains("Cannot set "+sizeName+" to a negative value"));
     }
 
     /**
@@ -348,9 +290,9 @@ public class CacheProviderTest
         _verifySerializeSuccess(_defaultProviderWithSerCache(0));
 
         // custom
-        CustomSerCacheProvider customProvider = new CustomSerCacheProvider();
-        _verifySerializeSuccess(customProvider);
-        assertTrue(customProvider._cache._isInvoked); // -- verify that custom cache is actually used
+        CustomTestSerializerCache cache = new CustomTestSerializerCache();
+        _verifySerializeSuccess(new TestCacheProvider(null, cache, null));
+        assertTrue(cache._isInvoked); // -- verify that custom cache is actually used
     }
 
     private CacheProvider _defaultProviderWithSerCache(int maxSerializerCacheSize)
@@ -376,11 +318,11 @@ public class CacheProviderTest
     public void sanityCheckTypeFactoryCacheSize() throws Exception
     {
         // custom
-        CustomTypeFactoryCacheProvider customProvider = new CustomTypeFactoryCacheProvider();
+        CustomTestTypeFactoryCache cache = new CustomTestTypeFactoryCache();
         ObjectMapper mapper = JsonMapper.builder()
-                .cacheProvider(customProvider)
+                .cacheProvider(new TestCacheProvider(null, null, cache))
                 .build();
         mapper.getTypeFactory().constructParametricType(List.class, HashMap.class);
-        assertTrue(customProvider._cache._isInvoked);
+        assertTrue(cache._isInvoked);
     }
 }

@@ -95,15 +95,27 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
         assertThrows(InvalidDefinitionException.class, () -> blocking.readValue(pointJson, ModuleHolder.class));
     }
 
+    // Base type of deduction is only validated by the validator that blocking of
+    // unsafe base types puts in place: custom validators behave as before (subtypes
+    // still validated), whether blocking is enabled or not
     @Test
-    public void explicitBaseDenialWinsOverRegistration() {
-        ObjectMapper mapper = jsonMapperBuilder().enable(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)
-                .polymorphicTypeValidator(BasicPolymorphicTypeValidator.builder()
-                        .denyForExactBaseType(Object.class).allowIfSubType(Point.class).build())
-                .build();
-        assertThrows(InvalidDefinitionException.class, () -> mapper.readValue(pointJson, ShapeHolder.class));
-        assertThrows(InvalidDefinitionException.class, () -> mapper.readValue(pointJson, DefaultHolder.class));
-        assertThrows(InvalidDefinitionException.class, () -> mapper.readValue(pointJson, CustomHolder.class));
+    public void customValidatorBaseDenialNotAppliedToDeduction() throws Exception {
+        for (boolean blockUnsafe : new boolean[] { false, true }) {
+            ObjectMapper mapper = jsonMapperBuilder()
+                    .configure(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES, blockUnsafe)
+                    .polymorphicTypeValidator(BasicPolymorphicTypeValidator.builder()
+                            .denyForExactBaseType(Object.class).allowIfSubType(Point.class).build())
+                    .build();
+            assertEquals(3, assertInstanceOf(Point.class, mapper.readValue(pointJson, ShapeHolder.class).shape).x);
+            assertEquals(3, assertInstanceOf(Point.class, mapper.readValue(pointJson, DefaultHolder.class).shape).x);
+            CustomHolder custom = mapper.readerFor(CustomHolder.class)
+                    .withAttribute(PointResolver.class, new AtomicBoolean())
+                    .readValue(pointJson);
+            assertEquals(3, assertInstanceOf(Point.class, custom.shape).x);
+            // but subtypes are still validated: `Circle` not allowed
+            assertThrows(InvalidTypeIdException.class,
+                    () -> mapper.readValue(a2q("{'shape':{'radius':5}}"), ShapeHolder.class));
+        }
     }
 
     @Test

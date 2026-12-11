@@ -427,7 +427,9 @@ public class StdTypeResolverBuilder
     /**
      * Helper method called to check that base type is valid regarding possible constraints
      * on basetype/subtype combinations allowed for polymorphic type handling.
-     * Applies to resolution through a class-name resolver, including deduction.
+     * Applies to resolution through a class-name resolver; and for deduction
+     * only if {@link MapperFeature#BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES} is enabled
+     * and the validator used is {@link DefaultBaseTypeLimitingValidator}.
      *
      * @since 2.10
      */
@@ -436,7 +438,7 @@ public class StdTypeResolverBuilder
     {
         final PolymorphicTypeValidator ptv = subTypeValidator(config);
         if (_idType == JsonTypeInfo.Id.CLASS || _idType == JsonTypeInfo.Id.MINIMAL_CLASS
-                || _idType == JsonTypeInfo.Id.DEDUCTION) {
+                || (_idType == JsonTypeInfo.Id.DEDUCTION && _blocksUnsafeBaseTypes(config, ptv))) {
             final PolymorphicTypeValidator.Validity validity = ptv.validateBaseType(config, baseType);
             // If no subtypes are legal (that is, base type itself is invalid), indicate problem
             if (validity == PolymorphicTypeValidator.Validity.DENIED) {
@@ -450,6 +452,15 @@ public class StdTypeResolverBuilder
             // otherwise just return validator, is to be called for each distinct type
         }
         return ptv;
+    }
+
+    // [databind#6563]: base type validation for deduction is new in 2.18.13: only
+    //    apply it for the validator that BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES puts
+    //    in place, not for custom validators (unlike with class name ids)
+    private static boolean _blocksUnsafeBaseTypes(MapperConfig<?> config,
+            PolymorphicTypeValidator ptv) {
+        return config.isEnabled(MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES)
+                && (ptv instanceof DefaultBaseTypeLimitingValidator);
     }
 
     /**

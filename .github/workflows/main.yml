@@ -70,22 +70,32 @@ jobs:
         # See https://github.com/actions/setup-java/blob/v2/docs/advanced-usage.md#Publishing-using-Apache-Maven
         # gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }} # Value of the GPG private key to import
         # gpg-passphrase: MAVEN_GPG_PASSPHRASE # env variable for GPG private key passphrase
-    - name: Build
-      run: ./mvnw -B -ff -ntp verify
     - name: Extract project Maven version
       id: projectVersion
-      if: ${{ !matrix.is_windows }}
-      run: echo "version=$(./mvnw org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate -DforceStdout -Dexpression=project.version -q)" >> $GITHUB_OUTPUT
-    - name: Verify Android SDK Compatibility
+      # Needed before the build, to decide whether to deploy; only the release leg deploys.
+      # Read straight from the pom (`yq` is preinstalled on runners).
       if: ${{ matrix.release_build }}
-      run: ./mvnw -B -q -ff -ntp -DskipTests animal-sniffer:check
-    - name: Deploy snapshot
+      run: |
+        version=$(yq -p xml '.project.version' pom.xml)
+        echo "Project version: '$version'"
+        test -n "$version" && test "$version" != "null"
+        echo "version=$version" >>"$GITHUB_OUTPUT"
+    - name: Build
+      if: ${{ !(matrix.release_build && github.event_name != 'pull_request' && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT')) }}
+      run: ./mvnw -B -ff -ntp verify
+    # Pushes: build, test and deploy the snapshot in one Maven run (a separate deploy
+    # step started Maven again and rebuilt everything); no SBOMs for snapshots (2 of 6
+    # uploaded files). The Android check below thus runs after the deploy.
+    - name: Build and deploy snapshot
       if: ${{ matrix.release_build && github.event_name != 'pull_request' && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
       env:
         CI_DEPLOY_USERNAME: ${{ secrets.CENTRAL_DEPLOY_USERNAME }}
         CI_DEPLOY_PASSWORD: ${{ secrets.CENTRAL_DEPLOY_PASSWORD }}
         # MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-      run: ./mvnw -B -q -ff -DskipTests -ntp source:jar deploy
+      run: ./mvnw -B -ff -ntp -Dcyclonedx.skip=true source:jar deploy
+    - name: Verify Android SDK Compatibility
+      if: ${{ matrix.release_build }}
+      run: ./mvnw -B -q -ff -ntp -DskipTests animal-sniffer:check
     - name: Publish code coverage
       if: ${{ matrix.release_build && github.event_name != 'pull_request' }}
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

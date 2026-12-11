@@ -172,6 +172,8 @@ public class MapEntryFormatTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(new EntryWithNullWrapper("a", null)));
     }
 
+    // NOTE: separate test (with fresh mapper) to also cover non-cached dynamic
+    // value serializer lookup
     @Test
     public void testInclusionWithReference() throws Exception
     {
@@ -185,6 +187,7 @@ public class MapEntryFormatTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(new EntryWithNonAbsentWrapper("a", null)));
     }
 
+
     /*
     /**********************************************************
     /* Test methods, as-Object (Shape)
@@ -192,7 +195,7 @@ public class MapEntryFormatTest extends DatabindTestUtil
      */
 
     @Test
-    public void testAsNaturalRoundtrip() throws Exception
+    public void testAsNaturalAndObjectRoundtrip() throws Exception
     {
         BeanWithMapEntry input = new BeanWithMapEntry("foo" ,"bar");
         String json = MAPPER.writeValueAsString(input);
@@ -200,21 +203,17 @@ public class MapEntryFormatTest extends DatabindTestUtil
         BeanWithMapEntry result = MAPPER.readValue(json, BeanWithMapEntry.class);
         assertEquals("foo", result.entry.getKey());
         assertEquals("bar", result.entry.getValue());
-    }
-    // should work via class annotation
-    @Test
-    public void testAsObjectRoundtrip() throws Exception
-    {
-        MapEntryAsObject input = new MapEntryAsObject("foo" ,"bar");
-        String json = MAPPER.writeValueAsString(input);
+
+        // should work via class annotation
+        MapEntryAsObject input2 = new MapEntryAsObject("foo" ,"bar");
+        json = MAPPER.writeValueAsString(input2);
         assertEquals(a2q("{'key':'foo','value':'bar'}"), json);
 
         // 16-Oct-2016, tatu: Happens to work by default because it's NOT basic
         //   `Map.Entry` but subtype.
-
-        MapEntryAsObject result = MAPPER.readValue(json, MapEntryAsObject.class);
-        assertEquals("foo", result.getKey());
-        assertEquals("bar", result.getValue());
+        MapEntryAsObject result2 = MAPPER.readValue(json, MapEntryAsObject.class);
+        assertEquals("foo", result2.getKey());
+        assertEquals("bar", result2.getValue());
     }
 
     // [databind#1895]
@@ -255,7 +254,7 @@ public class MapEntryFormatTest extends DatabindTestUtil
 
     // [databind#1419]
     @Test
-    public void testWrappedAsObjectRoundtrip1419() throws Exception
+    public void testWrappedAsPOJORoundtrip1419() throws Exception
     {
         BeanWithMapEntryAsPOJO input = new BeanWithMapEntryAsPOJO("foo", "bar");
         String json = MAPPER.writeValueAsString(input);
@@ -263,19 +262,15 @@ public class MapEntryFormatTest extends DatabindTestUtil
         BeanWithMapEntryAsPOJO result = MAPPER.readValue(json, BeanWithMapEntryAsPOJO.class);
         assertEquals("foo", result.entry.getKey());
         assertEquals("bar", result.entry.getValue());
-    }
 
-    // [databind#1419]
-    @Test
-    public void testWrappedAsComplexRoundtrip1419() throws Exception
-    {
-        BeanWithComplexMapEntryAsPOJO input = new BeanWithComplexMapEntryAsPOJO(42, "answer");
-        String json = MAPPER.writeValueAsString(input);
+        // and with structured key/value
+        BeanWithComplexMapEntryAsPOJO input2 = new BeanWithComplexMapEntryAsPOJO(42, "answer");
+        json = MAPPER.writeValueAsString(input2);
         assertEquals(a2q("{'entry':{'key':[42],'value':['answer']}}"), json);
-        BeanWithComplexMapEntryAsPOJO result = MAPPER.readValue(json,
+        BeanWithComplexMapEntryAsPOJO result2 = MAPPER.readValue(json,
                 BeanWithComplexMapEntryAsPOJO.class);
-        assertEquals(Arrays.asList(42), result.entry.getKey());
-        assertArrayEquals(new String[] { "answer" }, result.entry.getValue());
+        assertEquals(Arrays.asList(42), result2.entry.getKey());
+        assertArrayEquals(new String[] { "answer" }, result2.entry.getValue());
     }
 
     // [databind#1419]

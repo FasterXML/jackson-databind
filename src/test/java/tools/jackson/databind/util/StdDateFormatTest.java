@@ -148,35 +148,27 @@ public class StdDateFormatTest extends DatabindTestUtil
 
     // [databind#5729]
     @Test
-    public void testNegativeTimestampParsing() throws Exception
+    public void testNumericTimestampParsing() throws Exception
     {
         StdDateFormat f = StdDateFormat.instance.clone();
         f.setLenient(false);
 
         Date dt = f.parse("-1383043669935");
         assertEquals(-1383043669935L, dt.getTime());
-    }
 
-    // [databind#5729]
-    @Test
-    public void testShortNegativeTimestampParsing() throws Exception
-    {
-        StdDateFormat f = StdDateFormat.instance.clone();
-        f.setLenient(false);
+        // [databind#5729]
+        StdDateFormat f2 = StdDateFormat.instance.clone();
+        f2.setLenient(false);
 
-        assertEquals(-1L, f.parse("-1").getTime());
-        assertEquals(-1234567890L, f.parse("-1234567890").getTime());
-    }
+        assertEquals(-1L, f2.parse("-1").getTime());
+        assertEquals(-1234567890L, f2.parse("-1234567890").getTime());
 
-    // [databind#5729]
-    @Test
-    public void testCompactNumericDateInputStillHandledAsTimestamp() throws Exception
-    {
-        TestStdDateFormat f = new TestStdDateFormat();
-        f.setLenient(false);
+        // [databind#5729]
+        TestStdDateFormat f3 = new TestStdDateFormat();
+        f3.setLenient(false);
 
-        assertFalse(f.testLooksLikeISO8601("20250305"));
-        assertEquals(20250305L, f.parse("20250305").getTime());
+        assertFalse(f3.testLooksLikeISO8601("20250305"));
+        assertEquals(20250305L, f3.parse("20250305").getTime());
     }
 
     /*

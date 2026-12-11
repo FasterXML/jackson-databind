@@ -77,69 +77,53 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
      */
 
     @Test
-    public void testConstructWithMember() {
+    public void testConstructWithMemberAndName() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field);
         assertEquals("name", prop.getName());
         assertSame(field, prop.getPrimaryMember());
-    }
 
-    @Test
-    public void testConstructWithName() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
         PropertyName pn = PropertyName.construct("foo");
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, pn);
-        assertEquals("foo", prop.getName());
+        assertEquals("foo", prop2.getName());
     }
 
     @Test
-    public void testConstructWithIncludeNull() {
+    public void testConstructWithInclude() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), null,
                 (JsonInclude.Include) null);
         assertNotNull(prop.findInclusion());
-    }
 
-    @Test
-    public void testConstructWithIncludeUseDefaults() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), null,
                 JsonInclude.Include.USE_DEFAULTS);
-        assertNotNull(prop.findInclusion());
-    }
+        assertNotNull(prop2.findInclusion());
 
-    @Test
-    public void testConstructWithIncludeNonNull() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop3 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), null,
                 JsonInclude.Include.NON_NULL);
         assertEquals(JsonInclude.Include.NON_NULL,
-                prop.findInclusion().getValueInclusion());
+                prop3.findInclusion().getValueInclusion());
     }
 
     @Test
-    public void testConstructWithNullMetadata() {
+    public void testConstructWithMetadata() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), null,
                 (JsonInclude.Value) null);
         // null metadata should default to STD_OPTIONAL
         assertEquals(PropertyMetadata.STD_OPTIONAL, prop.getMetadata());
-    }
 
-    @Test
-    public void testConstructWithExplicitMetadata() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
         PropertyMetadata md = PropertyMetadata.STD_REQUIRED;
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), md,
                 (JsonInclude.Value) null);
-        assertEquals(PropertyMetadata.STD_REQUIRED, prop.getMetadata());
+        assertEquals(PropertyMetadata.STD_REQUIRED, prop2.getMetadata());
     }
 
     /*
@@ -149,60 +133,46 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
      */
 
     @Test
-    public void testWithSimpleNameSameName() {
+    public void testWithSimpleName() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("foo"));
         BeanPropertyDefinition same = prop.withSimpleName("foo");
         assertSame(prop, same);
-    }
 
-    @Test
-    public void testWithSimpleNameDifferentName() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                _config(), field, PropertyName.construct("foo"));
         BeanPropertyDefinition diff = prop.withSimpleName("bar");
         assertNotSame(prop, diff);
         assertEquals("bar", diff.getName());
-    }
 
-    @Test
-    public void testWithSimpleNameHasNamespace() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
         // PropertyName with a namespace
         PropertyName nameWithNs = PropertyName.construct("foo", "http://ns");
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop3 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, nameWithNs);
         // Same simple name but has namespace, so should create new instance
-        BeanPropertyDefinition diff = prop.withSimpleName("foo");
-        assertNotSame(prop, diff);
-        assertEquals("foo", diff.getName());
+        BeanPropertyDefinition diff2 = prop3.withSimpleName("foo");
+        assertNotSame(prop3, diff2);
+        assertEquals("foo", diff2.getName());
     }
 
     @Test
-    public void testWithNameSameName() {
+    public void testWithName() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         PropertyName pn = PropertyName.construct("foo");
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field, pn);
         BeanPropertyDefinition same = prop.withName(pn);
         assertSame(prop, same);
-    }
 
-    @Test
-    public void testWithNameDifferentName() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("foo"));
         PropertyName newName = PropertyName.construct("bar");
-        BeanPropertyDefinition diff = prop.withName(newName);
-        assertNotSame(prop, diff);
+        BeanPropertyDefinition diff = prop2.withName(newName);
+        assertNotSame(prop2, diff);
         assertEquals("bar", diff.getName());
     }
 
     @Test
-    public void testWithMetadataSame() {
+    public void testWithMetadata() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         PropertyMetadata md = PropertyMetadata.STD_REQUIRED;
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
@@ -210,35 +180,24 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
                 (JsonInclude.Value) null);
         BeanPropertyDefinition same = prop.withMetadata(PropertyMetadata.STD_REQUIRED);
         assertSame(prop, same);
-    }
 
-    @Test
-    public void testWithMetadataDifferent() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), PropertyMetadata.STD_REQUIRED,
                 (JsonInclude.Value) null);
-        BeanPropertyDefinition diff = prop.withMetadata(PropertyMetadata.STD_OPTIONAL);
-        assertNotSame(prop, diff);
+        BeanPropertyDefinition diff = prop2.withMetadata(PropertyMetadata.STD_OPTIONAL);
+        assertNotSame(prop2, diff);
     }
 
     @Test
-    public void testWithInclusionSame() {
+    public void testWithInclusion() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         JsonInclude.Value incl = JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, null);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("x"), null, incl);
         BeanPropertyDefinition same = prop.withInclusion(incl);
         assertSame(prop, same);
-    }
 
-    @Test
-    public void testWithInclusionDifferent() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        JsonInclude.Value incl1 = JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, null);
         JsonInclude.Value incl2 = JsonInclude.Value.construct(JsonInclude.Include.NON_EMPTY, null);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                _config(), field, PropertyName.construct("x"), null, incl1);
         BeanPropertyDefinition diff = prop.withInclusion(incl2);
         assertNotSame(prop, diff);
     }
@@ -250,40 +209,25 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
      */
 
     @Test
-    public void testGetName() {
+    public void testNameAccessors() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field, PropertyName.construct("myProp"));
         assertEquals("myProp", prop.getName());
         assertEquals("myProp", prop.getInternalName());
-    }
 
-    @Test
-    public void testGetFullName() {
         PropertyName pn = PropertyName.construct("myProp");
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field, pn);
-        assertEquals(pn, prop.getFullName());
-    }
+        assertEquals(pn, prop2.getFullName());
 
-    @Test
-    public void testHasName() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        PropertyName pn = PropertyName.construct("myProp");
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                _config(), field, pn);
-        assertTrue(prop.hasName(PropertyName.construct("myProp")));
-        assertFalse(prop.hasName(PropertyName.construct("other")));
-    }
+        assertTrue(prop2.hasName(PropertyName.construct("myProp")));
+        assertFalse(prop2.hasName(PropertyName.construct("other")));
 
-    @Test
-    public void testIsExplicitlyIncludedAndNamed() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop4 = SimpleBeanPropertyDefinition.construct(
                 _config(), field);
-        assertFalse(prop.isExplicitlyIncluded());
-        assertFalse(prop.isExplicitlyNamed());
+        assertFalse(prop4.isExplicitlyIncluded());
+        assertFalse(prop4.isExplicitlyNamed());
     }
 
     @Test
@@ -297,57 +241,39 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
     }
 
     @Test
-    public void testGetPrimaryTypeWithMember() {
+    public void testPrimaryType() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), field);
         JavaType type = prop.getPrimaryType();
         assertEquals(String.class, type.getRawClass());
-    }
 
-    @Test
-    public void testGetPrimaryTypeWithNullMember() {
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), null, PropertyName.construct("virtual"), null,
                 (JsonInclude.Value) null);
-        JavaType type = prop.getPrimaryType();
+        JavaType type2 = prop2.getPrimaryType();
         // Null member should return unknownType
-        assertEquals(TypeFactory.unknownType(), type);
-    }
+        assertEquals(TypeFactory.unknownType(), type2);
 
-    @Test
-    public void testGetRawPrimaryTypeWithMember() {
-        AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                _config(), field);
         assertEquals(String.class, prop.getRawPrimaryType());
+
+        assertEquals(Object.class, prop2.getRawPrimaryType());
     }
 
     @Test
-    public void testGetRawPrimaryTypeWithNullMember() {
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                _config(), null, PropertyName.construct("virtual"), null,
-                (JsonInclude.Value) null);
-        assertEquals(Object.class, prop.getRawPrimaryType());
-    }
-
-    @Test
-    public void testFindAliasesNoMember() {
+    public void testFindAliases() {
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), null, PropertyName.construct("virtual"), null,
                 (JsonInclude.Value) null);
         List<PropertyName> aliases = prop.findAliases();
         assertEquals(Collections.emptyList(), aliases);
-    }
 
-    @Test
-    public void testFindAliasesWithMember() {
         AnnotatedField field = _fieldOf(SimpleBean.class);
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
+        SimpleBeanPropertyDefinition prop2 = SimpleBeanPropertyDefinition.construct(
                 _config(), field);
-        // No aliases defined on the field
-        List<PropertyName> aliases = prop.findAliases();
-        assertEquals(Collections.emptyList(), aliases);
+        // No aliases2 defined on the field
+        List<PropertyName> aliases2 = prop2.findAliases();
+        assertEquals(Collections.emptyList(), aliases2);
     }
 
     /*
@@ -492,18 +418,12 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
     }
 
     @Test
-    public void testGetWrapperNameNullMember() {
+    public void testWrapperNameAndAliasesNullMember() {
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 _config(), null, PropertyName.construct("virtual"), null,
                 (JsonInclude.Value) null);
         assertNull(prop.getWrapperName());
-    }
 
-    @Test
-    public void testFindAliasesNullMember() {
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                _config(), null, PropertyName.construct("virtual"), null,
-                (JsonInclude.Value) null);
         assertTrue(prop.findAliases().isEmpty());
     }
 
@@ -535,7 +455,7 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
      */
 
     @Test
-    public void testGetWrapperNameNullIntrospector() {
+    public void testWrapperNameAndAliasesNullIntrospector() {
         ObjectMapper noIntrMapper = JsonMapper.builder()
                 .annotationIntrospector(null)
                 .build();
@@ -547,20 +467,8 @@ public class SimpleBeanPropertyDefinitionTest extends DatabindTestUtil
         SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
                 config, field);
         assertNull(prop.getWrapperName());
-    }
 
-    @Test
-    public void testFindAliasesNullIntrospector() {
-        ObjectMapper noIntrMapper = JsonMapper.builder()
-                .annotationIntrospector(null)
-                .build();
-        DeserializationConfig config = noIntrMapper.deserializationConfig();
-        JavaType type = noIntrMapper.constructType(SimpleBean.class);
-        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, type, config);
-        AnnotatedField field = ac.fields().iterator().next();
 
-        SimpleBeanPropertyDefinition prop = SimpleBeanPropertyDefinition.construct(
-                config, field);
         assertTrue(prop.findAliases().isEmpty());
     }
 }

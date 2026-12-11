@@ -51,6 +51,13 @@ jobs:
           ~/.m2/wrapper
         key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
         restore-keys: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-
+    # Maven itself, as downloaded by the wrapper: also cached on its own, under a key
+    # without the month, so the monthly fresh start above does not fetch it again
+    - name: Cache Maven distribution
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper
+        key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
     # Jackson snapshots (jackson-core, -annotations, parent poms) change with nearly
     # every upstream push, so caching them saves little; and if snapshot metadata
     # cannot be fetched (e.g. Central 503), Maven silently falls back to the cached,
@@ -72,13 +79,15 @@ jobs:
         # gpg-passphrase: MAVEN_GPG_PASSPHRASE # env variable for GPG private key passphrase
     - name: Extract project Maven version
       id: projectVersion
-      # Needed before the build, to decide whether to deploy; only the release leg deploys.
-      # Read straight from the pom (`yq` is preinstalled on runners).
+      # Needed before the build, to decide whether to deploy; only the release leg deploys
       if: ${{ matrix.release_build }}
+      # Read straight from the pom (`yq` is preinstalled on runners): running
+      # `maven-help-plugin` meant another Maven start and another plugin to download
       run: |
         version=$(yq -p xml '.project.version' pom.xml)
         echo "Project version: '$version'"
-        test -n "$version" && test "$version" != "null"
+        test -n "$version"
+        test "$version" != "null"
         echo "version=$version" >>"$GITHUB_OUTPUT"
     - name: Build
       if: ${{ !(matrix.release_build && github.event_name != 'pull_request' && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT')) }}

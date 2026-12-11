@@ -76,119 +76,67 @@ public class OptionalBasicTest
 	}
 
     @Test
-    public void testDeserAbsent() throws Exception {
-        Optional<?> value = MAPPER.readValue("null",
-                new TypeReference<Optional<String>>() {
-        });
-        assertFalse(value.isPresent());
+    public void testDeser() throws Exception {
+        assertEquals(Optional.empty(), MAPPER.readValue("null",
+                new TypeReference<Optional<String>>() { }));
+        assertEquals(Optional.of("simpleString"), MAPPER.readValue(q("simpleString"),
+                new TypeReference<Optional<String>>() { }));
+
+        // inside Object
+        OptionalData data = MAPPER.readValue("{\"myString\":\"simpleString\"}",
+                OptionalData.class);
+        assertEquals(Optional.of("simpleString"), data.myString);
+
+        // complex Object
+        Optional<OptionalData> optData = MAPPER.readValue("{\"myString\":\"simpleString\"}",
+                new TypeReference<Optional<OptionalData>>() { });
+        assertTrue(optData.isPresent());
+        assertEquals(Optional.of("simpleString"), optData.get().myString);
+
+        // generic
+        Optional<OptionalGenericData<String>> genData = MAPPER.readValue(
+                "{\"myData\":\"simpleString\"}",
+                new TypeReference<Optional<OptionalGenericData<String>>>() { });
+        assertTrue(genData.isPresent());
+        assertEquals(Optional.of("simpleString"), genData.get().myData);
     }
 
     @Test
-    public void testDeserSimpleString() throws Exception {
-		Optional<?> value = MAPPER.readValue("\"simpleString\"",
-				new TypeReference<Optional<String>>() {
-				});
-		assertTrue(value.isPresent());
-		assertEquals("simpleString", value.get());
+    public void testSer() throws Exception {
+        assertEquals("null", MAPPER.writeValueAsString(Optional.empty()));
+        assertEquals(q("simpleString"), MAPPER.writeValueAsString(Optional.of("simpleString")));
+
+        // inside Object, and as complex Object
+        OptionalData data = new OptionalData();
+        data.myString = Optional.of("simpleString");
+        assertEquals("{\"myString\":\"simpleString\"}", MAPPER.writeValueAsString(data));
+        assertEquals("{\"myString\":\"simpleString\"}", MAPPER.writeValueAsString(Optional.of(data)));
+
+        // generic
+        OptionalGenericData<String> genData = new OptionalGenericData<String>();
+        genData.myData = Optional.of("simpleString");
+        assertEquals("{\"myData\":\"simpleString\"}", MAPPER.writeValueAsString(Optional.of(genData)));
     }
 
     @Test
-    public void testDeserInsideObject() throws Exception {
-		OptionalData data = MAPPER.readValue("{\"myString\":\"simpleString\"}",
-				OptionalData.class);
-		assertTrue(data.myString.isPresent());
-		assertEquals("simpleString", data.myString.get());
+    public void testSerWithInclusion() throws Exception {
+        OptionalData data = new OptionalData();
+        data.myString = Optional.empty();
+        String value = jsonMapperBuilder().changeDefaultPropertyInclusion(
+                incl -> incl.withValueInclusion(JsonInclude.Include.ALWAYS))
+                .build()
+                .writeValueAsString(data);
+        assertEquals("{\"myString\":null}", value);
+
+        data.myString = null;
+        for (JsonInclude.Include incl : new JsonInclude.Include[] {
+                JsonInclude.Include.NON_NULL, JsonInclude.Include.NON_EMPTY }) {
+            value = jsonMapperBuilder().changeDefaultPropertyInclusion(
+                    i -> i.withValueInclusion(incl))
+                    .build().writeValueAsString(data);
+            assertEquals("{}", value, "Inclusion: "+incl);
+        }
     }
-
-    @Test
-    public void testDeserComplexObject() throws Exception {
-		TypeReference<Optional<OptionalData>> type = new TypeReference<Optional<OptionalData>>() {
-		};
-		Optional<OptionalData> data = MAPPER.readValue(
-				"{\"myString\":\"simpleString\"}", type);
-		assertTrue(data.isPresent());
-		assertTrue(data.get().myString.isPresent());
-		assertEquals("simpleString", data.get().myString.get());
-    }
-
-    @Test
-	public void testDeserGeneric() throws Exception {
-		TypeReference<Optional<OptionalGenericData<String>>> type = new TypeReference<Optional<OptionalGenericData<String>>>() {
-		};
-		Optional<OptionalGenericData<String>> data = MAPPER.readValue(
-				"{\"myData\":\"simpleString\"}", type);
-		assertTrue(data.isPresent());
-		assertTrue(data.get().myData.isPresent());
-		assertEquals("simpleString", data.get().myData.get());
-	}
-
-    @Test
-	public void testSerAbsent() throws Exception {
-		String value = MAPPER.writeValueAsString(Optional.empty());
-		assertEquals("null", value);
-	}
-
-    @Test
-	public void testSerSimpleString() throws Exception {
-		String value = MAPPER.writeValueAsString(Optional.of("simpleString"));
-		assertEquals("\"simpleString\"", value);
-	}
-
-    @Test
-	public void testSerInsideObject() throws Exception {
-		OptionalData data = new OptionalData();
-		data.myString = Optional.of("simpleString");
-		String value = MAPPER.writeValueAsString(data);
-		assertEquals("{\"myString\":\"simpleString\"}", value);
-	}
-
-    @Test
-	public void testSerComplexObject() throws Exception {
-		OptionalData data = new OptionalData();
-		data.myString = Optional.of("simpleString");
-		String value = MAPPER.writeValueAsString(Optional.of(data));
-		assertEquals("{\"myString\":\"simpleString\"}", value);
-	}
-
-    @Test
-	public void testSerGeneric() throws Exception {
-		OptionalGenericData<String> data = new OptionalGenericData<String>();
-		data.myData = Optional.of("simpleString");
-		String value = MAPPER.writeValueAsString(Optional.of(data));
-		assertEquals("{\"myData\":\"simpleString\"}", value);
-	}
-
-    @Test
-	public void testSerOptDefault() throws Exception {
-		OptionalData data = new OptionalData();
-		data.myString = Optional.empty();
-		String value = jsonMapperBuilder().changeDefaultPropertyInclusion(
-		        incl -> incl.withValueInclusion(JsonInclude.Include.ALWAYS))
-		        .build()
-		        .writeValueAsString(data);
-		assertEquals("{\"myString\":null}", value);
-	}
-
-    @Test
-	public void testSerOptNull() throws Exception {
-		OptionalData data = new OptionalData();
-		data.myString = null;
-		String value = jsonMapperBuilder().changeDefaultPropertyInclusion(
-		        incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
-		        .build().writeValueAsString(data);
-		assertEquals("{}", value);
-	}
-
-    @Test
-	public void testSerOptNonEmpty() throws Exception {
-		OptionalData data = new OptionalData();
-		data.myString = null;
-		String value = jsonMapperBuilder().changeDefaultPropertyInclusion(
-		            incl -> incl.withValueInclusion(JsonInclude.Include.NON_EMPTY))
-		        .build()
-		        .writeValueAsString(data);
-		assertEquals("{}", value);
-	}
 
     @Test
 	public void testWithTypingEnabled() throws Exception {

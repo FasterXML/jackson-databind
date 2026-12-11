@@ -20,11 +20,19 @@ public class SchemaVisitorTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // for [datatype-jdk8#25]
+    // for [datatype-jdk8#25]
     @Test
-    public void testOptionalInteger() throws Exception
+    public void testOptionalNumbers() throws Exception
+    {
+        assertEquals(JsonParser.NumberType.INT, _numberType(OptionalInt.class));
+        assertEquals(JsonParser.NumberType.LONG, _numberType(OptionalLong.class));
+        assertEquals(JsonParser.NumberType.DOUBLE, _numberType(OptionalDouble.class));
+    }
+
+    private Object _numberType(Class<?> type) throws Exception
     {
         final AtomicReference<Object> result = new AtomicReference<>();
-        MAPPER.acceptJsonFormatVisitor(OptionalInt.class,
+        MAPPER.acceptJsonFormatVisitor(type,
                 new JsonFormatVisitorWrapper.Base() {
             @Override
             public JsonIntegerFormatVisitor expectIntegerFormat(JavaType type) {
@@ -35,37 +43,7 @@ public class SchemaVisitorTest
                     }
                 };
             }
-        });
-        assertEquals(JsonParser.NumberType.INT, result.get());
-    }
 
-    // for [datatype-jdk8#25]
-    @Test
-    public void testOptionalLong() throws Exception
-    {
-        final AtomicReference<Object> result = new AtomicReference<>();
-        MAPPER.acceptJsonFormatVisitor(OptionalLong.class,
-                new JsonFormatVisitorWrapper.Base() {
-            @Override
-            public JsonIntegerFormatVisitor expectIntegerFormat(JavaType type) {
-                return new JsonIntegerFormatVisitor.Base() {
-                    @Override
-                    public void numberType(NumberType t) {
-                        result.set(t);
-                    }
-                };
-            }
-        });
-        assertEquals(JsonParser.NumberType.LONG, result.get());
-    }
-
-    // for [datatype-jdk8#25]
-    @Test
-    public void testOptionalDouble() throws Exception
-    {
-        final AtomicReference<Object> result = new AtomicReference<>();
-        MAPPER.acceptJsonFormatVisitor(OptionalDouble.class,
-                new JsonFormatVisitorWrapper.Base() {
             @Override
             public JsonNumberFormatVisitor expectNumberFormat(JavaType type) {
                 return new JsonNumberFormatVisitor.Base() {
@@ -76,6 +54,6 @@ public class SchemaVisitorTest
                 };
             }
         });
-        assertEquals(JsonParser.NumberType.DOUBLE, result.get());
+        return result.get();
     }
 }

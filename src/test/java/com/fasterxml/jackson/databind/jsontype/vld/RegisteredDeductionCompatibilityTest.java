@@ -10,13 +10,14 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.annotation.JsonTypeIdResolver;
 import com.fasterxml.jackson.databind.exc.InvalidTypeIdException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.jsontype.*;
 import com.fasterxml.jackson.databind.jsontype.impl.TypeIdResolverBase;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// [databind#6563]: Deduction must only resolve registered subtypes, never class names
+// [databind#6563]: Deduction must only resolve registered subtypes, never type ids
 // from input (like "wrapper array" type ids), regardless of BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES
 public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
     static class Point { public int x; }
@@ -96,38 +97,34 @@ public class RegisteredDeductionCompatibilityTest extends DatabindTestUtil {
         assertEquals(3, assertInstanceOf(Point.class, holder.shape).x);
     }
 
-    // Class name of a registered subtype in "wrapper array" still accepted (as before)
+    // No type id ever accepted from input: not even class name of a registered subtype
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    public void registeredClassNameFromInputAccepted(boolean blockUnsafe) throws Exception {
-        String json = a2q("{'shape':['"+Point.class.getName()+"',{'x':3}]}");
-        assertEquals(3, assertInstanceOf(Point.class,
-                mapper(blockUnsafe).readValue(json, ShapeHolder.class).shape).x);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    public void unregisteredClassNameFromInputRejected(boolean blockUnsafe) {
+    public void classNameFromInputRejected(boolean blockUnsafe) {
         ObjectMapper mapper = mapper(blockUnsafe);
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(unregisteredJson, ShapeHolder.class));
-        assertEquals(Unregistered.class.getName(), e.getTypeId());
-        // also with no subtypes at all
-        assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(unregisteredJson, ModuleHolder.class));
-        // and custom resolver is not even asked
-        AtomicBoolean called = new AtomicBoolean();
-        assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readerFor(CustomHolder.class)
-                    .withAttribute(PointResolver.class, called).readValue(unregisteredJson));
-        assertFalse(called.get());
+        for (Class<?> type : new Class<?>[] { Point.class, Unregistered.class }) {
+            String json = a2q("{'shape':['"+type.getName()+"',{'x':3}]}");
+            InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                    () -> mapper.readValue(json, ShapeHolder.class));
+            verifyException(e, "Unexpected input");
+            // also with no subtypes at all
+            assertThrows(InvalidTypeIdException.class,
+                    () -> mapper.readValue(json, ModuleHolder.class));
+            // and custom resolver is not even asked
+            AtomicBoolean called = new AtomicBoolean();
+            assertThrows(InvalidTypeIdException.class,
+                    () -> mapper.readerFor(CustomHolder.class)
+                        .withAttribute(PointResolver.class, called).readValue(json));
+            assertFalse(called.get());
+        }
     }
 
-    // With `defaultImpl`, unregistered type id is handled like any unknown id
+    // With `defaultImpl`, Array is given to it as-is (no type id read)
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    public void unregisteredClassNameFromInputUsesDefaultImpl(boolean blockUnsafe) throws Exception {
-        assertEquals(3, assertInstanceOf(Point.class,
-                mapper(blockUnsafe).readValue(unregisteredJson, DefaultHolder.class).shape).x);
+    public void classNameFromInputNotUsedWithDefaultImpl(boolean blockUnsafe) {
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper(blockUnsafe).readValue(unregisteredJson, DefaultHolder.class));
+        assertEquals(Point.class, e.getTargetType());
     }
 }

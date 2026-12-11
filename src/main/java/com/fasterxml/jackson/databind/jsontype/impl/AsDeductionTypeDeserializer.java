@@ -3,7 +3,6 @@ package com.fasterxml.jackson.databind.jsontype.impl;
 import java.io.IOException;
 import java.util.*;
 
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 
@@ -45,7 +44,7 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
             DeserializationConfig config, Collection<NamedType> subtypes)
     {
         // Last 'true' should not matter; no type id used with Deduction
-        super(bt, new DeducedIdResolver(idRes, subtypes), null, false, defaultImpl, null, true);
+        super(bt, idRes, null, false, defaultImpl, null, true);
         fieldBitIndex = new HashMap<>();
         subtypeFingerprints = buildFingerprints(config, subtypes);
     }
@@ -163,56 +162,45 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
         return _deserializeTypedUsingDefaultImpl(p, ctxt, tb, msgToReportIfDefaultImplFailsToo);
     }
 
-    /**
-     * Wrapper for {@link TypeIdResolver} that only resolves type ids of known
-     * subtypes: ones deduction may produce. Others come from input (like
-     * type id of "wrapper array"), never written for deduction: they are
-     * treated as unknown, to avoid deserializing arbitrary classes
-     * (see [databind#6563]).
-     *
-     * @since 2.18.13
+    /*
+    /**********************************************************
+    /* [databind#6563]: no type ids from input, ever
+    /**********************************************************
      */
-    private static final class DeducedIdResolver
-        implements TypeIdResolver, java.io.Serializable
+
+    // Deduction does not use type ids: so unlike "as-property" handling, must not
+    // read one from "wrapper array" or native type id, but only deduce from properties
+    // (or use `defaultImpl` for non-Object input)
+
+    @Override
+    public Object deserializeTypedFromAny(JsonParser p, DeserializationContext ctxt) throws IOException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    public Object deserializeTypedFromArray(JsonParser p, DeserializationContext ctxt) throws IOException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    public Object deserializeTypedFromScalar(JsonParser p, DeserializationContext ctxt) throws IOException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    protected Object _deserializeTypedUsingDefaultImpl(JsonParser p,
+            DeserializationContext ctxt, TokenBuffer tb, String priorFailureMsg)
+        throws IOException
     {
-        private static final long serialVersionUID = 1L;
-
-        private final TypeIdResolver _delegate;
-        private final Set<String> _knownIds = new LinkedHashSet<>();
-
-        DeducedIdResolver(TypeIdResolver delegate, Collection<NamedType> subtypes) {
-            _delegate = delegate;
-            // NOTE: must match ids `buildFingerprints()` produces
-            for (NamedType subtype : subtypes) {
-                _knownIds.add(subtype.getType().getName());
+        // Base implementation would read "wrapper array" type id: must not
+        if (!hasDefaultImpl() && p.isExpectedStartArrayToken()) {
+            JavaType t = _handleMissingTypeId(ctxt, priorFailureMsg);
+            if (t == null) {
+                return null;
             }
+            return ctxt.findContextualValueDeserializer(t, _property).deserialize(p, ctxt);
         }
-
-        @Override
-        public JavaType typeFromId(DatabindContext ctxt, String id) throws IOException {
-            // `null` for unknown: `defaultImpl` or "unknown type id" handling applies
-            return _knownIds.contains(id) ? _delegate.typeFromId(ctxt, id) : null;
-        }
-
-        @Override
-        public String getDescForKnownTypeIds() { return "deducible subtypes "+_knownIds; }
-
-        @Override
-        public void init(JavaType baseType) { _delegate.init(baseType); }
-
-        @Override
-        public String idFromValue(Object value) { return _delegate.idFromValue(value); }
-
-        @Override
-        public String idFromValueAndType(Object value, Class<?> suggestedType) {
-            return _delegate.idFromValueAndType(value, suggestedType);
-        }
-
-        @Override
-        public String idFromBaseType() { return _delegate.idFromBaseType(); }
-
-        @Override
-        public JsonTypeInfo.Id getMechanism() { return _delegate.getMechanism(); }
+        return super._deserializeTypedUsingDefaultImpl(p, ctxt, tb, priorFailureMsg);
     }
 
     // Keep only fingerprints containing this field

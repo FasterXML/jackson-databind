@@ -64,21 +64,13 @@ public class CollectionMergeTest
             .build();
 
     @Test
-    public void testCollectionMerging() throws Exception
+    public void testCollectionAndListMerging() throws Exception
     {
         CollectionWrapper w = MAPPER.readValue(a2q("{'bag':['b']}"), CollectionWrapper.class);
-        assertEquals(2, w.bag.size());
-        assertTrue(w.bag.contains("a"));
-        assertTrue(w.bag.contains("b"));
-    }
+        assertEquals(new TreeSet<>(List.of("a", "b")), w.bag);
 
-    @Test
-    public void testListMerging() throws Exception
-    {
-        MergedList w = MAPPER.readValue(a2q("{'values':['x']}"), MergedList.class);
-        assertEquals(2, w.values.size());
-        assertTrue(w.values.contains("a"));
-        assertTrue(w.values.contains("x"));
+        MergedList w2 = MAPPER.readValue(a2q("{'values':['x']}"), MergedList.class);
+        assertEquals(List.of("a", "x"), w2.values);
     }
 
     // Test that uses generic type

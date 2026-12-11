@@ -133,51 +133,20 @@ public class NodeMergeTest
 
     // [databind#3056]
     @Test
-    public void testUpdateObjectNodeWithNull() throws Exception
+    public void testUpdateContainerWithScalar() throws Exception
     {
-        JsonNode src = MAPPER.readTree(a2q("{'test':{}}"));
-        JsonNode update = MAPPER.readTree(a2q("{'test':null}"));
-
-        ObjectNode result = MAPPER.readerForUpdating(src)
-            .readValue(update);
-
-        assertEquals(a2q("{'test':null}"), result.toString());
-    }
-
-    @Test
-    public void testUpdateObjectNodeWithNumber() throws Exception
-    {
-        JsonNode src = MAPPER.readTree(a2q("{'test':{}}"));
-        JsonNode update = MAPPER.readTree(a2q("{'test':123}"));
-
-        ObjectNode result = MAPPER.readerForUpdating(src)
-            .readValue(update);
-
-        assertEquals(a2q("{'test':123}"), result.toString());
-    }
-
-    @Test
-    public void testUpdateArrayWithNull() throws Exception
-    {
-        JsonNode src = MAPPER.readTree(a2q("{'test':[]}"));
-        JsonNode update = MAPPER.readTree(a2q("{'test':null}"));
-
-        ObjectNode result = MAPPER.readerForUpdating(src)
-            .readValue(update);
-
-        assertEquals(a2q("{'test':null}"), result.toString());
-    }
-
-    @Test
-    public void testUpdateArrayWithString() throws Exception
-    {
-        JsonNode src = MAPPER.readTree(a2q("{'test':[]}"));
-        JsonNode update = MAPPER.readTree(a2q("{'test':'NA'}"));
-
-        ObjectNode result = MAPPER.readerForUpdating(src)
-            .readValue(update);
-
-        assertEquals(a2q("{'test':'NA'}"), result.toString());
+        for (String[] testCase : new String[][] {
+                { "{'test':{}}", "{'test':null}" },
+                { "{'test':{}}", "{'test':123}" },
+                { "{'test':[]}", "{'test':null}" },
+                { "{'test':[]}", "{'test':'NA'}" }
+        }) {
+            JsonNode src = MAPPER.readTree(a2q(testCase[0]));
+            JsonNode update = MAPPER.readTree(a2q(testCase[1]));
+            ObjectNode result = MAPPER.readerForUpdating(src)
+                .readValue(update);
+            assertEquals(a2q(testCase[1]), result.toString(), testCase[0]);
+        }
     }
 
     // [databind#3122]: "readTree()" fails where "readValue()" doesn't:

@@ -24,7 +24,7 @@ public class DeserializationContextTest extends DatabindTestUtil
 
     // [databind#4934]
     @Test
-    public void testTreeAsValueFromNulls() throws Exception
+    public void testTreeAsValueFromNullsAndMissing() throws Exception
     {
         final JsonNodeFactory nodeF = MAPPER.getNodeFactory();
         try (JsonParser p = MAPPER.createParser("abc")) {
@@ -37,16 +37,6 @@ public class DeserializationContextTest extends DatabindTestUtil
             assertNull(ctxt.readTreeAsValue(null, MAPPER.constructType(String.class)));
 
             assertNull(ctxt.readTreeAsValue(nodeF.nullNode(), Bean4934.class));
-        }
-    }
-
-    // [databind#4934]
-    @Test
-    public void testTreeAsValueFromMissing() throws Exception
-    {
-        final JsonNodeFactory nodeF = MAPPER.getNodeFactory();
-        try (JsonParser p = MAPPER.createParser("abc")) {
-            DeserializationContext ctxt = MAPPER.readerFor(String.class)._deserializationContext(p);
 
             // Absent becomes `null` for now as well
             assertNull(ctxt.readTreeAsValue(nodeF.missingNode(), Boolean.class));

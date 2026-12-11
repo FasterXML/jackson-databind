@@ -66,37 +66,21 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
     private final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void testSerializeSimpleNonNS() throws Exception
+    public void testSerializeSimple() throws Exception
     {
-        // Let's just parse first, easiest
-        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse
-            (new InputSource(new StringReader(SIMPLE_XML)));
-        assertNotNull(doc);
-        // need to strip xml declaration, if any
-        String outputRaw = MAPPER.writeValueAsString(doc);
-        // And re-parse as String, since JSON has quotes...
-        String output = MAPPER.readValue(outputRaw, String.class);
-        /* ... and finally, normalize to (close to) canonical XML
-         * output (single vs double quotes, xml declaration etc)
-         */
-        assertEquals(SIMPLE_XML, normalizeOutput(output));
-    }
-
-    @Test
-    public void testSerializeSimpleDefaultNS() throws Exception
-    {
-        // Let's just parse first, easiest
-        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse
-                (new InputSource(new StringReader(SIMPLE_XML_DEFAULT_NS)));
-        assertNotNull(doc);
-        // need to strip xml declaration, if any
-        String outputRaw = MAPPER.writeValueAsString(doc);
-        // And re-parse as String, since JSON has quotes...
-        String output = MAPPER.readValue(outputRaw, String.class);
-        /* ... and finally, normalize to (close to) canonical XML
-         * output (single vs double quotes, xml declaration etc)
-         */
-        assertEquals(SIMPLE_XML_DEFAULT_NS, normalizeOutput(output));
+        for (String xml : new String[] { SIMPLE_XML, SIMPLE_XML_DEFAULT_NS }) {
+            // Let's just parse first, easiest
+            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse
+                (new InputSource(new StringReader(xml)));
+            assertNotNull(doc);
+            // need to strip xml declaration, if any
+            String outputRaw = MAPPER.writeValueAsString(doc);
+            // And re-parse as String, since JSON has quotes...
+            String output = MAPPER.readValue(outputRaw, String.class);
+            // ... and finally, normalize to (close to) canonical XML
+            // output (single vs double quotes, xml declaration etc)
+            assertEquals(xml, normalizeOutput(output));
+        }
     }
 
     @Test
@@ -156,46 +140,32 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
 
     // [databind#6113]: `DocumentDeserializer` used to be unreachable, since lookup
     // checked `Node` first and `Document` is a subtype of it. Only externally visible
-    // difference is the target type reported on failure, so verify via that.
+    // difference is the target type reported on failure, so verify via that
+    // (whereas `Node`-declared values keep using `NodeDeserializer`)
     @Test
-    public void documentUsesDocumentDeserializer() throws Exception
+    public void documentAndNodeUseOwnDeserializers() throws Exception
     {
-        InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> MAPPER.readValue(q("not xml at all"), Document.class));
-        verifyException(e, "Cannot deserialize value of type `org.w3c.dom.Document`");
-    }
-
-    // ... whereas `Node`-declared values keep using `NodeDeserializer`
-    @Test
-    public void nodeUsesNodeDeserializer() throws Exception
-    {
-        InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> MAPPER.readValue(q("not xml at all"), Node.class));
-        verifyException(e, "Cannot deserialize value of type `org.w3c.dom.Node`");
+        for (Class<?> type : new Class<?>[] { Document.class, Node.class }) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(q("not xml at all"), type));
+            verifyException(e, "Cannot deserialize value of type `"+type.getName()+"`");
+        }
     }
 
     // [databind#6120]: each reconstructible node type now resolves to its own
     // deserializer, so it may also be used as the declared type directly
     @Test
-    public void readAsElement() throws Exception
+    public void readAsSpecificNodeType() throws Exception
     {
         Element el = MAPPER.readValue(q("<leaf>Rock &amp; Roll!</leaf>"), Element.class);
         _assertNodeType(Node.ELEMENT_NODE, Element.class, el);
         assertEquals("leaf", el.getTagName());
         assertEquals("Rock & Roll!", el.getTextContent());
-    }
 
-    @Test
-    public void readAsText() throws Exception
-    {
         Text text = MAPPER.readValue(q("Rock &amp; Roll!"), Text.class);
         _assertNodeType(Node.TEXT_NODE, Text.class, text);
         assertEquals("Rock & Roll!", text.getData());
-    }
 
-    @Test
-    public void readAsComment() throws Exception
-    {
         Comment c = MAPPER.readValue(q("<!--comment-->"), Comment.class);
         _assertNodeType(Node.COMMENT_NODE, Comment.class, c);
         assertEquals("comment", c.getData());
@@ -251,15 +221,8 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
     {
         Element leaf = (Element) _simpleDocument().getDocumentElement()
                 .getElementsByTagName("leaf").item(0);
-        _assertNodeType(Node.ELEMENT_NODE, Element.class, leaf);
-
-        String json = MAPPER.writeValueAsString(new NodeWrapper(leaf));
-        assertEquals(Element.class.getName(), _typeIdOf(json));
-        assertEquals("<leaf>Rock &amp; Roll!</leaf>", _valueOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.ELEMENT_NODE, Element.class, result.value);
-        Element resultLeaf = (Element) result.value;
+        Element resultLeaf = (Element) _polymorphicRoundTrip(leaf, Node.ELEMENT_NODE, Element.class,
+                "<leaf>Rock &amp; Roll!</leaf>");
         assertEquals("leaf", resultLeaf.getTagName());
         assertEquals("Rock & Roll!", resultLeaf.getTextContent());
     }
@@ -271,14 +234,7 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
     {
         Document doc = _parse("<root xmlns:ns='http://foo'><ns:leaf ns:a='1'>text</ns:leaf></root>");
         Element leaf = (Element) doc.getDocumentElement().getFirstChild();
-        _assertNodeType(Node.ELEMENT_NODE, Element.class, leaf);
-
-        String json = MAPPER.writeValueAsString(new NodeWrapper(leaf));
-        assertEquals(Element.class.getName(), _typeIdOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.ELEMENT_NODE, Element.class, result.value);
-        Element resultLeaf = (Element) result.value;
+        Element resultLeaf = (Element) _polymorphicRoundTrip(leaf, Node.ELEMENT_NODE, Element.class, null);
         assertEquals("http://foo", resultLeaf.getNamespaceURI());
         assertEquals("leaf", resultLeaf.getLocalName());
         assertEquals("1", resultLeaf.getAttributeNS("http://foo", "a"));
@@ -292,67 +248,30 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
     {
         Text text = (Text) _simpleDocument().getDocumentElement()
                 .getElementsByTagName("leaf").item(0).getFirstChild();
-        _assertNodeType(Node.TEXT_NODE, Text.class, text);
-
-        String json = MAPPER.writeValueAsString(new NodeWrapper(text));
-        assertEquals(Text.class.getName(), _typeIdOf(json));
-        assertEquals("Rock &amp; Roll!", _valueOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.TEXT_NODE, Text.class, result.value);
+        Node result = _polymorphicRoundTrip(text, Node.TEXT_NODE, Text.class, "Rock &amp; Roll!");
         // Escaping round-trips exactly
-        assertEquals("Rock & Roll!", ((Text) result.value).getData());
+        assertEquals("Rock & Roll!", ((Text) result).getData());
     }
 
     // [databind#6120]: `CDATASection` is a subtype of `Text` but must keep its own
-    // Type Id, or it would come back as a plain `Text` node
+    // Type Id, or it would come back as a plain `Text` node; and `Comment`,
+    // `ProcessingInstruction` similarly get their own
     @Test
-    public void polymorphicNodeFieldWithCDATA() throws Exception
+    public void polymorphicNodeFieldWithOtherNodeTypes() throws Exception
     {
-        CDATASection cdata = (CDATASection) _parse(MIXED_XML).getDocumentElement()
-                .getFirstChild();
-        _assertNodeType(Node.CDATA_SECTION_NODE, CDATASection.class, cdata);
+        Element mixedRoot = _parse(MIXED_XML).getDocumentElement();
+        Node result = _polymorphicRoundTrip(mixedRoot.getFirstChild(),
+                Node.CDATA_SECTION_NODE, CDATASection.class, "<![CDATA[cd & data]]>");
+        assertEquals("cd & data", ((CDATASection) result).getData());
 
-        String json = MAPPER.writeValueAsString(new NodeWrapper(cdata));
-        assertEquals(CDATASection.class.getName(), _typeIdOf(json));
-        assertEquals("<![CDATA[cd & data]]>", _valueOf(json));
+        result = _polymorphicRoundTrip(mixedRoot.getLastChild(),
+                Node.COMMENT_NODE, Comment.class, "<!--comment-->");
+        assertEquals("comment", ((Comment) result).getData());
 
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.CDATA_SECTION_NODE, CDATASection.class, result.value);
-        assertEquals("cd & data", ((CDATASection) result.value).getData());
-    }
-
-    @Test
-    public void polymorphicNodeFieldWithComment() throws Exception
-    {
-        Comment comment = (Comment) _parse(MIXED_XML).getDocumentElement()
-                .getLastChild();
-        _assertNodeType(Node.COMMENT_NODE, Comment.class, comment);
-
-        String json = MAPPER.writeValueAsString(new NodeWrapper(comment));
-        assertEquals(Comment.class.getName(), _typeIdOf(json));
-        assertEquals("<!--comment-->", _valueOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.COMMENT_NODE, Comment.class, result.value);
-        assertEquals("comment", ((Comment) result.value).getData());
-    }
-
-    @Test
-    public void polymorphicNodeFieldWithProcessingInstruction() throws Exception
-    {
-        ProcessingInstruction pi = (ProcessingInstruction) _simpleDocument()
-                .getDocumentElement().getLastChild();
-        _assertNodeType(Node.PROCESSING_INSTRUCTION_NODE, ProcessingInstruction.class, pi);
-
-        String json = MAPPER.writeValueAsString(new NodeWrapper(pi));
-        assertEquals(ProcessingInstruction.class.getName(), _typeIdOf(json));
-        assertEquals("<?proc instr?>", _valueOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.PROCESSING_INSTRUCTION_NODE, ProcessingInstruction.class, result.value);
-        assertEquals("proc", ((ProcessingInstruction) result.value).getTarget());
-        assertEquals("instr", ((ProcessingInstruction) result.value).getData());
+        result = _polymorphicRoundTrip(_simpleDocument().getDocumentElement().getLastChild(),
+                Node.PROCESSING_INSTRUCTION_NODE, ProcessingInstruction.class, "<?proc instr?>");
+        assertEquals("proc", ((ProcessingInstruction) result).getTarget());
+        assertEquals("instr", ((ProcessingInstruction) result).getData());
     }
 
     @Test
@@ -363,36 +282,23 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
         frag.appendChild(doc.createElement("a"));
         frag.appendChild(doc.createElement("b"));
 
-        String json = MAPPER.writeValueAsString(new NodeWrapper(frag));
-        assertEquals(DocumentFragment.class.getName(), _typeIdOf(json));
-        assertEquals("<a/><b/>", _valueOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.DOCUMENT_FRAGMENT_NODE, DocumentFragment.class, result.value);
-        NodeList children = result.value.getChildNodes();
+        NodeList children = _polymorphicRoundTrip(frag, Node.DOCUMENT_FRAGMENT_NODE,
+                DocumentFragment.class, "<a/><b/>").getChildNodes();
         assertEquals(2, children.getLength());
         assertEquals("a", ((Element) children.item(0)).getTagName());
         assertEquals("b", ((Element) children.item(1)).getTagName());
-    }
 
-    // ... and namespaces must survive the wrap-and-parse path too, not just the
-    // single-Element one
-    @Test
-    public void polymorphicNodeFieldWithNamespacedDocumentFragment() throws Exception
-    {
-        Document doc = _parse("<root xmlns:ns='http://foo'><ns:a/><ns:b>x</ns:b></root>");
-        DocumentFragment frag = doc.createDocumentFragment();
+        // ... and namespaces must survive the wrap-and-parse path too, not just the
+        // single-Element one
+        doc = _parse("<root xmlns:ns='http://foo'><ns:a/><ns:b>x</ns:b></root>");
+        frag = doc.createDocumentFragment();
         NodeList roots = doc.getDocumentElement().getChildNodes();
         while (roots.getLength() > 0) {
             frag.appendChild(roots.item(0));
         }
 
-        String json = MAPPER.writeValueAsString(new NodeWrapper(frag));
-        assertEquals(DocumentFragment.class.getName(), _typeIdOf(json));
-
-        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
-        _assertNodeType(Node.DOCUMENT_FRAGMENT_NODE, DocumentFragment.class, result.value);
-        NodeList children = result.value.getChildNodes();
+        children = _polymorphicRoundTrip(frag, Node.DOCUMENT_FRAGMENT_NODE,
+                DocumentFragment.class, null).getChildNodes();
         assertEquals(2, children.getLength());
         for (int i = 0; i < 2; ++i) {
             Element el = (Element) children.item(i);
@@ -428,17 +334,17 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
 
     // [databind#6120]: a `Text` node is written as its bare (escaped) content, with no
     // delimiters, so `FromStringDeserializer`s default trimming would silently eat
-    // leading/trailing whitespace
+    // leading/trailing whitespace...
     @Test
-    public void textKeepsSurroundingWhitespace() throws Exception {
+    public void textAndCdataKeepSurroundingWhitespace() throws Exception {
         _assertDataRoundTrip("<a>hello <b/>world</a>", Node.TEXT_NODE, Text.class, "hello ");
-    }
-
-    // ... and a whitespace-only `Text` node (indentation in any pretty-printed
-    // document) must not trim down to an empty String, and thereby `null`
-    @Test
-    public void whitespaceOnlyTextRoundTrips() throws Exception {
+        // ... and a whitespace-only `Text` node (indentation in any pretty-printed
+        // document) must not trim down to an empty String, and thereby `null`
         _assertDataRoundTrip("<a>\n  <b/>\n</a>", Node.TEXT_NODE, Text.class, "\n  ");
+        // `CDATASection`, by contrast, is delimited by its "<![CDATA[" / "]]>" markers,
+        // so trimming cannot reach its content -- verify that stays true
+        _assertDataRoundTrip("<a><![CDATA[  padded  ]]></a>", Node.CDATA_SECTION_NODE,
+                CDATASection.class, "  padded  ");
     }
 
     // ... nor may empty content, which is a legal `Text` node
@@ -485,13 +391,6 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
                 "Empty `Text` nodes must not be shared between values");
     }
 
-    // `CDATASection`, by contrast, is delimited by its "<![CDATA[" / "]]>" markers,
-    // so trimming cannot reach its content -- verify that stays true
-    @Test
-    public void cdataKeepsSurroundingWhitespace() throws Exception {
-        _assertDataRoundTrip("<a><![CDATA[  padded  ]]></a>", Node.CDATA_SECTION_NODE,
-                CDATASection.class, "  padded  ");
-    }
 
     /*
     /**********************************************************
@@ -553,6 +452,22 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
         NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
         _assertNodeType(expNodeType, expType, result.value);
         assertEquals(expData, ((CharacterData) result.value).getData());
+    }
+
+    // Round-trip given Node as polymorphic `Node`-valued property, verifying Type Id,
+    // (optionally) written XML text, and exact type of the result
+    private Node _polymorphicRoundTrip(Node input, short expNodeType,
+            Class<? extends Node> expType, String expXml) throws Exception
+    {
+        _assertNodeType(expNodeType, expType, input);
+        String json = MAPPER.writeValueAsString(new NodeWrapper(input));
+        assertEquals(expType.getName(), _typeIdOf(json));
+        if (expXml != null) {
+            assertEquals(expXml, _valueOf(json));
+        }
+        NodeWrapper result = MAPPER.readValue(json, NodeWrapper.class);
+        _assertNodeType(expNodeType, expType, result.value);
+        return result.value;
     }
 
     private Document _parse(String xml) throws Exception {

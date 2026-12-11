@@ -1,6 +1,7 @@
 package tools.jackson.databind.misc;
 
 import java.util.Locale;
+import java.util.function.ToIntFunction;
 
 import org.junit.jupiter.api.Test;
 
@@ -83,56 +84,17 @@ public class PropertyNameLocale6553Test extends DatabindTestUtil
     }
 
     @Test
-    void fieldWithRootLocale() throws Exception
+    void rootLocale() throws Exception
     {
-        assertEquals(1, DEFAULT_MAPPER.readValue(json("someId"), FieldId.class).someId);
-        assertEquals(1, DEFAULT_MAPPER.readValue(json("SOMEID"), FieldId.class).someId);
-
-        // but not with Turkish dotted capital I or dotless small i
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> DEFAULT_MAPPER.readValue(json(UPPER_TR), FieldId.class));
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> DEFAULT_MAPPER.readValue(json(LOWER_TR), FieldId.class));
+        _verifyRootLocale(FieldId.class, b -> b.someId);
+        _verifyRootLocale(CreatorId.class, b -> b.someId);
     }
 
     @Test
-    void creatorWithRootLocale() throws Exception
+    void configuredLocale() throws Exception
     {
-        assertEquals(1, DEFAULT_MAPPER.readValue(json("someId"), CreatorId.class).someId);
-        assertEquals(1, DEFAULT_MAPPER.readValue(json("SOMEID"), CreatorId.class).someId);
-
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> DEFAULT_MAPPER.readValue(json(UPPER_TR), CreatorId.class));
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> DEFAULT_MAPPER.readValue(json(LOWER_TR), CreatorId.class));
-    }
-
-    @Test
-    void fieldWithConfiguredLocale() throws Exception
-    {
-        assertEquals(1, TR_NAMES_MAPPER.readValue(json("someId"), FieldId.class).someId);
-        assertEquals(1, TR_NAMES_MAPPER.readValue(json("SOMEID"), FieldId.class).someId);
-        assertEquals(1, TR_NAMES_MAPPER.readValue(json(LOWER_TR), FieldId.class).someId);
-        // with Turkish rules dotted capital I is a different letter from "I"
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> TR_NAMES_MAPPER.readValue(json(UPPER_TR), FieldId.class));
-        // and "I" lower-cases to dotless small i, not "i"
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> TR_NAMES_MAPPER.readValue(json("someid"), FieldId.class));
-    }
-
-    @Test
-    void creatorWithConfiguredLocale() throws Exception
-    {
-        assertEquals(1, TR_NAMES_MAPPER.readValue(json("someId"), CreatorId.class).someId);
-        assertEquals(1, TR_NAMES_MAPPER.readValue(json("SOMEID"), CreatorId.class).someId);
-        assertEquals(1, TR_NAMES_MAPPER.readValue(json(LOWER_TR), CreatorId.class).someId);
-        // with Turkish rules dotted capital I is a different letter from "I"
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> TR_NAMES_MAPPER.readValue(json(UPPER_TR), CreatorId.class));
-        // and "I" lower-cases to dotless small i, not "i"
-        assertThrows(UnrecognizedPropertyException.class,
-                () -> TR_NAMES_MAPPER.readValue(json("someid"), CreatorId.class));
+        _verifyConfiguredLocale(FieldId.class, b -> b.someId);
+        _verifyConfiguredLocale(CreatorId.class, b -> b.someId);
     }
 
     // Locale for values, changed for a call, has no effect on names
@@ -154,6 +116,33 @@ public class PropertyNameLocale6553Test extends DatabindTestUtil
                 TR_NAMES_MAPPER.readValue(json(LOWER_TR), Deduced.class));
         assertInstanceOf(WithId.class,
                 DEFAULT_MAPPER.readValue(json("SOMEID"), Deduced.class));
+    }
+
+    private <T> void _verifyRootLocale(Class<T> type, ToIntFunction<T> id) throws Exception
+    {
+        final String desc = type.getSimpleName();
+        assertEquals(1, id.applyAsInt(DEFAULT_MAPPER.readValue(json("someId"), type)), desc);
+        assertEquals(1, id.applyAsInt(DEFAULT_MAPPER.readValue(json("SOMEID"), type)), desc);
+
+        // but not with Turkish dotted capital I or dotless small i
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> DEFAULT_MAPPER.readValue(json(UPPER_TR), type), desc);
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> DEFAULT_MAPPER.readValue(json(LOWER_TR), type), desc);
+    }
+
+    private <T> void _verifyConfiguredLocale(Class<T> type, ToIntFunction<T> id) throws Exception
+    {
+        final String desc = type.getSimpleName();
+        assertEquals(1, id.applyAsInt(TR_NAMES_MAPPER.readValue(json("someId"), type)), desc);
+        assertEquals(1, id.applyAsInt(TR_NAMES_MAPPER.readValue(json("SOMEID"), type)), desc);
+        assertEquals(1, id.applyAsInt(TR_NAMES_MAPPER.readValue(json(LOWER_TR), type)), desc);
+        // with Turkish rules dotted capital I is a different letter from "I"
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> TR_NAMES_MAPPER.readValue(json(UPPER_TR), type), desc);
+        // and "I" lower-cases to dotless small i, not "i"
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> TR_NAMES_MAPPER.readValue(json("someid"), type), desc);
     }
 
     private String json(String name) {

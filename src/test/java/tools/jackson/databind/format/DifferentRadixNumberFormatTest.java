@@ -108,49 +108,29 @@ public class DifferentRadixNumberFormatTest extends DatabindTestUtil {
     @Test
     void testIntSerializedAsHexString()
     {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // via config override for `int`...
+        _verifyIntAsHex(jsonMapperBuilder()
                 .withConfigOverride(int.class,
                         o -> o.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING).withRadix(HEX_RADIX)))
-                .build();
-        IntWrapper intialIntWrapper = new IntWrapper(10);
-        String expectedJson = a2q("{'value':'a'}");
-
-        String json = mapper.writeValueAsString(intialIntWrapper);
-
-        assertEquals(expectedJson, json);
-
-        IntWrapper readBackIntWrapper = mapper.readValue(expectedJson, IntWrapper.class);
-        assertEquals(intialIntWrapper.value, readBackIntWrapper.value);
-
-        // And error case too:
-        InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> mapper.readValue(a2q("{'value':'XYZ'}"), IntWrapper.class));
-        verifyException(e, "Cannot deserialize value of type `int` from String \"XYZ\"");
-        verifyException(e, "not a valid representation of `int` value with radix 16");
+                .build(), "XYZ");
+        // ... and via default format
+        _verifyIntAsHex(jsonMapperBuilder()
+                .defaultFormat(JsonFormat.Value.forRadix(HEX_RADIX).withShape(JsonFormat.Shape.STRING))
+                .build(), "_x");
     }
 
-    @Test
-    void testIntSerializedAsHexStringWithDefaultRadix()
+    private void _verifyIntAsHex(ObjectMapper mapper, String invalid)
     {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .defaultFormat(JsonFormat.Value.forRadix(HEX_RADIX).withShape(JsonFormat.Shape.STRING))
-                .build();
         IntWrapper intialIntWrapper = new IntWrapper(10);
         String expectedJson = a2q("{'value':'a'}");
-
-        String json = mapper.writeValueAsString(intialIntWrapper);
-
-        assertEquals(expectedJson, json);
-
+        assertEquals(expectedJson, mapper.writeValueAsString(intialIntWrapper));
         IntWrapper readBackIntWrapper = mapper.readValue(expectedJson, IntWrapper.class);
-
-        assertNotNull(readBackIntWrapper);
         assertEquals(intialIntWrapper.value, readBackIntWrapper.value);
 
         // And error case too:
         InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> mapper.readValue(a2q("{'value':'_x'}"), IntWrapper.class));
-        verifyException(e, "Cannot deserialize value of type `int` from String \"_x\"");
+                () -> mapper.readValue(a2q("{'value':'"+invalid+"'}"), IntWrapper.class));
+        verifyException(e, "Cannot deserialize value of type `int` from String \""+invalid+"\"");
         verifyException(e, "not a valid representation of `int` value with radix 16");
     }
 
@@ -159,22 +139,14 @@ public class DifferentRadixNumberFormatTest extends DatabindTestUtil {
     {
         AnnotatedMethodIntWrapper initialIntWrapper = new AnnotatedMethodIntWrapper(10);
         String expectedJson = a2q("{'value':'a'}");
-
-        String json = MAPPER.writeValueAsString(initialIntWrapper);
-
-        assertEquals(expectedJson, json);
-
+        assertEquals(expectedJson, MAPPER.writeValueAsString(initialIntWrapper));
         AnnotatedMethodIntWrapper readBackIntWrapper = MAPPER.readValue(expectedJson, AnnotatedMethodIntWrapper.class);
-
         assertNotNull(readBackIntWrapper);
         assertEquals(initialIntWrapper.value, readBackIntWrapper.value);
-    }
 
-    @Test
-    void testAnnotatedAccessorWithoutRadixDoesNotThrow()
-    {
-        IncorrectlyAnnotatedMethodIntWrapper initialIntWrapper = new IncorrectlyAnnotatedMethodIntWrapper(10);
-        assertEquals(a2q("{'value':'10'}"), MAPPER.writeValueAsString(initialIntWrapper));
+        // and without radix, does not throw
+        assertEquals(a2q("{'value':'10'}"),
+                MAPPER.writeValueAsString(new IncorrectlyAnnotatedMethodIntWrapper(10)));
     }
 
     @Test

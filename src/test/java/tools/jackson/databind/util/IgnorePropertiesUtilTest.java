@@ -49,36 +49,30 @@ public class IgnorePropertiesUtilTest extends DatabindTestUtil
 
     // `allowGetters`: names still ignored for deserialization, but not serialization
     @Test
-    public void buildCheckerForAllowGetters() {
+    public void buildCheckerForAllowGettersSetters() {
         assertNull(_checker(AllowGettersBean.class, true));
         IgnorePropertiesUtil.Checker checker = _checker(AllowGettersBean.class, false);
         assertNotNull(checker);
         assertTrue(checker.shouldIgnore("x"));
         assertFalse(checker.shouldIgnore("y"));
-    }
 
-    // `allowSetters`: names still ignored for serialization, but not deserialization
-    @Test
-    public void buildCheckerForAllowSetters() {
+        // `allowSetters`: names still ignored for serialization, but not deserialization
         assertNull(_checker(AllowSettersBean.class, false));
-        IgnorePropertiesUtil.Checker checker = _checker(AllowSettersBean.class, true);
-        assertNotNull(checker);
-        assertTrue(checker.shouldIgnore("x"));
-        assertFalse(checker.shouldIgnore("y"));
+        IgnorePropertiesUtil.Checker checker2 = _checker(AllowSettersBean.class, true);
+        assertNotNull(checker2);
+        assertTrue(checker2.shouldIgnore("x"));
+        assertFalse(checker2.shouldIgnore("y"));
     }
 
     @Test
-    public void buildCheckerForInclusion() {
+    public void buildCheckerForInclusionAndNoRules() {
         for (boolean forSer : new boolean[] { true, false }) {
             IgnorePropertiesUtil.Checker checker = _checker(IncludeBean.class, forSer);
             assertNotNull(checker);
             assertFalse(checker.shouldIgnore("ok"));
             assertTrue(checker.shouldIgnore("other"));
         }
-    }
 
-    @Test
-    public void buildCheckerForNoRules() {
         assertNull(_checker(NoAnnotationBean.class, true));
         assertNull(_checker(NoAnnotationBean.class, false));
         assertNull(IgnorePropertiesUtil.buildCheckerFor(MAPPER.deserializationConfig(), null, true));

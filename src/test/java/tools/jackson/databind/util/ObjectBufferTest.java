@@ -14,14 +14,10 @@ public class ObjectBufferTest extends DatabindTestUtil
      * First a test that treats results as plain old Object[]
      */
     @Test
-    public void testUntyped()
+    public void testUntypedAndTyped()
     {
         _testObjectBuffer(null);
-    }
 
-    @Test
-    public void testTyped()
-    {
         _testObjectBuffer(Integer.class);
     }
 

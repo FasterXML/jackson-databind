@@ -101,24 +101,20 @@ public class RecordImplicitCreatorsTest extends DatabindTestUtil
      */
 
     @Test
-    public void testDeserializeUsingImplicitIntegerFactoryMethod() throws Exception {
+    public void testDeserializeUsingImplicitFactoryMethods() throws Exception {
         RecordWithImplicitFactoryMethods factoryMethodValue = MAPPER.readValue("123", RecordWithImplicitFactoryMethods.class);
 
         assertEquals(new RecordWithImplicitFactoryMethods(BigDecimal.valueOf(123), "IntFactoryMethod"), factoryMethodValue);
-    }
 
-    @Test
-    public void testDeserializeUsingImplicitDoubleFactoryMethod() throws Exception {
+        // Double factory method
         RecordWithImplicitFactoryMethods value = MAPPER.readValue("123.4", RecordWithImplicitFactoryMethods.class);
 
         assertEquals(new RecordWithImplicitFactoryMethods(BigDecimal.valueOf(123.4), "DoubleFactoryMethod"), value);
-    }
 
-    @Test
-    public void testDeserializeUsingImplicitStringFactoryMethod() throws Exception {
-        RecordWithImplicitFactoryMethods value = MAPPER.readValue("\"123.4\"", RecordWithImplicitFactoryMethods.class);
+        // String factory method
+        RecordWithImplicitFactoryMethods value2 = MAPPER.readValue("\"123.4\"", RecordWithImplicitFactoryMethods.class);
 
-        assertEquals(new RecordWithImplicitFactoryMethods(BigDecimal.valueOf(123.4), "StringFactoryMethod"), value);
+        assertEquals(new RecordWithImplicitFactoryMethods(BigDecimal.valueOf(123.4), "StringFactoryMethod"), value2);
     }
 
     @Test

@@ -122,7 +122,7 @@ public class RecordIgnoreGettersTest extends DatabindTestUtil
     }
 
     @Test
-    public void testHelperGetterIncluded_FeatureDisabled() throws Exception {
+    public void testHelperGetter() throws Exception {
         PersonRecord person = new PersonRecord("john", 30);
         String json = MAPPER_DEFAULT.writeValueAsString(person);
 
@@ -130,72 +130,64 @@ public class RecordIgnoreGettersTest extends DatabindTestUtil
         assertTrue(json.contains("JOHN"), "Should have uppercase name");
         assertTrue(json.contains("name"), "Should include actual component");
         assertTrue(json.contains("age"), "Should include actual component");
+
+        // with feature enabled
+        PersonRecord person2 = new PersonRecord("john", 30);
+        String json2 = MAPPER_RESTRICTED.writeValueAsString(person2);
+
+        assertFalse(json2.contains("displayName"), "Should NOT include displayName with feature enabled");
+        assertFalse(json2.contains("JOHN"), "Should NOT have uppercase name");
+        assertTrue(json2.contains("name"), "Should include actual component");
+        assertTrue(json2.contains("john"), "Should have original name");
+        assertTrue(json2.contains("age"), "Should include actual component");
     }
 
     @Test
-    public void testHelperGetterExcluded_FeatureEnabled() throws Exception {
-        PersonRecord person = new PersonRecord("john", 30);
-        String json = MAPPER_RESTRICTED.writeValueAsString(person);
-
-        assertFalse(json.contains("displayName"), "Should NOT include displayName with feature enabled");
-        assertFalse(json.contains("JOHN"), "Should NOT have uppercase name");
-        assertTrue(json.contains("name"), "Should include actual component");
-        assertTrue(json.contains("john"), "Should have original name");
-        assertTrue(json.contains("age"), "Should include actual component");
-    }
-
-    @Test
-    public void testInterfaceGetterExcluded_FeatureEnabled() throws Exception {
+    public void testInterfaceGetter() throws Exception {
         UserRecord user = new UserRecord("alice");
         String json = MAPPER_RESTRICTED.writeValueAsString(user);
 
         assertEquals(a2q("{'name':'alice'}"), json);
         assertFalse(json.contains("id"), "Should NOT include interface getter");
+
+        // with feature disabled
+        UserRecord user2 = new UserRecord("alice");
+        String json2 = MAPPER_DEFAULT.writeValueAsString(user2);
+
+        assertTrue(json2.contains("id"), "Should include interface getter");
+        assertTrue(json2.contains("ID:alice"), "Should have computed id");
     }
 
     @Test
-    public void testInterfaceGetterIncluded_FeatureDisabled() throws Exception {
-        UserRecord user = new UserRecord("alice");
-        String json = MAPPER_DEFAULT.writeValueAsString(user);
-
-        assertTrue(json.contains("id"), "Should include interface getter");
-        assertTrue(json.contains("ID:alice"), "Should have computed id");
-    }
-
-    @Test
-    public void testExplicitAnnotation_AlwaysWorks_FeatureEnabled() throws Exception {
+    public void testExplicitAnnotation_AlwaysWorks() throws Exception {
         AnnotatedHelperRecord record = new AnnotatedHelperRecord("test");
         String json = MAPPER_RESTRICTED.writeValueAsString(record);
 
         assertTrue(json.contains("display"), "Explicit @JsonProperty should always work");
         assertTrue(json.contains("TEST"), "Should have uppercase value");
+
+        // with feature disabled
+        AnnotatedHelperRecord record2 = new AnnotatedHelperRecord("test");
+        String json2 = MAPPER_DEFAULT.writeValueAsString(record2);
+
+        assertTrue(json2.contains("display"), "Explicit @JsonProperty should always work");
+        assertTrue(json2.contains("TEST"), "Should have uppercase value");
     }
 
     @Test
-    public void testExplicitAnnotation_AlwaysWorks_FeatureDisabled() throws Exception {
-        AnnotatedHelperRecord record = new AnnotatedHelperRecord("test");
-        String json = MAPPER_DEFAULT.writeValueAsString(record);
-
-        assertTrue(json.contains("display"), "Explicit @JsonProperty should always work");
-        assertTrue(json.contains("TEST"), "Should have uppercase value");
-    }
-
-    @Test
-    public void testIsGetterHelper_FeatureEnabled() throws Exception {
+    public void testIsGetterHelper() throws Exception {
         BooleanHelperRecord record = new BooleanHelperRecord("Special Case", true);
         String json = MAPPER_RESTRICTED.writeValueAsString(record);
 
         assertTrue(json.contains("active"), "Should include actual boolean component");
         assertFalse(json.contains("special"), "Should NOT include is-getter helper");
-    }
 
-    @Test
-    public void testIsGetterHelper_FeatureDisabled() throws Exception {
-        BooleanHelperRecord record = new BooleanHelperRecord("Special Case", true);
-        String json = MAPPER_DEFAULT.writeValueAsString(record);
+        // with feature disabled
+        BooleanHelperRecord record2 = new BooleanHelperRecord("Special Case", true);
+        String json2 = MAPPER_DEFAULT.writeValueAsString(record2);
 
-        assertTrue(json.contains("active"), "Should include actual boolean component");
-        assertTrue(json.contains("special"), "Should include is-getter helper with feature disabled");
+        assertTrue(json2.contains("active"), "Should include actual boolean component");
+        assertTrue(json2.contains("special"), "Should include is-getter helper with feature disabled");
     }
 
     @Test
@@ -244,7 +236,7 @@ public class RecordIgnoreGettersTest extends DatabindTestUtil
     }
 
     @Test
-    public void testFeatureConfiguration_ViaBuilder() throws Exception {
+    public void testFeatureConfiguration() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(MapperFeature.INFER_RECORD_GETTERS_FROM_COMPONENTS_ONLY)
                 .build();
@@ -254,19 +246,17 @@ public class RecordIgnoreGettersTest extends DatabindTestUtil
         PersonRecord person = new PersonRecord("test", 1);
         String json = mapper.writeValueAsString(person);
         assertFalse(json.contains("displayName"));
-    }
 
-    @Test
-    public void testFeatureConfiguration_ExplicitDisable() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // explicit disable
+        ObjectMapper mapper2 = jsonMapperBuilder()
                 .disable(MapperFeature.INFER_RECORD_GETTERS_FROM_COMPONENTS_ONLY)
                 .build();
 
-        assertFalse(mapper.isEnabled(MapperFeature.INFER_RECORD_GETTERS_FROM_COMPONENTS_ONLY));
+        assertFalse(mapper2.isEnabled(MapperFeature.INFER_RECORD_GETTERS_FROM_COMPONENTS_ONLY));
 
-        PersonRecord person = new PersonRecord("test", 1);
-        String json = mapper.writeValueAsString(person);
-        assertTrue(json.contains("displayName"));
+        PersonRecord person2 = new PersonRecord("test", 1);
+        String json2 = mapper2.writeValueAsString(person2);
+        assertTrue(json2.contains("displayName"));
     }
 
     /*
@@ -277,15 +267,12 @@ public class RecordIgnoreGettersTest extends DatabindTestUtil
 
     // [databind#3628]
     @Test
-    public void testSerializeIgnoreInterfaceGetter_WithoutUsingVisibilityConfig()
+    public void testSerializeIgnoreInterfaceGetter()
     {
         String json = MAPPER_DEFAULT.writeValueAsString(new RecordWithInterfaceWithGetter("Bob"));
         assertEquals("{\"id\":\"ID:Bob\",\"name\":\"Bob\",\"count\":999}", json);
-    }
 
-    @Test
-    public void testSerializeIgnoreInterfaceGetter_UsingVisibilityConfig()
-    {
+        // using visibility config
         final ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultVisibility(vc ->
                     vc.withVisibility(PropertyAccessor.GETTER, Visibility.NONE)
@@ -293,9 +280,9 @@ public class RecordIgnoreGettersTest extends DatabindTestUtil
                 )
                 .build();
 
-        String json = mapper.writeValueAsString(new RecordWithInterfaceWithGetter("Bob"));
+        String json2 = mapper.writeValueAsString(new RecordWithInterfaceWithGetter("Bob"));
 
-        assertEquals("{\"name\":\"Bob\"}", json);
+        assertEquals("{\"name\":\"Bob\"}", json2);
     }
 
     // [databind#4157]

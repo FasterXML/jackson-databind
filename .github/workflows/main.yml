@@ -87,7 +87,8 @@ jobs:
       run: |
         version=$(yq -p xml '.project.version' pom.xml)
         echo "Project version: '$version'"
-        test -n "$version" && test "$version" != "null"
+        test -n "$version"
+        test "$version" != "null"
         echo "version=$version" >>"$GITHUB_OUTPUT"
     - name: Verify Android SDK Compatibility
       if: ${{ matrix.release_build }}

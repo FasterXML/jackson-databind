@@ -18,14 +18,11 @@ package tools.jackson.databind.ext.javatime.deser;
 
 import java.time.Period;
 import java.time.temporal.TemporalAmount;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -38,22 +35,13 @@ import static org.junit.jupiter.api.Assertions.*;
 public class PeriodDeserTest extends DateTimeTestBase
 {
     private final ObjectMapper MAPPER = newMapper();
-    private final TypeReference<Map<String, Period>> MAP_TYPE_REF = new TypeReference<Map<String, Period>>() { };
 
     @Test
-    public void testDeserialization01() throws Exception
+    public void testDeserialization() throws Exception
     {
-        Period period = Period.of(1, 6, 15);
-        Period value = MAPPER.readValue('"' + period.toString() + '"', Period.class);
-        assertEquals(period, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserialization02() throws Exception
-    {
-        Period period = Period.of(0, 0, 21);
-        Period value = MAPPER.readValue('"' + period.toString() + '"', Period.class);
-        assertEquals(period, value, "The value is not correct.");
+        for (Period period : new Period[] { Period.of(1, 6, 15), Period.of(0, 0, 21) }) {
+            assertEquals(period, MAPPER.readValue('"' + period.toString() + '"', Period.class));
+        }
     }
 
     @Test
@@ -80,43 +68,13 @@ public class PeriodDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString() throws Exception {
-
-        String key = "period";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, Period> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        Period actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        Map<String, Period> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        Period actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(null, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "period";
-        final ObjectMapper mapper = mapperBuilder()
+    public void testDeserializeNullAndEmptyString() throws Exception
+    {
+        verifyLenientNullAndEmptyString(Period.class);
+        MismatchedInputException e = verifyStrictNullAndEmptyString(mapperBuilder()
                 .withCoercionConfig(LogicalType.DateTime,
                         cfg -> cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
-                .build();
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, Period> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap("date", ""));
-        try {
-            objectReader.readValue(valueFromEmptyStr);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot coerce empty String");
-        }
+                .build(), Period.class);
+        verifyException(e, "Cannot coerce empty String");
     }
 }

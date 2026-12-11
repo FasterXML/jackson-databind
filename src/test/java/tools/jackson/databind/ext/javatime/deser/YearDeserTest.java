@@ -56,81 +56,35 @@ public class YearDeserTest extends DateTimeTestBase
     private final ObjectReader READER = MAPPER.readerFor(Year.class);
 
     @Test
-    public void testDeserializationAsString01()
+    public void testDeserializationAsStringOrNumber()
     {
-        assertEquals(Year.of(2000), READER.readValue(q("2000")),
-                "The value is not correct.");
+        assertEquals(Year.of(2000), READER.readValue(q("2000")));
+        assertEquals(Year.of(1986), READER.readValue("1986"));
+        assertEquals(Year.of(2013), READER.readValue("2013"));
+
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue(q("notayear")));
+        verifyException(e, "Cannot deserialize value of type `java.time.Year` from String \"notayear\"");
     }
 
     @Test
-    public void testBadDeserializationAsString01()
+    public void testDeserializationAsArray()
     {
-        try {
-            READER.readValue(q("notayear"));
-            fail("expected DateTimeParseException");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.Year` from String \"notayear\"");
+        // disabled by default
+        for (String json : new String[] { "['2000']", "[]" }) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> read(json), json);
+            verifyException(e, "Cannot deserialize value of type `java.time.Year` from Array");
         }
-    }
+        final ObjectReader unwrapping = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> unwrapping.readValue("[]"));
+        verifyException(e, "Cannot deserialize value of type `java.time.Year` from Array");
 
-    @Test
-    public void testDeserializationAsArrayDisabled()
-    {
-        try {
-            read("['2000']");
-            fail("Should nae pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.Year` from Array");
-        }
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled()
-    {
-        try {
-            read("[]");
-            fail("Should nae pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.Year` from Array");
-        }
-        try {
-            READER
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .readValue("[]");
-            fail("Should nae pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.Year` from Array");
-        }
-    }
-    
-    @Test
-    public void testDeserializationAsArrayEnabled() throws Throwable
-    {
-        Year value= newMapper()
-             .readerFor(Year.class)
-             .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-             .readValue(a2q("['2000']"));
-        assertEquals(Year.of(2000), value, "The value is not correct.");
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled() throws Throwable
-    {
-        Year value = newMapper()
-             .readerFor(Year.class)
-             .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-             .with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-             .readValue("[]");
-        assertNull(value);
-    }
-
-    @Test
-    public void testDefaultDeserialization() throws Exception
-    {
-        Year value = READER.readValue("1986");
-        assertEquals(Year.of(1986), value, "The value is not correct.");
-        value = READER.readValue("2013");
-        assertEquals(Year.of(2013), value, "The value is not correct.");
+        // but may be enabled
+        assertEquals(Year.of(2000), unwrapping.readValue(a2q("['2000']")));
+        assertNull(unwrapping.with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
+             .readValue("[]"));
     }
 
     @Test
@@ -152,20 +106,15 @@ public class YearDeserTest extends DateTimeTestBase
         assertEquals("{\"value\":\"Y2018\"}", json);
         FormattedYear result = MAPPER.readValue(json, FormattedYear.class);
         assertEquals(input.value, result.value);
-    }
 
-    @Test
-    public void testWithFormatViaConfigOverride() throws Exception
-    {
+        // and via config override
         ObjectMapper mapper = newMapperBuilder()
                 .withConfigOverride(Year.class,
                         vc -> vc.setFormat((JsonFormat.Value.forPattern("'X'yyyy"))))
                 .build();
-        Year input = Year.of(2018);
-        String json = mapper.writeValueAsString(input);
+        json = mapper.writeValueAsString(Year.of(2018));
         assertEquals("\"X2018\"", json);
-        Year result = mapper.readValue(json, Year.class);
-        assertEquals(input, result);
+        assertEquals(Year.of(2018), mapper.readValue(json, Year.class));
     }
 
     /*
@@ -258,20 +207,13 @@ public class YearDeserTest extends DateTimeTestBase
         // NOTE: "12345" would NOT pass textual parsing (needs '+' prefix for
         // more than 4 digits), so this verifies the numeric path is taken
         assertEquals(Year.of(12345), _readUntypedScalar(q("12345")));
-    }
 
-    // But value that does not fit in `int` must be reported as regular Jackson
-    // exception, not as `NumberFormatException`
-    @Test
-    public void untypedScalarTimestampTooBig() throws Exception
-    {
-        try {
-            _readUntypedScalar(q("12345678901"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "java.time.Year");
-            verifyException(e, "12345678901");
-        }
+        // But value that does not fit in `int` must be reported as regular Jackson
+        // exception, not as `NumberFormatException`
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> _readUntypedScalar(q("12345678901")));
+        verifyException(e, "java.time.Year");
+        verifyException(e, "12345678901");
     }
 
     private Year _readUntypedScalar(String doc) throws Exception {

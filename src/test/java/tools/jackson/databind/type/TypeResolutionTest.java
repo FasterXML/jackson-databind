@@ -54,23 +54,19 @@ public class TypeResolutionTest extends DatabindTestUtil
     }
 
     @Test
-    public void testListViaTypeRef()
+    public void testListTypes()
     {
         TypeFactory tf = defaultTypeFactory();
         JavaType t = tf.constructType(new TypeReference<MyLongList<Integer>>() {});
         CollectionType type = (CollectionType) t;
         assertSame(MyLongList.class, type.getRawClass());
         assertEquals(tf.constructType(Long.class), type.getContentType());
-    }
 
-    @Test
-    public void testListViaClass()
-    {
-        TypeFactory tf = defaultTypeFactory();
-        JavaType t = tf.constructType(LongList.class);
-        JavaType type = (CollectionType) t;
-        assertSame(LongList.class, type.getRawClass());
-        assertEquals(tf.constructType(Long.class), type.getContentType());
+        TypeFactory tf2 = defaultTypeFactory();
+        JavaType t2 = tf2.constructType(LongList.class);
+        JavaType type2 = (CollectionType) t2;
+        assertSame(LongList.class, type2.getRawClass());
+        assertEquals(tf2.constructType(Long.class), type2.getContentType());
     }
 
     @Test
@@ -139,7 +135,7 @@ public class TypeResolutionTest extends DatabindTestUtil
     // Core issue: wildcard type resolution should use declared bound
     // [databind#5285]
     @Test
-    void wildcardResolvesToDeclaredBound() throws Exception {
+    void wildcardResolution() throws Exception {
         Type genericType = Holder5285.class.getDeclaredField("wildcardWrapper").getGenericType();
         JavaType jacksonType = MAPPER.constructType(genericType);
 
@@ -147,17 +143,32 @@ public class TypeResolutionTest extends DatabindTestUtil
         assertEquals(MessageWrapper.class, jacksonType.getRawClass());
         assertEquals(1, jacksonType.containedTypeCount());
         assertEquals(Settings.class, jacksonType.containedType(0).getRawClass());
-    }
 
-    // [databind#5285]
-    @Test
-    void specificTypeUnchanged() throws Exception {
-        Type genericType = Holder5285.class.getDeclaredField("specificWrapper").getGenericType();
-        JavaType jacksonType = MAPPER.constructType(genericType);
+        // [databind#5285]
+        Type genericType2 = Holder5285.class.getDeclaredField("specificWrapper").getGenericType();
+        JavaType jacksonType2 = MAPPER.constructType(genericType2);
 
-        assertEquals(MessageWrapper.class, jacksonType.getRawClass());
-        assertEquals(1, jacksonType.containedTypeCount());
-        assertEquals(EmailSettings.class, jacksonType.containedType(0).getRawClass());
+        assertEquals(MessageWrapper.class, jacksonType2.getRawClass());
+        assertEquals(1, jacksonType2.containedTypeCount());
+        assertEquals(EmailSettings.class, jacksonType2.containedType(0).getRawClass());
+
+        // [databind#5285]
+        Type genericType3 = BoxHolder5285.class.getDeclaredField("wildcardBox").getGenericType();
+        JavaType jacksonType3 = MAPPER.constructType(genericType3);
+
+        assertEquals(Box5285.class, jacksonType3.getRawClass());
+        assertEquals(1, jacksonType3.containedTypeCount());
+        assertEquals(Number.class, jacksonType3.containedType(0).getRawClass());
+
+        // [databind#5285]
+        Type genericType4 = PairHolder5285.class.getDeclaredField("wildcardPair").getGenericType();
+        JavaType jacksonType4 = MAPPER.constructType(genericType4);
+
+        assertEquals(Pair5285.class, jacksonType4.getRawClass());
+        assertEquals(2, jacksonType4.containedTypeCount());
+        assertEquals(String.class, jacksonType4.containedType(0).getRawClass());
+        // R has no explicit bound, so ? should stay as Object
+        assertEquals(Object.class, jacksonType4.containedType(1).getRawClass());
     }
 
     // [databind#5285]
@@ -173,30 +184,6 @@ public class TypeResolutionTest extends DatabindTestUtil
                 "JSON should contain type discriminator, got: " + json);
         assertTrue(json.contains("\"email\":\"me@me.com\""),
                 "JSON should contain email field, got: " + json);
-    }
-
-    // [databind#5285]
-    @Test
-    void wildcardResolvesToNumberBound() throws Exception {
-        Type genericType = BoxHolder5285.class.getDeclaredField("wildcardBox").getGenericType();
-        JavaType jacksonType = MAPPER.constructType(genericType);
-
-        assertEquals(Box5285.class, jacksonType.getRawClass());
-        assertEquals(1, jacksonType.containedTypeCount());
-        assertEquals(Number.class, jacksonType.containedType(0).getRawClass());
-    }
-
-    // [databind#5285]
-    @Test
-    void unboundedTypeParamStaysObject() throws Exception {
-        Type genericType = PairHolder5285.class.getDeclaredField("wildcardPair").getGenericType();
-        JavaType jacksonType = MAPPER.constructType(genericType);
-
-        assertEquals(Pair5285.class, jacksonType.getRawClass());
-        assertEquals(2, jacksonType.containedTypeCount());
-        assertEquals(String.class, jacksonType.containedType(0).getRawClass());
-        // R has no explicit bound, so ? should stay as Object
-        assertEquals(Object.class, jacksonType.containedType(1).getRawClass());
     }
 
     /*
@@ -223,23 +210,21 @@ public class TypeResolutionTest extends DatabindTestUtil
     // [databind#5857]: constructing a parameterized type with wildcard args must not
     // cause StackOverflowError when the type variable bounds form a mutual recursion cycle.
     @Test
-    void mutuallyRecursiveBoundsNoStackOverflow() {
+    void mutuallyRecursiveBounds() {
         TypeFactory tf = defaultTypeFactory();
         // Should NOT throw StackOverflowError
         JavaType t = tf.constructType(new TypeReference<List<RuleSetRevisionDTO5857<?, ?>>>() {});
         assertNotNull(t);
         assertEquals(List.class, t.getRawClass());
         assertEquals(RuleSetRevisionDTO5857.class, t.getContentType().getRawClass());
+
+        // [databind#5857]: constructing a collection type with the raw abstract class
+        // (no wildcards) must not cause StackOverflowError either.
+        TypeFactory tf2 = defaultTypeFactory();
+        JavaType t2 = tf2.constructCollectionType(List.class, RuleSetRevisionDTO5857.class);
+        assertNotNull(t2);
+        assertEquals(List.class, t2.getRawClass());
+        assertEquals(RuleSetRevisionDTO5857.class, t2.getContentType().getRawClass());
     }
 
-    // [databind#5857]: constructing a collection type with the raw abstract class
-    // (no wildcards) must not cause StackOverflowError either.
-    @Test
-    void mutuallyRecursiveBoundsConstructCollectionType() {
-        TypeFactory tf = defaultTypeFactory();
-        JavaType t = tf.constructCollectionType(List.class, RuleSetRevisionDTO5857.class);
-        assertNotNull(t);
-        assertEquals(List.class, t.getRawClass());
-        assertEquals(RuleSetRevisionDTO5857.class, t.getContentType().getRawClass());
-    }
 }

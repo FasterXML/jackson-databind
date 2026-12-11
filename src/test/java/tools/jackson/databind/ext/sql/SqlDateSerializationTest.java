@@ -76,22 +76,16 @@ public class SqlDateSerializationTest extends DatabindTestUtil
     }
 
     @Test
-    public void testSqlTime() throws Exception
+    public void testSqlTimeAndTimestamp() throws Exception
     {
         java.sql.Time time = new java.sql.Time(0L);
         // not 100% sure what we should expect wrt timezone, but what serializes
         // does use is quite simple:
         assertEquals(q(time.toString()), MAPPER.writeValueAsString(time));
-    }
 
-    @Test
-    public void testSqlTimestamp() throws Exception
-    {
-        java.sql.Timestamp input = new java.sql.Timestamp(0L);
-        // just should produce same output as standard `java.util.Date`:
-        Date altTnput = new Date(0L);
-        assertEquals(MAPPER.writeValueAsString(altTnput),
-                MAPPER.writeValueAsString(input));
+        // Timestamp should produce same output as standard `java.util.Date`:
+        assertEquals(MAPPER.writeValueAsString(new Date(0L)),
+                MAPPER.writeValueAsString(new java.sql.Timestamp(0L)));
     }
 
     @Test

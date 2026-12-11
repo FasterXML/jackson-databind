@@ -64,72 +64,30 @@ public class ScalarTypingTest extends DatabindTestUtil
      * Ensure that per-property dynamic types work, both for "native" types
      * and others
      */
+    private final static Serializable[] SCALARS = new Serializable[] {
+            // "native" types
+            Integer.valueOf(3), "abc", Boolean.TRUE,
+            // other scalars
+            Long.valueOf(7L), TestEnum.B
+    };
+
     @Test
     public void testScalarsWithTyping() throws Exception
     {
-        String json;
-        DynamicWrapper result;
-        ObjectMapper m = MAPPER;
-
-        // first, check "native" types
-        json = m.writeValueAsString(new DynamicWrapper(Integer.valueOf(3)));
-        result = m.readValue(json, DynamicWrapper.class);
-        assertEquals(Integer.valueOf(3), result.value);
-
-        json = m.writeValueAsString(new DynamicWrapper("abc"));
-        result = m.readValue(json, DynamicWrapper.class);
-        assertEquals("abc", result.value);
-
-        json = m.writeValueAsString(new DynamicWrapper("abc"));
-        result = m.readValue(json, DynamicWrapper.class);
-        assertEquals("abc", result.value);
-
-        json = m.writeValueAsString(new DynamicWrapper(Boolean.TRUE));
-        result = m.readValue(json, DynamicWrapper.class);
-        assertEquals(Boolean.TRUE, result.value);
-
-        // then verify other scalars
-        json = m.writeValueAsString(new DynamicWrapper(Long.valueOf(7L)));
-        result = m.readValue(json, DynamicWrapper.class);
-        assertEquals(Long.valueOf(7), result.value);
-
-        json = m.writeValueAsString(new DynamicWrapper(TestEnum.B));
-        result = m.readValue(json, DynamicWrapper.class);
-        assertEquals(TestEnum.B, result.value);
+        // first, check "native" types, then other scalars
+        for (Serializable value : SCALARS) {
+            String json = MAPPER.writeValueAsString(new DynamicWrapper(value));
+            assertEquals(value, MAPPER.readValue(json, DynamicWrapper.class).value, json);
+        }
     }
 
     @Test
     public void testScalarsViaAbstractType() throws Exception
     {
-        ObjectMapper m = MAPPER;
-        String json;
-        AbstractWrapper result;
-
-        // first, check "native" types
-        json = m.writeValueAsString(new AbstractWrapper(Integer.valueOf(3)));
-        result = m.readValue(json, AbstractWrapper.class);
-        assertEquals(Integer.valueOf(3), result.value);
-
-        json = m.writeValueAsString(new AbstractWrapper("abc"));
-        result = m.readValue(json, AbstractWrapper.class);
-        assertEquals("abc", result.value);
-
-        json = m.writeValueAsString(new AbstractWrapper("abc"));
-        result = m.readValue(json, AbstractWrapper.class);
-        assertEquals("abc", result.value);
-
-        json = m.writeValueAsString(new AbstractWrapper(Boolean.TRUE));
-        result = m.readValue(json, AbstractWrapper.class);
-        assertEquals(Boolean.TRUE, result.value);
-
-        // then verify other scalars
-        json = m.writeValueAsString(new AbstractWrapper(Long.valueOf(7L)));
-        result = m.readValue(json, AbstractWrapper.class);
-        assertEquals(Long.valueOf(7), result.value);
-
-        json = m.writeValueAsString(new AbstractWrapper(TestEnum.B));
-        result = m.readValue(json, AbstractWrapper.class);
-        assertEquals(TestEnum.B, result.value);
+        for (Serializable value : SCALARS) {
+            String json = MAPPER.writeValueAsString(new AbstractWrapper(value));
+            assertEquals(value, MAPPER.readValue(json, AbstractWrapper.class).value, json);
+        }
     }
 
     // Test inspired by [databind#1104]

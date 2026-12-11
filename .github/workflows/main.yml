@@ -34,6 +34,13 @@ jobs:
     # Fail a stuck build instead of holding a runner for the 6-hour default
     timeout-minutes: 15
     steps:
+    # Defender scans every file the build writes or reads (cache extraction, compiler
+    # output, jars), which slows Windows builds; nothing to protect on a throwaway VM
+    - name: Disable Windows Defender real-time scanning
+      if: ${{ runner.os == 'Windows' }}
+      shell: pwsh
+      continue-on-error: true
+      run: Set-MpPreference -DisableRealtimeMonitoring $true
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set up JDK (without deployment credentials)
       if: ${{ github.event_name == 'pull_request' || github.repository != 'FasterXML/jackson-databind' }}
@@ -58,7 +65,7 @@ jobs:
         path: |
           ~/.m2/repository
           ~/.m2/wrapper
-        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/workflows/main.yml') }}
         restore-keys: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-
     # Jackson snapshots (jackson-core, -annotations, parent poms) change with nearly
     # every upstream push, so caching them saves little; and if snapshot metadata
@@ -81,6 +88,10 @@ jobs:
         # gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }} # Value of the GPG private key to import
         # gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE # env variable for GPG private key passphrase
     - name: Build
+      # bash on Windows too: there `./mvnw` would run `mvnw.cmd`, which starts PowerShell
+      # (~5 s). The two scripts install Maven under different directories, hence this
+      # workflow file in the cache key: a key change makes the cache save the new one.
+      shell: bash
       run: ./mvnw -B -ff -ntp verify
     - name: Extract project Maven version
       id: projectVersion

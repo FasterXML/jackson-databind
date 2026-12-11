@@ -131,7 +131,7 @@ public class TestMixinSerForMethods
      * further by a sub-class) works as expected
      */
     @Test
-    void testIntermediateMixin() throws IOException
+    void testIntermediateMixins() throws IOException
     {
         Map<String,Object> result;
         LeafClass bean = new LeafClass("XXX", "b2");
@@ -142,29 +142,14 @@ public class TestMixinSerForMethods
         result = writeAndMap(mapper, bean);
         assertEquals(1, result.size());
         assertEquals("XXX", result.get("a"));
-    }
 
-    /**
-     * Another intermediate mix-in, to verify that annotations
-     * properly "trickle up"
-     */
-    @Test
-    void testIntermediateMixin2() throws IOException
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // Another intermediate mix-in, to verify that annotations properly "trickle up"
+        mapper = jsonMapperBuilder()
                 .addMixIn(EmptyBean.class, MixInForSimple.class)
                 .build();
-        Map<String,Object> result = writeAndMap(mapper, new SimpleBean());
+        result = writeAndMap(mapper, new SimpleBean());
         assertEquals(1, result.size());
         assertEquals(Integer.valueOf(42), result.get("x"));
-    }
-
-    @Test
-    void testSimpleMixInResolverHasMixins() {
-        MixInHandler simple = new MixInHandler(null);
-        assertFalse(simple.hasMixIns());
-        simple.addLocalDefinition(String.class, Number.class);
-        assertTrue(simple.hasMixIns());
     }
 
     // [databind#688]
@@ -199,6 +184,12 @@ public class TestMixinSerForMethods
         assertEquals(Integer.valueOf(42), result.get("x"));
 
         MixInHandler simple = new MixInHandler(res);
+        assertTrue(simple.hasMixIns());
+
+        // and basic `MixInHandler.hasMixIns()` checks
+        simple = new MixInHandler(null);
+        assertFalse(simple.hasMixIns());
+        simple.addLocalDefinition(String.class, Number.class);
         assertTrue(simple.hasMixIns());
     }
 }

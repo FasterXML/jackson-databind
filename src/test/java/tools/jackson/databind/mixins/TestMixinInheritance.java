@@ -54,7 +54,7 @@ public class TestMixinInheritance
      */
 
     @Test
-    public void testMixinFieldInheritance() throws IOException
+    public void testMixinFieldAndMethodInheritance() throws IOException
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .addMixIn(Beano.class, BeanoMixinSub.class)
@@ -66,18 +66,15 @@ public class TestMixinInheritance
                 || !result.containsKey("name")) {
             fail("Should have both 'id' and 'name', but content = "+result);
         }
-    }
 
-    @Test
-    public void testMixinMethodInheritance() throws IOException
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // and then method inheritance
+        mapper = jsonMapperBuilder()
                 .addMixIn(Beano2.class, BeanoMixinSub2.class)
                 .build();
-        Map<String,Object> result;
         result = writeAndMap(mapper, new Beano2());
         assertEquals(2, result.size());
         assertTrue(result.containsKey("id"));
         assertTrue(result.containsKey("name"));
     }
+
 }

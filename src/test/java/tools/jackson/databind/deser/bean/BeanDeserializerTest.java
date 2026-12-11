@@ -414,62 +414,31 @@ public class BeanDeserializerTest
 
     // [databind#120]
     @Test
-    public void testModifyArrayDeserializer() throws Exception
+    public void testModifyContainerEnumAndKeyDeserializers() throws Exception
     {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule("test")
-                        .setDeserializerModifier(new ArrayDeserializerModifier()))
-                .build();
-        Object[] result = mapper.readValue("[1,2]", Object[].class);
-        assertEquals(1, result.length);
-        assertEquals("foo", result[0]);
-    }
+        Object[] array = _modifierMapper(new ArrayDeserializerModifier())
+                .readValue("[1,2]", Object[].class);
+        assertEquals(1, array.length);
+        assertEquals("foo", array[0]);
 
-    @Test
-    public void testModifyCollectionDeserializer() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule("test")
-                        .setDeserializerModifier(new CollectionDeserializerModifier()))
-            .build();
-        List<?> result = mapper.readValue("[1,2]", List.class);
-        assertEquals(1, result.size());
-        assertEquals("foo", result.get(0));
-    }
+        List<?> list = _modifierMapper(new CollectionDeserializerModifier())
+                .readValue("[1,2]", List.class);
+        assertEquals(1, list.size());
+        assertEquals("foo", list.get(0));
 
-    @Test
-    public void testModifyMapDeserializer() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule("test")
-                        .setDeserializerModifier(new MapDeserializerModifier()))
-                .build();
-        Map<?,?> result = mapper.readValue("{\"a\":1,\"b\":2}", Map.class);
-        assertEquals(1, result.size());
-        assertEquals("foo", result.get("a"));
-    }
+        Map<?,?> map = _modifierMapper(new MapDeserializerModifier())
+                .readValue("{\"a\":1,\"b\":2}", Map.class);
+        assertEquals(1, map.size());
+        assertEquals("foo", map.get("a"));
 
-    @Test
-    public void testModifyEnumDeserializer() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule("test")
-                        .setDeserializerModifier(new EnumDeserializerModifier()))
-                .build();
-        Object result = mapper.readValue(q("B"), EnumABC.class);
+        Object result = _modifierMapper(new EnumDeserializerModifier())
+                .readValue(q("B"), EnumABC.class);
         assertEquals("foo", result);
-    }
 
-    @Test
-    public void testModifyKeyDeserializer() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule("test")
-                        .setDeserializerModifier(new KeyDeserializerModifier()))
-                .build();
-        Map<?,?> result = mapper.readValue("{\"a\":1}", Map.class);
-        assertEquals(1, result.size());
-        assertEquals("foo", result.entrySet().iterator().next().getKey());
+        map = _modifierMapper(new KeyDeserializerModifier())
+                .readValue("{\"a\":1}", Map.class);
+        assertEquals(1, map.size());
+        assertEquals("foo", map.entrySet().iterator().next().getKey());
     }
 
     /**
@@ -479,9 +448,7 @@ public class BeanDeserializerTest
     @Test
     public void testModifyStdScalarDeserializer() throws Exception
     {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule("test")
-                        .setDeserializerModifier(new ValueDeserializerModifier() {
+        ObjectMapper mapper = _modifierMapper(new ValueDeserializerModifier() {
                         @Override
                         public ValueDeserializer<?> modifyDeserializer(DeserializationConfig config,
                                 BeanDescription.Supplier beanDescRef, ValueDeserializer<?> deser) {
@@ -490,8 +457,7 @@ public class BeanDeserializerTest
                             }
                             return deser;
                         }
-                        }))
-                .build();
+                        });
         Object result = mapper.readValue(q("abcDEF"), String.class);
         assertEquals("ABCDEF", result);
     }
@@ -504,5 +470,11 @@ public class BeanDeserializerTest
 
         Issue1912Bean result = mapper.readValue("{\"subBean\": {\"a\":\"foo\"}}", Issue1912Bean.class);
         assertEquals("foo_custom", result.subBean.a);
+    }
+
+    private ObjectMapper _modifierMapper(ValueDeserializerModifier mod) {
+        return jsonMapperBuilder()
+                .addModule(new SimpleModule("test").setDeserializerModifier(mod))
+                .build();
     }
 }

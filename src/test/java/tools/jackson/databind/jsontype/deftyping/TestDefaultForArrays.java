@@ -44,7 +44,7 @@ public class TestDefaultForArrays extends DatabindTestUtil
      * back, even though declared type is Object array
      */
     @Test
-    public void testArrayTypingSimple() throws Exception
+    public void testArrayTypingSimpleAndNested() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .activateDefaultTyping(NoCheckSubTypeValidator.instance,
@@ -55,19 +55,11 @@ public class TestDefaultForArrays extends DatabindTestUtil
         ArrayBean result = mapper.readValue(json, ArrayBean.class);
         assertNotNull(result.values);
         assertEquals(String[].class, result.values.getClass());
-    }
 
-    // And let's try it with deeper array as well
-    @Test
-    public void testArrayTypingNested() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(NoCheckSubTypeValidator.instance,
-                        DefaultTyping.NON_CONCRETE_AND_ARRAYS)
-                .build();
-        ArrayBean bean = new ArrayBean(new String[0][0]);
-        String json = mapper.writeValueAsString(bean);
-        ArrayBean result = mapper.readValue(json, ArrayBean.class);
+        // And let's try it with deeper array as well
+        bean = new ArrayBean(new String[0][0]);
+        json = mapper.writeValueAsString(bean);
+        result = mapper.readValue(json, ArrayBean.class);
         assertNotNull(result.values);
         assertEquals(String[][].class, result.values.getClass());
     }

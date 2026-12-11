@@ -43,116 +43,46 @@ public class TruncateToMillisecondsTest extends DatabindTestUtil
     // Serialization tests
 
     @Test
-    public void testInstantSerializationTruncation() throws Exception {
-        Instant instant = Instant.parse("2023-01-15T10:30:45.123456789Z");
+    public void testSerializationTruncation() throws Exception {
+        // (value, full nanos, retained millis part, truncated-away part)
+        Object[][] cases = {
+                { Instant.parse("2023-01-15T10:30:45.123456789Z"), "123456789", "123", "456789" },
+                { LocalDateTime.of(2023, 1, 15, 10, 30, 45, 123456789), "123456789", "123", "456789" },
+                { LocalTime.of(10, 30, 45, 123456789), "123456789", "123", "456789" },
+                { Duration.ofSeconds(123, 456789012), "456789012", "456", "789012" },
+        };
+        for (Object[] c : cases) {
+            // Without truncation - preserves full nanoseconds
+            String json1 = MAPPER.writeValueAsString(c[0]);
+            assertTrue(json1.contains((String) c[1]), "Expected nanoseconds in: " + json1);
 
+            // With truncation - only milliseconds (zeros out extra nanoseconds)
+            String json2 = MAPPER_TRUNCATE_WRITE.writeValueAsString(c[0]);
+            assertTrue(json2.contains((String) c[2]), "Expected milliseconds in: " + json2);
+            assertFalse(json2.contains((String) c[3]), "Expected truncated value in: " + json2);
+        }
+    }
+
+    @Test
+    public void testDeserializationTruncation() throws Exception {
+        _verifyReadTruncation(q("2023-01-15T10:30:45.123456789Z"), Instant.class,
+                123456789, 123000000, Instant::getNano);
+        _verifyReadTruncation(q("2023-01-15T10:30:45.123456789"), LocalDateTime.class,
+                123456789, 123000000, LocalDateTime::getNano);
+        _verifyReadTruncation(q("10:30:45.123456789"), LocalTime.class,
+                123456789, 123000000, LocalTime::getNano);
+        _verifyReadTruncation(q("PT123.456789012S"), Duration.class,
+                456789012, 456000000, Duration::getNano);
+    }
+
+    private <T> void _verifyReadTruncation(String json, Class<T> type,
+            int fullNanos, int truncNanos, java.util.function.ToIntFunction<T> nanos)
+        throws Exception
+    {
         // Without truncation - preserves full nanoseconds
-        String json1 = MAPPER.writeValueAsString(instant);
-        assertTrue(json1.contains("123456789") || json1.contains("45.123456789"),
-            "Expected nanoseconds in: " + json1);
-
-        // With truncation - only milliseconds (zeros out extra nanoseconds)
-        String json2 = MAPPER_TRUNCATE_WRITE.writeValueAsString(instant);
-        assertTrue(json2.contains("123") && !json2.contains("456789"),
-            "Expected truncated value in: " + json2);
-    }
-
-    @Test
-    public void testLocalDateTimeSerializationTruncation() throws Exception {
-        LocalDateTime ldt = LocalDateTime.of(2023, 1, 15, 10, 30, 45, 123456789);
-
-        // Without truncation
-        String json1 = MAPPER.writeValueAsString(ldt);
-        assertTrue(json1.contains("123456789") || json1.contains("45.123456789"),
-            "Expected nanoseconds in: " + json1);
-
-        // With truncation
-        String json2 = MAPPER_TRUNCATE_WRITE.writeValueAsString(ldt);
-        assertFalse(json2.contains("456789"), "Expected truncated value in: " + json2);
-    }
-
-    @Test
-    public void testLocalTimeSerializationTruncation() throws Exception {
-        LocalTime time = LocalTime.of(10, 30, 45, 123456789);
-
-        // Without truncation
-        String json1 = MAPPER.writeValueAsString(time);
-        assertTrue(json1.contains("123456789") || json1.contains("45.123456789"),
-            "Expected nanoseconds in: " + json1);
-
-        // With truncation
-        String json2 = MAPPER_TRUNCATE_WRITE.writeValueAsString(time);
-        assertFalse(json2.contains("456789"), "Expected truncated value in: " + json2);
-    }
-
-    @Test
-    public void testDurationSerializationTruncation() throws Exception {
-        Duration duration = Duration.ofSeconds(123, 456789012);
-
-        // Without truncation
-        String json1 = MAPPER.writeValueAsString(duration);
-        assertTrue(json1.contains("456789012") || json1.contains(".456789012"),
-            "Expected nanoseconds in: " + json1);
-
-        // With truncation
-        String json2 = MAPPER_TRUNCATE_WRITE.writeValueAsString(duration);
-        assertTrue(json2.contains("456") || json2.contains(".456"),
-            "Expected milliseconds in: " + json2);
-        assertFalse(json2.contains("789012"), "Expected truncated value in: " + json2);
-    }
-
-    // Deserialization tests
-
-    @Test
-    public void testInstantDeserializationTruncation() throws Exception {
-        String json = "\"2023-01-15T10:30:45.123456789Z\"";
-
-        // Without truncation - preserves full nanoseconds
-        Instant instant1 = MAPPER.readValue(json, Instant.class);
-        assertEquals(123456789, instant1.getNano());
-
+        assertEquals(fullNanos, nanos.applyAsInt(MAPPER.readValue(json, type)), json);
         // With truncation - only milliseconds
-        Instant instant2 = MAPPER_TRUNCATE_READ.readValue(json, Instant.class);
-        assertEquals(123000000, instant2.getNano());
-    }
-
-    @Test
-    public void testLocalDateTimeDeserializationTruncation() throws Exception {
-        String json = "\"2023-01-15T10:30:45.123456789\"";
-
-        // Without truncation
-        LocalDateTime ldt1 = MAPPER.readValue(json, LocalDateTime.class);
-        assertEquals(123456789, ldt1.getNano());
-
-        // With truncation
-        LocalDateTime ldt2 = MAPPER_TRUNCATE_READ.readValue(json, LocalDateTime.class);
-        assertEquals(123000000, ldt2.getNano());
-    }
-
-    @Test
-    public void testLocalTimeDeserializationTruncation() throws Exception {
-        String json = "\"10:30:45.123456789\"";
-
-        // Without truncation
-        LocalTime time1 = MAPPER.readValue(json, LocalTime.class);
-        assertEquals(123456789, time1.getNano());
-
-        // With truncation
-        LocalTime time2 = MAPPER_TRUNCATE_READ.readValue(json, LocalTime.class);
-        assertEquals(123000000, time2.getNano());
-    }
-
-    @Test
-    public void testDurationDeserializationTruncation() throws Exception {
-        String json = "\"PT123.456789012S\"";
-
-        // Without truncation
-        Duration duration1 = MAPPER.readValue(json, Duration.class);
-        assertEquals(456789012, duration1.getNano());
-
-        // With truncation
-        Duration duration2 = MAPPER_TRUNCATE_READ.readValue(json, Duration.class);
-        assertEquals(456000000, duration2.getNano());
+        assertEquals(truncNanos, nanos.applyAsInt(MAPPER_TRUNCATE_READ.readValue(json, type)), json);
     }
 
     // Round-trip tests
@@ -205,31 +135,13 @@ public class TruncateToMillisecondsTest extends DatabindTestUtil
 
     @Test
     public void testAlreadyTruncatedValueRemains() throws Exception {
-        // Value already at millisecond precision
-        Instant instant = Instant.parse("2023-01-15T10:30:45.123Z");
-        assertEquals(123000000, instant.getNano());
-
-        // Truncation should not change it
-        String json = MAPPER_TRUNCATE_WRITE.writeValueAsString(instant);
-        Instant result = MAPPER_TRUNCATE_READ.readValue(json, Instant.class);
-
-        assertEquals(123000000, result.getNano());
-        assertEquals(instant, result);
-    }
-
-    // Test edge cases
-
-    @Test
-    public void testZeroNanosecondsRemains() throws Exception {
-        Instant instant = Instant.parse("2023-01-15T10:30:45Z");
-        assertEquals(0, instant.getNano());
-
-        // Truncation should not change it
-        String json = MAPPER_TRUNCATE_WRITE.writeValueAsString(instant);
-        Instant result = MAPPER_TRUNCATE_READ.readValue(json, Instant.class);
-
-        assertEquals(0, result.getNano());
-        assertEquals(instant, result);
+        // Values already at millisecond precision (or with no fraction):
+        // truncation should not change them
+        for (String str : new String[] { "2023-01-15T10:30:45.123Z", "2023-01-15T10:30:45Z" }) {
+            Instant instant = Instant.parse(str);
+            String json = MAPPER_TRUNCATE_WRITE.writeValueAsString(instant);
+            assertEquals(instant, MAPPER_TRUNCATE_READ.readValue(json, Instant.class), str);
+        }
     }
 
     @Test
@@ -281,28 +193,13 @@ public class TruncateToMillisecondsTest extends DatabindTestUtil
     // Test with OffsetDateTime and ZonedDateTime
 
     @Test
-    public void testOffsetDateTimeTruncation() throws Exception {
+    public void testOffsetAndZonedDateTimeTruncation() throws Exception {
         OffsetDateTime odt = OffsetDateTime.parse("2023-01-15T10:30:45.123456789+01:00");
-
-        // Serialize with truncation
         String json = MAPPER_TRUNCATE_WRITE.writeValueAsString(odt);
+        assertEquals(123000000, MAPPER_TRUNCATE_READ.readValue(json, OffsetDateTime.class).getNano());
 
-        // Deserialize with truncation
-        OffsetDateTime result = MAPPER_TRUNCATE_READ.readValue(json, OffsetDateTime.class);
-
-        assertEquals(123000000, result.getNano());
-    }
-
-    @Test
-    public void testZonedDateTimeTruncation() throws Exception {
         ZonedDateTime zdt = ZonedDateTime.parse("2023-01-15T10:30:45.123456789+01:00[Europe/Paris]");
-
-        // Serialize with truncation
-        String json = MAPPER_TRUNCATE_WRITE.writeValueAsString(zdt);
-
-        // Deserialize with truncation
-        ZonedDateTime result = MAPPER_TRUNCATE_READ.readValue(json, ZonedDateTime.class);
-
-        assertEquals(123000000, result.getNano());
+        json = MAPPER_TRUNCATE_WRITE.writeValueAsString(zdt);
+        assertEquals(123000000, MAPPER_TRUNCATE_READ.readValue(json, ZonedDateTime.class).getNano());
     }
 }

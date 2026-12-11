@@ -208,9 +208,9 @@ public class ContextualDeserializationTest
     }
 
     @Test
-    public void testSimpleWithAnnotations() throws Exception
+    public void testSimpleWithPropertyAndClassAnnotations() throws Exception
     {
-        ObjectMapper mapper = _mapperWithAnnotatedContextual();
+        final ObjectMapper mapper = ANNOTATED_CTXT_MAPPER;
         ContextualBean bean = mapper.readValue("{\"a\":\"1\",\"b\":\"2\"}", ContextualBean.class);
         assertEquals("NameA=1", bean.a.value);
         assertEquals("NameB=2", bean.b.value);
@@ -219,25 +219,21 @@ public class ContextualDeserializationTest
         bean = mapper.readValue("{\"a\":\"x\",\"b\":\"y\"}", ContextualBean.class);
         assertEquals("NameA=x", bean.a.value);
         assertEquals("NameB=y", bean.b.value);
-    }
 
-    @Test
-    public void testSimpleWithClassAnnotations() throws Exception
-    {
-        ObjectMapper mapper = _mapperWithAnnotatedContextual();
-        ContextualClassBean bean = mapper.readValue("{\"a\":\"1\",\"b\":\"2\"}", ContextualClassBean.class);
-        assertEquals("Class=1", bean.a.value);
-        assertEquals("NameB=2", bean.b.value);
+        // and then with class annotations
+        ContextualClassBean classBean = mapper.readValue("{\"a\":\"1\",\"b\":\"2\"}", ContextualClassBean.class);
+        assertEquals("Class=1", classBean.a.value);
+        assertEquals("NameB=2", classBean.b.value);
         // and again
-        bean = mapper.readValue("{\"a\":\"123\",\"b\":\"345\"}", ContextualClassBean.class);
-        assertEquals("Class=123", bean.a.value);
-        assertEquals("NameB=345", bean.b.value);
+        classBean = mapper.readValue("{\"a\":\"123\",\"b\":\"345\"}", ContextualClassBean.class);
+        assertEquals("Class=123", classBean.a.value);
+        assertEquals("NameB=345", classBean.b.value);
     }
 
     @Test
     public void testAnnotatedCtor() throws Exception
     {
-        ObjectMapper mapper = _mapperWithAnnotatedContextual();
+        final ObjectMapper mapper = ANNOTATED_CTXT_MAPPER;
         ContextualCtorBean bean = mapper.readValue("{\"a\":\"foo\",\"b\":\"bar\"}", ContextualCtorBean.class);
         assertEquals("CtorA=foo", bean.a);
         assertEquals("CtorB=bar", bean.b);
@@ -247,48 +243,38 @@ public class ContextualDeserializationTest
         assertEquals("CtorB=0", bean.b);
     }
 
+    // Deserializer should get passed property context even if contained in
+    // an array, Collection or Map.
     @Test
-    public void testAnnotatedArray() throws Exception
+    public void testAnnotatedContainers() throws Exception
     {
-        ObjectMapper mapper = _mapperWithAnnotatedContextual();
-        ContextualArrayBean bean = mapper.readValue("{\"beans\":[\"x\"]}", ContextualArrayBean.class);
-        assertEquals(1, bean.beans.length);
-        assertEquals("array=x", bean.beans[0].value);
+        final ObjectMapper mapper = ANNOTATED_CTXT_MAPPER;
 
-        bean = mapper.readValue("{\"beans\":[\"a\",\"b\"]}", ContextualArrayBean.class);
-        assertEquals(2, bean.beans.length);
-        assertEquals("array=a", bean.beans[0].value);
-        assertEquals("array=b", bean.beans[1].value);
-    }
+        ContextualArrayBean arrayBean = mapper.readValue("{\"beans\":[\"x\"]}", ContextualArrayBean.class);
+        assertEquals(1, arrayBean.beans.length);
+        assertEquals("array=x", arrayBean.beans[0].value);
+        arrayBean = mapper.readValue("{\"beans\":[\"a\",\"b\"]}", ContextualArrayBean.class);
+        assertEquals(2, arrayBean.beans.length);
+        assertEquals("array=a", arrayBean.beans[0].value);
+        assertEquals("array=b", arrayBean.beans[1].value);
 
-    @Test
-    public void testAnnotatedList() throws Exception
-    {
-        ObjectMapper mapper = _mapperWithAnnotatedContextual();
-        ContextualListBean bean = mapper.readValue("{\"beans\":[\"x\"]}", ContextualListBean.class);
-        assertEquals(1, bean.beans.size());
-        assertEquals("list=x", bean.beans.get(0).value);
+        ContextualListBean listBean = mapper.readValue("{\"beans\":[\"x\"]}", ContextualListBean.class);
+        assertEquals(1, listBean.beans.size());
+        assertEquals("list=x", listBean.beans.get(0).value);
+        listBean = mapper.readValue("{\"beans\":[\"x\",\"y\",\"z\"]}", ContextualListBean.class);
+        assertEquals(3, listBean.beans.size());
+        assertEquals("list=x", listBean.beans.get(0).value);
+        assertEquals("list=y", listBean.beans.get(1).value);
+        assertEquals("list=z", listBean.beans.get(2).value);
 
-        bean = mapper.readValue("{\"beans\":[\"x\",\"y\",\"z\"]}", ContextualListBean.class);
-        assertEquals(3, bean.beans.size());
-        assertEquals("list=x", bean.beans.get(0).value);
-        assertEquals("list=y", bean.beans.get(1).value);
-        assertEquals("list=z", bean.beans.get(2).value);
-    }
-
-    @Test
-    public void testAnnotatedMap() throws Exception
-    {
-        ObjectMapper mapper = _mapperWithAnnotatedContextual();
-        ContextualMapBean bean = mapper.readValue("{\"beans\":{\"a\":\"b\"}}", ContextualMapBean.class);
-        assertEquals(1, bean.beans.size());
-        Map.Entry<String,StringValue> entry = bean.beans.entrySet().iterator().next();
+        ContextualMapBean mapBean = mapper.readValue("{\"beans\":{\"a\":\"b\"}}", ContextualMapBean.class);
+        assertEquals(1, mapBean.beans.size());
+        Map.Entry<String,StringValue> entry = mapBean.beans.entrySet().iterator().next();
         assertEquals("a", entry.getKey());
         assertEquals("map=b", entry.getValue().value);
-
-        bean = mapper.readValue("{\"beans\":{\"x\":\"y\",\"1\":\"2\"}}", ContextualMapBean.class);
-        assertEquals(2, bean.beans.size());
-        Iterator<Map.Entry<String,StringValue>> it = bean.beans.entrySet().iterator();
+        mapBean = mapper.readValue("{\"beans\":{\"x\":\"y\",\"1\":\"2\"}}", ContextualMapBean.class);
+        assertEquals(2, mapBean.beans.size());
+        Iterator<Map.Entry<String,StringValue>> it = mapBean.beans.entrySet().iterator();
         entry = it.next();
         assertEquals("x", entry.getKey());
         assertEquals("map=y", entry.getValue().value);
@@ -305,15 +291,5 @@ public class ContextualDeserializationTest
         assertNotNull(bean.stuff);
         assertEquals(1, bean.stuff.size());
         assertEquals("String", bean.stuff.get(Integer.valueOf(1)));
-    }
-
-    /*
-    /**********************************************************
-    /* Helper methods
-    /**********************************************************
-     */
-
-    private ObjectMapper _mapperWithAnnotatedContextual() {
-        return ANNOTATED_CTXT_MAPPER;
     }
 }

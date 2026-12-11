@@ -60,12 +60,21 @@ public class RaceCondition738Test extends DatabindTestUtil
     @Test
     public void testRepeatedly() throws Exception {
         final int COUNT = 3000;
-        for (int i = 0; i < COUNT; i++) {
-            runOnce(i, COUNT);
+        // Reuse threads across rounds: creating new ones for each round
+        // dominates time taken
+        ExecutorService executor = Executors.newFixedThreadPool(NUM_THREADS);
+        try {
+            for (int i = 0; i < COUNT; i++) {
+                runOnce(executor, i, COUNT);
+            }
+        } finally {
+            executor.shutdownNow();
         }
     }
 
-    void runOnce(int round, int max) throws Exception {
+    private final static int NUM_THREADS = 4;
+
+    void runOnce(ExecutorService executor, int round, int max) throws Exception {
         final ObjectMapper mapper = newJsonMapper();
         Callable<String> writeJson = new Callable<String>() {
             @Override
@@ -75,18 +84,13 @@ public class RaceCondition738Test extends DatabindTestUtil
             }
         };
 
-        int numThreads = 4;
-        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
         List<Future<String>> jsonFutures = new ArrayList<Future<String>>();
-        for (int i = 0; i < numThreads; i++) {
+        for (int i = 0; i < NUM_THREADS; i++) {
             jsonFutures.add(executor.submit(writeJson));
         }
 
-        executor.shutdown();
-        executor.awaitTermination(5, TimeUnit.SECONDS);
-
         for (Future<String> jsonFuture : jsonFutures) {
-            String json = jsonFuture.get();
+            String json = jsonFuture.get(5, TimeUnit.SECONDS);
             JsonNode tree = mapper.readTree(json);
             JsonNode wrapped = tree.get("hasSubTypes");
 

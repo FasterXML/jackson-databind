@@ -2,6 +2,7 @@ package tools.jackson.databind.deser;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,6 +17,7 @@ import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.deser.std.FunctionalScalarDeserializer;
 import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.type.LogicalType;
 
@@ -47,405 +49,136 @@ public class FunctionalScalarDeserializer4004Test
         public Bar bar;
     }
 
+    // Mapper with simple {@code Bar::of} deserializer
+    private final ObjectMapper MAPPER = _mapper(
+            new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
+
+    /*
+    /**********************************************************************
+    /* Test methods, construction
+    /**********************************************************************
+     */
+
     @Test
-    public void testClassWithFunction() throws Exception
+    public void testClassOrJavaTypeWithFunction() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
+        assertEquals("hello", MAPPER.readValue("\"hello\"", Bar.class).getValue());
 
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("\"hello\"", Bar.class);
-        assertEquals("hello", result.getValue());
+        JavaType barType = MAPPER.constructType(Bar.class);
+        ObjectMapper mapper = _mapper(new FunctionalScalarDeserializer<>(barType, Bar::of));
+        assertEquals("javatype", mapper.readValue("\"javatype\"", Bar.class).getValue());
     }
 
     @Test
-    public void testJavaTypeWithFunction() throws Exception
+    public void testClassOrJavaTypeWithBiFunction() throws Exception
     {
-        ObjectMapper baseMapper = jsonMapperBuilder().build();
-        JavaType barType = baseMapper.constructType(Bar.class);
+        ObjectMapper mapper = _mapper(new FunctionalScalarDeserializer<>(Bar.class,
+                (p, ctx) -> Bar.of("prefix:" + p.getValueAsString())));
+        assertEquals("prefix:test", mapper.readValue("\"test\"", Bar.class).getValue());
 
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(barType, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("\"javatype\"", Bar.class);
-        assertEquals("javatype", result.getValue());
+        JavaType barType = MAPPER.constructType(Bar.class);
+        mapper = _mapper(new FunctionalScalarDeserializer<>(barType,
+                (p, ctx) -> Bar.of("bi:" + p.getValueAsString())));
+        assertEquals("bi:test", mapper.readValue("\"test\"", Bar.class).getValue());
     }
 
-    @Test
-    public void testClassWithBiFunction() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class,
-                        (p, ctx) -> Bar.of("prefix:" + p.getValueAsString())));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("\"test\"", Bar.class);
-        assertEquals("prefix:test", result.getValue());
-    }
+    /*
+    /**********************************************************************
+    /* Test methods, input shapes
+    /**********************************************************************
+     */
 
     @Test
-    public void testJavaTypeWithBiFunction() throws Exception
+    public void testFromScalars() throws Exception
     {
-        ObjectMapper baseMapper = jsonMapperBuilder().build();
-        JavaType barType = baseMapper.constructType(Bar.class);
-
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(barType,
-                        (p, ctx) -> Bar.of("bi:" + p.getValueAsString())));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("\"test\"", Bar.class);
-        assertEquals("bi:test", result.getValue());
-    }
-
-    @Test
-    public void testFromIntegerNumber() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("123", Bar.class);
-        assertEquals("123", result.getValue());
-    }
-
-    @Test
-    public void testFromDecimalNumber() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("3.14159", Bar.class);
-        assertEquals("3.14159", result.getValue());
-    }
-
-    @Test
-    public void testFromNegativeNumber() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("-42", Bar.class);
-        assertEquals("-42", result.getValue());
-    }
-
-    @Test
-    public void testFromBooleanTrue() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("true", Bar.class);
-        assertEquals("true", result.getValue());
-    }
-
-    @Test
-    public void testFromBooleanFalse() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("false", Bar.class);
-        assertEquals("false", result.getValue());
-    }
-
-    @Test
-    public void testNullValue() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("null", Bar.class);
-        assertNull(result);
-    }
-
-    @Test
-    public void testEmptyStringDefault() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
+        // Numbers and Booleans are coerced into text
+        for (String json : new String[] { "123", "3.14159", "-42", "true", "false" }) {
+            assertEquals(json, MAPPER.readValue(json, Bar.class).getValue());
+        }
+        assertNull(MAPPER.readValue("null", Bar.class));
         // By default, empty string returns null for OtherScalar type
-        Bar result = mapper.readValue("\"\"", Bar.class);
-        assertNull(result);
+        assertNull(MAPPER.readValue("\"\"", Bar.class));
     }
 
     @Test
-    public void testEmptyStringCoercionFail() throws Exception
+    public void testEmptyStringCoercion() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
+        ObjectMapper mapper = _mapper(new FunctionalScalarDeserializer<>(Bar.class, Bar::of),
+                b -> b.withCoercionConfigDefaults(cfg -> cfg.setCoercion(
+                        CoercionInputShape.EmptyString, CoercionAction.Fail)));
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper.readValue("\"\"", Bar.class));
+        verifyException(e, "Cannot coerce empty String");
 
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .withCoercionConfigDefaults(cfg -> cfg.setCoercion(
-                        CoercionInputShape.EmptyString, CoercionAction.Fail))
-                .build();
-
-        try {
-            mapper.readValue("\"\"", Bar.class);
-            fail("Should throw exception for empty string with Fail action");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot coerce empty String");
+        // AsNull, AsEmpty (which typically returns null for types without defined
+        // empty value): both return `null`
+        for (CoercionAction act : new CoercionAction[] { CoercionAction.AsNull, CoercionAction.AsEmpty }) {
+            ObjectMapper m = _mapper(new FunctionalScalarDeserializer<>(Bar.class, Bar::of),
+                    b -> b.withCoercionConfig(LogicalType.OtherScalar, cfg -> cfg.setCoercion(
+                            CoercionInputShape.EmptyString, act)));
+            assertNull(m.readValue("\"\"", Bar.class));
         }
     }
 
     @Test
-    public void testEmptyStringCoercionAsNull() throws Exception
+    public void testAsPojoFieldAndInList() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .withCoercionConfig(LogicalType.OtherScalar, cfg -> cfg.setCoercion(
-                        CoercionInputShape.EmptyString, CoercionAction.AsNull))
-                .build();
-
-        Bar result = mapper.readValue("\"\"", Bar.class);
-        assertNull(result);
-    }
-
-    @Test
-    public void testEmptyStringCoercionAsEmpty() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .withCoercionConfig(LogicalType.OtherScalar, cfg -> cfg.setCoercion(
-                        CoercionInputShape.EmptyString, CoercionAction.AsEmpty))
-                .build();
-
-        // AsEmpty typically returns null for types without defined empty value
-        Bar result = mapper.readValue("\"\"", Bar.class);
-        assertNull(result);
-    }
-
-    @Test
-    public void testAsPojoField() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        BarWrapper result = mapper.readValue("{\"bar\":\"fieldValue\"}", BarWrapper.class);
+        BarWrapper result = MAPPER.readValue("{\"bar\":\"fieldValue\"}", BarWrapper.class);
         assertNotNull(result.bar);
         assertEquals("fieldValue", result.bar.getValue());
-    }
 
-    @Test
-    public void testInList() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        List<Bar> result = mapper.readValue("[\"a\", \"b\", \"c\"]",
-                new TypeReference<List<Bar>>() {});
-        assertEquals(3, result.size());
-        assertEquals("a", result.get(0).getValue());
-        assertEquals("b", result.get(1).getValue());
-        assertEquals("c", result.get(2).getValue());
-    }
-
-    @Test
-    public void testNullFieldInPojo() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        BarWrapper result = mapper.readValue("{\"bar\":null}", BarWrapper.class);
+        result = MAPPER.readValue("{\"bar\":null}", BarWrapper.class);
         assertNull(result.bar);
+
+        List<Bar> list = MAPPER.readValue("[\"a\", \"b\", \"c\"]",
+                new TypeReference<List<Bar>>() {});
+        assertEquals(3, list.size());
+        assertEquals("a", list.get(0).getValue());
+        assertEquals("b", list.get(1).getValue());
+        assertEquals("c", list.get(2).getValue());
     }
 
     @Test
-    public void testRejectsJsonArray() throws Exception
+    public void testRejectsJsonArrayAndObject() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("[\"hello\"]", Bar.class);
-            fail("Should not accept JSON array");
-        } catch (MismatchedInputException e) {
+        for (String json : new String[] { "[\"hello\"]", "{\"value\":\"hello\"}" }) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> MAPPER.readValue(json, Bar.class));
             verifyException(e, "Cannot deserialize");
         }
     }
 
-    @Test
-    public void testRejectsJsonObject() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, Bar::of));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("{\"value\":\"hello\"}", Bar.class);
-            fail("Should not accept JSON object");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize");
-        }
-    }
+    /*
+    /**********************************************************************
+    /* Test methods, arguments passed to functions
+    /**********************************************************************
+     */
 
     @Test
-    public void testFunctionThrowsIllegalArgumentException() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, s -> {
-                    throw new IllegalArgumentException("Invalid format: " + s);
-                }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("\"bad\"", Bar.class);
-            fail("Should throw exception");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "not a valid textual representation");
-            verifyException(e, "Invalid format");
-        }
-    }
-
-    @Test
-    public void testBiFunctionThrowsIllegalArgumentException() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
-                    throw new IllegalArgumentException("BiFunction error: " + p.getValueAsString());
-                }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("\"invalid\"", Bar.class);
-            fail("Should throw exception");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "not a valid textual representation");
-            verifyException(e, "BiFunction error");
-        }
-    }
-
-    @Test
-    public void testStringFunctionReceivesExtractedText() throws Exception
+    public void testStringFunctionReceivesText() throws Exception
     {
         final AtomicReference<String> receivedValue = new AtomicReference<>();
-
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, text -> {
+        ObjectMapper mapper = _mapper(new FunctionalScalarDeserializer<>(Bar.class, text -> {
                     receivedValue.set(text);
                     return Bar.of(text);
                 }));
 
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("\"expected-value\"", Bar.class);
-
+        // extracted text of String value
+        assertEquals("expected-value", mapper.readValue(q("expected-value"), Bar.class).getValue());
         assertEquals("expected-value", receivedValue.get());
-        assertEquals("expected-value", result.getValue());
+        // as well as coerced numeric text
+        assertEquals("12345", mapper.readValue("12345", Bar.class).getValue());
+        assertEquals("12345", receivedValue.get());
     }
 
     @Test
     public void testBiFunctionReceivesParserDirectly() throws Exception
     {
         final AtomicReference<String> parserState = new AtomicReference<>();
-
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
+        ObjectMapper mapper = _mapper(new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
                     parserState.set(p.currentToken().toString());
                     return Bar.of(p.getValueAsString());
                 }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
 
         Bar result = mapper.readValue("\"test-value\"", Bar.class);
 
@@ -453,160 +186,96 @@ public class FunctionalScalarDeserializer4004Test
         assertEquals("test-value", result.getValue());
     }
 
-    @Test
-    public void testStringFunctionReceivesCoercedNumericText() throws Exception
-    {
-        final AtomicReference<String> receivedValue = new AtomicReference<>();
-
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, text -> {
-                    receivedValue.set(text);
-                    return Bar.of(text);
-                }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        Bar result = mapper.readValue("12345", Bar.class);
-
-        assertEquals("12345", receivedValue.get());
-        assertEquals("12345", result.getValue());
-    }
+    /*
+    /**********************************************************************
+    /* Test methods, exceptions thrown by functions
+    /**********************************************************************
+     */
 
     @Test
-    public void testFunctionThrowsCustomException() throws Exception
+    public void testFunctionExceptionsWrapped() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, s -> {
+        _verifyWrappedFailure(new FunctionalScalarDeserializer<>(Bar.class, s -> {
+                    throw new IllegalArgumentException("Invalid format: " + s);
+                }), "\"bad\"", "Invalid format");
+        _verifyWrappedFailure(new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
+                    throw new IllegalArgumentException("BiFunction error: " + p.getValueAsString());
+                }), "\"invalid\"", "BiFunction error");
+        _verifyWrappedFailure(new FunctionalScalarDeserializer<>(Bar.class, s -> {
                     throw new RuntimeException("Custom error: " + s);
-                }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("\"bad\"", Bar.class);
-            fail("Should throw exception");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "not a valid textual representation");
-            verifyException(e, "Custom error");
-        }
-    }
-
-    @Test
-    public void testBiFunctionThrowsCustomException() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
+                }), "\"bad\"", "Custom error");
+        _verifyWrappedFailure(new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
                     throw new RuntimeException("BiFunction custom error: " + p.getValueAsString());
-                }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("\"invalid\"", Bar.class);
-            fail("Should throw exception");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "not a valid textual representation");
-            verifyException(e, "BiFunction custom error");
-        }
+                }), "\"invalid\"", "BiFunction custom error");
     }
 
     @Test
-    public void testFunctionThrowsJacksonExceptionPropagatedAsIs() throws Exception
+    public void testJacksonExceptionPropagatedAsIs() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, s -> {
+        ObjectMapper mapper = _mapper(new FunctionalScalarDeserializer<>(Bar.class, s -> {
                     throw DatabindException.from((JsonParser) null, "User JacksonException");
                 }));
+        DatabindException e = assertThrows(DatabindException.class,
+                () -> mapper.readValue("\"test\"", Bar.class));
+        assertEquals("User JacksonException", e.getOriginalMessage());
 
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("\"test\"", Bar.class);
-            fail("Should throw exception");
-        } catch (DatabindException e) {
-            assertEquals("User JacksonException", e.getOriginalMessage());
-        }
-    }
-
-    @Test
-    public void testBiFunctionThrowsJacksonExceptionPropagatedAsIs() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
+        ObjectMapper mapper2 = _mapper(new FunctionalScalarDeserializer<>(Bar.class, (p, ctx) -> {
                     throw DatabindException.from(p, "User BiFunction JacksonException");
                 }));
-
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-
-        try {
-            mapper.readValue("\"test\"", Bar.class);
-            fail("Should throw exception");
-        } catch (DatabindException e) {
-            assertEquals("User BiFunction JacksonException", e.getOriginalMessage());
-        }
+        e = assertThrows(DatabindException.class,
+                () -> mapper2.readValue("\"test\"", Bar.class));
+        assertEquals("User BiFunction JacksonException", e.getOriginalMessage());
     }
 
     @Test
-    public void testWrapExceptionsEnabled() throws Exception
+    public void testWrapExceptionsEnabledOrDisabled() throws Exception
     {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, s -> {
+        final FunctionalScalarDeserializer<Bar> deser = new FunctionalScalarDeserializer<>(Bar.class, s -> {
                     throw new RuntimeException("User error");
-                }));
+                });
 
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .enable(DeserializationFeature.WRAP_EXCEPTIONS)
-                .build();
+        // Enabled: should wrap as MismatchedInputException
+        ObjectMapper mapper = _mapper(deser,
+                b -> b.enable(DeserializationFeature.WRAP_EXCEPTIONS));
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper.readValue("\"test\"", Bar.class));
+        verifyException(e, "not a valid textual representation");
+        verifyException(e, "User error");
 
-        try {
-            mapper.readValue("\"test\"", Bar.class);
-            fail("Should throw exception");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "not a valid textual representation");
-            verifyException(e, "User error");
-        } catch (Exception e) {
-            fail("Should wrap as MismatchedInputException, got: " + e.getClass().getName());
-        }
+        // Disabled: should not wrap exception
+        ObjectMapper mapper2 = _mapper(deser,
+                b -> b.disable(DeserializationFeature.WRAP_EXCEPTIONS));
+        RuntimeException e2 = assertThrows(RuntimeException.class,
+                () -> mapper2.readValue("\"test\"", Bar.class));
+        assertFalse(e2 instanceof MismatchedInputException,
+                "Should not wrap exception when WRAP_EXCEPTIONS is disabled");
+        verifyException(e2, "User error");
     }
 
-    @Test
-    public void testWrapExceptionsDisabled() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test");
-        module.addDeserializer(Bar.class,
-                new FunctionalScalarDeserializer<>(Bar.class, s -> {
-                    throw new RuntimeException("User error");
-                }));
+    /*
+    /**********************************************************************
+    /* Helper methods
+    /**********************************************************************
+     */
 
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .disable(DeserializationFeature.WRAP_EXCEPTIONS)
+    private ObjectMapper _mapper(FunctionalScalarDeserializer<Bar> deser) {
+        return _mapper(deser, b -> b);
+    }
+
+    private ObjectMapper _mapper(FunctionalScalarDeserializer<Bar> deser,
+            UnaryOperator<JsonMapper.Builder> config) {
+        return config.apply(jsonMapperBuilder()
+                .addModule(new SimpleModule("test").addDeserializer(Bar.class, deser)))
                 .build();
+    }
 
-        try {
-            mapper.readValue("\"test\"", Bar.class);
-            fail("Should throw exception");
-        } catch (MismatchedInputException e) {
-            fail("Should not wrap exception when WRAP_EXCEPTIONS is disabled");
-        } catch (RuntimeException e) {
-            verifyException(e, "User error");
-        }
+    private void _verifyWrappedFailure(FunctionalScalarDeserializer<Bar> deser,
+            String json, String expMsg)
+    {
+        ObjectMapper mapper = _mapper(deser);
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper.readValue(json, Bar.class));
+        verifyException(e, "not a valid textual representation");
+        verifyException(e, expMsg);
     }
 }

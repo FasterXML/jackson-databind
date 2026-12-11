@@ -18,16 +18,52 @@ jobs:
         java_version: ['8', '17', '21']
     env:
       JAVA_OPTS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+    # Fail a stuck build instead of holding a runner for the 6-hour default
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: 2.x
+    # Same cache setup as main.yml. Removing cached Jackson snapshots
+    # matters most here: this build exists to test the jackson-core snapshot just
+    # pushed, so it must not fall back to a stale cached one.
+    - name: Cache key month
+      id: month
+      shell: bash
+      run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+    # Replaces setup-java's `cache: maven`, which restores only on an exact pom-hash
+    # match: so every version bump, and every branch without an entry of its own,
+    # started from an empty repository. `restore-keys` falls back to the newest entry
+    # (other branches may read the default branch's). The month in the key starts a
+    # fresh entry monthly, so artifacts no longer used do not pile up.
+    - name: Cache Maven repository
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        restore-keys: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-
+    # Maven itself, as downloaded by the wrapper: also cached on its own, under a key
+    # without the month, so the monthly fresh start above does not fetch it again
+    - name: Cache Maven distribution
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper
+        key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+    # Jackson snapshots (jackson-core, -annotations, parent poms) change with nearly
+    # every upstream push, so caching them saves little; and if snapshot metadata
+    # cannot be fetched (e.g. Central 503), Maven silently falls back to the cached,
+    # possibly weeks-old jar: a build meant to test the latest jackson-core would
+    # pass against an old one. Without them, such an outage fails resolution instead.
+    - name: Remove cached Jackson snapshots
+      shell: bash
+      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
     - name: Set up JDK
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java_version }}
-        cache: 'maven'
     - name: Build and test
       run: ./mvnw -B -ff -ntp verify
 

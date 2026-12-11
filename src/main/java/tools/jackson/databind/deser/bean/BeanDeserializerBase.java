@@ -709,7 +709,7 @@ public abstract class BeanDeserializerBase
         if (unwrapped != null) { // we consider this non-standard, to offline handling
             _nonStandardCreation = true;
             // [databind#650]: Initialize unwrapped property names for hasUnwrappedProperty()
-            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames();
+            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt);
         } else {
             _unwrappedPropertyHandler = null;
         }
@@ -1349,6 +1349,26 @@ ClassUtil.getTypeDescription(ct));
     @Override
     public boolean hasAnySetter() {
         return _anySetter != null;
+    }
+
+    @Override // @since 3.4
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
+        // Same names as with `collectAllPropertyNamesTo()`, but only ones that are
+        // matched case-insensitively
+        if (_beanProperties.isCaseInsensitive()) {
+            final Locale locale = _beanProperties.getLocale();
+            Set<String> ownNames = new HashSet<>();
+            for (SettableBeanProperty prop : _beanProperties) {
+                ownNames.add(prop.getName());
+            }
+            _beanProperties.collectAliasNames(ownNames);
+            for (String name : ownNames) {
+                names.add(name.toLowerCase(locale));
+            }
+        }
+        if (_unwrappedPropertyHandler != null) {
+            _unwrappedPropertyHandler.collectCaseInsensitivePropertyNamesTo(names);
+        }
     }
 
     /**
@@ -2023,6 +2043,9 @@ ClassUtil.getTypeDescription(ct));
         if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
             handleIgnoredProperty(p, ctxt, beanOrBuilder, propName);
         } else if (_anySetter != null) {
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                return;
+            }
             try {
                // should we consider return type of any setter?
                 _anySetter.deserializeAndSet(p, ctxt, beanOrBuilder, propName);
@@ -2033,6 +2056,53 @@ ClassUtil.getTypeDescription(ct));
             // Unknown: let's call handler method
             handleUnknownProperty(p, ctxt, beanOrBuilder, propName);
         }
+    }
+
+    /**
+     * Helper method called before passing a property value to "any setter":
+     * if the any-setter is not visible in the active view (if any), value is
+     * skipped (or, if {@link DeserializationFeature#FAIL_ON_UNEXPECTED_VIEW_PROPERTIES}
+     * is enabled, an exception is thrown), same as with regular properties.
+     *
+     * @return {@code true} if value was skipped; {@code false} if it is to be
+     *    passed to any-setter
+     *
+     * @since 3.4
+     */
+    protected boolean _skipIfAnySetterNotInView(JsonParser p, DeserializationContext ctxt,
+            String propName)
+        throws JacksonException
+    {
+        if (_needViewProcesing) {
+            final Class<?> activeView = ctxt.getActiveView();
+            if ((activeView != null) && !_anySetter.visibleInView(activeView)) {
+                handlePropertyNotInView(p, ctxt, propName, activeView);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Method called when a property value is encountered for a property
+     * (or "any setter") not visible in the active view: value is skipped,
+     * unless {@link DeserializationFeature#FAIL_ON_UNEXPECTED_VIEW_PROPERTIES}
+     * is enabled, in which case an exception is thrown.
+     *
+     * @since 3.4
+     */
+    protected void handlePropertyNotInView(JsonParser p, DeserializationContext ctxt,
+            String propName, Class<?> activeView)
+        throws JacksonException
+    {
+        // [databind#437]: fields in other views to be considered as unknown properties
+        if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)) {
+            ctxt.reportInputMismatch(handledType(),
+                    String.format("Input mismatch while deserializing %s. Property '%s' is not part of current active view '%s'" +
+                            " (disable 'DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES' to allow)",
+                            ClassUtil.nameOf(handledType()), propName, activeView.getName()));
+        }
+        p.skipChildren();
     }
 
     /**
@@ -2178,14 +2248,7 @@ ClassUtil.getTypeDescription(ct));
             SettableBeanProperty property, Class<?> activeView)
         throws JacksonException
     {
-        if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)) {
-            ctxt.reportInputMismatch(handledType(),
-                    "Input mismatch while deserializing %s. Property '%s' is not part of current active view '%s'" +
-                            " (disable 'DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES' to allow)",
-                    ClassUtil.nameOf(handledType()), property.getName(), activeView.getName());
-        }
-
-        p.skipChildren();
+        handlePropertyNotInView(p, ctxt, property.getName(), activeView);
     }
 
     /**

@@ -202,7 +202,7 @@ public class NullHandlingDeserTest
         assertEquals("funny", result.getAny().get(fieldName));
     }
 
-    // [databind#6169]
+    // [databind#6169]: both direct and buffered (creator) any-setter
     @Test
     public void testAnySetterWithDefaultNullSkip6169() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
@@ -214,21 +214,13 @@ public class NullHandlingDeserTest
 
         assertEquals(1, result.callCount);
         assertEquals(Collections.singletonMap("b", Integer.valueOf(1)), result.any);
-    }
 
-    // [databind#6169]
-    @Test
-    public void testBufferedAnySetterWithDefaultNullSkip6169() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultNullHandling(v -> v.withValueNulls(Nulls.SKIP))
-                .build();
-
-        CreatorWithCountingAnySetter result = mapper.readValue(a2q("{'a':null,'id':7,'b':1}"),
+        CreatorWithCountingAnySetter result2 = mapper.readValue(a2q("{'a':null,'id':7,'b':1}"),
                 CreatorWithCountingAnySetter.class);
 
-        assertEquals(7, result.id);
-        assertEquals(1, result.callCount);
-        assertEquals(Collections.singletonMap("b", Integer.valueOf(1)), result.any);
+        assertEquals(7, result2.id);
+        assertEquals(1, result2.callCount);
+        assertEquals(Collections.singletonMap("b", Integer.valueOf(1)), result2.any);
     }
 
     // [databind#6169]: failure should report JSON key, not any-setter method/field name
@@ -399,74 +391,35 @@ public class NullHandlingDeserTest
 
     // Test for [databind#3227]
     @Test
-    public void testContentsNullFailForMaps() throws Exception
+    public void testContentsNullFail() throws Exception
     {
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("{ \"field\": null, \"property\": 1 }", Map.class);
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
+        // Maps
+        _verifyContentNullFail("{ \"field\": null, \"property\": 1 }", Map.class);
+        _verifyContentNullFail("{ \"A\": 1, \"B\": null }",
+                new TypeReference<EnumMap<EnumMapTestEnum, Integer>>() {});
 
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("{ \"A\": 1, \"B\": null }", new TypeReference<EnumMap<EnumMapTestEnum, Integer>>() {});
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
+        // Collections
+        _verifyContentNullFail("[null, {\"field\": 1}]", new TypeReference<List<Object>>() {});
+        _verifyContentNullFail("[{\"field\": 1}, null]", new TypeReference<Set<Object>>() {});
+        _verifyContentNullFail("[\"foo\", null]", new TypeReference<List<String>>() {});
+        _verifyContentNullFail("[\"foo\", null]", new TypeReference<Set<String>>() {});
+
+        // Arrays
+        _verifyContentNullFail("[null, {\"field\": 1}]", Object[].class);
+        _verifyContentNullFail("[null, \"foo\"]", String[].class);
     }
 
-    // Test for [databind#3227]
-    @Test
-    public void testContentsNullFailForCollections() throws Exception
+    private void _verifyContentNullFail(String json, Class<?> type)
     {
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("[null, {\"field\": 1}]",
-                    new TypeReference<List<Object>>() {});
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
-
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("[{\"field\": 1}, null]",
-                    new TypeReference<Set<Object>>() {});
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
-
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("[\"foo\", null]", new TypeReference<List<String>>() {});
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
-
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("[\"foo\", null]", new TypeReference<Set<String>>() {});
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
+        InvalidNullException e = assertThrows(InvalidNullException.class,
+                () -> CONTENT_NULL_FAIL_MAPPER.readValue(json, type));
+        verifyException(e, "Invalid `null` value encountered");
     }
 
-    // Test for [databind#3227]
-    @Test
-    public void testContentsNullFailForArrays() throws Exception
+    private void _verifyContentNullFail(String json, TypeReference<?> type)
     {
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("[null, {\"field\": 1}]", Object[].class);
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
-
-        try {
-            CONTENT_NULL_FAIL_MAPPER.readValue("[null, \"foo\"]", String[].class);
-            fail("InvalidNullException expected");
-        } catch (InvalidNullException e) {
-            verifyException(e, "Invalid `null` value encountered");
-        }
+        InvalidNullException e = assertThrows(InvalidNullException.class,
+                () -> CONTENT_NULL_FAIL_MAPPER.readValue(json, type));
+        verifyException(e, "Invalid `null` value encountered");
     }
 }

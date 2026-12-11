@@ -43,7 +43,19 @@
       -->
     <argLine>--add-opens=java.base/java.lang=tools.jackson.databind
              --add-opens=java.base/java.util=tools.jackson.databind
+             ${surefire.jvmFlags}
     </argLine>
+
+    <!-- 08-Dec-2026, tatu: Settings to reduce test run time:
+           * C1-only JIT: C2 compilation is mostly wasted effort for short-lived
+             test JVMs (cuts CPU use by ~2/3); and Parallel GC is cheaper than G1
+           * Multiple JVMs to run test classes in parallel (each JVM still runs
+             one test class at a time)
+         Use `-Dsurefire.jvmFlags=` and/or `-Dsurefire.forkCount=1` to revert to
+         JVM defaults / single JVM.
+      -->
+    <surefire.jvmFlags>-XX:TieredStopAtLevel=1 -XX:+UseParallelGC</surefire.jvmFlags>
+    <surefire.forkCount>0.5C</surefire.forkCount>
 
     <version.bytebuddy>1.18.15</version.bytebuddy>
     <version.mockito>5.24.0</version.mockito>
@@ -214,6 +226,14 @@
         <artifactId>jacoco-maven-plugin</artifactId>
       </plugin>
 
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <forkCount>${surefire.forkCount}</forkCount>
+        </configuration>
+      </plugin>
+
       <!-- Important: enable enforcer plug-in: -->
       <plugin>
         <artifactId>maven-enforcer-plugin</artifactId>
@@ -303,6 +323,7 @@
              --add-opens=java.base/java.util=tools.jackson.databind
              --add-opens=tools.jackson.databind/tools.jackson.databind.jdk21=org.junit.platform.commons
              -javaagent:${settings.localRepository}/net/bytebuddy/byte-buddy-agent/${version.bytebuddy}/byte-buddy-agent-${version.bytebuddy}.jar
+             ${surefire.jvmFlags}
         </argLine>
       </properties>
       <build>

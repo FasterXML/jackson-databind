@@ -193,7 +193,7 @@ public class JavaLangObjectDeserializationTest
     }
 
     @Test
-    public void testUntypedMap() throws Exception
+    public void vanillaUntyped() throws Exception
     {
         // to get "untyped" default map-to-map, pass Object.class
         String JSON = "{ \"foo\" : \"bar\", \"crazy\" : true, \"null\" : null }";
@@ -201,48 +201,68 @@ public class JavaLangObjectDeserializationTest
         // Not a guaranteed cast theoretically, but will work:
         @SuppressWarnings("unchecked")
         Map<Object,Object> result = (Map<Object,Object>)MAPPER.readValue(JSON, Object.class);
-        assertNotNull(result);
-        assertInstanceOf(Map.class, result);
-
         assertEquals(3, result.size());
-
         assertEquals("bar", result.get("foo"));
         assertEquals(Boolean.TRUE, result.get("crazy"));
         assertNull(result.get("null"));
-
         // Plus, non existing:
         assertNull(result.get("bar"));
         assertNull(result.get(3));
-    }
 
-    @Test
-    public void testSimpleVanillaScalars() throws Exception
-    {
+        // Scalars
         assertEquals("foo", OBJECT_READER.readValue(q("foo")));
         assertEquals("foo", OBJECT_READER.withValueToUpdate("xxx").readValue(q("foo")));
-
         assertEquals(Boolean.FALSE, OBJECT_READER.readValue("false"));
         assertEquals(Boolean.TRUE, OBJECT_READER.readValue(" true "));
-
         assertEquals(Integer.valueOf(13), OBJECT_READER.readValue("13 "));
         assertEquals(Double.valueOf(0.5), OBJECT_READER.readValue("0.5 "));
-    }
+        assertEquals(Double.valueOf(2.718281828), OBJECT_READER.readValue("2.718281828"));
+        assertNull(OBJECT_READER.readValue("null"));
 
-    @Test
-    public void testSimpleVanillaStructured() throws Exception
-    {
-        List<?> list = (List<?>) OBJECT_READER.readValue("[ 1, 2, 3]");
-        assertEquals(Integer.valueOf(1), list.get(0));
-    }
-
-    @Test
-    public void testNestedUntyped() throws Exception
-    {
-        // 05-Apr-2014, tatu: Odd failures if using shared mapper; so work around:
-        Object root = OBJECT_READER.readValue(a2q("{'a':3,'b':[1,2], 'c':[3]}"));
-        assertInstanceOf(Map.class, root);
+        // Structured, nested
+        assertEquals(List.of(1, 2, 3), OBJECT_READER.readValue("[ 1, 2, 3]"));
         assertEquals(Map.of("a", 3, "b", List.of(1, 2), "c", List.of(3)),
-                root);
+                OBJECT_READER.readValue(a2q("{'a':3,'b':[1,2], 'c':[3]}")));
+        assertEquals(List.of(), OBJECT_READER.readValue("[]"));
+        assertEquals(Map.of(), OBJECT_READER.readValue("{}"));
+        assertEquals(List.of(42), OBJECT_READER.readValue("[42]"));
+        assertEquals(Map.of("key", true), OBJECT_READER.readValue("{\"key\": true}"));
+        assertEquals(Map.of("level1", Map.of("level2", Map.of("level3", Map.of("level4",
+                Map.of("value", "deep"))))),
+                OBJECT_READER.readValue(
+                        "{\"level1\":{\"level2\":{\"level3\":{\"level4\":{\"value\":\"deep\"}}}}}"));
+        assertEquals(Map.of("numbers", List.of(1, 2, 3), "nested", Map.of("flag", true), "text", "hello"),
+                OBJECT_READER.readValue(
+                        "{\"numbers\":[1,2,3],\"nested\":{\"flag\":true},\"text\":\"hello\"}"));
+
+        // Nulls within Arrays, Objects
+        assertEquals(Arrays.asList(null, 1, null), OBJECT_READER.readValue("[null, 1, null]"));
+        Map<String, Object> expMap = new HashMap<>();
+        expMap.put("a", null);
+        expMap.put("b", 2);
+        assertEquals(expMap, OBJECT_READER.readValue("{\"a\":null,\"b\":2}"));
+
+        // Mixed types
+        assertEquals(Arrays.asList(1, "text", true, null, 3.14, Map.of("nested", "object"), List.of(1, 2, 3)),
+                OBJECT_READER.readValue("[1, \"text\", true, null, 3.14, {\"nested\":\"object\"}, [1,2,3]]"));
+
+        // Larger Arrays, Objects (more than 2 elements to trigger ObjectBuffer usage)
+        StringBuilder arr = new StringBuilder("[");
+        StringBuilder obj = new StringBuilder("{");
+        List<Object> expList = new ArrayList<>();
+        expMap = new LinkedHashMap<>();
+        for (int i = 0; i < 100; i++) {
+            if (i > 0) {
+                arr.append(",");
+                obj.append(",");
+            }
+            arr.append(i);
+            obj.append("\"key").append(i).append("\":").append(i);
+            expList.add(i);
+            expMap.put("key"+i, i);
+        }
+        assertEquals(expList, OBJECT_READER.readValue(arr.append("]").toString()));
+        assertEquals(expMap, OBJECT_READER.readValue(obj.append("}").toString()));
     }
 
     @Test
@@ -639,166 +659,21 @@ public class JavaLangObjectDeserializationTest
      */
 
     @Test
-    public void testEmptyArrayAndObject() throws Exception
+    public void vanillaNumberVariants() throws Exception
     {
-        assertEquals(List.of(), MAPPER.readValue("[]", Object.class));
-        assertEquals(Map.of(), MAPPER.readValue("{}", Object.class));
-    }
+        // BigDecimal, BigInteger
+        ObjectReader r = OBJECT_READER.with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS,
+                DeserializationFeature.USE_BIG_INTEGER_FOR_INTS);
+        assertEquals(new BigDecimal("3.14159"), r.readValue("3.14159"));
+        assertEquals(new BigInteger("12345678901234567890"), r.readValue("12345678901234567890"));
 
-    @Test
-    public void testSingleElementArrayAndObject() throws Exception
-    {
-        assertEquals(List.of(42), MAPPER.readValue("[42]", Object.class));
-        assertEquals(Map.of("key", true),
-                MAPPER.readValue("{\"key\": true}", Object.class));
-    }
-
-    @Test
-    public void testFloatDeserializationWithBigDecimal() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                .build();
-
-        Object result = mapper.readValue("3.14159", Object.class);
-        assertNotNull(result);
-        assertInstanceOf(BigDecimal.class, result);
-        assertEquals(new BigDecimal("3.14159"), result);
-    }
-
-    @Test
-    public void testFloatTypesFloat32AndFloat64() throws Exception
-    {
-        Object result = MAPPER.readValue("1.5", Object.class);
-        assertInstanceOf(Double.class, result);
-        result = MAPPER.readValue("2.718281828", Object.class);
-        assertInstanceOf(Double.class, result);
-    }
-
-    @Test
-    public void testNaNHandling() throws Exception
-    {
         // NaN values should be handled specially
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)
                 .build();
-
         Object result = mapper.readValue("NaN", Object.class);
         assertInstanceOf(Double.class, result);
         assertTrue(((Double) result).isNaN());
     }
 
-    @Test
-    public void testNullInDifferentContexts() throws Exception
-    {
-        // Null as root value
-        Object result = MAPPER.readValue("null", Object.class);
-        assertNull(result);
-
-        // Null in array
-        List<?> list = (List<?>) MAPPER.readValue("[null, 1, null]", Object.class);
-        assertEquals(3, list.size());
-        assertNull(list.get(0));
-        assertEquals(Integer.valueOf(1), list.get(1));
-        assertNull(list.get(2));
-
-        // Null in object
-        Map<?,?> map = (Map<?,?>) MAPPER.readValue("{\"a\":null,\"b\":2}", Object.class);
-        assertEquals(2, map.size());
-        assertTrue(map.containsKey("a"));
-        assertNull(map.get("a"));
-        assertEquals(Integer.valueOf(2), map.get("b"));
-    }
-
-    @Test
-    public void testBigIntegerCoercion() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .enable(DeserializationFeature.USE_BIG_INTEGER_FOR_INTS)
-                .build();
-
-        Object result = mapper.readValue("12345678901234567890", Object.class);
-        assertNotNull(result);
-        assertInstanceOf(BigInteger.class, result);
-        assertEquals(new BigInteger("12345678901234567890"), result);
-    }
-
-    @Test
-    public void testLargeArray() throws Exception
-    {
-        // Test array with more than 2 elements to trigger ObjectBuffer usage
-        StringBuilder json = new StringBuilder("[");
-        for (int i = 0; i < 100; i++) {
-            if (i > 0) json.append(",");
-            json.append(i);
-        }
-        json.append("]");
-
-        List<?> result = (List<?>) MAPPER.readValue(json.toString(), Object.class);
-        assertEquals(100, result.size());
-        assertEquals(Integer.valueOf(0), result.get(0));
-        assertEquals(Integer.valueOf(99), result.get(99));
-    }
-
-    @Test
-    public void testLargeObject() throws Exception
-    {
-        // Test object with more than 2 properties
-        StringBuilder json = new StringBuilder("{");
-        for (int i = 0; i < 50; i++) {
-            if (i > 0) json.append(",");
-            json.append("\"key").append(i).append("\":").append(i);
-        }
-        json.append("}");
-
-        Map<?,?> result = (Map<?,?>) MAPPER.readValue(json.toString(), Object.class);
-        assertEquals(50, result.size());
-        assertEquals(Integer.valueOf(0), result.get("key0"));
-        assertEquals(Integer.valueOf(49), result.get("key49"));
-    }
-
-    @Test
-    public void testMixedTypesInArray() throws Exception
-    {
-        String json = "[1, \"text\", true, null, 3.14, {\"nested\":\"object\"}, [1,2,3]]";
-        List<?> result = (List<?>) MAPPER.readValue(json, Object.class);
-
-        assertEquals(7, result.size());
-        assertEquals(Integer.valueOf(1), result.get(0));
-        assertEquals("text", result.get(1));
-        assertEquals(Boolean.TRUE, result.get(2));
-        assertNull(result.get(3));
-        assertEquals(Double.valueOf(3.14), result.get(4));
-        assertInstanceOf(Map.class, result.get(5));
-        assertInstanceOf(List.class, result.get(6));
-    }
-
-    @Test
-    public void testDeeplyNestedStructures() throws Exception
-    {
-        String json = "{\"level1\":{\"level2\":{\"level3\":{\"level4\":{\"value\":\"deep\"}}}}}";
-        Map<?,?> result = (Map<?,?>) MAPPER.readValue(json, Object.class);
-
-        Map<?,?> level1 = (Map<?,?>) result.get("level1");
-        Map<?,?> level2 = (Map<?,?>) level1.get("level2");
-        Map<?,?> level3 = (Map<?,?>) level2.get("level3");
-        Map<?,?> level4 = (Map<?,?>) level3.get("level4");
-        assertEquals("deep", level4.get("value"));
-    }
-
-    @Test
-    public void testObjectWithArraysAndObjects() throws Exception
-    {
-        String json = "{\"numbers\":[1,2,3],\"nested\":{\"flag\":true},\"text\":\"hello\"}";
-        Map<?,?> result = (Map<?,?>) MAPPER.readValue(json, Object.class);
-
-        assertEquals(3, result.size());
-        List<?> numbers = (List<?>) result.get("numbers");
-        assertEquals(3, numbers.size());
-
-        Map<?,?> nested = (Map<?,?>) result.get("nested");
-        assertEquals(Boolean.TRUE, nested.get("flag"));
-
-        assertEquals("hello", result.get("text"));
-    }
 }

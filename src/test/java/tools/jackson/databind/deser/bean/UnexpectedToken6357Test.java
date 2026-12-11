@@ -106,63 +106,37 @@ class UnexpectedToken6357Test extends DatabindTestUtil
             .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
+    // {"name":"Alice", 123, ...} with creator/builder-based loops
     @Test
-    void rejectsWithPropertyBasedCreator() throws Exception {
-        _assertRejected(MAPPER.readerFor(Sample.class), _numberAfterName());
+    void rejectsAfterProperty() throws Exception {
+        for (ObjectReader r : new ObjectReader[] {
+                MAPPER.readerFor(Sample.class), // property-based creator
+                MAPPER.readerFor(UnwrappedSample.class), // unwrapped property-based creator
+                MAPPER.readerFor(BuiltSample.class), // property-based builder
+                MAPPER.readerFor(UnwrappedBuiltSample.class), // unwrapped property-based builder
+                MAPPER.readerFor(ExternalSample.class), // external type id creator
+                MAPPER.readerForUpdating(new Sample("Bob", 1)), // record update
+        }) {
+            _assertRejected(r, _numberAfterName());
+        }
     }
 
+    // {123, ...}
     @Test
-    void rejectsWithUnwrappedPropertyBasedCreator() throws Exception {
-        _assertRejected(MAPPER.readerFor(UnwrappedSample.class), _numberAfterName());
-    }
-
-    @Test
-    void rejectsWithPropertyBasedBuilder() throws Exception {
-        _assertRejected(MAPPER.readerFor(BuiltSample.class), _numberAfterName());
-    }
-
-    @Test
-    void rejectsWithUnwrappedPropertyBasedBuilder() throws Exception {
-        _assertRejected(MAPPER.readerFor(UnwrappedBuiltSample.class), _numberAfterName());
-    }
-
-    @Test
-    void rejectsWithExternalTypeIdCreator() throws Exception {
-        _assertRejected(MAPPER.readerFor(ExternalSample.class), _numberAfterName());
-    }
-
-    @Test
-    void rejectsRecordUpdate() throws Exception {
-        _assertRejected(MAPPER.readerForUpdating(new Sample("Bob", 1)), _numberAfterName());
-    }
-
-    @Test
-    void rejectsAsFirstTokenWithDefaultCreator() throws Exception {
-        _assertRejected(MAPPER.readerFor(MutableSample.class), _numberFirst());
-    }
-
-    // Enabling view inclusion is what allows use of vanilla processing
-    @Test
-    void rejectsAsFirstTokenWithVanilla() throws Exception {
+    void rejectsAsFirstToken() throws Exception {
+        // Enabling view inclusion is what allows use of vanilla processing
         ObjectMapper vanillaMapper = MAPPER.rebuild()
                 .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
                 .build();
-        _assertRejected(vanillaMapper.readerFor(MutableSample.class), _numberFirst());
-    }
-
-    @Test
-    void rejectsAsFirstTokenWithBuilder() throws Exception {
-        _assertRejected(MAPPER.readerFor(DefaultBuiltSample.class), _numberFirst());
-    }
-
-    @Test
-    void rejectsAsFirstTokenWithRecordUpdate() throws Exception {
-        _assertRejected(MAPPER.readerForUpdating(new Sample("Bob", 1)), _numberFirst());
-    }
-
-    @Test
-    void rejectsAsFirstTokenWithPojoUpdate() throws Exception {
-        _assertRejected(MAPPER.readerForUpdating(new MutableSample()), _numberFirst());
+        for (ObjectReader r : new ObjectReader[] {
+                MAPPER.readerFor(MutableSample.class), // default creator
+                vanillaMapper.readerFor(MutableSample.class), // vanilla
+                MAPPER.readerFor(DefaultBuiltSample.class), // builder
+                MAPPER.readerForUpdating(new Sample("Bob", 1)), // record update
+                MAPPER.readerForUpdating(new MutableSample()), // POJO update
+        }) {
+            _assertRejected(r, _numberFirst());
+        }
     }
 
     // Not a problem with token inside Object, so has its own message

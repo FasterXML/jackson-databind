@@ -25,15 +25,24 @@ Project: jackson-databind
 #6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
   fail with `StackOverflowError` for very deep pointers
  (fix by @pjfanning)
+#6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed:
+  silently drops other properties (or ignores value) instead of failing
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
+#6545: Add `PolymorphicTypeValidator.isKnownSafeType()`,
+  `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
+  `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
+ (fix by @cowtowncoder, w/ Claude code)
 
 2.23.1 (not yet released)
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
+  [CVE-2026-142548]
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
-  [GHSA-wvjw-39xc-4jxc]
+  [CVE-2026-142546]
  (fix by @cowtowncoder, w/ Claude code)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)
   [GHSA-268j-6pjg-73vh]
@@ -182,7 +191,7 @@ Project: jackson-databind
 2.21.10 (not yet released)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
-  [GHSA-wvjw-39xc-4jxc]
+  [CVE-2026-142546]
  (fix by @cowtowncoder, w/ Claude code)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)
   [GHSA-268j-6pjg-73vh]
@@ -200,6 +209,7 @@ Project: jackson-databind
   `FilteredRowSetImpl`, `JoinRowSetImpl`)
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
+  [CVE-2026-142548]
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 
@@ -580,6 +590,7 @@ No changes since 2.19.2
  (fix by @cowtowncoder)
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
+  [CVE-2026-142548]
  (reported by @abdessattar23)
  (fix by @cowtowncoder, w/ Claude code)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)

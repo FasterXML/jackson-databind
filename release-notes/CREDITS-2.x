@@ -1959,8 +1959,7 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to
    legacy `ObjectMapper.enableDefaultTyping()`
   (2.18.13)
- * Contributed fix for #6563: Polymorphic deduction (`@JsonTypeInfo(use = Id.DEDUCTION)`)
-   accepts class names of unregistered types from input
+ * Contributed fix for #6563: Only resolve registered subtypes for polymorphic deduction
   (2.18.13)
 
 @Mengxi-Xu

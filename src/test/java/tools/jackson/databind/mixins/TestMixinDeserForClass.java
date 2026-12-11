@@ -75,7 +75,7 @@ public class TestMixinDeserForClass
     // and then a test for mid-level mixin; should have no effect
     // when deserializing leaf (but will if deserializing base class)
     @Test
-    public void testClassMixInsMidLevel() throws IOException
+    public void testClassMixInsMidLevelAndObjectClass() throws IOException
     {
         ObjectMapper m = jsonMapperBuilder()
                 .addMixIn(BaseClass.class, MixIn.class)
@@ -90,15 +90,9 @@ public class TestMixinDeserForClass
             LeafClass result = m.readValue("{\"a\":\"value\"}", LeafClass.class);
             assertEquals("XXXvalue", result.a);
         }
-    }
 
-    /* Also: when mix-in attached to Object.class, will work, if
-     * visible (similar to mid-level, basically)
-     */
-    @Test
-    public void testClassMixInsForObjectClass() throws IOException
-    {
-        ObjectMapper m = jsonMapperBuilder()
+        // Also: when mix-in attached to Object.class, will work, if visible (similar to mid-level)
+        m = jsonMapperBuilder()
                 .addMixIn(Object.class, MixIn.class)
                 .build();
         // will be seen for BaseClass

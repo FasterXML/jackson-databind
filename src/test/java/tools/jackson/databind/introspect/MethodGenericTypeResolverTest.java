@@ -64,84 +64,44 @@ public class MethodGenericTypeResolverTest extends DatabindTestUtil
         }
     }
 
+    // Cases where no bindings can (or need to) be resolved
     @Test
-    public void testWithoutGenerics() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("noGenerics"), type(String.class), EMPTY_CONTEXT);
-        assertNull(bindings);
-    }
-
-    @Test
-    public void testWithoutGenericsInResult() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("simple"), type(AtomicReference.class), EMPTY_CONTEXT);
-        assertNull(bindings);
-    }
-
-    @Test
-    public void testResultDoesNotUseTypeVariables() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("disconnected"), type(new TypeReference<Map<String, String>>() {
-                }), EMPTY_CONTEXT);
-        assertNull(bindings);
-    }
-
-    @Test
-    public void testWithoutGenericsInMethod() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("noGenerics"), type(new TypeReference<Map<String, String>>() {
-                }), EMPTY_CONTEXT);
-        assertNull(bindings);
+    public void testNoBindings() {
+        assertNull(_bind("noGenerics", type(String.class)));
+        assertNull(_bind("simple", type(AtomicReference.class)));
+        // Result does not use type variables
+        assertNull(_bind("disconnected", type(new TypeReference<Map<String, String>>() { })));
+        assertNull(_bind("noGenerics", type(new TypeReference<Map<String, String>>() { })));
+        // Mapping the result to a common supertype is not supported.
+        assertNull(_bind("multipleTypeVariables", type(new TypeReference<HashMap<Integer, Long>>() { })));
     }
 
     @Test
     public void testWithRepeatedGenericInReturn() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("mapWithSameKeysAndValues"), type(new TypeReference<Map<String, String>>() {
-                }), EMPTY_CONTEXT);
-        assertEquals(asMap("T", type(String.class)), asMap(bindings));
-    }
+        assertEquals(asMap("T", type(String.class)),
+                asMap(_bind("mapWithSameKeysAndValues", type(new TypeReference<Map<String, String>>() { }))));
 
-    @Test
-    public void testWithRepeatedGenericInReturnWithIncreasingSpecificity() {
-        Method method = method("mapWithSameKeysAndValues");
-        TypeBindings bindingsAb = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method, type(new TypeReference<Map<StubA, StubB>>() {
-                }), EMPTY_CONTEXT);
-        TypeBindings bindingsBa = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method, type(new TypeReference<Map<StubB, StubA>>() {
-                }), EMPTY_CONTEXT);
+        // With increasing specificity
+        TypeBindings bindingsAb = _bind("mapWithSameKeysAndValues",
+                type(new TypeReference<Map<StubA, StubB>>() { }));
+        TypeBindings bindingsBa = _bind("mapWithSameKeysAndValues",
+                type(new TypeReference<Map<StubB, StubA>>() { }));
         assertEquals(asMap(bindingsBa), asMap(bindingsAb));
         assertEquals(asMap(bindingsBa), asMap("T", type(StubB.class)));
     }
 
     @Test
     public void testMultipleTypeVariables() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("multipleTypeVariables"), type(new TypeReference<Map<Integer, Long>>() {
-                }), EMPTY_CONTEXT);
-        assertEquals(
-                asMap("A", type(Integer.class), "B", type(Long.class)),
-                asMap(bindings));
+        final JavaType resultType = type(new TypeReference<Map<Integer, Long>>() { });
+        final Map<String, JavaType> exp = asMap("A", type(Integer.class), "B", type(Long.class));
+        assertEquals(exp, asMap(_bind("multipleTypeVariables", resultType)));
+        // and with upper bounds
+        assertEquals(exp, asMap(_bind("multipleTypeVariablesWithUpperBound", resultType)));
     }
 
-    @Test
-    public void testMultipleTypeVariablesWithUpperBounds() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("multipleTypeVariablesWithUpperBound"), type(new TypeReference<Map<Integer, Long>>() {
-                }), EMPTY_CONTEXT);
-        assertEquals(
-                asMap("A", type(Integer.class), "B", type(Long.class)),
-                asMap(bindings));
-    }
-
-    @Test
-    public void testResultTypeDoesNotExactlyMatch() {
-        TypeBindings bindings = MethodGenericTypeResolver.bindMethodTypeParameters(
-                method("multipleTypeVariables"), type(new TypeReference<HashMap<Integer, Long>>() {
-                }), EMPTY_CONTEXT);
-        // Mapping the result to a common supertype is not supported.
-        assertNull(bindings);
+    private static TypeBindings _bind(String methodName, JavaType resultType) {
+        return MethodGenericTypeResolver.bindMethodTypeParameters(
+                method(methodName), resultType, EMPTY_CONTEXT);
     }
 
     private static Method method(String name) {

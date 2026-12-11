@@ -176,34 +176,21 @@ public class TestNamingStrategyCustom extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleGetters() throws Exception
+    public void testPrefixStrategy() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .propertyNamingStrategy(new PrefixStrategy())
                 .build();
+        // Getters
         assertEquals("{\"Get-key\":123}", mapper.writeValueAsString(new GetterBean()));
-    }
 
-    @Test
-    public void testSimpleSetters() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .propertyNamingStrategy(new PrefixStrategy())
-                .build();
+        // Setters
         SetterBean bean = mapper.readValue("{\"Set-key\":13}", SetterBean.class);
         assertEquals(13, bean.value);
-    }
 
-    @Test
-    public void testSimpleFields() throws Exception
-    {
-        // First serialize
-        ObjectMapper mapper = jsonMapperBuilder()
-                .propertyNamingStrategy(new PrefixStrategy())
-                .build();
+        // Fields: first serialize
         String json = mapper.writeValueAsString(new FieldBean(999));
         assertEquals("{\"Field-key\":999}", json);
-
         // then deserialize
         FieldBean result = mapper.readValue(json, FieldBean.class);
         assertEquals(999, result.key);

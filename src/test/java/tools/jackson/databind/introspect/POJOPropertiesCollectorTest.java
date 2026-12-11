@@ -260,129 +260,23 @@ public class POJOPropertiesCollectorTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testSimple()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,  Simple.class, false);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("value");
-        assertNotNull(prop);
-        assertTrue(prop.hasSetter());
-        assertTrue(prop.hasGetter());
-        assertTrue(prop.hasField());
-    }
-
-    @Test
-    public void testSimpleFieldVisibility()
+    public void testSingleProperty()
     {
         // false -> deserialization
-        POJOPropertiesCollector coll = collector(MAPPER, SimpleFieldDeser.class, false);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("values");
-        assertNotNull(prop);
-        assertFalse(prop.hasSetter());
-        assertFalse(prop.hasGetter());
-        assertTrue(prop.hasField());
-    }
-
-    @Test
-    public void testSimpleGetterVisibility()
-
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		SimpleGetterVisibility.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("a");
-        assertNotNull(prop);
-        assertFalse(prop.hasSetter());
-        assertTrue(prop.hasGetter());
-        assertFalse(prop.hasField());
-    }
-
-    // Unit test for verifying that a single @JsonIgnore can remove the
-    // whole property, unless explicit property marker exists
-    @Test
-    public void testEmpty()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		Empty.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(0, props.size());
-    }
-
-    // Unit test for verifying handling of 'partial' @JsonIgnore; that is,
-    // if there is at least one explicit annotation to indicate property,
-    // only parts that are ignored are, well, ignored
-    @Test
-    public void testPartialIgnore()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		IgnoredSetter.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("value");
-        assertNotNull(prop);
-        assertFalse(prop.hasSetter());
-        assertTrue(prop.hasGetter());
-        assertTrue(prop.hasField());
-    }
-
-    @Test
-    public void testSimpleRenamed()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		RenamedProperties.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("x");
-        assertNotNull(prop);
-        assertTrue(prop.hasSetter());
-        assertTrue(prop.hasGetter());
-        assertTrue(prop.hasField());
-    }
-
-    @Test
-    public void testSimpleRenamed2()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		RenamedProperties2.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("renamed");
-        assertNotNull(prop);
-        assertTrue(prop.hasSetter());
-        assertTrue(prop.hasGetter());
-        assertFalse(prop.hasField());
-    }
-
-    @Test
-    public void testMergeWithRename()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		MergedProperties.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("x");
-        assertNotNull(prop);
-        assertTrue(prop.hasSetter());
-        assertFalse(prop.hasGetter());
-        assertTrue(prop.hasField());
-    }
-
-    @Test
-    public void testSimpleIgnoreAndRename()
-    {
-        POJOPropertiesCollector coll = collector(MAPPER,
-        		IgnoredRenamedSetter.class, true);
-        Map<String, POJOPropertyBuilder> props = coll.getPropertyMap();
-        assertEquals(1, props.size());
-        POJOPropertyBuilder prop = props.get("y");
-        assertNotNull(prop);
-        assertTrue(prop.hasSetter());
-        assertFalse(prop.hasGetter());
-        assertFalse(prop.hasField());
+        _verifySingleProp(Simple.class, false, "value", true, true, true);
+        _verifySingleProp(SimpleFieldDeser.class, false, "values", false, false, true);
+        _verifySingleProp(SimpleGetterVisibility.class, true, "a", false, true, false);
+        // Verify that a single @JsonIgnore can remove the whole property,
+        // unless explicit property marker exists
+        assertEquals(0, collector(MAPPER, Empty.class, true).getPropertyMap().size());
+        // Verify handling of 'partial' @JsonIgnore; that is, if there is at
+        // least one explicit annotation to indicate property, only parts that
+        // are ignored are, well, ignored
+        _verifySingleProp(IgnoredSetter.class, true, "value", false, true, true);
+        _verifySingleProp(RenamedProperties.class, true, "x", true, true, true);
+        _verifySingleProp(RenamedProperties2.class, true, "renamed", true, true, false);
+        _verifySingleProp(MergedProperties.class, true, "x", true, false, true);
+        _verifySingleProp(IgnoredRenamedSetter.class, true, "y", true, false, false);
     }
 
     @Test
@@ -645,6 +539,20 @@ public class POJOPropertiesCollectorTest
     /* Helper methods
     /**********************************************************************
      */
+
+    private void _verifySingleProp(Class<?> cls, boolean forSerialization, String name,
+            boolean hasSetter, boolean hasGetter, boolean hasField)
+    {
+        final String desc = cls.getSimpleName()+"."+name;
+        Map<String, POJOPropertyBuilder> props = collector(MAPPER, cls, forSerialization)
+                .getPropertyMap();
+        assertEquals(1, props.size(), desc);
+        POJOPropertyBuilder prop = props.get(name);
+        assertNotNull(prop, desc);
+        assertEquals(hasSetter, prop.hasSetter(), desc+": setter");
+        assertEquals(hasGetter, prop.hasGetter(), desc+": getter");
+        assertEquals(hasField, prop.hasField(), desc+": field");
+    }
 
     protected Map<String, BeanPropertyDefinition> beanPropMap(ObjectMapper m0,
             Class<?> cls, boolean forSerialization) {

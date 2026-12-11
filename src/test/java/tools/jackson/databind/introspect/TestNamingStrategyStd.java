@@ -317,74 +317,44 @@ public class TestNamingStrategyStd extends DatabindTestUtil
      * outside the context of an ObjectMapper.
      */
     @Test
-    public void testLowerCaseStrategyStandAlone()
+    public void testSnakeCaseTranslations() throws Exception
     {
-        for (Object[] pair : SNAKE_CASE_NAME_TRANSLATIONS) {
-            String translatedJavaName = PropertyNamingStrategies.SNAKE_CASE.nameForField(null, null,
-                    (String) pair[0]);
-            assertEquals((String) pair[1], translatedJavaName);
-        }
-    }
-
-    @Test
-    public void testLowerCaseTranslations() throws Exception
-    {
-        // First serialize
+        // Simple bean, round-trip
         String json = _lcWithUnderscoreMapper.writeValueAsString(new PersonBean("Joe", "Sixpack", 42));
-        assertEquals("{\"first_name\":\"Joe\",\"last_name\":\"Sixpack\",\"age\":42}", json);
-
-        // then deserialize
+        assertEquals(a2q("{'first_name':'Joe','last_name':'Sixpack','age':42}"), json);
         PersonBean result = _lcWithUnderscoreMapper.readValue(json, PersonBean.class);
         assertEquals("Joe", result.firstName);
         assertEquals("Sixpack", result.lastName);
         assertEquals(42, result.age);
-    }
 
-    @Test
-    public void testLowerCaseAcronymsTranslations() throws Exception
-    {
-        // First serialize
-        String json = _lcWithUnderscoreMapper.writer()
+        // Acronyms
+        json = _lcWithUnderscoreMapper.writer()
                 .without(JsonWriteFeature.ESCAPE_FORWARD_SLASHES)
                 .writeValueAsString(new Acronyms("world wide web", "http://jackson.codehaus.org", "/path1/,/path2/"));
-        assertEquals("{\"www\":\"world wide web\",\"some_url\":\"http://jackson.codehaus.org\",\"some_uris\":\"/path1/,/path2/\"}", json);
+        assertEquals(a2q("{'www':'world wide web','some_url':'http://jackson.codehaus.org','some_uris':'/path1/,/path2/'}"), json);
+        Acronyms acr = _lcWithUnderscoreMapper.readValue(json, Acronyms.class);
+        assertEquals("world wide web", acr.WWW);
+        assertEquals("http://jackson.codehaus.org", acr.someURL);
+        assertEquals("/path1/,/path2/", acr.someURIs);
 
-        // then deserialize
-        Acronyms result = _lcWithUnderscoreMapper.readValue(json, Acronyms.class);
-        assertEquals("world wide web", result.WWW);
-        assertEquals("http://jackson.codehaus.org", result.someURL);
-        assertEquals("/path1/,/path2/", result.someURIs);
-    }
+        // Other non-standard names
+        json = _lcWithUnderscoreMapper.writeValueAsString(new OtherNonStandardNames("Results", "_User", "___", "$User"));
+        assertEquals(a2q("{'results':'Results','user':'_User','__':'___','$_user':'$User'}"), json);
+        OtherNonStandardNames other = _lcWithUnderscoreMapper.readValue(json, OtherNonStandardNames.class);
+        assertEquals("Results", other.Results);
+        assertEquals("_User", other._User);
+        assertEquals("___", other.___);
+        assertEquals("$User", other.$User);
 
-    @Test
-    public void testLowerCaseOtherNonStandardNamesTranslations() throws Exception
-    {
-        // First serialize
-        String json = _lcWithUnderscoreMapper.writeValueAsString(new OtherNonStandardNames("Results", "_User", "___", "$User"));
-        assertEquals("{\"results\":\"Results\",\"user\":\"_User\",\"__\":\"___\",\"$_user\":\"$User\"}", json);
-
-        // then deserialize
-        OtherNonStandardNames result = _lcWithUnderscoreMapper.readValue(json, OtherNonStandardNames.class);
-        assertEquals("Results", result.Results);
-        assertEquals("_User", result._User);
-        assertEquals("___", result.___);
-        assertEquals("$User", result.$User);
-    }
-
-    @Test
-    public void testLowerCaseUnchangedNames() throws Exception
-    {
-        // First serialize
-        String json = _lcWithUnderscoreMapper.writeValueAsString(new UnchangedNames("from_user", "_user", "from$user", "from7user", "_x"));
-        assertEquals("{\"from_user\":\"from_user\",\"user\":\"_user\",\"from$user\":\"from$user\",\"from7user\":\"from7user\",\"x\":\"_x\"}", json);
-
-        // then deserialize
-        UnchangedNames result = _lcWithUnderscoreMapper.readValue(json, UnchangedNames.class);
-        assertEquals("from_user", result.from_user);
-        assertEquals("_user", result._user);
-        assertEquals("from$user", result.from$user);
-        assertEquals("from7user", result.from7user);
-        assertEquals("_x", result._x);
+        // Names that should remain unchanged
+        json = _lcWithUnderscoreMapper.writeValueAsString(new UnchangedNames("from_user", "_user", "from$user", "from7user", "_x"));
+        assertEquals(a2q("{'from_user':'from_user','user':'_user','from$user':'from$user','from7user':'from7user','x':'_x'}"), json);
+        UnchangedNames unchanged = _lcWithUnderscoreMapper.readValue(json, UnchangedNames.class);
+        assertEquals("from_user", unchanged.from_user);
+        assertEquals("_user", unchanged._user);
+        assertEquals("from$user", unchanged.from$user);
+        assertEquals("from7user", unchanged.from7user);
+        assertEquals("_x", unchanged._x);
     }
 
     // [databind#3368]
@@ -411,16 +381,6 @@ public class TestNamingStrategyStd extends DatabindTestUtil
      */
 
     @Test
-    public void testUpperSnakeCaseStrategyStandAlone()
-    {
-        for (Object[] pair : UPPER_SNAKE_CASE_NAME_TRANSLATIONS) {
-            String translatedJavaName = PropertyNamingStrategies.UPPER_SNAKE_CASE
-                .nameForField(null, null, (String) pair[0]);
-            assertEquals((String) pair[1], translatedJavaName);
-        }
-    }
-
-    @Test
     public void testUpperSnakeCaseTranslations() throws Exception
     {
         // First serialize
@@ -442,20 +402,37 @@ public class TestNamingStrategyStd extends DatabindTestUtil
      */
 
     /**
-     * Unit test to verify translations of
-     * {@link PropertyNamingStrategies#UPPER_CAMEL_CASE }
+     * Unit test to verify translations of standard strategies
      * outside the context of an ObjectMapper.
      */
     @Test
-    public void testPascalCaseStandAlone()
+    public void testStrategiesStandAlone()
     {
-        assertEquals("UserName", PropertyNamingStrategies.UPPER_CAMEL_CASE.nameForField(null, null, "userName"));
-        assertEquals("User", PropertyNamingStrategies.UPPER_CAMEL_CASE.nameForField(null, null, "User"));
-        assertEquals("User", PropertyNamingStrategies.UPPER_CAMEL_CASE.nameForField(null, null, "user"));
-        assertEquals("X", PropertyNamingStrategies.UPPER_CAMEL_CASE.nameForField(null, null, "x"));
-
-        assertEquals("BADPublicName", PropertyNamingStrategies.UPPER_CAMEL_CASE.nameForField(null, null, "bADPublicName"));
+        for (Object[] pair : SNAKE_CASE_NAME_TRANSLATIONS) {
+            _verifyFieldName(PropertyNamingStrategies.SNAKE_CASE, (String) pair[0], (String) pair[1]);
+        }
+        for (Object[] pair : UPPER_SNAKE_CASE_NAME_TRANSLATIONS) {
+            _verifyFieldName(PropertyNamingStrategies.UPPER_SNAKE_CASE, (String) pair[0], (String) pair[1]);
+        }
+        _verifyFieldNames(PropertyNamingStrategies.UPPER_CAMEL_CASE,
+                "userName", "UserName",
+                "User", "User",
+                "user", "User",
+                "x", "X",
+                "bADPublicName", "BADPublicName");
         assertEquals("BADPublicName", PropertyNamingStrategies.UPPER_CAMEL_CASE.nameForGetterMethod(null, null, "bADPublicName"));
+        _verifyFieldNames(PropertyNamingStrategies.KEBAB_CASE,
+                "someValue", "some-value",
+                "SomeValue", "some-value",
+                "URL", "url",
+                "URLStuff", "url-stuff",
+                "SomeURLStuff", "some-url-stuff");
+        _verifyFieldNames(PropertyNamingStrategies.LOWER_DOT_CASE,
+                "someValue", "some.value",
+                "SomeValue", "some.value",
+                "URL", "url",
+                "URLStuff", "url.stuff",
+                "SomeURLStuff", "some.url.stuff");
     }
 
     // [databind#428]
@@ -495,33 +472,11 @@ public class TestNamingStrategyStd extends DatabindTestUtil
      */
 
     @Test
-    public void testKebabCaseStrategyStandAlone()
-    {
-        assertEquals("some-value",
-                PropertyNamingStrategies.KEBAB_CASE.nameForField(null, null, "someValue"));
-        assertEquals("some-value",
-                PropertyNamingStrategies.KEBAB_CASE.nameForField(null, null, "SomeValue"));
-        assertEquals("url",
-                PropertyNamingStrategies.KEBAB_CASE.nameForField(null, null, "URL"));
-        assertEquals("url-stuff",
-                PropertyNamingStrategies.KEBAB_CASE.nameForField(null, null, "URLStuff"));
-        assertEquals("some-url-stuff",
-                PropertyNamingStrategies.KEBAB_CASE.nameForField(null, null, "SomeURLStuff"));
-    }
-
-    @Test
     public void testSimpleKebabCase() throws Exception
     {
-        final FirstNameBean input = new FirstNameBean("Bob");
-        ObjectMapper m = jsonMapperBuilder()
-                .propertyNamingStrategy(PropertyNamingStrategies.KEBAB_CASE)
-                .build();
-        assertEquals(a2q("{'first-name':'Bob'}"), m.writeValueAsString(input));
-
-        FirstNameBean result = m.readValue(a2q("{'first-name':'Billy'}"),
-                FirstNameBean.class);
-        assertEquals("Billy", result.firstName);
+        _verifyFirstName(PropertyNamingStrategies.KEBAB_CASE, "first-name");
     }
+
     /*
     /**********************************************************************
     /* Test methods for LOWER_DOT_CASE
@@ -529,33 +484,9 @@ public class TestNamingStrategyStd extends DatabindTestUtil
      */
 
     @Test
-    public void testLowerCaseWithDotsStrategyStandAlone()
-    {
-        assertEquals("some.value",
-                PropertyNamingStrategies.LOWER_DOT_CASE.nameForField(null, null, "someValue"));
-        assertEquals("some.value",
-                PropertyNamingStrategies.LOWER_DOT_CASE.nameForField(null, null, "SomeValue"));
-        assertEquals("url",
-                PropertyNamingStrategies.LOWER_DOT_CASE.nameForField(null, null, "URL"));
-        assertEquals("url.stuff",
-                PropertyNamingStrategies.LOWER_DOT_CASE.nameForField(null, null, "URLStuff"));
-        assertEquals("some.url.stuff",
-                PropertyNamingStrategies.LOWER_DOT_CASE.nameForField(null, null, "SomeURLStuff"));
-    }
-
-    @Test
     public void testSimpleLowerCaseWithDots() throws Exception
     {
-        final ObjectMapper m = jsonMapperBuilder()
-            .propertyNamingStrategy(PropertyNamingStrategies.LOWER_DOT_CASE)
-            .build();
-
-        final FirstNameBean input = new FirstNameBean("Bob");
-        assertEquals(a2q("{'first.name':'Bob'}"), m.writeValueAsString(input));
-
-        FirstNameBean result = m.readValue(a2q("{'first.name':'Billy'}"),
-                FirstNameBean.class);
-        assertEquals("Billy", result.firstName);
+        _verifyFirstName(PropertyNamingStrategies.LOWER_DOT_CASE, "first.name");
     }
 
     /*
@@ -637,5 +568,32 @@ public class TestNamingStrategyStd extends DatabindTestUtil
                 SnakeNameBean.class);
         assertEquals("foobar", value._id);
         assertEquals("Foo Bar", value._fullName);
+    }
+
+    /*
+    /**********************************************************************
+    /* Helper methods
+    /**********************************************************************
+     */
+
+    private void _verifyFieldName(PropertyNamingStrategy strategy, String input, String expected) {
+        assertEquals(expected, strategy.nameForField(null, null, input),
+                "Translation of '"+input+"' by "+strategy.getClass().getSimpleName());
+    }
+
+    private void _verifyFieldNames(PropertyNamingStrategy strategy, String... inputsAndExpected) {
+        for (int i = 0; i < inputsAndExpected.length; i += 2) {
+            _verifyFieldName(strategy, inputsAndExpected[i], inputsAndExpected[i+1]);
+        }
+    }
+
+    private void _verifyFirstName(PropertyNamingStrategy strategy, String expName) throws Exception
+    {
+        ObjectMapper m = jsonMapperBuilder()
+                .propertyNamingStrategy(strategy)
+                .build();
+        assertEquals(a2q("{'"+expName+"':'Bob'}"), m.writeValueAsString(new FirstNameBean("Bob")));
+        FirstNameBean result = m.readValue(a2q("{'"+expName+"':'Billy'}"), FirstNameBean.class);
+        assertEquals("Billy", result.firstName);
     }
 }

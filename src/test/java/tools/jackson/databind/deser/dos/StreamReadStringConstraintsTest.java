@@ -36,15 +36,25 @@ public class StreamReadStringConstraintsTest
     /**********************************************************************
      */
 
-    private final static int TOO_LONG_STRING_VALUE = StreamReadConstraints.DEFAULT_MAX_STRING_LEN + 100;
-    
-    private final ObjectMapper MAPPER = newJsonMapper();
+    // Use low limit instead of default (100M chars) to keep tests fast
+    private final static int MAX_STRING_LEN = 1_000;
 
-    private ObjectMapper newJsonMapperWithUnlimitedStringSizeSupport() {
+    private final static int TOO_LONG_STRING_VALUE = MAX_STRING_LEN + 100;
+
+    private final ObjectMapper MAPPER = mapperWithMaxStringLength(MAX_STRING_LEN);
+
+    private static ObjectMapper mapperWithMaxStringLength(int maxLen) {
         JsonFactory jsonFactory = JsonFactory.builder()
-                .streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build())
+                .streamReadConstraints(StreamReadConstraints.builder().maxStringLength(maxLen).build())
                 .build();
         return JsonMapper.builder(jsonFactory).build();
+    }
+
+    @Test
+    public void defaultMaxStringLength() throws Exception
+    {
+        assertEquals(StreamReadConstraints.DEFAULT_MAX_STRING_LEN,
+                newJsonMapper().tokenStreamFactory().streamReadConstraints().getMaxStringLength());
     }
 
     @Test
@@ -66,7 +76,7 @@ public class StreamReadStringConstraintsTest
     public void testUnlimitedString() throws Exception
     {
         final int len = TOO_LONG_STRING_VALUE;
-        StringWrapper sw = newJsonMapperWithUnlimitedStringSizeSupport()
+        StringWrapper sw = mapperWithMaxStringLength(Integer.MAX_VALUE)
                 .readValue(generateJson("string", len), StringWrapper.class);
         assertEquals(len, sw.string.length());
     }

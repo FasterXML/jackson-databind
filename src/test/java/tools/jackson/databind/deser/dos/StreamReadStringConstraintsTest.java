@@ -37,7 +37,7 @@ public class StreamReadStringConstraintsTest
      */
 
     // Use low limit instead of default (100M chars) to keep tests fast
-    private final static int MAX_STRING_LEN = 1_000;
+    private final static int MAX_STRING_LEN = 100_000;
 
     private final static int TOO_LONG_STRING_VALUE = MAX_STRING_LEN + 100;
 

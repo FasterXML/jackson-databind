@@ -785,3 +785,7 @@ Tiefang Hu (@hutiefang76)
  * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
    `["a","b"]`) since 3.1.0
   [3.1.10]
+
+Mohammed Abdessetar Elyagoubi (@abdessattar23)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  [3.1.10]

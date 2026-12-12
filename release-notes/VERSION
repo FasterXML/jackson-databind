@@ -460,6 +460,8 @@ No changes since 3.2
   silently ignores value or fails with misleading exception
  (reported by @mihohren)
  (fix by @cowtowncoder, w/ Claude code)
+#6563: Polymorphic deduction must not accept type ids from input
+ (fix by @abdessattar23)
 
 3.1.9 (24-Nov-2026)
 

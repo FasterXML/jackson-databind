@@ -4,7 +4,7 @@ Project: jackson-databind
 === Releases === 
 ------------------------------------------------------------------------
 
-2.18.13 (not yet released)
+2.18.13 (12-Dec-2026)
 
 #6315: Map key deserializers should apply same type checks as bean deserializers
  (reported by @ab310013)

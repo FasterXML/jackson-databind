@@ -1021,3 +1021,7 @@ Shivam Srivastav (@iam-ssrivastav)
 Nathan Nguyen (@barthollomew)
  * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`
   [3.4.0]
+
+Mohammed Abdessetar Elyagoubi (@abdessattar23)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  [3.3.1]

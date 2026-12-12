@@ -44,6 +44,8 @@ public abstract class DateTimeSerializerBase<T>
      */
     protected final AtomicReference<DateFormat> _reusedCustomFormat;
 
+    private final AtomicReference<DateFormat> _reusedUtcOffsetFormat;
+
     protected DateTimeSerializerBase(Class<T> type,
             Boolean useTimestamp, DateFormat customFormat)
     {
@@ -51,6 +53,7 @@ public abstract class DateTimeSerializerBase<T>
         _useTimestamp = useTimestamp;
         _customFormat = customFormat;
         _reusedCustomFormat = (customFormat == null) ? null : new AtomicReference<DateFormat>();
+        _reusedUtcOffsetFormat = (customFormat instanceof StdDateFormat) ? new AtomicReference<>() : null;
     }
 
     public abstract DateTimeSerializerBase<T> withFormat(Boolean timestamp, DateFormat customFormat);
@@ -207,11 +210,21 @@ public abstract class DateTimeSerializerBase<T>
         //    higher memory footprint, but without much upside -- if we cannot reuse, we'll just
         //    clone(), which has some overhead but not drastic one.
 
-        DateFormat f = _reusedCustomFormat.getAndSet(null);
+        AtomicReference<DateFormat> reusable = _reusedCustomFormat;
+        DateFormat prototype = _customFormat;
+        // Writers can override this feature while sharing a contextual serializer.
+        if (_reusedUtcOffsetFormat != null && provider.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET)) {
+            reusable = _reusedUtcOffsetFormat;
+        }
+
+        DateFormat f = reusable.getAndSet(null);
         if (f == null) {
-            f = (DateFormat) _customFormat.clone();
+            if (reusable == _reusedUtcOffsetFormat) {
+                prototype = ((StdDateFormat) _customFormat).withZeroOffsetAsZ(false);
+            }
+            f = (prototype == _customFormat) ? (DateFormat) _customFormat.clone() : prototype;
         }
         g.writeString(f.format(value));
-        _reusedCustomFormat.compareAndSet(null, f);
+        reusable.compareAndSet(null, f);
     }
 }

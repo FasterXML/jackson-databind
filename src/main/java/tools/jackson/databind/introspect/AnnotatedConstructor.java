@@ -4,6 +4,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
@@ -170,11 +171,29 @@ public final class AnnotatedConstructor
     private MethodHandle _invokerWithArgsHandle() throws IllegalAccessException {
         MethodHandle h = _invokerWithArgs;
         if (h == null) {
-            h = _unreflect().asSpreader(Object[].class, _constructor.getParameterCount())
-                    .asType(INVOKER_WITH_ARGS_TYPE);
+            try {
+                h = _unreflect().asSpreader(Object[].class, _constructor.getParameterCount())
+                        .asType(INVOKER_WITH_ARGS_TYPE);
+            } catch (IllegalArgumentException e) {
+                // [databind#6531] A legal JVM signature can exceed the method handle slot limit.
+                try {
+                    h = MethodHandles.lookup().findVirtual(AnnotatedConstructor.class,
+                            "_callReflectively", INVOKER_WITH_ARGS_TYPE).bindTo(this);
+                } catch (NoSuchMethodException impossible) {
+                    throw new IllegalStateException(impossible);
+                }
+            }
             _invokerWithArgs = h;
         }
         return h;
+    }
+
+    private Object _callReflectively(Object[] args) throws Throwable {
+        try {
+            return _constructor.newInstance(args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
     }
 
     /**

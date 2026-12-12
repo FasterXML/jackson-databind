@@ -414,6 +414,8 @@ No changes since 2.19.2
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
  (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
+#6563: Polymorphic deduction must not accept type ids from input
+ (fix by @abdessattar23)
 
 2.18.12 (17-Oct-2026)
 

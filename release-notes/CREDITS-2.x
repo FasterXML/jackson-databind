@@ -2117,6 +2117,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to
    legacy `ObjectMapper.enableDefaultTyping()`
   (2.18.13)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  (2.18.13)
 
 @Mengxi-Xu
  * Reported #6496: Polymorphic type validation should use resolved content types

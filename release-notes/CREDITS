@@ -982,6 +982,11 @@ Mateusz Hubert Stefaniak (@EmhyrVarEmreis)
    element is filtered with `APPLY_JSON_INCLUDE_FOR_CONTAINERS` + `WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED`
   [3.4.0]
 
+@wn1331
+ * Fixed #6421: `@JsonUnwrapped` value with an `EXTERNAL_PROPERTY` type id now
+   fails eagerly instead of silently deserializing as `null`
+  [3.4.0]
+
 @shevek
  * Reported #6445: `@JsonMerge` does not work properly for `EnumMap`
   [3.4.0]

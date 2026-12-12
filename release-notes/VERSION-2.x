@@ -417,6 +417,7 @@ No changes since 2.19.2
  (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
 #6563: Polymorphic deduction must not accept type ids from input
+  [CVE-2026-150521]
  (fix by @abdessattar23)
 
 2.18.12 (17-Oct-2026)

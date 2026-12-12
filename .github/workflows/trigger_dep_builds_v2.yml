@@ -11,38 +11,54 @@ jobs:
   trigger-dep-build-v2:
     name: Trigger downstream builds
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      # Won't matter a lot but try to make dispatching non-parallel
-      max-parallel: 1
-      matrix:
-        repo:
-          - 'FasterXML/jackson-modules-base'
-          - 'FasterXML/jackson-modules-java8'
-          - 'FasterXML/jackson-dataformats-binary'
-          - 'FasterXML/jackson-dataformats-text'
-          - 'FasterXML/jackson-dataformat-xml'
-          - 'FasterXML/jackson-datatypes-collections'
-          - 'FasterXML/jackson-datatypes-misc'
-          - 'FasterXML/jackson-datatype-hibernate'
-          - 'FasterXML/jackson-datatype-joda'
-          - 'FasterXML/jackson-module-kotlin'
-          - 'FasterXML/jackson-module-scala'
-          - 'FasterXML/jackson-jakarta-rs-providers'
-          - 'FasterXML/jackson-jaxrs-providers'
-          - 'FasterXML/jackson-benchmarks'
-          - 'FasterXML/jackson-integration-tests'
-
+    # Pushes come in bursts (merge-forwards, PR series, jackson-core pushes rebuilt
+    # here), and each trigger used to start builds in every repo below. So: one
+    # trigger at a time across both callers (`main.yml` and `dep_build_v2.yml`), and
+    # a newer trigger cancels an older one still waiting below: a burst dispatches
+    # once, after it has quieted down. (A cancelled trigger shows as "cancelled" in
+    # its run; the newer one covers it.)
+    concurrency:
+      group: trigger-dep-builds-v2
+      cancel-in-progress: true
+    timeout-minutes: 10
     steps:
+      # Debounce: wait for the burst to end. This catches triggers within seconds of
+      # each other (most of them in a burst); ones 1-2 minutes apart may still
+      # each dispatch.
+      - name: Wait for further triggers
+        run: sleep 60s
+      # One job dispatching to all repos, in place of a matrix job (and runner) per repo
       - name: Repository dispatch
-        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
-        with:
-          token: ${{ secrets.token }}
-          repository: ${{ matrix.repo }}
-          event-type: jackson-databind-pushed
-          # Could push information on what was built but not yet
-          client-payload: '{"version": "N/A" }'
-      - name: Delay between dispatches
-        run: sleep 8s
+        env:
+          GH_TOKEN: ${{ secrets.token }}
         shell: bash
+        run: |
+          failed=0
+          for repo in \
+            FasterXML/jackson-modules-base \
+            FasterXML/jackson-modules-java8 \
+            FasterXML/jackson-dataformats-binary \
+            FasterXML/jackson-dataformats-text \
+            FasterXML/jackson-dataformat-xml \
+            FasterXML/jackson-datatypes-collections \
+            FasterXML/jackson-datatypes-misc \
+            FasterXML/jackson-datatype-hibernate \
+            FasterXML/jackson-datatype-joda \
+            FasterXML/jackson-module-kotlin \
+            FasterXML/jackson-module-scala \
+            FasterXML/jackson-jakarta-rs-providers \
+            FasterXML/jackson-jaxrs-providers \
+            FasterXML/jackson-benchmarks \
+            FasterXML/jackson-integration-tests
+          do
+            echo "Dispatching to $repo"
+            # Could push information on what was built but not yet
+            if ! echo '{"event_type":"jackson-databind-pushed","client_payload":{"version":"N/A"}}' \
+                | gh api --method POST "repos/$repo/dispatches" --input - ; then
+              echo "::error::Dispatch to $repo failed"
+              failed=1
+            fi
+            # Spread out downstream build starts a bit
+            sleep 8s
+          done
+          exit $failed

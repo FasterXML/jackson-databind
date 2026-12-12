@@ -8,25 +8,37 @@ permissions:
   contents: read
 
 jobs:
-  trigger-dep-build-v3:
-    name: Trigger downstream builds
+  # Pushes come in bursts (merge-forwards, PR series, jackson-core pushes rebuilt
+  # here), and each trigger used to start builds in every repo dispatched to below.
+  # So a trigger first waits, and a newer trigger (from either caller, `main.yml` or
+  # `dep_build_v3.yml`) cancels an older one still waiting: a burst dispatches once,
+  # after it has quieted down. (A cancelled trigger shows as "cancelled" in its run;
+  # the newer one covers it.) Should triggers keep coming less than a minute apart,
+  # dispatching waits until they stop; as triggers follow finished builds, such runs
+  # have lasted no more than a couple of minutes.
+  wait:
+    name: Wait for further triggers
     runs-on: ubuntu-latest
-    # Pushes come in bursts (merge-forwards, PR series, jackson-core pushes rebuilt
-    # here), and each trigger used to start builds in every repo below. So: one
-    # trigger at a time across both callers (`main.yml` and `dep_build_v3.yml`), and
-    # a newer trigger cancels an older one still waiting below: a burst dispatches
-    # once, after it has quieted down. (A cancelled trigger shows as "cancelled" in
-    # its run; the newer one covers it.)
     concurrency:
-      group: trigger-dep-builds-v3
+      group: trigger-dep-builds-v3-wait
       cancel-in-progress: true
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      # Debounce: wait for the burst to end. This catches triggers within seconds of
-      # each other (most of them in a burst); ones 1-2 minutes apart may still
-      # each dispatch.
       - name: Wait for further triggers
         run: sleep 60s
+
+  # A job (and group) of its own, so that a newer trigger never stops a dispatch loop
+  # partway (leaving later repos out): it waits for this one to finish instead (only
+  # the newest waiting one is kept)
+  trigger-dep-build-v3:
+    name: Trigger downstream builds
+    needs: [wait]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: trigger-dep-builds-v3-dispatch
+      cancel-in-progress: false
+    timeout-minutes: 10
+    steps:
       # One job dispatching to all repos, in place of a matrix job (and runner) per repo
       - name: Repository dispatch
         env:

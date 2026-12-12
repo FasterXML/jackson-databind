@@ -72,42 +72,25 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
      */
 
     @Test
-    public void testBasicStackTraceElement() throws Exception
+    public void basicStackTraceElement() throws Exception
     {
-        String json = a2q("{'className':'com.example.Foo','methodName':'doStuff',"
-                + "'fileName':'Foo.java','lineNumber':42}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
-        assertEquals("com.example.Foo", result.getClassName());
-        assertEquals("doStuff", result.getMethodName());
-        assertEquals("Foo.java", result.getFileName());
-        assertEquals(42, result.getLineNumber());
-    }
+        _assertSTE(MAPPER.readValue(a2q("{'className':'com.example.Foo','methodName':'doStuff',"
+                + "'fileName':'Foo.java','lineNumber':42}"), StackTraceElement.class),
+                "com.example.Foo", "doStuff", "Foo.java", 42);
 
-    @Test
-    public void testWithMinimalFields() throws Exception
-    {
-        // Only className, methodName, fileName and lineNumber
-        String json = a2q("{'className':'MyClass','methodName':'myMethod',"
-                + "'fileName':'MyClass.java','lineNumber':10}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
-        assertEquals("MyClass", result.getClassName());
-        assertEquals("myMethod", result.getMethodName());
-        assertEquals("MyClass.java", result.getFileName());
-        assertEquals(10, result.getLineNumber());
-    }
-
-    @Test
-    public void testWithEmptyObject() throws Exception
-    {
         // All fields use defaults
-        StackTraceElement result = MAPPER.readValue("{}", StackTraceElement.class);
+        _assertSTE(MAPPER.readValue("{}", StackTraceElement.class),
+                "", "", "", -1);
+    }
+
+    private static void _assertSTE(StackTraceElement result,
+            String className, String methodName, String fileName, int lineNumber)
+    {
         assertNotNull(result);
-        assertEquals("", result.getClassName());
-        assertEquals("", result.getMethodName());
-        assertEquals("", result.getFileName());
-        assertEquals(-1, result.getLineNumber());
+        assertEquals(className, result.getClassName());
+        assertEquals(methodName, result.getMethodName());
+        assertEquals(fileName, result.getFileName());
+        assertEquals(lineNumber, result.getLineNumber());
     }
 
     /*
@@ -117,30 +100,21 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
      */
 
     @Test
-    public void testWithModuleInfo() throws Exception
+    public void withModuleInfo() throws Exception
     {
-        String json = a2q("{'className':'com.example.Bar','methodName':'run',"
+        StackTraceElement result = MAPPER.readValue(a2q("{'className':'com.example.Bar','methodName':'run',"
                 + "'fileName':'Bar.java','lineNumber':100,"
                 + "'moduleName':'my.module','moduleVersion':'2.0',"
-                + "'classLoaderName':'app'}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
-        assertEquals("com.example.Bar", result.getClassName());
-        assertEquals("run", result.getMethodName());
-        assertEquals("Bar.java", result.getFileName());
-        assertEquals(100, result.getLineNumber());
+                + "'classLoaderName':'app'}"), StackTraceElement.class);
+        _assertSTE(result, "com.example.Bar", "run", "Bar.java", 100);
         assertEquals("my.module", result.getModuleName());
         assertEquals("2.0", result.getModuleVersion());
         assertEquals("app", result.getClassLoaderName());
-    }
 
-    @Test
-    public void testWithNullModuleInfo() throws Exception
-    {
-        String json = a2q("{'className':'Test','methodName':'test',"
+        result = MAPPER.readValue(a2q("{'className':'Test','methodName':'test',"
                 + "'fileName':'Test.java','lineNumber':1,"
-                + "'moduleName':null,'moduleVersion':null,'classLoaderName':null}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
+                + "'moduleName':null,'moduleVersion':null,'classLoaderName':null}"),
+                StackTraceElement.class);
         assertNotNull(result);
         assertNull(result.getModuleName());
         assertNull(result.getModuleVersion());
@@ -154,38 +128,19 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
      */
 
     @Test
-    public void testRoundTrip() throws Exception
+    public void roundTrip() throws Exception
     {
         StackTraceElement orig = new StackTraceElement(
                 "appLoader", "java.base", "17.0.1",
                 "java.lang.String", "valueOf", "String.java", 3456);
-        String json = MAPPER.writeValueAsString(orig);
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertEquals(orig, result);
-    }
+        assertEquals(orig, MAPPER.readValue(MAPPER.writeValueAsString(orig), StackTraceElement.class));
 
-    @Test
-    public void testRoundTripFromActualException() throws Exception
-    {
-        Exception ex;
-        try {
-            throw new RuntimeException("test");
-        } catch (RuntimeException e) {
-            ex = e;
-        }
-        StackTraceElement[] origTrace = ex.getStackTrace();
-        assertNotNull(origTrace);
-        assertTrue(origTrace.length > 0);
-
-        // Serialize first element
-        StackTraceElement first = origTrace[0];
-        String json = MAPPER.writeValueAsString(first);
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-
-        assertEquals(first.getClassName(), result.getClassName());
-        assertEquals(first.getMethodName(), result.getMethodName());
-        assertEquals(first.getFileName(), result.getFileName());
-        assertEquals(first.getLineNumber(), result.getLineNumber());
+        // and from an actual exception
+        StackTraceElement first = new RuntimeException("test").getStackTrace()[0];
+        StackTraceElement result = MAPPER.readValue(MAPPER.writeValueAsString(first),
+                StackTraceElement.class);
+        _assertSTE(result, first.getClassName(), first.getMethodName(),
+                first.getFileName(), first.getLineNumber());
     }
 
     /*
@@ -195,23 +150,16 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
      */
 
     @Test
-    public void testStackTraceArray() throws Exception
+    public void stackTraceArray() throws Exception
     {
         String json = a2q("[{'className':'A','methodName':'a','fileName':'A.java','lineNumber':1},"
                 + "{'className':'B','methodName':'b','fileName':'B.java','lineNumber':2}]");
         StackTraceElement[] result = MAPPER.readValue(json, StackTraceElement[].class);
-        assertNotNull(result);
         assertEquals(2, result.length);
         assertEquals("A", result[0].getClassName());
         assertEquals("B", result[1].getClassName());
-    }
 
-    @Test
-    public void testEmptyStackTraceArray() throws Exception
-    {
-        StackTraceElement[] result = MAPPER.readValue("[]", StackTraceElement[].class);
-        assertNotNull(result);
-        assertEquals(0, result.length);
+        assertEquals(0, MAPPER.readValue("[]", StackTraceElement[].class).length);
     }
 
     @Test
@@ -235,36 +183,25 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
      */
 
     @Test
-    public void testUnknownPropertiesIgnored() throws Exception
+    public void edgeCases() throws Exception
     {
         // Adapter class has fields like 'declaringClass', 'nativeMethod', 'format'
         // that don't map to StackTraceElement constructor args directly
-        String json = a2q("{'className':'Test','methodName':'m','fileName':'T.java',"
+        StackTraceElement result = MAPPER.readValue(a2q("{'className':'Test','methodName':'m','fileName':'T.java',"
                 + "'lineNumber':5,'nativeMethod':true,'declaringClass':'Test',"
-                + "'format':'some format'}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
+                + "'format':'some format'}"), StackTraceElement.class);
         assertEquals("Test", result.getClassName());
-    }
 
-    @Test
-    public void testLineNumberAsString() throws Exception
-    {
         // Some formats may provide lineNumber as a String
-        String json = a2q("{'className':'Cls','methodName':'m','fileName':'Cls.java','lineNumber':'77'}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
+        result = MAPPER.readValue(
+                a2q("{'className':'Cls','methodName':'m','fileName':'Cls.java','lineNumber':'77'}"),
+                StackTraceElement.class);
         assertEquals(77, result.getLineNumber());
-    }
 
-    @Test
-    public void testSingleValueArrayUnwrap() throws Exception
-    {
-        ObjectReader r = MAPPER.readerFor(StackTraceElement.class)
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
-        String json = a2q("[{'className':'W','methodName':'wrap','fileName':'W.java','lineNumber':1}]");
-        StackTraceElement result = r.readValue(json);
-        assertNotNull(result);
+        // Single-value array unwrapping
+        result = MAPPER.readerFor(StackTraceElement.class)
+                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .readValue(a2q("[{'className':'W','methodName':'wrap','fileName':'W.java','lineNumber':1}]"));
         assertEquals("W", result.getClassName());
     }
 
@@ -276,63 +213,33 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
 
     // [databind#429]
     @Test
-    public void testDeserWithMixInPropertyNames() throws Exception
+    public void deserWithMixInPropertyNames() throws Exception
     {
         ObjectMapper mapper = JsonMapper.builder()
                 .addMixIn(StackTraceElement.class, StackTraceElementMixIn.class)
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
 
-        String json = a2q("{'class':'com.example.Foo','method':'doStuff',"
-                + "'file':'Foo.java','line':42}");
-        StackTraceElement result = mapper.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
-        assertEquals("com.example.Foo", result.getClassName());
-        assertEquals("doStuff", result.getMethodName());
-        assertEquals("Foo.java", result.getFileName());
-        assertEquals(42, result.getLineNumber());
-    }
+        _assertSTE(mapper.readValue(a2q("{'class':'com.example.Foo','method':'doStuff',"
+                + "'file':'Foo.java','line':42}"), StackTraceElement.class),
+                "com.example.Foo", "doStuff", "Foo.java", 42);
 
-    // [databind#429]
-    @Test
-    public void testRoundTripWithMixIn() throws Exception
-    {
-        ObjectMapper mapper = JsonMapper.builder()
-                .addMixIn(StackTraceElement.class, StackTraceElementMixIn.class)
-                .build();
-
+        // Round-trip: serialization uses mix-in names too
         StackTraceElement orig = new StackTraceElement(
                 "appLoader", "java.base", "17.0.1",
                 "java.lang.String", "valueOf", "String.java", 3456);
-
         String json = mapper.writeValueAsString(orig);
-        // Verify serialization uses mix-in names
         assertTrue(json.contains("\"class\""));
         assertTrue(json.contains("\"method\""));
         assertTrue(json.contains("\"file\""));
         assertTrue(json.contains("\"line\""));
+        _assertSTE(mapper.readValue(json, StackTraceElement.class), orig.getClassName(),
+                orig.getMethodName(), orig.getFileName(), orig.getLineNumber());
 
-        // Verify deserialization with mix-in names
-        StackTraceElement result = mapper.readValue(json, StackTraceElement.class);
-        assertEquals(orig.getClassName(), result.getClassName());
-        assertEquals(orig.getMethodName(), result.getMethodName());
-        assertEquals(orig.getFileName(), result.getFileName());
-        assertEquals(orig.getLineNumber(), result.getLineNumber());
-    }
-
-    // [databind#429]: ensure standard (no mix-in) deserialization still works
-    @Test
-    public void testStandardDeserUnaffectedByMixInFeature() throws Exception
-    {
-        // Use the default mapper without any mix-ins
-        String json = a2q("{'className':'com.example.Bar','methodName':'run',"
-                + "'fileName':'Bar.java','lineNumber':100}");
-        StackTraceElement result = MAPPER.readValue(json, StackTraceElement.class);
-        assertNotNull(result);
-        assertEquals("com.example.Bar", result.getClassName());
-        assertEquals("run", result.getMethodName());
-        assertEquals("Bar.java", result.getFileName());
-        assertEquals(100, result.getLineNumber());
+        // [databind#429]: ensure standard (no mix-in) deserialization still works
+        _assertSTE(MAPPER.readValue(a2q("{'className':'com.example.Bar','methodName':'run',"
+                + "'fileName':'Bar.java','lineNumber':100}"), StackTraceElement.class),
+                "com.example.Bar", "run", "Bar.java", 100);
     }
 
     // [databind#429]

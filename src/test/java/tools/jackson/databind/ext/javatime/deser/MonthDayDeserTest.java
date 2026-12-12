@@ -44,80 +44,34 @@ public class MonthDayDeserTest extends DateTimeTestBase
 
     
     @Test
-    public void testDeserializationAsString01() throws Exception
+    public void testDeserializationAsString() throws Exception
     {
         expectSuccess(MonthDay.of(Month.JANUARY, 1), "'--01-01'");
+        assertEquals(MonthDay.of(Month.JANUARY, 17), MAPPER.readValue("\"--01-17\"", MonthDay.class));
+        assertEquals(MonthDay.of(Month.AUGUST, 21), MAPPER.readValue("\"--08-21\"", MonthDay.class));
+
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue(q("notamonthday")));
+        verifyException(e, "Cannot deserialize value of type `java.time.MonthDay` from String");
     }
 
     @Test
-    public void testBadDeserializationAsString01() throws Throwable
+    public void testDeserializationAsArray() throws Throwable
     {
-        try {
-            READER.readValue(q("notamonthday"));
-            fail("Should nae pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.MonthDay` from String");
-        }
-    }
+        // expecting array-of-ints, by default
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> read("['--01-01']"));
+        verifyException(e, "Unexpected token");
 
-    @Test
-    public void testDeserializationAsArrayDisabled() throws Throwable
-    {
-        try {
-            read("['--01-01']");
-            fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
-            // expecting array-of-ints
-            verifyException(e, "Unexpected token");
-        }
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled() throws Throwable
-    {
         // since 2.10, empty array taken as `null`
-        
-        MonthDay value = READER.readValue("[]");
-        assertNull(value);
+        assertNull(READER.readValue("[]"));
+        final ObjectReader unwrapping = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
+        assertNull(unwrapping.readValue("[]"));
 
-        value = newMapper()
-                .readerFor(MonthDay.class)
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .readValue("[]");
-        assertNull(value);
-    }
-    
-    @Test
-    public void testDeserializationAsArrayEnabled() throws Throwable
-    {
-        MonthDay value = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-    			.readValue(a2q("['--01-01']"));
-        expect(MonthDay.of(Month.JANUARY, 1), value);
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled() throws Throwable
-    {
-        MonthDay value = READER
-    			.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-    			.with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-    			.readValue("[]");
-        assertNull(value);
-    }
-
-    @Test
-    public void testDeserialization01() throws Exception
-    {
-        assertEquals(MonthDay.of(Month.JANUARY, 17), MAPPER.readValue("\"--01-17\"", MonthDay.class),
-                "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserialization02() throws Exception
-    {
-        assertEquals(MonthDay.of(Month.AUGUST, 21),
-                MAPPER.readValue("\"--08-21\"", MonthDay.class),
-                "The value is not correct.");
+        // but may be enabled
+        expect(MonthDay.of(Month.JANUARY, 1), unwrapping.readValue(a2q("['--01-01']")));
+        assertNull(unwrapping.with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
+                .readValue("[]"));
     }
 
     @Test
@@ -137,21 +91,14 @@ public class MonthDayDeserTest extends DateTimeTestBase
         final Wrapper input = new Wrapper(MonthDay.of(12, 28));
         String json = MAPPER.writeValueAsString(input);
         assertEquals("{\"value\":\"12/28\"}", json);
+        assertEquals(input.value, MAPPER.readValue(json, Wrapper.class).value);
 
-        Wrapper output = MAPPER.readValue(json, Wrapper.class);
-        assertEquals(input.value, output.value);
-    }
-
-    @Test
-    public void testFormatAnnotationArray() throws Exception
-    {
-        final WrapperAsArray input = new WrapperAsArray(MonthDay.of(12, 28));
-        String json = MAPPER.writeValueAsString(input);
+        // and as array
+        final WrapperAsArray input2 = new WrapperAsArray(MonthDay.of(12, 28));
+        json = MAPPER.writeValueAsString(input2);
         assertEquals("{\"value\":[12,28]}", json);
-
         // 13-May-2019, tatu: [modules-java#107] not fully implemented so can't yet test
-        WrapperAsArray output = MAPPER.readValue(json, WrapperAsArray.class);
-        assertEquals(input.value, output.value);
+        assertEquals(input2.value, MAPPER.readValue(json, WrapperAsArray.class).value);
     }
 
     /*

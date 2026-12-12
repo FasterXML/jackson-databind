@@ -26,6 +26,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 import tools.jackson.databind.ext.javatime.MockObjectConfiguration;
@@ -66,70 +67,32 @@ public class LocalDateSerTest
     private final ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerializationAsTimestamp01() throws Exception
+    public void testSerializationAsTimestampAndString() throws Exception
     {
+        final ObjectWriter tsW = MAPPER.writer().with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        final ObjectWriter strW = MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+
         LocalDate date = LocalDate.of(1986, Month.JANUARY, 17);
-        String value = MAPPER.writer()
-        		.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(date);
+        assertEquals("[1986,1,17]", tsW.writeValueAsString(date));
+        assertEquals(q(date.toString()), strW.writeValueAsString(date));
 
-        assertNotNull(value);
-        assertEquals("[1986,1,17]", value);
+        date = LocalDate.of(2013, Month.AUGUST, 21);
+        assertEquals("[2013,8,21]", tsW.writeValueAsString(date));
+        assertEquals(q(date.toString()), strW.writeValueAsString(date));
     }
 
     @Test
-    public void testSerializationAsTimestamp02() throws Exception
-    {
-        LocalDate date = LocalDate.of(2013, Month.AUGUST, 21);
-        String value = MAPPER.writer()
-        		.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(date);
-
-        assertNotNull(value);
-        assertEquals("[2013,8,21]", value);
-    }
-
-    @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        LocalDate date = LocalDate.of(1986, Month.JANUARY, 17);
-        String value = MAPPER.writer()
-        		.without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(date);
-
-        assertNotNull(value);
-        assertEquals('"' + date.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        LocalDate date = LocalDate.of(2013, Month.AUGUST, 21);
-        String value = MAPPER.writer()
-        		.without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(date);
-        assertNotNull(value);
-        assertEquals('"' + date.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo01() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
         ObjectMapper mapper = newMapperBuilder()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
         LocalDate date = LocalDate.of(2005, Month.NOVEMBER, 5);
-        String value = mapper.writeValueAsString(date);
+        assertEquals("[\"" + LocalDate.class.getName() + "\",\"" + date.toString() + "\"]",
+                mapper.writeValueAsString(date));
 
-        assertNotNull(value);
-        assertEquals("[\"" + LocalDate.class.getName() + "\",\"" + date.toString() + "\"]", value);
-    }
-
-    // [modules-java8#46]
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
+        // [modules-java8#46]
         final LocalDate localDate = LocalDate.of(2017, 12, 5);
         String json = MAPPER.writer()
                 .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -137,7 +100,7 @@ public class LocalDateSerTest
         assertEquals(a2q("{\"localDate\":[2017,12,5],\"object\":{\"java.time.LocalDate\":[2017,12,5]}}"),
                 json);
     }
-    
+
     @Test
     public void testConfigOverrides() throws Exception
     {

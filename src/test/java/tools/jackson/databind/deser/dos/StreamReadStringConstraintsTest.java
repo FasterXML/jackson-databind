@@ -36,15 +36,25 @@ public class StreamReadStringConstraintsTest
     /**********************************************************************
      */
 
-    private final static int TOO_LONG_STRING_VALUE = StreamReadConstraints.DEFAULT_MAX_STRING_LEN + 100;
-    
-    private final ObjectMapper MAPPER = newJsonMapper();
+    // Use low limit instead of default (100M chars) to keep tests fast
+    private final static int MAX_STRING_LEN = 100_000;
 
-    private ObjectMapper newJsonMapperWithUnlimitedStringSizeSupport() {
+    private final static int TOO_LONG_STRING_VALUE = MAX_STRING_LEN + 100;
+
+    private final ObjectMapper MAPPER = mapperWithMaxStringLength(MAX_STRING_LEN);
+
+    private static ObjectMapper mapperWithMaxStringLength(int maxLen) {
         JsonFactory jsonFactory = JsonFactory.builder()
-                .streamReadConstraints(StreamReadConstraints.builder().maxStringLength(Integer.MAX_VALUE).build())
+                .streamReadConstraints(StreamReadConstraints.builder().maxStringLength(maxLen).build())
                 .build();
         return JsonMapper.builder(jsonFactory).build();
+    }
+
+    @Test
+    public void defaultMaxStringLength() throws Exception
+    {
+        assertEquals(StreamReadConstraints.DEFAULT_MAX_STRING_LEN,
+                newJsonMapper().tokenStreamFactory().streamReadConstraints().getMaxStringLength());
     }
 
     @Test
@@ -55,21 +65,8 @@ public class StreamReadStringConstraintsTest
             fail("expected DatabindException");
         } catch (StreamConstraintsException e) {
             final String message = e.getMessage();
-            assertTrue(message.startsWith("String value length"), "unexpected exception message: " + message);
-            assertTrue(message.contains("exceeds the maximum allowed ("), "unexpected exception message: " + message);
-        }
-    }
-
-    @Test
-    public void testBiggerString() throws Exception
-    {
-        try {
-            MAPPER.readValue(generateJson("string", TOO_LONG_STRING_VALUE), StringWrapper.class);
-            fail("expected JsonMappingException");
-        } catch (StreamConstraintsException e) {
-            final String message = e.getMessage();
             // this test fails when the TextBuffer is being resized, so we don't yet know just how big the string is
-            // so best not to assert that the String length value in the message is the full 6000000 value
+            // so best not to assert that the String length value in the message is the full value
             assertTrue(message.startsWith("String value length"), "unexpected exception message: " + message);
             assertTrue(message.contains("exceeds the maximum allowed ("), "unexpected exception message: " + message);
         }
@@ -79,21 +76,13 @@ public class StreamReadStringConstraintsTest
     public void testUnlimitedString() throws Exception
     {
         final int len = TOO_LONG_STRING_VALUE;
-        StringWrapper sw = newJsonMapperWithUnlimitedStringSizeSupport()
+        StringWrapper sw = mapperWithMaxStringLength(Integer.MAX_VALUE)
                 .readValue(generateJson("string", len), StringWrapper.class);
         assertEquals(len, sw.string.length());
     }
 
 
     private String generateJson(final String fieldName, final int len) {
-        final StringBuilder sb = new StringBuilder();
-        sb.append("{\"")
-                .append(fieldName)
-                .append("\": \"");
-        for (int i = 0; i < len; i++) {
-            sb.append('a');
-        }
-        sb.append("\"}");
-        return sb.toString();
+        return "{\"" + fieldName + "\": \"" + "a".repeat(len) + "\"}";
     }
 }

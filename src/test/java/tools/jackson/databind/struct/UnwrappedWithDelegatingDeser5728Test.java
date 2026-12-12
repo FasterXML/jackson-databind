@@ -75,19 +75,16 @@ public class UnwrappedWithDelegatingDeser5728Test extends DatabindTestUtil
         assertNotNull(result.inner, "Unwrapped inner object should not be null");
         assertEquals("value1", result.inner.p1);
         assertEquals("value2", result.inner.p2);
-    }
 
-    // Verify that @JsonUnwrapped works when the inner type's deserializer
-    // is wrapped multiple times with a DelegatingDeserializer
-    @Test
-    public void testUnwrappedWithMultipleLevelsOfDelegatingDeserializer() throws Exception {
-        String json = a2q("{'p1':'value1','p2':'value2'}");
-        Outer5728 result = JsonMapper.builder()
+        // Verify that @JsonUnwrapped works when the inner type's deserializer
+        // is wrapped multiple times with a DelegatingDeserializer
+        String json2 = a2q("{'p1':'value1','p2':'value2'}");
+        Outer5728 result2 = JsonMapper.builder()
                 .addModule(new SimpleModule().setDeserializerModifier(new WrappingModifier(10))).build()
-                .readValue(json, Outer5728.class);
-        assertNotNull(result.inner, "Unwrapped inner object should not be null");
-        assertEquals("value1", result.inner.p1);
-        assertEquals("value2", result.inner.p2);
+                .readValue(json2, Outer5728.class);
+        assertNotNull(result2.inner, "Unwrapped inner object should not be null");
+        assertEquals("value1", result2.inner.p1);
+        assertEquals("value2", result2.inner.p2);
     }
 
     // Same test but with FAIL_ON_UNKNOWN_PROPERTIES enabled — this is

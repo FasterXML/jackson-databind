@@ -112,23 +112,18 @@ public class MergeWithNullTest
     }
 
     @Test
-    public void testBeanMergingWithNullSkip() throws Exception
+    public void testBeanMergingWithNullSkipOrSet() throws Exception
     {
         ConfigSkipNull config = MAPPER.readerForUpdating(new ConfigSkipNull(5, 7))
                 .readValue(a2q("{'loc':null}"));
-        assertNotNull(config);
         assertNotNull(config.loc);
         assertEquals(5, config.loc.a);
         assertEquals(7, config.loc.b);
-    }
 
-    @Test
-    public void testBeanMergingWithNullSet() throws Exception
-    {
-        ConfigAllowNullOverwrite config = MAPPER.readerForUpdating(new ConfigAllowNullOverwrite(5, 7))
+        ConfigAllowNullOverwrite config2 = MAPPER.readerForUpdating(new ConfigAllowNullOverwrite(5, 7))
                 .readValue(a2q("{'loc':null}"));
-        assertNotNull(config);
-        assertNull(config.loc);
+        assertNotNull(config2);
+        assertNull(config2.loc);
     }
 
     @Test

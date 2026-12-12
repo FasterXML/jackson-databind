@@ -32,14 +32,9 @@ public class PeriodSerTest extends DateTimeTestBase
     private final ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerialization01() throws Exception
+    public void testSerialization() throws Exception
     {
         assertEquals(q("P1Y6M15D"), MAPPER.writeValueAsString(Period.of(1, 6, 15)));
-    }
-
-    @Test
-    public void testSerialization02() throws Exception
-    {
         assertEquals(q("P21D"), MAPPER.writeValueAsString(Period.of(0, 0, 21)));
     }
 

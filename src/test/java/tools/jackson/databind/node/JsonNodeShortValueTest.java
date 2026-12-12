@@ -254,7 +254,7 @@ public class JsonNodeShortValueTest
     // non-Numeric types
 
     @Test
-    public void asShortFromNonNumberScalar()
+    public void asShortFromNonNumber()
     {
         // Some fail:
         _assertAsShortFailForNonNumber(NODES.booleanNode(true));
@@ -269,18 +269,12 @@ public class JsonNodeShortValueTest
         _assertAsShort((short) 123, NODES.stringNode("123"));
         _assertAsShort((short) 456, NODES.pojoNode(456));
         _assertAsShort((short) 789, NODES.pojoNode(BigInteger.valueOf(789)));
-    }
 
-    @Test
-    public void asIntFromStructuralFail()
-    {
+        // Structural types
         _assertAsShortFailForNonNumber(NODES.arrayNode(3));
         _assertAsShortFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void asIntFromMiscOther()
-    {
+        // Misc other (null, missing)
         // NullNode -> 0
         assertEquals((short) 0, NODES.nullNode().asShort());
 

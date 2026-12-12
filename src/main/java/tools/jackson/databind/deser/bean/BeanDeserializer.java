@@ -433,6 +433,9 @@ public class BeanDeserializer
             }
             // "Any property"?
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 try {
                     // 09-Feb-2026, tatu: as with Mutators, should never have non-Creator
                     //   "any"-properties, so commento out
@@ -919,6 +922,9 @@ public class BeanDeserializer
             }
             // "any property"?
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 try {
                     // [databind#4639] Since 2.18.1 AnySetter might not part of the creator, but just some field.
                     if (_anySetter.isFieldType() ||
@@ -1232,7 +1238,7 @@ public class BeanDeserializer
             // 19-Dec-2025: [databind#650] We can now distinguish the cases
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable,
             //    so that @JsonIgnore on outer getter doesn't block unwrapped inner property
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
@@ -1246,6 +1252,9 @@ public class BeanDeserializer
             // how about any setter? We'll get copies but...
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, bean, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             // Need to copy to a separate buffer first
@@ -1303,7 +1312,7 @@ public class BeanDeserializer
             p.nextToken();
             // 19-Dec-2025: [databind#650] We can now distinguish the cases
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
@@ -1311,6 +1320,8 @@ public class BeanDeserializer
                 handleIgnoredProperty(p, ctxt, bean, propName);
             } else if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, bean, propName);
+            } else if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                ; // any-setter not visible in active view: value skipped
             } else {
                 // Need to copy to a separate buffer first
                 TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
@@ -1394,7 +1405,7 @@ public class BeanDeserializer
             // but... others should be passed to unwrapped property deserializers
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable,
             //    so that @JsonIgnore on outer getter doesn't block unwrapped inner property
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
@@ -1410,6 +1421,8 @@ public class BeanDeserializer
                 } else {
                     p.skipChildren();
                 }
+            } else if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                ; // any-setter not visible in active view: value skipped
             } else {
                 // Need to copy to a separate buffer first
                 TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
@@ -1540,6 +1553,9 @@ public class BeanDeserializer
             }
             // if not, the usual fallback handling:
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 try {
                     _anySetter.deserializeAndSet(p, ctxt, bean, propName);
                 } catch (Exception e) {
@@ -1633,6 +1649,9 @@ public class BeanDeserializer
             }
             // "any property"?
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
                 continue;
             }

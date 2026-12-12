@@ -209,21 +209,17 @@ public class ReadValuesTest extends DatabindTestUtil
         assertEquals(3, value);
         assertFalse(it.hasNext());
         assertFalse(it.hasNext());
-    }
 
-    @Test
-    public void testHasNextWithEndArrayManagedParser() throws Exception {
-        final String JSON = "[1,3]";
-
-        Iterator<Integer> it = MAPPER.readerFor(Integer.class).readValues(JSON);
-        assertTrue(it.hasNext());
-        int value = it.next();
-        assertEquals(1, value);
-        assertTrue(it.hasNext());
-        value = it.next();
-        assertEquals(3, value);
-        assertFalse(it.hasNext());
-        assertFalse(it.hasNext());
+        // and with "managed" parser
+        Iterator<Integer> it2 = MAPPER.readerFor(Integer.class).readValues(JSON);
+        assertTrue(it2.hasNext());
+        int value2 = it2.next();
+        assertEquals(1, value2);
+        assertTrue(it2.hasNext());
+        value2 = it2.next();
+        assertEquals(3, value2);
+        assertFalse(it2.hasNext());
+        assertFalse(it2.hasNext());
     }
 
     /*
@@ -305,14 +301,10 @@ public class ReadValuesTest extends DatabindTestUtil
     }
 
     @Test
-    public void testObjectReaderWithJsonReadFeatureFastDoubleParser() throws Exception
+    public void testObjectReaderWithJsonReadFeatureFastFPParsers() throws Exception
     {
         _testObjectReaderWithFastDoubleParser();
-    }
 
-    @Test
-    public void testObjectReaderWithJsonReadFeatureFastFloatParser() throws Exception
-    {
         _testObjectReaderWithFastFloatParser();
     }
 

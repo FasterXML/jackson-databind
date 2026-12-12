@@ -31,44 +31,100 @@ jobs:
             is_windows: 'W'
     env:
       JAVA_OPTS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
+    # Fail a stuck build instead of holding a runner for the 6-hour default
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set up JDK (without deployment credentials)
       if: ${{ github.event_name == 'pull_request' || github.repository != 'FasterXML/jackson-databind' }}
-      uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java_version }}
-        cache: 'maven'
+    # (Placed after the first JDK setup only to keep forward merges clean: setup-java
+    # no longer caches, so order does not matter.)
+    - name: Cache key month
+      id: month
+      shell: bash
+      run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+    # Replaces setup-java's `cache: maven`, which restores only on an exact pom-hash
+    # match: so every version bump, and every branch without an entry of its own,
+    # started from an empty repository. `restore-keys` falls back to the newest entry
+    # (other branches may read the default branch's). The month in the key starts a
+    # fresh entry monthly, so artifacts no longer used do not pile up.
+    # Restore here; save at the end, only from the release leg (and Windows, which has
+    # its own key). Linux legs share one key, and the first leg to finish saves it: a
+    # test-only leg would leave out plugins needed only by the release leg (deploy,
+    # animal-sniffer), which then came from Central (and its 429s) on every run.
+    # The key also covers this workflow, as its steps decide what the cache must hold.
+    - name: Restore Maven repository
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties', '.github/workflows/main.yml') }}
+        restore-keys: maven-${{ runner.os }}-${{ steps.month.outputs.month }}-
+    # Maven itself, as downloaded by the wrapper: also cached on its own, under a key
+    # without the month, so the monthly fresh start above does not fetch it again
+    - name: Cache Maven distribution
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper
+        key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+    # Jackson snapshots (jackson-core, -annotations, parent poms) change with nearly
+    # every upstream push, so caching them saves little; and if snapshot metadata
+    # cannot be fetched (e.g. Central 503), Maven silently falls back to the cached,
+    # possibly weeks-old jar: a build meant to test the latest jackson-core would
+    # pass against an old one. Without them, such an outage fails resolution instead.
+    - name: Remove cached Jackson snapshots
+      shell: bash
+      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
     - name: Set up JDK with deployment credentials
       if: ${{ github.event_name != 'pull_request' && github.repository == 'FasterXML/jackson-databind' }}
-      uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: 'temurin'
         java-version: ${{ matrix.java_version }}
-        cache: 'maven'
         server-id: central-snapshots
         server-username-env-var: CI_DEPLOY_USERNAME
         server-password-env-var: CI_DEPLOY_PASSWORD
         # See https://github.com/actions/setup-java/blob/v2/docs/advanced-usage.md#Publishing-using-Apache-Maven
         # gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }} # Value of the GPG private key to import
         # gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE # env variable for GPG private key passphrase
-    - name: Build
-      run: ./mvnw -B -ff -ntp verify
     - name: Extract project Maven version
       id: projectVersion
-      if: ${{ !matrix.is_windows }}
-      run: echo "version=$(./mvnw org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate -DforceStdout -Dexpression=project.version -q)" >> $GITHUB_OUTPUT
-    - name: Verify Android SDK Compatibility
+      # Needed before the build, to decide whether to deploy; only the release leg deploys
       if: ${{ matrix.release_build }}
-      run: ./mvnw -B -q -ff -ntp -DskipTests animal-sniffer:check
-    - name: Deploy snapshot
+      # Read straight from the pom (`yq` is preinstalled on runners): running
+      # `maven-help-plugin` meant another Maven start and another plugin to download
+      run: |
+        version=$(yq -p xml '.project.version' pom.xml)
+        echo "Project version: '$version'"
+        test -n "$version"
+        test "$version" != "null"
+        echo "version=$version" >>"$GITHUB_OUTPUT"
+    # Windows leg only checks that tests pass on Windows: packaging and coverage are
+    # not platform-specific (and are covered by the other legs), and Windows runner
+    # is the slowest leg, so skip both there. (Quotes needed for PowerShell, which
+    # would split unquoted `-Dx.y=z` at the dot.)
+    - name: Build
+      if: ${{ !(matrix.release_build && github.event_name != 'pull_request' && github.repository == 'FasterXML/jackson-databind' && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT')) }}
+      run: ./mvnw -B -ff -ntp ${{ matrix.is_windows && 'test "-Djacoco.skip=true"' || 'verify' }}
+    # Pushes: build, test and deploy the snapshot in one Maven run (a separate deploy
+    # step started Maven again and rebuilt everything); no SBOMs for snapshots (2 of 6
+    # uploaded files). The Android check below thus runs after the deploy.
+    - name: Build and deploy snapshot
       if: ${{ matrix.release_build && github.event_name != 'pull_request' && github.repository == 'FasterXML/jackson-databind' && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT') }}
       env:
         CI_DEPLOY_USERNAME: ${{ secrets.CENTRAL_DEPLOY_USERNAME }}
         CI_DEPLOY_PASSWORD: ${{ secrets.CENTRAL_DEPLOY_PASSWORD }}
         # MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-      run: ./mvnw -B -q -ff -DskipTests -ntp source:jar deploy
+      run: ./mvnw -B -ff -ntp -Dcyclonedx.skip=true source:jar deploy
+    - name: Verify Android SDK Compatibility
+      if: ${{ matrix.release_build }}
+      run: ./mvnw -B -q -ff -ntp -DskipTests animal-sniffer:check
     - name: Publish code coverage
       if: ${{ matrix.release_build && github.event_name != 'pull_request' && github.repository == 'FasterXML/jackson-databind' }}
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -85,7 +141,7 @@ jobs:
         retention-days: 30
     - name: Download base branch coverage
       if: ${{ matrix.release_build && github.event_name == 'pull_request' }}
-      uses: dawidd6/action-download-artifact@eab87c9830c39eff17e5a6eadb20bfb4bc880477 # v27
+      uses: dawidd6/action-download-artifact@a92c7ae74cf1df8810783758581e485ac3aaa309 # v28
       continue-on-error: true
       with:
         workflow: main.yml
@@ -186,6 +242,20 @@ jobs:
         name: pr-comment
         path: pr-comment/
         retention-days: 1
+    # Jackson snapshots (including the one just built and deployed) are left out, as above
+    - name: Remove Jackson snapshots before saving cache
+      if: ${{ (matrix.release_build || matrix.is_windows) && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: find ~/.m2/repository/tools/jackson ~/.m2/repository/com/fasterxml/jackson -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} + 2>/dev/null || true
+    # Entries are immutable, so only save when the exact key was not restored
+    - name: Save Maven repository
+      if: ${{ (matrix.release_build || matrix.is_windows) && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: ${{ steps.cache.outputs.cache-primary-key }}
 
   trigger-dep-build-v2:
     name: Trigger v2 dep builds

@@ -167,25 +167,22 @@ public class EnumTypingTest extends DatabindTestUtil
     }
 
     @Test
-    public void testEnumInterface() throws Exception
+    public void testEnumInterfaceAndList() throws Exception
     {
         String json = MAPPER.writeValueAsString(Tag.B);
         EnumInterface result = MAPPER.readValue(json, EnumInterface.class);
         assertSame(Tag.B, result);
-    }
 
-    @Test
-    public void testEnumInterfaceList() throws Exception
-    {
+        // and as List
         EnumInterfaceList list = new EnumInterfaceList();
         list.add(Tag.A);
         list.add(Tag.B);
-        String json = MAPPER.writeValueAsString(list);
+        json = MAPPER.writeValueAsString(list);
 
-        EnumInterfaceList result = MAPPER.readValue(json, EnumInterfaceList.class);
-        assertEquals(2, result.size());
-        assertSame(Tag.A, result.get(0));
-        assertSame(Tag.B, result.get(1));
+        EnumInterfaceList listResult = MAPPER.readValue(json, EnumInterfaceList.class);
+        assertEquals(2, listResult.size());
+        assertSame(Tag.A, listResult.get(0));
+        assertSame(Tag.B, listResult.get(1));
     }
 
     @Test
@@ -230,45 +227,20 @@ public class EnumTypingTest extends DatabindTestUtil
 
     // [databind#4733]
     @Test
-    public void testIssue4733Class() throws Exception
+    public void testIssue4733() throws Exception
     {
-         String json1 = MAPPER.writeValueAsString(A_CLASS.A1);
-         String json2 = MAPPER.writeValueAsString(A_CLASS.A2);
-
-         assertEquals(A_CLASS.A1, MAPPER.readValue(json1, A_CLASS.class));
-         assertEquals(A_CLASS.A2,  MAPPER.readValue(json2, A_CLASS.class));
+        _verifyEnumRoundTrip(A_CLASS.class, A_CLASS.A1, A_CLASS.A2);
+        _verifyEnumRoundTrip(A_MIN_CLASS.class, A_MIN_CLASS.A1, A_MIN_CLASS.A2);
+        _verifyEnumRoundTrip(A_NAME.class, A_NAME.A1, A_NAME.A2);
+        _verifyEnumRoundTrip(A_SIMPLE_NAME.class, A_SIMPLE_NAME.A1, A_SIMPLE_NAME.A2);
     }
 
-    @Test
-    public void testIssue4733MinimalClass() throws Exception
+    @SafeVarargs
+    private <T> void _verifyEnumRoundTrip(Class<T> type, T... values) throws Exception
     {
-         String json1 = MAPPER.writeValueAsString(A_MIN_CLASS.A1);
-         String json2 = MAPPER.writeValueAsString(A_MIN_CLASS.A2);
-         assertEquals(A_MIN_CLASS.A1, MAPPER.readValue(json1, A_MIN_CLASS.class),
-                 "JSON: "+json1);
-         assertEquals(A_MIN_CLASS.A2,  MAPPER.readValue(json2, A_MIN_CLASS.class),
-                 "JSON: "+json2);
-    }
-
-    @Test
-    public void testIssue4733Name() throws Exception
-    {
-         String json1 = MAPPER.writeValueAsString(A_NAME.A1);
-         String json2 = MAPPER.writeValueAsString(A_NAME.A2);
-         assertEquals(A_NAME.A1, MAPPER.readValue(json1, A_NAME.class),
-                 "JSON: "+json1);
-         assertEquals(A_NAME.A2,  MAPPER.readValue(json2, A_NAME.class),
-                 "JSON: "+json2);
-    }
-
-    @Test
-    public void testIssue4733SimpleName() throws Exception
-    {
-         String json1 = MAPPER.writeValueAsString(A_SIMPLE_NAME.A1);
-         String json2 = MAPPER.writeValueAsString(A_SIMPLE_NAME.A2);
-         assertEquals(A_SIMPLE_NAME.A1, MAPPER.readValue(json1, A_SIMPLE_NAME.class),
-                 "JSON: "+json1);
-         assertEquals(A_SIMPLE_NAME.A2,  MAPPER.readValue(json2, A_SIMPLE_NAME.class),
-                 "JSON: "+json2);
+        for (T value : values) {
+            String json = MAPPER.writeValueAsString(value);
+            assertEquals(value, MAPPER.readValue(json, type), "JSON: "+json);
+        }
     }
 }

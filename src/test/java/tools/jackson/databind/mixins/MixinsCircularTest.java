@@ -34,7 +34,7 @@ public class MixinsCircularTest extends DatabindTestUtil {
      */
 
     @Test
-    public void testPojoMixinDeserialization() throws Exception {
+    public void testPojoMixinDeserAndSer() throws Exception {
         ObjectMapper mxMapper = jsonMapperBuilder()
             .addMixIn(First.class, Second.class)
             .addMixIn(Second.class, Third.class)
@@ -52,16 +52,8 @@ public class MixinsCircularTest extends DatabindTestUtil {
         // third deserialized from first
         Third third = mxMapper.readValue(a2q("{'first-mixin':'first-mixin'}"), Third.class);
         assertEquals("first-mixin", third.value);
-    }
 
-    @Test
-    public void testPojoMixinSerialization() throws Exception {
-        ObjectMapper mxMapper = jsonMapperBuilder()
-            .addMixIn(First.class, Second.class)
-            .addMixIn(Second.class, Third.class)
-            .addMixIn(Third.class, First.class)
-            .build();
-
+        // and then serialization
         // first serialized as second
         First firstBean = new First();
         firstBean.value = "value";
@@ -83,4 +75,5 @@ public class MixinsCircularTest extends DatabindTestUtil {
             a2q("{'first-mixin':'value'}"),
             mxMapper.writeValueAsString(thirdBean));
     }
+
 }

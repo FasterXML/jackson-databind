@@ -3,6 +3,7 @@ package tools.jackson.databind.deser.enums;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -301,40 +302,22 @@ public class EnumMapDeserializationTest
     }
 
 
-    // [databind#3188] Most common case: plain Map<Enum,V> declaration
+    // [databind#3188] Plain Map<Enum,V> declaration (most common case), HashMap, LinkedHashMap:
+    // all must consistently skip unknown enum keys
     @Test
-    public void testUnknownKeyAsNullWithPlainMap() throws Exception {
-        Map<TestEnumWithDefault,String> value = MAPPER
-                .readerFor(new TypeReference<Map<TestEnumWithDefault,String>>() { })
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-                .readValue("{\"unknown\":\"value\", \"OK\":\"valid\"}");
-        assertEquals(1, value.size());
-        assertEquals("valid", value.get(TestEnumWithDefault.OK));
-        assertFalse(value.containsKey(null)); // [databind#3188] regression guard
-    }
-
-    // [databind#3188] Ensure consistent skip behavior for enum-keyed HashMap
-    @Test
-    public void testUnknownKeyAsNullWithHashMap() throws Exception {
-        HashMap<TestEnumWithDefault,String> value = MAPPER
-                .readerFor(new TypeReference<HashMap<TestEnumWithDefault,String>>() { })
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-                .readValue("{\"unknown\":\"value\", \"OK\":\"valid\"}");
-        assertEquals(1, value.size());
-        assertEquals("valid", value.get(TestEnumWithDefault.OK));
-        assertFalse(value.containsKey(null)); // [databind#3188] regression guard
-    }
-
-    // [databind#3188] Verify LinkedHashMap also skips unknown enum keys
-    @Test
-    public void testUnknownKeyAsNullWithLinkedHashMap() throws Exception {
-        LinkedHashMap<TestEnumWithDefault,String> value = MAPPER
-                .readerFor(new TypeReference<LinkedHashMap<TestEnumWithDefault,String>>() { })
-                .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-                .readValue("{\"unknown\":\"value\", \"OK\":\"valid\"}");
-        assertEquals(1, value.size());
-        assertEquals("valid", value.get(TestEnumWithDefault.OK));
-        assertFalse(value.containsKey(null)); // [databind#3188] regression guard
+    public void testUnknownKeyAsNullWithMapTypes() throws Exception {
+        for (TypeReference<?> type : List.of(
+                new TypeReference<Map<TestEnumWithDefault,String>>() { },
+                new TypeReference<HashMap<TestEnumWithDefault,String>>() { },
+                new TypeReference<LinkedHashMap<TestEnumWithDefault,String>>() { })) {
+            Map<?,?> value = MAPPER
+                    .readerFor(type)
+                    .with(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
+                    .readValue("{\"unknown\":\"value\", \"OK\":\"valid\"}");
+            assertEquals(1, value.size());
+            assertEquals("valid", value.get(TestEnumWithDefault.OK));
+            assertFalse(value.containsKey(null)); // [databind#3188] regression guard
+        }
     }
 
     // [databind#3188] Verify skip works correctly with interleaved unknown keys

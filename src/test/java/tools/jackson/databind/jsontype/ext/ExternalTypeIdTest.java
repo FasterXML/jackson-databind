@@ -297,7 +297,7 @@ public class ExternalTypeIdTest extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testSimpleSerialization() throws Exception
+    public void testSimpleSerializationAndDeserialization() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .registerSubtypes(ValueBean.class)
@@ -310,45 +310,8 @@ public class ExternalTypeIdTest extends DatabindTestUtil
         // anyway.
         assertEquals("{\"bean\":{\"value\":11},\"extType\":\"vbean\"}",
                 mapper.writeValueAsString(new ExternalBean(11)));
-    }
 
-    // If trying to use with Class, should just become "PROPERTY" instead:
-    @Test
-    public void testImproperExternalIdSerialization() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        assertEquals("{\"extType\":\"funk\",\"i\":3}",
-                mapper.writeValueAsString(new FunkyExternalBean()));
-    }
-
-    // for [databind#942]
-    @Test
-    public void testExternalTypeIdWithNull() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .registerSubtypes(ValueBean.class)
-                .build();
-        ExternalBean b;
-        b = mapper.readValue(a2q("{'bean':null,'extType':'vbean'}"),
-                ExternalBean.class);
-        assertNotNull(b);
-        b = mapper.readValue(a2q("{'extType':'vbean','bean':null}"),
-                ExternalBean.class);
-        assertNotNull(b);
-    }
-
-    /*
-    /**********************************************************
-    /* Unit tests, deserialization
-    /**********************************************************
-     */
-
-    @Test
-    public void testSimpleDeserialization() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .registerSubtypes(ValueBean.class)
-                .build();
+        // and then deserialization
         ExternalBean result = mapper.readValue("{\"bean\":{\"value\":11},\"extType\":\"vbean\"}", ExternalBean.class);
         assertNotNull(result);
         assertNotNull(result.bean);
@@ -361,7 +324,21 @@ public class ExternalTypeIdTest extends DatabindTestUtil
         assertNotNull(result.bean);
         vb = (ValueBean) result.bean;
         assertEquals(13, vb.value);
+
+        // for [databind#942]: null value
+        result = mapper.readValue(a2q("{'bean':null,'extType':'vbean'}"),
+                ExternalBean.class);
+        assertNotNull(result);
+        result = mapper.readValue(a2q("{'extType':'vbean','bean':null}"),
+                ExternalBean.class);
+        assertNotNull(result);
     }
+
+    /*
+    /**********************************************************
+    /* Unit tests, deserialization
+    /**********************************************************
+     */
 
     // Test for verifying that it's ok to have multiple (say, 3)
     // externally typed things, mixed with other stuff...
@@ -400,8 +377,11 @@ public class ExternalTypeIdTest extends DatabindTestUtil
 
     // If trying to use with Class, should just become "PROPERTY" instead:
     @Test
-    public void testImproperExternalIdDeserialization() throws Exception
+    public void testImproperExternalId() throws Exception
     {
+        assertEquals("{\"extType\":\"funk\",\"i\":3}",
+                MAPPER.writeValueAsString(new FunkyExternalBean()));
+
         FunkyExternalBean result = MAPPER.readValue("{\"extType\":\"funk\",\"i\":3}",
                 FunkyExternalBean.class);
         assertNotNull(result);
@@ -460,17 +440,12 @@ public class ExternalTypeIdTest extends DatabindTestUtil
         ExternalTypeWithNonPOJO result = MAPPER.readValue(json, ExternalTypeWithNonPOJO.class);
         assertNotNull(result.value);
         assertInstanceOf(java.util.Date.class, result.value);
-    }
 
-    // For [databind#118] using "natural" type(s)
-    @Test
-    public void testWithNaturalScalar118() throws Exception
-    {
-        ExternalTypeWithNonPOJO input = new ExternalTypeWithNonPOJO(Integer.valueOf(13));
-        String json = MAPPER.writeValueAsString(input);
+        // and then using "natural" type(s)
+        input = new ExternalTypeWithNonPOJO(Integer.valueOf(13));
+        json = MAPPER.writeValueAsString(input);
         assertNotNull(json);
-        // and back just to be sure:
-        ExternalTypeWithNonPOJO result = MAPPER.readValue(json, ExternalTypeWithNonPOJO.class);
+        result = MAPPER.readValue(json, ExternalTypeWithNonPOJO.class);
         assertNotNull(result.value);
         assertInstanceOf(Integer.class, result.value);
 
@@ -560,35 +535,23 @@ public class ExternalTypeIdTest extends DatabindTestUtil
         if (!json.contains(NUM_STR)) {
             fail("JSON content should contain value '"+NUM_STR+"', does not appear to: "+json);
         }
+        _verifyBigDecimal965(w, json);
 
-        Wrapper965 w2 = MAPPER.readerFor(Wrapper965.class)
-                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                .readValue(json);
-
-        assertEquals(w.typeEnum, w2.typeEnum);
-        assertTrue(w.value.equals(w2.value),
-                "Expected %s = %s; got back %s = %s".formatted(
-                        w.value.getClass().getSimpleName(), w.value.toString(), w2.value.getClass().getSimpleName(), w2.value.toString()));
+        // and then String-based
+        _verifyBigDecimal965(w, "{\"objectValue\":\"-10000000000.0000000001\",\"type\":\"BIG_DECIMAL\"}");
     }
 
-    @Test
-    public void testBigDecimal965StringBased() throws Exception
+    private void _verifyBigDecimal965(Wrapper965 w, String json) throws Exception
     {
-        Wrapper965 w = new Wrapper965();
-        w.typeEnum = Type965.BIG_DECIMAL;
-        final String NUM_STR = "-10000000000.0000000001";
-        w.value = new BigDecimal(NUM_STR);
-
-        String json = "{\"objectValue\":\"-10000000000.0000000001\",\"type\":\"BIG_DECIMAL\"}";
-
         Wrapper965 w2 = MAPPER.readerFor(Wrapper965.class)
                 .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                 .readValue(json);
 
         assertEquals(w.typeEnum, w2.typeEnum);
         assertTrue(w.value.equals(w2.value),
-                "Expected %s = %s; got back %s = %s".formatted(
-                        w.value.getClass().getSimpleName(), w.value.toString(), w2.value.getClass().getSimpleName(), w2.value.toString()));
+                "Expected %s = %s; got back %s = %s (JSON: %s)".formatted(
+                        w.value.getClass().getSimpleName(), w.value.toString(), w2.value.getClass().getSimpleName(), w2.value.toString(),
+                        json));
     }
 
     static class Box3008 {
@@ -826,19 +789,11 @@ public class ExternalTypeIdTest extends DatabindTestUtil
     }
 
     @Test
-    public void testDoubleMetadata() throws Exception {
-        DoubleMetadata doub = new DoubleMetadata();
-        String expected = "{\"metadata\":[{\"key\":\"num\",\"value\":1234.25,\"@type\":\"doubleValue\"}]}";
-        String json = MAPPER.writeValueAsString(doub);
-        assertEquals(expected, json, "Serialized json not equivalent");
-    }
-
-    @Test
-    public void testDecimalMetadata() throws Exception {
-        DecimalMetadata dec = new DecimalMetadata();
-        String expected = "{\"metadata\":[{\"key\":\"num\",\"value\":111.1,\"@type\":\"decimalValue\"}]}";
-        String json = MAPPER.writeValueAsString(dec);
-        assertEquals(expected, json, "Serialized json not equivalent");
+    public void testDoubleAndDecimalMetadata() throws Exception {
+        assertEquals("{\"metadata\":[{\"key\":\"num\",\"value\":1234.25,\"@type\":\"doubleValue\"}]}",
+                MAPPER.writeValueAsString(new DoubleMetadata()), "Serialized json not equivalent");
+        assertEquals("{\"metadata\":[{\"key\":\"num\",\"value\":111.1,\"@type\":\"decimalValue\"}]}",
+                MAPPER.writeValueAsString(new DecimalMetadata()), "Serialized json not equivalent");
     }
 
     // [databind#291]

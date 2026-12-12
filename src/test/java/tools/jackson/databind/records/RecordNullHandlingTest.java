@@ -63,44 +63,36 @@ public class RecordNullHandlingTest extends DatabindTestUtil
 
     // [databind#3847]
     @Test
-    public void testPojoNullHandlingValid() throws Exception {
+    public void testPojoNullHandling() throws Exception {
         Pojo3847 pojo = NULL_MAPPER.readValue(a2q("{'fieldName': 'value'}"), Pojo3847.class);
         assertEquals("value", pojo.fieldName);
-    }
 
-    @Test
-    public void testPojoNullHandlingNullValue() throws Exception {
+        // null value
         try {
             NULL_MAPPER.readValue(a2q("{'fieldName': null}"), Pojo3847.class);
             fail("should expect InvalidNullException");
         } catch (InvalidNullException e) {
             verifyException(e, "Invalid `null` value encountered for property \"fieldName\"");
         }
-    }
 
-    @Test
-    public void testPojoNullHandlingEmptyJson() throws Exception {
+        // empty JSON
         assertNotNull(NULL_MAPPER.readValue("{}", Pojo3847.class));
     }
 
     @Test
-    public void testRecordNullHandlingValid() throws Exception {
+    public void testRecordNullHandling() throws Exception {
         PlainRecord plainRecord = NULL_MAPPER.readValue(a2q("{'fieldName': 'value'}"), PlainRecord.class);
         assertEquals("value", plainRecord.fieldName);
-    }
 
-    @Test
-    public void testRecordNullHandlingNullValue() throws Exception {
+        // null value
         try {
             NULL_MAPPER.readValue(a2q("{'fieldName': null}"), PlainRecord.class);
             fail("should expect InvalidNullException");
         } catch (InvalidNullException e) {
             verifyException(e, "Invalid `null` value encountered for property \"fieldName\"");
         }
-    }
 
-    @Test
-    public void testRecordNullHandlingEmptyJson() throws Exception {
+        // empty JSON
         try {
             NULL_MAPPER.readValue("{}", PlainRecord.class);
             fail("should expect InvalidNullException");
@@ -110,23 +102,19 @@ public class RecordNullHandlingTest extends DatabindTestUtil
     }
 
     @Test
-    public void testRecordFixedNullHandlingValid() throws Exception {
+    public void testRecordFixedNullHandling() throws Exception {
         FixedRecord fixedRecord = NULL_MAPPER.readValue(a2q("{ 'field_name': 'value' }"), FixedRecord.class);
         assertEquals("value", fixedRecord.fieldName);
-    }
 
-    @Test
-    public void testRecordFixedNullHandlingNullValue() throws Exception {
+        // null value
         try {
             NULL_MAPPER.readValue(a2q("{ 'field_name': null }"), FixedRecord.class);
             fail("should expect InvalidNullException");
         } catch (InvalidNullException e) {
             verifyException(e, "Invalid `null` value encountered for property \"field_name\"");
         }
-    }
 
-    @Test
-    public void testRecordFixedNullHandlingEmptyJson() throws Exception {
+        // empty JSON
         try {
             NULL_MAPPER.readValue("{}", FixedRecord.class);
             fail("should expect InvalidNullException");

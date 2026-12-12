@@ -65,45 +65,29 @@ public class BooleanFormatTest extends DatabindTestUtil
 
     private final static ObjectMapper MAPPER = newJsonMapper();
 
+    // also [databind#3080] for primitive `boolean`
     @Test
     public void testShapeViaDefaults() throws Exception
     {
         assertEquals(a2q("{'b':true}"),
                 MAPPER.writeValueAsString(new BooleanWrapper(true)));
-        ObjectMapper m = jsonMapperBuilder()
-                .withConfigOverride(Boolean.class,
-                        cfg -> cfg.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.NUMBER)
-        )).build();
-        assertEquals(a2q("{'b':1}"),
-                m.writeValueAsString(new BooleanWrapper(true)));
-
-        m = jsonMapperBuilder()
-                .withConfigOverride(Boolean.class,
-                        cfg -> cfg.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING)
-        )).build();
-        assertEquals(a2q("{'b':'true'}"),
-                m.writeValueAsString(new BooleanWrapper(true)));
-    }
-
-    // [databind#3080]
-    @Test
-    public void testPrimitiveShapeViaDefaults() throws Exception
-    {
         assertEquals(a2q("{'b':true}"),
                 MAPPER.writeValueAsString(new PrimitiveBooleanWrapper(true)));
-        ObjectMapper m = jsonMapperBuilder()
-                .withConfigOverride(Boolean.TYPE, cfg ->
-                    cfg.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.NUMBER))
-        ).build();
-        assertEquals(a2q("{'b':1}"),
-                m.writeValueAsString(new PrimitiveBooleanWrapper(true)));
 
-        m = jsonMapperBuilder()
-                .withConfigOverride(Boolean.TYPE, cfg ->
-                    cfg.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING))
-        ).build();
-        assertEquals(a2q("{'b':'true'}"),
-                m.writeValueAsString(new PrimitiveBooleanWrapper(true)));
+        for (Class<?> type : new Class<?>[] { Boolean.class, Boolean.TYPE }) {
+            Object value = (type == Boolean.class) ? new BooleanWrapper(true)
+                    : new PrimitiveBooleanWrapper(true);
+            assertEquals(a2q("{'b':1}"), _mapperWithShape(type, JsonFormat.Shape.NUMBER)
+                    .writeValueAsString(value), type.getName());
+            assertEquals(a2q("{'b':'true'}"), _mapperWithShape(type, JsonFormat.Shape.STRING)
+                    .writeValueAsString(value), type.getName());
+        }
+    }
+
+    private ObjectMapper _mapperWithShape(Class<?> type, JsonFormat.Shape shape) {
+        return jsonMapperBuilder()
+                .withConfigOverride(type, cfg -> cfg.setFormat(JsonFormat.Value.forShape(shape)))
+                .build();
     }
 
     @Test

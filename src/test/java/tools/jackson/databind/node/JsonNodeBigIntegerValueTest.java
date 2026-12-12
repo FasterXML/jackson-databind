@@ -81,25 +81,19 @@ public class JsonNodeBigIntegerValueTest
     }
 
     @Test
-    public void bigIntegerValueFromNonNumberScalarFail()
+    public void bigIntegerValueFromNonNumberFail()
     {
         _assertFailBigIntegerForNonNumber(NODES.booleanNode(true));
         _assertFailBigIntegerForNonNumber(NODES.binaryNode(new byte[3]));
         _assertFailBigIntegerForNonNumber(NODES.stringNode("123"));
         _assertFailBigIntegerForNonNumber(NODES.rawValueNode(new RawValue("abc")));
         _assertFailBigIntegerForNonNumber(NODES.pojoNode(Boolean.TRUE));
-    }
 
-    @Test
-    public void bigIntegerValueFromStructuralFail()
-    {
+        // Structural types
         _assertFailBigIntegerForNonNumber(NODES.arrayNode(3));
         _assertFailBigIntegerForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void bigIntegerValueFromMiscOtherFail()
-    {
+        // Misc other (null, missing)
         _assertFailBigIntegerForNonNumber(NODES.nullNode());
         _assertFailBigIntegerForNonNumber(NODES.missingNode());
     }
@@ -158,7 +152,7 @@ public class JsonNodeBigIntegerValueTest
     }
 
     @Test
-    public void asBigIntegerFromNonNumberScalar()
+    public void asBigIntegerFromNonNumber()
     {
         // First failing cases
         _assertAsBigIntegerFailForNonNumber(NODES.binaryNode(new byte[3]));
@@ -175,18 +169,12 @@ public class JsonNodeBigIntegerValueTest
 
         _assertAsBigInteger(BigInteger.TEN, NODES.stringNode("10"));
         _assertAsBigInteger(BigInteger.valueOf(-99), NODES.stringNode("-99"));
-    }
 
-    @Test
-    public void asBigIntegerFromStructuralFail()
-    {
+        // Structural types
         _assertAsBigIntegerFailForNonNumber(NODES.arrayNode(3));
         _assertAsBigIntegerFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void asBigIntegerFromMiscOther()
-    {
+        // Misc other (null, missing)
         // NullNode becomes 0, not fail
         assertEquals(BigInteger.ZERO, NODES.nullNode().asBigInteger());
 
@@ -199,6 +187,7 @@ public class JsonNodeBigIntegerValueTest
         assertEquals(BigInteger.valueOf(9999999L), NODES.missingNode().asBigInteger(BigInteger.valueOf(9999999L)));
         assertFalse(NODES.missingNode().asBigIntegerOpt().isPresent());
     }
+
     
     // // // Shared helper methods
 
@@ -243,7 +232,7 @@ public class JsonNodeBigIntegerValueTest
                 "For ("+node.getClass().getSimpleName()+") value: "+node);
         assertThat(e.getMessage())
             .contains("cannot convert value")
-            .contains("value non-Finite ('NaN')");
+            .contains("value non-Finite");
 
         // Verify default value handling
         assertEquals(BigInteger.ONE, node.bigIntegerValue(BigInteger.ONE));

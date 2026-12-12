@@ -49,7 +49,7 @@ public class NamingStrategyLocaleTest extends DatabindTestUtil
     }
 
     @Test
-    public void testUpperSnakeCaseUsesRootLocale() {
+    public void testPropertyNamingUsesRootLocale() {
         // Precondition: under the active (Turkish) locale, default-locale folding
         // turns "i" into dotted capital I (U+0130); otherwise this test is vacuous
         assertEquals("\u0130", "i".toUpperCase(),
@@ -57,10 +57,7 @@ public class NamingStrategyLocaleTest extends DatabindTestUtil
         // ...so "isAdmin" would wrongly become "\u0130S_ADM\u0130N" without Locale.ROOT:
         assertEquals("IS_ADMIN",
                 NamingStrategyImpls.UPPER_SNAKE_CASE.translate("isAdmin"));
-    }
 
-    @Test
-    public void testLowerCaseUsesRootLocale() {
         // Precondition: under the active (Turkish) locale, default-locale folding
         // turns "I" into dotless lowercase i (U+0131); otherwise this test is vacuous
         assertEquals("\u0131", "I".toLowerCase(),
@@ -76,7 +73,7 @@ public class NamingStrategyLocaleTest extends DatabindTestUtil
     // locale-independent Character.toUpperCase(char).
 
     @Test
-    public void testEnumLowerCamelCaseUsesRootLocale() {
+    public void testEnumNamingUsesRootLocale() {
         // Precondition: under the active (Turkish) locale, "I" folds to dotless "\u0131"
         assertEquals("\u0131", "I".toLowerCase(),
                 "Test requires a default locale where \"I\".toLowerCase() yields U+0131");
@@ -85,10 +82,7 @@ public class NamingStrategyLocaleTest extends DatabindTestUtil
                 EnumNamingStrategies.LOWER_CAMEL_CASE.convertEnumToExternalName(MAPPER.deserializationConfig(),
                         null,
                         "IS_ADMIN"));
-    }
 
-    @Test
-    public void testEnumUpperCamelCaseUsesRootLocale() {
         assertEquals("\u0131", "I".toLowerCase(),
                 "Test requires a default locale where \"I\".toLowerCase() yields U+0131");
         // ...so "IS_ADMIN" would wrongly become "IsAdm\u0131n" without Locale.ROOT:

@@ -37,7 +37,7 @@ public class EnumsToLCvsJsonProperty4788Test
             .build();
 
     @Test
-    void shouldUseJsonPropertySimple()
+    void shouldUseJsonProperty()
             throws Exception
     {
         assertEquals(
@@ -45,26 +45,17 @@ public class EnumsToLCvsJsonProperty4788Test
                 objectMapper.writeValueAsString(SauceA.KETCHUP)
         );
 
-    }
 
-    @Test
-    void shouldUseJsonPropertyOverEnumNaming()
-        throws Exception
-    {
         assertEquals(
                 "\"PROPERTY_MAYO_NAIZZZZ\"",
                 objectMapper.writeValueAsString(SauceB.MAYO_NAIZZZZ)
         );
-    }
 
-    @Test
-    void shouldUseJsonPropertyOverToString()
-        throws Exception
-    {
         assertEquals(
                 "\"Is-A-Prop\"",
                 objectMapper.writer().with(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
                         .writeValueAsString(SauceC.IS_MY_NAME)
         );
     }
+
 }

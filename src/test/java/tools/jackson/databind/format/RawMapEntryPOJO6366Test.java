@@ -37,36 +37,24 @@ class RawMapEntryPOJO6366Test extends DatabindTestUtil
 
     @Test
     void rawEntryUsesUntypedKeyAndValue() throws Exception {
-        Map.Entry<?, ?> result = MAPPER.readValue(
-                """
+        final String json = """
                 {"key":"answer","value":42}
-                """, Map.Entry.class);
+                """;
+        _verifyEntry(MAPPER.readValue(json, Map.Entry.class), "answer", 42);
 
-        assertEquals("answer", result.getKey());
-        assertEquals(42, result.getValue());
-    }
-
-    @Test
-    void rawEntryRetainsStructuredValues() throws Exception {
-        Map.Entry<?, ?> result = MAPPER.readValue(
-                """
+        // retains structured values
+        _verifyEntry(MAPPER.readValue("""
                 {"key":[1,2],"value":{"nested":true}}
-                """, Map.Entry.class);
+                """, Map.Entry.class), List.of(1, 2), Map.of("nested", true));
 
-        assertEquals(List.of(1, 2), result.getKey());
-        assertEquals(Map.of("nested", true), result.getValue());
-    }
-
-    @Test
-    void rawEntryCanUsePOJOMixIn() throws Exception {
+        // and can use POJO mix-in instead of config override
         ObjectMapper mapper = jsonMapperBuilder().addMixIn(Map.Entry.class, AsPOJO.class).build();
-        Map.Entry<?, ?> result = mapper.readValue(
-                """
-                {"key":"answer","value":42}
-                """, Map.Entry.class);
+        _verifyEntry(mapper.readValue(json, Map.Entry.class), "answer", 42);
 
-        assertEquals("answer", result.getKey());
-        assertEquals(42, result.getValue());
+        // ... or Natural shape
+        _verifyEntry(newJsonMapper().readValue("""
+                {"answer":42}
+                """, Map.Entry.class), "answer", 42);
     }
 
     @Test
@@ -75,41 +63,27 @@ class RawMapEntryPOJO6366Test extends DatabindTestUtil
                 """
                 {"key":"answer","value":"42"}
                 """, new TypeReference<>() { });
-
-        assertEquals("answer", result.getKey());
-        assertEquals(Integer.valueOf(42), result.getValue());
+        _verifyEntry(result, "answer", Integer.valueOf(42));
     }
 
     @Test
-    void rawEntryInNaturalShapeUsesUntypedKeyAndValue() throws Exception {
-        Map.Entry<?, ?> result = newJsonMapper().readValue(
-                """
-                {"answer":42}
-                """, Map.Entry.class);
-
-        assertEquals("answer", result.getKey());
-        assertEquals(42, result.getValue());
-    }
-
-    @Test
-    void rawEntryPropertyWithPOJOFormat() throws Exception {
+    void rawEntryPropertyWithFormat() throws Exception {
         PojoFormatHolder result = newJsonMapper().readValue(
                 """
                 {"entry":{"key":"answer","value":42}}
                 """, PojoFormatHolder.class);
+        _verifyEntry(result.entry, "answer", 42);
 
-        assertEquals("answer", result.entry.getKey());
-        assertEquals(42, result.entry.getValue());
-    }
-
-    @Test
-    void rawEntryPropertyWithNaturalFormatOverridesPOJOConfig() throws Exception {
-        NaturalFormatHolder result = MAPPER.readValue(
+        // Natural format overrides POJO config
+        NaturalFormatHolder result2 = MAPPER.readValue(
                 """
                 {"entry":{"answer":42}}
                 """, NaturalFormatHolder.class);
+        _verifyEntry(result2.entry, "answer", 42);
+    }
 
-        assertEquals("answer", result.entry.getKey());
-        assertEquals(42, result.entry.getValue());
+    private void _verifyEntry(Map.Entry<?, ?> entry, Object expKey, Object expValue) {
+        assertEquals(expKey, entry.getKey());
+        assertEquals(expValue, entry.getValue());
     }
 }

@@ -653,25 +653,21 @@ public class ParentChildReferencesTest
         assertNotNull(resultChild);
         assertEquals("kid", resultChild.name);
         assertSame(resultChild.parent, resultNode);
-    }
 
-    // [JACKSON-693]
-    @Test
-    public void testSimpleRefsWithGetter() throws Exception
-    {
-        SimpleTreeNode2 root = new SimpleTreeNode2("root");
-        SimpleTreeNode2 child = new SimpleTreeNode2("kid");
-        root.child = child;
-        child.parent = root;
+        // [JACKSON-693]
+        SimpleTreeNode2 root2 = new SimpleTreeNode2("root");
+        SimpleTreeNode2 child2 = new SimpleTreeNode2("kid");
+        root2.child = child2;
+        child2.parent = root2;
 
-        String json = MAPPER.writeValueAsString(root);
+        String json2 = MAPPER.writeValueAsString(root2);
 
-        SimpleTreeNode2 resultNode = MAPPER.readValue(json, SimpleTreeNode2.class);
-        assertEquals("root", resultNode.name);
-        SimpleTreeNode2 resultChild = resultNode.child;
-        assertNotNull(resultChild);
-        assertEquals("kid", resultChild.name);
-        assertSame(resultChild.parent, resultNode);
+        SimpleTreeNode2 resultNode2 = MAPPER.readValue(json2, SimpleTreeNode2.class);
+        assertEquals("root", resultNode2.name);
+        SimpleTreeNode2 resultChild2 = resultNode2.child;
+        assertNotNull(resultChild2);
+        assertEquals("kid", resultChild2.name);
+        assertSame(resultChild2.parent, resultNode2);
     }
 
     @Test
@@ -802,15 +798,12 @@ public class ParentChildReferencesTest
     }
 
     @Test
-    public void testIssue708() throws Exception
+    public void testIssue708And1878() throws Exception
     {
         Advertisement708 ad = MAPPER.readValue("{\"title\":\"Hroch\",\"photos\":[{\"id\":3}]}", Advertisement708.class);
         assertNotNull(ad);
-    }
 
-    // [databind#1878]
-    @Test
-    public void testChildDeserialization() throws Exception {
+        // [databind#1878]
         Child1878 child = MAPPER.readValue("{\"b\": {}}", Child1878.class);
         assertNotNull(child.b);
     }
@@ -854,14 +847,7 @@ public class ParentChildReferencesTest
             +"\"name\":\"p2name\",\"value\":\"p2value\"}}}";
 
     @Test
-    public void testDeserialize() throws IOException
-    {
-        PropertySheet input = MAPPER.readValue(JSON, PropertySheet.class);
-        assertEquals(JSON, MAPPER.writeValueAsString(input));
-    }
-
-    @Test
-    public void testSerialize() throws IOException
+    public void testPropertySheetRoundTrip() throws IOException
     {
         PropertySheet sheet = new PropertySheetImpl();
 
@@ -869,11 +855,14 @@ public class ParentChildReferencesTest
         sheet.addProperty(new StringPropertyImpl("p2name", "p2value"));
         String actual = MAPPER.writeValueAsString(sheet);
         assertEquals(JSON, actual);
+
+        PropertySheet input = MAPPER.readValue(JSON, PropertySheet.class);
+        assertEquals(JSON, MAPPER.writeValueAsString(input));
     }
 
     // [databind#3304]: Verify error message mentions the abstract type issue
     @Test
-    public void testBackRefOnSubtypeOnly_array() {
+    public void testBackRefOnSubtypeOnly() {
         InvalidDefinitionException ex = assertThrows(
                 InvalidDefinitionException.class,
                 () -> MAPPER.readValue(
@@ -885,27 +874,24 @@ public class ParentChildReferencesTest
                 "Error message should mention abstract type issue, got: " + msg);
         assertTrue(msg.contains("@JsonBackReference"),
                 "Error message should mention @JsonBackReference, got: " + msg);
-    }
 
-    // [databind#3304]
-    @Test
-    public void testBackRefOnSubtypeOnly_list() {
-        InvalidDefinitionException ex = assertThrows(
+        // [databind#3304]
+        InvalidDefinitionException ex2 = assertThrows(
                 InvalidDefinitionException.class,
                 () -> MAPPER.readValue(
                         "{\"children\":[{\"type\":\"SIMPLE\",\"value\":\"x\"}]}",
                         ContainerWithList3304.class));
-        String msg = ex.getMessage();
-        assertNotNull(msg);
-        assertTrue(msg.contains("abstract"),
-                "Error message should mention abstract type issue, got: " + msg);
-        assertTrue(msg.contains("@JsonBackReference"),
-                "Error message should mention @JsonBackReference, got: " + msg);
+        String msg2 = ex2.getMessage();
+        assertNotNull(msg2);
+        assertTrue(msg2.contains("abstract"),
+                "Error message should mention abstract type issue, got: " + msg2);
+        assertTrue(msg2.contains("@JsonBackReference"),
+                "Error message should mention @JsonBackReference, got: " + msg2);
     }
 
     // [databind#1516]
     @Test
-    public void testWithParentCreator() throws Exception {
+    public void testWithParent() throws Exception {
         String json = a2q(
                 """
                 { 'id': 'abc',
@@ -917,22 +903,19 @@ public class ParentChildReferencesTest
         assertNotNull(result);
         assertNotNull(result.child);
         assertSame(result, result.child.parent);
-    }
 
-    // [databind#1516]
-    @Test
-    public void testWithParentNoCreator() throws Exception {
-        String json = a2q(
+        // [databind#1516]
+        String json2 = a2q(
                 """
                 { 'id': 'abc',
                   'name': 'Bob',
                   'child': { 'id': 'def', 'name':'Bert' }
                 }
                 """);
-        ParentWithoutCreator result = MAPPER.readValue(json, ParentWithoutCreator.class);
-        assertNotNull(result);
-        assertNotNull(result.child);
-        assertSame(result, result.child.parent);
+        ParentWithoutCreator result2 = MAPPER.readValue(json2, ParentWithoutCreator.class);
+        assertNotNull(result2);
+        assertNotNull(result2.child);
+        assertSame(result2, result2.child.parent);
     }
 
     // [Kotlin#129]

@@ -53,26 +53,22 @@ public class DefaultViewConfigTest extends DatabindTestUtil
         // Should use ViewPublic by default
         String json = mapper.writeValueAsString(bean);
         assertEquals(a2q("{'id':1,'name':'Bob'}"), json);
-    }
 
-    @Test
-    public void testDefaultSerializationViewOverride() throws Exception
-    {
-        // Configure mapper with default serialization view
-        ObjectMapper mapper = jsonMapperBuilder()
+        // Configure mapper2 with default serialization view
+        ObjectMapper mapper2 = jsonMapperBuilder()
                 .defaultSerializationView(ViewPublic.class)
                 .build();
 
-        Bean bean = new Bean();
+        Bean bean2 = new Bean();
 
         // Override default view with writer
-        String json = mapper.writerWithView(ViewInternal.class)
-                .writeValueAsString(bean);
-        assertEquals(a2q("{'internalData':'secret'}"), json);
+        String json2 = mapper2.writerWithView(ViewInternal.class)
+                .writeValueAsString(bean2);
+        assertEquals(a2q("{'internalData':'secret'}"), json2);
 
         // No view on writer should use default
-        json = mapper.writer().writeValueAsString(bean);
-        assertEquals(a2q("{'id':1,'name':'Bob'}"), json);
+        json2 = mapper2.writer().writeValueAsString(bean2);
+        assertEquals(a2q("{'id':1,'name':'Bob'}"), json2);
     }
 
     /*
@@ -97,32 +93,28 @@ public class DefaultViewConfigTest extends DatabindTestUtil
         assertEquals(99, bean.id);
         assertEquals("Alice", bean.name);
         assertEquals("secret", bean.internalData); // default value, not from JSON
-    }
 
-    @Test
-    public void testDefaultDeserializationViewOverride() throws Exception
-    {
-        // Configure mapper with default deserialization view
-        ObjectMapper mapper = jsonMapperBuilder()
+        // Configure mapper2 with default deserialization view
+        ObjectMapper mapper2 = jsonMapperBuilder()
                 .defaultDeserializationView(ViewPublic.class)
                 .disable(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)
                 .build();
 
-        String json = a2q("{'id':99,'name':'Alice','internalData':'hacked'}");
+        String json2 = a2q("{'id':99,'name':'Alice','internalData':'hacked'}");
 
         // Override default view with reader
-        Bean bean = mapper.readerFor(Bean.class)
+        Bean bean2 = mapper2.readerFor(Bean.class)
                 .withView(ViewInternal.class)
-                .readValue(json);
-        assertEquals(1, bean.id); // default value, not from JSON
-        assertEquals("Bob", bean.name); // default value, not from JSON
-        assertEquals("hacked", bean.internalData);
+                .readValue(json2);
+        assertEquals(1, bean2.id); // default value, not from JSON
+        assertEquals("Bob", bean2.name); // default value, not from JSON
+        assertEquals("hacked", bean2.internalData);
 
         // No view on reader should use default
-        bean = mapper.readerFor(Bean.class).readValue(json);
-        assertEquals(99, bean.id);
-        assertEquals("Alice", bean.name);
-        assertEquals("secret", bean.internalData); // default value
+        bean2 = mapper2.readerFor(Bean.class).readValue(json2);
+        assertEquals(99, bean2.id);
+        assertEquals("Alice", bean2.name);
+        assertEquals("secret", bean2.internalData); // default value
     }
 
     /*

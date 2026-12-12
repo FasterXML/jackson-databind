@@ -98,19 +98,17 @@ public class Unwrapped3178Test extends DatabindTestUtil
         assertEquals(source.unwrapped.name, bean.unwrapped.name);
         assertEquals(source.unwrapped.location.x, bean.unwrapped.location.x);
         assertEquals(source.unwrapped.location.y, bean.unwrapped.location.y);
+
+        // Variant of #3178 that exercises the PropertyBasedCreator rename path
+        WithPrefixCreator source2 = new WithPrefixCreator("Bubba", 2, 3);
+        String json2 = MAPPER.writeValueAsString(source2);
+        assertEquals("{\"_name\":\"Bubba\",\"_location\":{\"x\":2,\"y\":3}}", json2);
+        WithPrefixCreator bean2 = MAPPER.readValue(json2, WithPrefixCreator.class);
+        assertNotNull(bean2.unwrapped);
+        assertNotNull(bean2.unwrapped.location);
+        assertEquals(source2.unwrapped.name, bean2.unwrapped.name);
+        assertEquals(source2.unwrapped.location.x, bean2.unwrapped.location.x);
+        assertEquals(source2.unwrapped.location.y, bean2.unwrapped.location.y);
     }
 
-    // Variant of #3178 that exercises the PropertyBasedCreator rename path
-    @Test
-    public void testPrefixedUnwrappingDeserializeWithCreator() throws Exception {
-        WithPrefixCreator source = new WithPrefixCreator("Bubba", 2, 3);
-        String json = MAPPER.writeValueAsString(source);
-        assertEquals("{\"_name\":\"Bubba\",\"_location\":{\"x\":2,\"y\":3}}", json);
-        WithPrefixCreator bean = MAPPER.readValue(json, WithPrefixCreator.class);
-        assertNotNull(bean.unwrapped);
-        assertNotNull(bean.unwrapped.location);
-        assertEquals(source.unwrapped.name, bean.unwrapped.name);
-        assertEquals(source.unwrapped.location.x, bean.unwrapped.location.x);
-        assertEquals(source.unwrapped.location.y, bean.unwrapped.location.y);
-    }
 }

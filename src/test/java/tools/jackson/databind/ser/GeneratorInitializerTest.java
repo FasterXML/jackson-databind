@@ -79,158 +79,103 @@ public class GeneratorInitializerTest extends DatabindTestUtil
 
     /*
     /**********************************************************************
-    /* ObjectMapper.createGenerator(): exactly once
+    /* createGenerator(): exactly once
     /**********************************************************************
      */
 
     @Test
-    public void testMapperCreateGeneratorOutputStream() throws Exception
+    public void testMapperCreateGenerator(@TempDir Path tempDir) throws Exception
     {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        try (JsonGenerator g = mapper.createGenerator(new ByteArrayOutputStream())) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
+        _verifyCreateGenerator("OutputStream", m -> m.createGenerator(new ByteArrayOutputStream()));
+        _verifyCreateGenerator("OutputStream+encoding",
+                m -> m.createGenerator(new ByteArrayOutputStream(), JsonEncoding.UTF8));
+        _verifyCreateGenerator("Writer", m -> m.createGenerator(new StringWriter()));
+        _verifyCreateGenerator("File",
+                m -> m.createGenerator(tempDir.resolve("test1.json").toFile(), JsonEncoding.UTF8));
+        _verifyCreateGenerator("Path",
+                m -> m.createGenerator(tempDir.resolve("test2.json"), JsonEncoding.UTF8));
+        _verifyCreateGenerator("DataOutput",
+                m -> m.createGenerator((DataOutput) new DataOutputStream(new ByteArrayOutputStream())));
     }
 
     @Test
-    public void testMapperCreateGeneratorOutputStreamEncoding() throws Exception
+    public void testWriterCreateGenerator(@TempDir Path tempDir) throws Exception
     {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        try (JsonGenerator g = mapper.createGenerator(new ByteArrayOutputStream(), JsonEncoding.UTF8)) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperCreateGeneratorWriter() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        try (JsonGenerator g = mapper.createGenerator(new StringWriter())) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperCreateGeneratorFile(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        File f = tempDir.resolve("test.json").toFile();
-        try (JsonGenerator g = mapper.createGenerator(f, JsonEncoding.UTF8)) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperCreateGeneratorPath(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        Path p = tempDir.resolve("test.json");
-        try (JsonGenerator g = mapper.createGenerator(p, JsonEncoding.UTF8)) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperCreateGeneratorDataOutput() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        try (JsonGenerator g = mapper.createGenerator((DataOutput) new DataOutputStream(new ByteArrayOutputStream()))) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
+        _verifyCreateGenerator("OutputStream", m -> m.writer().createGenerator(new ByteArrayOutputStream()));
+        _verifyCreateGenerator("OutputStream+encoding",
+                m -> m.writer().createGenerator(new ByteArrayOutputStream(), JsonEncoding.UTF8));
+        _verifyCreateGenerator("Writer", m -> m.writer().createGenerator(new StringWriter()));
+        _verifyCreateGenerator("File",
+                m -> m.writer().createGenerator(tempDir.resolve("test1.json").toFile(), JsonEncoding.UTF8));
+        _verifyCreateGenerator("Path",
+                m -> m.writer().createGenerator(tempDir.resolve("test2.json"), JsonEncoding.UTF8));
+        _verifyCreateGenerator("DataOutput",
+                m -> m.writer().createGenerator((DataOutput) new DataOutputStream(new ByteArrayOutputStream())));
     }
 
     /*
     /**********************************************************************
-    /* ObjectMapper.writeValue*(): exactly once
+    /* writeValue*(): exactly once
     /**********************************************************************
      */
 
     @Test
-    public void testMapperWriteValueAsString() throws Exception
+    public void testMapperWriteValue(@TempDir Path tempDir) throws Exception
     {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        assertEquals("42", mapper.writeValueAsString(42));
-        assertEquals(1, count.get());
+        _verifyWriteValue("String", m -> assertEquals("42", m.writeValueAsString(42)));
+        _verifyWriteValue("bytes", m -> assertEquals("42", utf8String(m.writeValueAsBytes(42))));
+        _verifyWriteValue("OutputStream", m -> m.writeValue(new ByteArrayOutputStream(), "test"));
+        _verifyWriteValue("Writer", m -> m.writeValue(new StringWriter(), "test"));
+        _verifyWriteValue("File", m -> m.writeValue(tempDir.resolve("test1.json").toFile(), "test"));
+        _verifyWriteValue("Path", m -> m.writeValue(tempDir.resolve("test2.json"), "test"));
+        _verifyWriteValue("DataOutput",
+                m -> m.writeValue((DataOutput) new DataOutputStream(new ByteArrayOutputStream()), "test"));
     }
 
     @Test
-    public void testMapperWriteValueAsBytes() throws Exception
+    public void testWriterWriteValue(@TempDir Path tempDir) throws Exception
     {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        byte[] bytes = mapper.writeValueAsBytes(42);
-        assertEquals("42", utf8String(bytes));
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperWriteValueOutputStream() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        mapper.writeValue(out, "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperWriteValueWriter() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        mapper.writeValue(new StringWriter(), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperWriteValueFile(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        mapper.writeValue(tempDir.resolve("test.json").toFile(), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperWriteValuePath(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        mapper.writeValue(tempDir.resolve("test.json"), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testMapperWriteValueDataOutput() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectMapper mapper = _mapperWith(count);
-        mapper.writeValue((DataOutput) new DataOutputStream(new ByteArrayOutputStream()), "test");
-        assertEquals(1, count.get());
+        _verifyWriteValue("String", m -> assertEquals("42", m.writer().writeValueAsString(42)));
+        _verifyWriteValue("bytes", m -> assertEquals("42", utf8String(m.writer().writeValueAsBytes(42))));
+        _verifyWriteValue("OutputStream", m -> m.writer().writeValue(new ByteArrayOutputStream(), "test"));
+        _verifyWriteValue("Writer", m -> m.writer().writeValue(new StringWriter(), "test"));
+        _verifyWriteValue("File", m -> m.writer().writeValue(tempDir.resolve("test1.json").toFile(), "test"));
+        _verifyWriteValue("Path", m -> m.writer().writeValue(tempDir.resolve("test2.json"), "test"));
+        _verifyWriteValue("DataOutput",
+                m -> m.writer().writeValue((DataOutput) new DataOutputStream(new ByteArrayOutputStream()), "test"));
     }
 
     /*
     /**********************************************************************
-    /* ObjectMapper: NOT called for user-provided generators
+    /* ObjectWriter.writeValues()/writeValuesAsArray(): exactly once per sequence writer
+    /**********************************************************************
+     */
+
+    @Test
+    public void testWriterWriteValues(@TempDir Path tempDir) throws Exception
+    {
+        _verifySequence("OutputStream", w -> w.writeValues(new ByteArrayOutputStream()));
+        _verifySequence("Writer", w -> w.writeValues(new StringWriter()));
+        _verifySequence("File", w -> w.writeValues(tempDir.resolve("test1.json").toFile()));
+        _verifySequence("Path", w -> w.writeValues(tempDir.resolve("test2.json")));
+        _verifySequence("DataOutput",
+                w -> w.writeValues((DataOutput) new DataOutputStream(new ByteArrayOutputStream())));
+    }
+
+    @Test
+    public void testWriterWriteValuesAsArray(@TempDir Path tempDir) throws Exception
+    {
+        _verifySequence("OutputStream", w -> w.writeValuesAsArray(new ByteArrayOutputStream()));
+        _verifySequence("Writer", w -> w.writeValuesAsArray(new StringWriter()));
+        _verifySequence("File", w -> w.writeValuesAsArray(tempDir.resolve("test1.json").toFile()));
+        _verifySequence("Path", w -> w.writeValuesAsArray(tempDir.resolve("test2.json")));
+        _verifySequence("DataOutput",
+                w -> w.writeValuesAsArray((DataOutput) new DataOutputStream(new ByteArrayOutputStream())));
+    }
+
+    /*
+    /**********************************************************************
+    /* NOT called for user-provided generators
     /**********************************************************************
      */
 
@@ -249,162 +194,6 @@ public class GeneratorInitializerTest extends DatabindTestUtil
         }
     }
 
-    /*
-    /**********************************************************************
-    /* ObjectWriter.createGenerator(): exactly once
-    /**********************************************************************
-     */
-
-    @Test
-    public void testWriterCreateGeneratorOutputStream() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (JsonGenerator g = w.createGenerator(new ByteArrayOutputStream())) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterCreateGeneratorOutputStreamEncoding() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (JsonGenerator g = w.createGenerator(new ByteArrayOutputStream(), JsonEncoding.UTF8)) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterCreateGeneratorWriter() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (JsonGenerator g = w.createGenerator(new StringWriter())) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterCreateGeneratorFile(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        File f = tempDir.resolve("test.json").toFile();
-        try (JsonGenerator g = w.createGenerator(f, JsonEncoding.UTF8)) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterCreateGeneratorPath(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        Path p = tempDir.resolve("test.json");
-        try (JsonGenerator g = w.createGenerator(p, JsonEncoding.UTF8)) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterCreateGeneratorDataOutput() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (JsonGenerator g = w.createGenerator((DataOutput) new DataOutputStream(new ByteArrayOutputStream()))) {
-            assertEquals(1, count.get());
-            g.writeNumber(1);
-        }
-        assertEquals(1, count.get());
-    }
-
-    /*
-    /**********************************************************************
-    /* ObjectWriter.writeValue*(): exactly once
-    /**********************************************************************
-     */
-
-    @Test
-    public void testWriterWriteValueAsString() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        assertEquals("42", w.writeValueAsString(42));
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterWriteValueAsBytes() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        byte[] bytes = w.writeValueAsBytes(42);
-        assertEquals("42", utf8String(bytes));
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterWriteValueOutputStream() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        w.writeValue(new ByteArrayOutputStream(), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterWriteValueWriter() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        w.writeValue(new StringWriter(), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterWriteValueFile(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        w.writeValue(tempDir.resolve("test.json").toFile(), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterWriteValuePath(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        w.writeValue(tempDir.resolve("test.json"), "test");
-        assertEquals(1, count.get());
-    }
-
-    @Test
-    public void testWriterWriteValueDataOutput() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        w.writeValue((DataOutput) new DataOutputStream(new ByteArrayOutputStream()), "test");
-        assertEquals(1, count.get());
-    }
-
-    /*
-    /**********************************************************************
-    /* ObjectWriter: NOT called for user-provided generators
-    /**********************************************************************
-     */
-
     @Test
     public void testWriterWriteValueWithProvidedGenerator() throws Exception
     {
@@ -416,73 +205,6 @@ public class GeneratorInitializerTest extends DatabindTestUtil
             assertEquals(1, count.get()); // once from createGenerator
             w.writeValue(g, 42);
             assertEquals(1, count.get()); // NOT again for writeValue
-        }
-    }
-
-    /*
-    /**********************************************************************
-    /* ObjectWriter.writeValues(): exactly once per sequence writer
-    /**********************************************************************
-     */
-
-    @Test
-    public void testWriterWriteValuesOutputStream() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValues(new ByteArrayOutputStream())) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            seq.write(2);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesWriter() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValues(new StringWriter())) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesFile(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValues(tempDir.resolve("test.json").toFile())) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesPath(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValues(tempDir.resolve("test.json"))) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesDataOutput() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValues((DataOutput) new DataOutputStream(new ByteArrayOutputStream()))) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
         }
     }
 
@@ -502,73 +224,6 @@ public class GeneratorInitializerTest extends DatabindTestUtil
         }
     }
 
-    /*
-    /**********************************************************************
-    /* ObjectWriter.writeValuesAsArray(): exactly once per sequence writer
-    /**********************************************************************
-     */
-
-    @Test
-    public void testWriterWriteValuesAsArrayOutputStream() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValuesAsArray(new ByteArrayOutputStream())) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            seq.write(2);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesAsArrayWriter() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValuesAsArray(new StringWriter())) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesAsArrayFile(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValuesAsArray(tempDir.resolve("test.json").toFile())) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesAsArrayPath(@TempDir Path tempDir) throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValuesAsArray(tempDir.resolve("test.json"))) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
-    @Test
-    public void testWriterWriteValuesAsArrayDataOutput() throws Exception
-    {
-        final AtomicInteger count = new AtomicInteger();
-        ObjectWriter w = _writerWith(count);
-        try (SequenceWriter seq = w.writeValuesAsArray((DataOutput) new DataOutputStream(new ByteArrayOutputStream()))) {
-            assertEquals(1, count.get());
-            seq.write(1);
-            assertEquals(1, count.get());
-        }
-    }
-
     @Test
     public void testWriterWriteValuesAsArrayWithProvidedGenerator() throws Exception
     {
@@ -585,12 +240,6 @@ public class GeneratorInitializerTest extends DatabindTestUtil
         }
     }
 
-    /*
-    /**********************************************************************
-    /* ObjectWriter.valueToTree(): exactly once (uses internal generator)
-    /**********************************************************************
-     */
-
     @Test
     public void testWriterValueToTree() throws Exception
     {
@@ -600,6 +249,44 @@ public class GeneratorInitializerTest extends DatabindTestUtil
         assertNotNull(node);
         assertTrue(node.isObject());
         assertEquals(1, count.get());
+    }
+
+    /*
+    /**********************************************************************
+    /* Helper methods
+    /**********************************************************************
+     */
+
+    interface GeneratorCall { JsonGenerator create(ObjectMapper m) throws Exception; }
+    interface MapperCall { void call(ObjectMapper m) throws Exception; }
+    interface SequenceCall { SequenceWriter create(ObjectWriter w) throws Exception; }
+
+    private void _verifyCreateGenerator(String desc, GeneratorCall call) throws Exception
+    {
+        final AtomicInteger count = new AtomicInteger();
+        try (JsonGenerator g = call.create(_mapperWith(count))) {
+            assertEquals(1, count.get(), desc);
+            g.writeNumber(1);
+        }
+        assertEquals(1, count.get(), desc);
+    }
+
+    private void _verifyWriteValue(String desc, MapperCall call) throws Exception
+    {
+        final AtomicInteger count = new AtomicInteger();
+        call.call(_mapperWith(count));
+        assertEquals(1, count.get(), desc);
+    }
+
+    private void _verifySequence(String desc, SequenceCall call) throws Exception
+    {
+        final AtomicInteger count = new AtomicInteger();
+        try (SequenceWriter seq = call.create(_writerWith(count))) {
+            assertEquals(1, count.get(), desc);
+            seq.write(1);
+            seq.write(2);
+            assertEquals(1, count.get(), desc);
+        }
     }
 
     /*

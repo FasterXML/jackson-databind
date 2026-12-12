@@ -483,11 +483,9 @@ public class CustomValueInstantiatorsTest
      */
 
     @Test
-    public void testBeanFromString() throws Exception
+    public void testBeanFromScalars() throws Exception
     {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new MyModule(MysteryBean.class,
-                new InstantiatorBase() {
+        _verifyMysteryBean(new InstantiatorBase() {
                     @Override
                     public boolean canCreateFromString() { return true; }
 
@@ -495,19 +493,8 @@ public class CustomValueInstantiatorsTest
                     public Object createFromString(DeserializationContext ctxt, String value) {
                         return new MysteryBean(value);
                     }
-                }))
-                .build();
-        MysteryBean result = mapper.readValue(q("abc"), MysteryBean.class);
-        assertNotNull(result);
-        assertEquals("abc", result.value);
-    }
-
-    @Test
-    public void testBeanFromInt() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new MyModule(MysteryBean.class,
-                new InstantiatorBase() {
+                }, q("abc"), "abc");
+        _verifyMysteryBean(new InstantiatorBase() {
                     @Override
                     public boolean canCreateFromInt() { return true; }
 
@@ -515,19 +502,8 @@ public class CustomValueInstantiatorsTest
                     public Object createFromInt(DeserializationContext ctxt, int value) {
                         return new MysteryBean(value+1);
                     }
-                }))
-                .build();
-        MysteryBean result = mapper.readValue("37", MysteryBean.class);
-        assertNotNull(result);
-        assertEquals(Integer.valueOf(38), result.value);
-    }
-
-    @Test
-    public void testBeanFromLong() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new MyModule(MysteryBean.class,
-                new InstantiatorBase() {
+                }, "37", Integer.valueOf(38));
+        _verifyMysteryBean(new InstantiatorBase() {
                     @Override
                     public boolean canCreateFromLong() { return true; }
 
@@ -535,19 +511,8 @@ public class CustomValueInstantiatorsTest
                     public Object createFromLong(DeserializationContext ctxt, long value) {
                         return new MysteryBean(value+1L);
                     }
-                }))
-                .build();
-        MysteryBean result = mapper.readValue("9876543210", MysteryBean.class);
-        assertNotNull(result);
-        assertEquals(Long.valueOf(9876543211L), result.value);
-    }
-
-    @Test
-    public void testBeanFromDouble() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new MyModule(MysteryBean.class,
-                new InstantiatorBase() {
+                }, "9876543210", Long.valueOf(9876543211L));
+        _verifyMysteryBean(new InstantiatorBase() {
                     @Override
                     public boolean canCreateFromDouble() { return true; }
 
@@ -555,19 +520,8 @@ public class CustomValueInstantiatorsTest
                     public Object createFromDouble(DeserializationContext ctxt, double value) {
                         return new MysteryBean(2.0 * value);
                     }
-                }))
-                .build();
-        MysteryBean result = mapper.readValue("0.25", MysteryBean.class);
-        assertNotNull(result);
-        assertEquals(Double.valueOf(0.5), result.value);
-    }
-
-    @Test
-    public void testBeanFromBoolean() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new MyModule(MysteryBean.class,
-                new InstantiatorBase() {
+                }, "0.25", Double.valueOf(0.5));
+        _verifyMysteryBean(new InstantiatorBase() {
                     @Override
                     public boolean canCreateFromBoolean() { return true; }
 
@@ -575,11 +529,18 @@ public class CustomValueInstantiatorsTest
                     public Object createFromBoolean(DeserializationContext ctxt, boolean value) {
                         return new MysteryBean(Boolean.valueOf(value));
                     }
-                }))
+                }, "true", Boolean.TRUE);
+    }
+
+    private void _verifyMysteryBean(ValueInstantiator inst, String json, Object expValue)
+            throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new MyModule(MysteryBean.class, inst))
                 .build();
-        MysteryBean result = mapper.readValue("true", MysteryBean.class);
+        MysteryBean result = mapper.readValue(json, MysteryBean.class);
         assertNotNull(result);
-        assertEquals(Boolean.TRUE, result.value);
+        assertEquals(expValue, result.value);
     }
 
     /*

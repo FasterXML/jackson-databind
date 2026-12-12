@@ -1,6 +1,7 @@
 package tools.jackson.databind.jsontype.deftyping;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 
@@ -313,40 +314,31 @@ public class TestDefaultForObject
 
     @SuppressWarnings("unchecked")
     @Test
-    public void testEnumSet() throws Exception
+    public void testEnumSetAndMap() throws Exception
     {
-        EnumSet<Choice> set = EnumSet.of(Choice.NO);
-        Object[] input = new Object[] { set };
         ObjectMapper m = jsonMapperBuilder()
                 .activateDefaultTyping(NoCheckSubTypeValidator.instance)
                 .build();
-        String json = m.writeValueAsString(input);
+
+        // EnumSet
+        EnumSet<Choice> set = EnumSet.of(Choice.NO);
+        String json = m.writeValueAsString(new Object[] { set });
         Object[] output = m.readValue(json, Object[].class);
         assertEquals(1, output.length);
-        Object ob = output[0];
-        assertInstanceOf(EnumSet.class, ob);
-        EnumSet<Choice> set2 = (EnumSet<Choice>) ob;
+        assertInstanceOf(EnumSet.class, output[0]);
+        EnumSet<Choice> set2 = (EnumSet<Choice>) output[0];
         assertEquals(1, set2.size());
         assertTrue(set2.contains(Choice.NO));
         assertFalse(set2.contains(Choice.YES));
-    }
 
-    @SuppressWarnings("unchecked")
-    @Test
-    public void testEnumMap() throws Exception
-    {
+        // EnumMap
         EnumMap<Choice,String> map = new EnumMap<Choice,String>(Choice.class);
         map.put(Choice.NO, "maybe");
-        Object[] input = new Object[] { map };
-        ObjectMapper m = jsonMapperBuilder()
-                .activateDefaultTyping(NoCheckSubTypeValidator.instance)
-                .build();
-        String json = m.writeValueAsString(input);
-        Object[] output = m.readValue(json, Object[].class);
+        json = m.writeValueAsString(new Object[] { map });
+        output = m.readValue(json, Object[].class);
         assertEquals(1, output.length);
-        Object ob = output[0];
-        assertInstanceOf(EnumMap.class, ob);
-        EnumMap<Choice,String> map2 = (EnumMap<Choice,String>) ob;
+        assertInstanceOf(EnumMap.class, output[0]);
+        EnumMap<Choice,String> map2 = (EnumMap<Choice,String>) output[0];
         assertEquals(1, map2.size());
         assertEquals("maybe", map2.get(Choice.NO));
         assertNull(map2.get(Choice.YES));
@@ -374,53 +366,51 @@ public class TestDefaultForObject
                         DefaultTyping.NON_FINAL)
                 .build();
         // Ok, first test JSON Object containing buffer:
-        TokenBuffer buf = TokenBuffer.forGeneration();
-        buf.writeStartObject();
-        buf.writeNumberProperty("num", 42);
-        buf.writeEndObject();
-        String json = mapper.writeValueAsString(new ObjectHolder(buf));
-        ObjectHolder holder = mapper.readValue(json, ObjectHolder.class);
-        assertNotNull(holder.value);
-        assertSame(TokenBuffer.class, holder.value.getClass());
-        JsonParser jp = ((TokenBuffer) holder.value).asParser(ObjectReadContext.empty());
-        assertToken(JsonToken.START_OBJECT, jp.nextToken());
-        assertToken(JsonToken.PROPERTY_NAME, jp.nextToken());
-        assertToken(JsonToken.VALUE_NUMBER_INT, jp.nextToken());
-        assertToken(JsonToken.END_OBJECT, jp.nextToken());
-        assertNull(jp.nextToken());
-        jp.close();
-        buf.close();
+        try (JsonParser p = _roundTripTokenBuffer(mapper, buf -> {
+            buf.writeStartObject();
+            buf.writeNumberProperty("num", 42);
+            buf.writeEndObject();
+        })) {
+            assertToken(JsonToken.START_OBJECT, p.nextToken());
+            assertToken(JsonToken.PROPERTY_NAME, p.nextToken());
+            assertToken(JsonToken.VALUE_NUMBER_INT, p.nextToken());
+            assertToken(JsonToken.END_OBJECT, p.nextToken());
+            assertNull(p.nextToken());
+        }
 
         // then as an array:
-        buf = TokenBuffer.forGeneration();
-        buf.writeStartArray();
-        buf.writeBoolean(true);
-        buf.writeEndArray();
-        json = mapper.writeValueAsString(new ObjectHolder(buf));
-        holder = mapper.readValue(json, ObjectHolder.class);
-        assertNotNull(holder.value);
-        assertSame(TokenBuffer.class, holder.value.getClass());
-        jp = ((TokenBuffer) holder.value).asParser(ObjectReadContext.empty());
-        assertToken(JsonToken.START_ARRAY, jp.nextToken());
-        assertToken(JsonToken.VALUE_TRUE, jp.nextToken());
-        assertToken(JsonToken.END_ARRAY, jp.nextToken());
-        assertNull(jp.nextToken());
-        jp.close();
-        buf.close();
+        try (JsonParser p = _roundTripTokenBuffer(mapper, buf -> {
+            buf.writeStartArray();
+            buf.writeBoolean(true);
+            buf.writeEndArray();
+        })) {
+            assertToken(JsonToken.START_ARRAY, p.nextToken());
+            assertToken(JsonToken.VALUE_TRUE, p.nextToken());
+            assertToken(JsonToken.END_ARRAY, p.nextToken());
+            assertNull(p.nextToken());
+        }
 
         // and finally as scalar
-        buf = TokenBuffer.forGeneration();
-        buf.writeNumber(321);
-        json = mapper.writeValueAsString(new ObjectHolder(buf));
-        holder = mapper.readValue(json, ObjectHolder.class);
-        assertNotNull(holder.value);
-        assertSame(TokenBuffer.class, holder.value.getClass());
-        jp = ((TokenBuffer) holder.value).asParser(ObjectReadContext.empty());
-        assertToken(JsonToken.VALUE_NUMBER_INT, jp.nextToken());
-        assertEquals(321, jp.getIntValue());
-        assertNull(jp.nextToken());
-        jp.close();
-        buf.close();
+        try (JsonParser p = _roundTripTokenBuffer(mapper, buf -> buf.writeNumber(321))) {
+            assertToken(JsonToken.VALUE_NUMBER_INT, p.nextToken());
+            assertEquals(321, p.getIntValue());
+            assertNull(p.nextToken());
+        }
+    }
+
+    // Writes contents into a TokenBuffer, round-trips it within ObjectHolder,
+    // returns parser over the read-back buffer
+    private JsonParser _roundTripTokenBuffer(ObjectMapper mapper,
+            Consumer<TokenBuffer> contents) throws Exception
+    {
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            contents.accept(buf);
+            String json = mapper.writeValueAsString(new ObjectHolder(buf));
+            ObjectHolder holder = mapper.readValue(json, ObjectHolder.class);
+            assertNotNull(holder.value);
+            assertSame(TokenBuffer.class, holder.value.getClass());
+            return ((TokenBuffer) holder.value).asParser(ObjectReadContext.empty());
+        }
     }
 
     @Test

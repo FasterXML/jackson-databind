@@ -22,6 +22,7 @@ import tools.jackson.databind.type.LogicalType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static tools.jackson.databind.convert.CoercionTestUtil.coercionMapper;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class CoerceToBooleanTest
@@ -64,25 +65,17 @@ public class CoerceToBooleanTest
             .disable(StreamReadFeature.CLEAR_CURRENT_TOKEN_ON_CLOSE)
             .build();
 
-    private final ObjectMapper MAPPER_INT_TO_EMPTY = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Boolean, cfg ->
-                cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.AsEmpty))
-            .build();
+    private final ObjectMapper MAPPER_INT_TO_EMPTY = coercionMapper(LogicalType.Boolean,
+            CoercionInputShape.Integer, CoercionAction.AsEmpty);
 
-    private final ObjectMapper MAPPER_INT_TRY_CONVERT = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Boolean, cfg ->
-                cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.TryConvert))
-            .build();
+    private final ObjectMapper MAPPER_INT_TRY_CONVERT = coercionMapper(LogicalType.Boolean,
+            CoercionInputShape.Integer, CoercionAction.TryConvert);
 
-    private final ObjectMapper MAPPER_INT_TO_NULL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Boolean, cfg ->
-                cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.AsNull))
-            .build();
+    private final ObjectMapper MAPPER_INT_TO_NULL = coercionMapper(LogicalType.Boolean,
+            CoercionInputShape.Integer, CoercionAction.AsNull);
 
-    private final ObjectMapper MAPPER_TO_FAIL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Boolean, cfg ->
-                cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail))
-            .build();
+    private final ObjectMapper MAPPER_TO_FAIL = coercionMapper(LogicalType.Boolean,
+            CoercionInputShape.Integer, CoercionAction.Fail);
 
     private final static String DOC_WITH_0 = a2q("{'value':0}");
     private final static String DOC_WITH_1 = a2q("{'value':1}");

@@ -201,13 +201,10 @@ public class EnumAsMapKeySerializationTest extends DatabindTestUtil
 
     // [databind#594]
     @Test
-    public void testJsonValueForEnumMapKeySer() throws Exception {
+    public void testJsonValueForEnumMapKey() throws Exception {
         assertEquals(a2q("{'stuff':{'longValue':'foo'}}"),
                 MAPPER.writeValueAsString(new MyStuff594("foo")));
-    }
 
-    @Test
-    public void testJsonValueForEnumMapKeyDeser() throws Exception {
         final String json = a2q("{'stuff':{'longValue':'foo'}}");
         ObjectReader r = MAPPER.readerFor(MyStuff594.class);
         MyStuff594 result = r.with(EnumFeature.READ_ENUMS_USING_TO_STRING).readValue(json);
@@ -219,7 +216,7 @@ public class EnumAsMapKeySerializationTest extends DatabindTestUtil
 
     // [databind#2129]
     @Test
-    public void testEnumAsIndexForRootMap() throws Exception
+    public void testEnumAsIndexForMaps() throws Exception
     {
         final Map<Type, Integer> input = Collections.singletonMap(Type.FIRST, 3);
 
@@ -238,29 +235,25 @@ public class EnumAsMapKeySerializationTest extends DatabindTestUtil
                 MAPPER.writer()
                     .with(EnumFeature.WRITE_ENUMS_USING_INDEX)
                     .writeValueAsString(input));
-    }
 
-    // [databind#2129]
-    @Test
-    public void testEnumAsIndexForValueMap() throws Exception
-    {
-        final TypeContainer input = new TypeContainer(Type.SECOND, 72);
+        // [databind#2129]
+        final TypeContainer input2 = new TypeContainer(Type.SECOND, 72);
 
         // by default, write using name()
         assertEquals(a2q("{'values':{'SECOND':72}}"),
-                MAPPER.writeValueAsString(input));
+                MAPPER.writeValueAsString(input2));
 
         // but change with setting
         assertEquals(a2q("{'values':{'1':72}}"),
                 MAPPER.writer()
                 .with(EnumFeature.WRITE_ENUM_KEYS_USING_INDEX)
-                .writeValueAsString(input));
+                .writeValueAsString(input2));
 
         // but NOT with value settings
         assertEquals(a2q("{'values':{'SECOND':72}}"),
                 MAPPER.writer()
                     .with(EnumFeature.WRITE_ENUMS_USING_INDEX)
-                    .writeValueAsString(input));
+                    .writeValueAsString(input2));
     }
 
     // [databind#2457]
@@ -312,7 +305,7 @@ public class EnumAsMapKeySerializationTest extends DatabindTestUtil
 
     // [databind#5432]
     @Test
-    void enumKeyShouldSerializeUsingJsonPropertyAndToString() throws Exception
+    void enumKeyShouldSerializeUsingJsonProperty() throws Exception
     {
         final ObjectMapper mapper = jsonMapperBuilder()
                 .enable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
@@ -325,22 +318,19 @@ public class EnumAsMapKeySerializationTest extends DatabindTestUtil
         Map<Color5432, String> map = Collections.singletonMap(Color5432.RED, "#ff0000");
         String json = mapper.writeValueAsString(map);
         assertEquals("{\"red\":\"#ff0000\"}", json);
-    }
 
-    // [databind#5432]
-    @Test
-    void enumKeyShouldSerializeUsingJsonPropertyAndName() throws Exception
-    {
-        final ObjectMapper mapper = jsonMapperBuilder()
+        // [databind#5432]
+        final ObjectMapper mapper2 = jsonMapperBuilder()
                 .disable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
                 .build();
 
         // Sanity check first
-        assertEquals(q("red"), mapper.writeValueAsString(Color5432.RED));
+        assertEquals(q("red"), mapper2.writeValueAsString(Color5432.RED));
 
         // Then actual test
-        Map<Color5432, String> map = Collections.singletonMap(Color5432.RED, "#ff0000");
-        String json = mapper.writeValueAsString(map);
-        assertEquals("{\"red\":\"#ff0000\"}", json);
+        Map<Color5432, String> map2 = Collections.singletonMap(Color5432.RED, "#ff0000");
+        String json2 = mapper2.writeValueAsString(map2);
+        assertEquals("{\"red\":\"#ff0000\"}", json2);
     }
+
 }

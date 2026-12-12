@@ -178,7 +178,7 @@ public class TokenBufferTest extends DatabindTestUtil
 
     // [databind#1729]
     @Test
-    public void testNumberOverflowInt() throws IOException
+    public void testNumberOverflow() throws IOException
     {
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
             long big = 1L + Integer.MAX_VALUE;
@@ -209,14 +209,10 @@ public class TokenBufferTest extends DatabindTestUtil
                 }
             }
         }
-    }
 
-    @Test
-    public void testNumberOverflowLong() throws IOException
-    {
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            BigInteger big = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE);
-            buf.writeNumber(big);
+            BigInteger big2 = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE);
+            buf.writeNumber(big2);
             try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
                 assertToken(JsonToken.VALUE_NUMBER_INT, p.nextToken());
                 assertEquals(NumberType.BIG_INTEGER, p.getNumberType());
@@ -224,7 +220,7 @@ public class TokenBufferTest extends DatabindTestUtil
                     p.getLongValue();
                     fail("Expected failure for `long` overflow");
                 } catch (InputCoercionException e) {
-                    verifyException(e, "Numeric value ("+big+") out of range of `long`");
+                    verifyException(e, "Numeric value ("+big2+") out of range of `long`");
                 }
             }
         }
@@ -283,7 +279,7 @@ public class TokenBufferTest extends DatabindTestUtil
     }
 
     @Test
-    public void testBigIntAsString() throws IOException
+    public void testBigNumbersAsString() throws IOException
     {
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
             BigInteger big = BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.valueOf(1));
@@ -294,11 +290,7 @@ public class TokenBufferTest extends DatabindTestUtil
                 assertEquals(big, p.getBigIntegerValue());
             }
         }
-    }
 
-    @Test
-    public void testBigDecimalAsString() throws IOException
-    {
         final String num = "-10000000000.0000000001";
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
             buf.writeNumber(num);
@@ -911,7 +903,7 @@ public class TokenBufferTest extends DatabindTestUtil
 
     // Cover Float branch in VALUE_NUMBER_FLOAT in serialize()
     @Test
-    public void testSerializeWithFloatNumber() throws Exception
+    public void testSerializeWithFloatAndStringNumber() throws Exception
     {
         TokenBuffer buf = TokenBuffer.forGeneration();
         buf.writeStartArray();
@@ -921,19 +913,15 @@ public class TokenBufferTest extends DatabindTestUtil
         // Float serializes as float value
         assertEquals("[3.14]", json);
         buf.close();
-    }
 
-    // Cover String branch in VALUE_NUMBER_FLOAT in serialize()
-    @Test
-    public void testSerializeWithStringNumber() throws Exception
-    {
-        TokenBuffer buf = TokenBuffer.forGeneration();
-        buf.writeStartArray();
-        buf.writeNumber("1.23e10");
-        buf.writeEndArray();
-        String json = MAPPER.writeValueAsString(buf);
-        assertEquals("[1.23e10]", json);
-        buf.close();
+        // Cover String branch in VALUE_NUMBER_FLOAT in serialize()
+        TokenBuffer buf2 = TokenBuffer.forGeneration();
+        buf2.writeStartArray();
+        buf2.writeNumber("1.23e10");
+        buf2.writeEndArray();
+        String json2 = MAPPER.writeValueAsString(buf2);
+        assertEquals("[1.23e10]", json2);
+        buf2.close();
     }
 
     // Cover VALUE_EMBEDDED_OBJECT branches: RawValue, byte[] (embedded), JacksonSerializable
@@ -988,7 +976,7 @@ public class TokenBufferTest extends DatabindTestUtil
 
     // Cover toString() truncation branch (>100 tokens)
     @Test
-    public void testToStringWithManyTokens() throws Exception
+    public void testToString() throws Exception
     {
         TokenBuffer buf = TokenBuffer.forGeneration();
         buf.writeStartArray();
@@ -1001,20 +989,16 @@ public class TokenBufferTest extends DatabindTestUtil
         assertNotNull(desc);
         assertTrue(desc.contains("... (truncated"));
         buf.close();
-    }
 
-    // Cover _appendNativeIds() in toString()
-    @Test
-    public void testToStringWithNativeIds() throws Exception
-    {
-        TokenBuffer buf = new TokenBuffer(null, true);
-        buf.writeTypeId("typeA");
-        buf.writeObjectId("objB");
-        buf.writeStartObject();
-        buf.writeEndObject();
-        String desc = buf.toString();
-        assertNotNull(desc);
-        buf.close();
+        // Cover _appendNativeIds() in toString()
+        TokenBuffer buf2 = new TokenBuffer(null, true);
+        buf2.writeTypeId("typeA");
+        buf2.writeObjectId("objB");
+        buf2.writeStartObject();
+        buf2.writeEndObject();
+        String desc2 = buf2.toString();
+        assertNotNull(desc2);
+        buf2.close();
     }
 
     /*
@@ -1074,7 +1058,7 @@ public class TokenBufferTest extends DatabindTestUtil
 
     // Cover writePOJO(null) -> writeNull() branch
     @Test
-    public void testWritePOJONull() throws Exception
+    public void testWritePOJOAndTree() throws Exception
     {
         try (TokenBuffer buf = TokenBuffer.forGeneration()) {
             buf.writePOJO(null);
@@ -1082,12 +1066,8 @@ public class TokenBufferTest extends DatabindTestUtil
                 assertToken(JsonToken.VALUE_NULL, p.nextToken());
             }
         }
-    }
 
-    // Cover writePOJO without objectWriteContext -> VALUE_EMBEDDED_OBJECT
-    @Test
-    public void testWritePOJOWithoutWriteContext() throws Exception
-    {
+        // Cover writePOJO without objectWriteContext -> VALUE_EMBEDDED_OBJECT
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
             Point pojo = new Point(1, 2);
             buf.writePOJO(pojo);
@@ -1096,24 +1076,16 @@ public class TokenBufferTest extends DatabindTestUtil
                 assertSame(pojo, p.getEmbeddedObject());
             }
         }
-    }
 
-    // Cover writeTree(null) -> writeNull() branch
-    @Test
-    public void testWriteTreeNull() throws Exception
-    {
+        // Cover writeTree(null) -> writeNull() branch
         try (TokenBuffer buf = TokenBuffer.forGeneration()) {
             buf.writeTree(null);
             try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
                 assertToken(JsonToken.VALUE_NULL, p.nextToken());
             }
         }
-    }
 
-    // Cover writeTree without objectWriteContext -> VALUE_EMBEDDED_OBJECT
-    @Test
-    public void testWriteTreeWithoutWriteContext() throws Exception
-    {
+        // Cover writeTree without objectWriteContext -> VALUE_EMBEDDED_OBJECT
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
             ObjectNode node = MAPPER.createObjectNode();
             node.put("x", 42);
@@ -1131,145 +1103,51 @@ public class TokenBufferTest extends DatabindTestUtil
     /**********************************************************
      */
 
-    // Double -> int conversion (in range)
     @Test
-    public void testConvertDoubleToInt() throws Exception
+    public void testConvertNumberToInt() throws Exception
     {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(42.0);
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertEquals(42, p.getIntValue());
-            }
-        }
+        _verifyConvert("Double", b -> b.writeNumber(42.0), FP, JsonParser::getIntValue, 42);
+        _verifyConvert("Double overflow", b -> b.writeNumber(1e20), FP, JsonParser::getIntValue, null);
+        _verifyConvert("BigDecimal", b -> b.writeNumber(BigDecimal.valueOf(99)),
+                FP, JsonParser::getIntValue, 99);
+        _verifyConvert("BigDecimal overflow", b -> b.writeNumber(new BigDecimal("99999999999")),
+                FP, JsonParser::getIntValue, null);
+        _verifyConvert("BigInteger", b -> b.writeNumber(BigInteger.valueOf(77)),
+                JsonToken.VALUE_NUMBER_INT, JsonParser::getIntValue, 77);
+        _verifyConvert("Float", b -> b.writeNumber(7.0f), FP, JsonParser::getIntValue, 7);
     }
 
-    // Double -> int overflow
     @Test
-    public void testConvertDoubleToIntOverflow() throws Exception
+    public void testConvertNumberToLong() throws Exception
     {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(1e20);
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertThrows(InputCoercionException.class, p::getIntValue);
-            }
-        }
+        _verifyConvert("Double", b -> b.writeNumber(123456.0), FP, JsonParser::getLongValue, 123456L);
+        _verifyConvert("Double overflow", b -> b.writeNumber(1e30), FP, JsonParser::getLongValue, null);
+        _verifyConvert("BigDecimal", b -> b.writeNumber(BigDecimal.valueOf(1234567890L)),
+                FP, JsonParser::getLongValue, 1234567890L);
+        _verifyConvert("BigDecimal overflow",
+                b -> b.writeNumber(new BigDecimal("99999999999999999999")),
+                FP, JsonParser::getLongValue, null);
+        _verifyConvert("Float", b -> b.writeNumber(42.0f), FP, JsonParser::getLongValue, 42L);
     }
 
-    // BigDecimal -> int conversion (in range)
-    @Test
-    public void testConvertBigDecimalToInt() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(BigDecimal.valueOf(99));
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertEquals(99, p.getIntValue());
-            }
-        }
-    }
+    interface NumberAccessor { Number get(JsonParser p) throws Exception; }
 
-    // BigDecimal -> int overflow
-    @Test
-    public void testConvertBigDecimalToIntOverflow() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(new BigDecimal("99999999999"));
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertThrows(InputCoercionException.class, p::getIntValue);
-            }
-        }
-    }
+    private final static JsonToken FP = JsonToken.VALUE_NUMBER_FLOAT;
 
-    // BigInteger in-range -> int
-    @Test
-    public void testConvertBigIntegerToInt() throws Exception
+    // Writes a single number into a TokenBuffer, reads it back via given accessor:
+    // `expected` of `null` means coercion is expected to fail
+    private void _verifyConvert(String desc, java.util.function.Consumer<TokenBuffer> writer,
+            JsonToken expToken, NumberAccessor accessor, Number expected) throws Exception
     {
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(BigInteger.valueOf(77));
+            writer.accept(buf);
             try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_INT, p.nextToken());
-                assertEquals(77, p.getIntValue());
-            }
-        }
-    }
-
-    // Double -> long conversion (in range)
-    @Test
-    public void testConvertDoubleToLong() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(123456.0);
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertEquals(123456L, p.getLongValue());
-            }
-        }
-    }
-
-    // Double -> long overflow
-    @Test
-    public void testConvertDoubleToLongOverflow() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(1e30);
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertThrows(InputCoercionException.class, p::getLongValue);
-            }
-        }
-    }
-
-    // BigDecimal -> long conversion (in range)
-    @Test
-    public void testConvertBigDecimalToLong() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(BigDecimal.valueOf(1234567890L));
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertEquals(1234567890L, p.getLongValue());
-            }
-        }
-    }
-
-    // BigDecimal -> long overflow
-    @Test
-    public void testConvertBigDecimalToLongOverflow() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(new BigDecimal("99999999999999999999"));
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertThrows(InputCoercionException.class, p::getLongValue);
-            }
-        }
-    }
-
-    // Float -> int conversion (in range)
-    @Test
-    public void testConvertFloatToInt() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(7.0f);
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertEquals(7, p.getIntValue());
-            }
-        }
-    }
-
-    // Float -> long conversion (in range)
-    @Test
-    public void testConvertFloatToLong() throws Exception
-    {
-        try (TokenBuffer buf = new TokenBuffer(null, false)) {
-            buf.writeNumber(42.0f);
-            try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
-                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
-                assertEquals(42L, p.getLongValue());
+                assertToken(expToken, p.nextToken());
+                if (expected == null) {
+                    assertThrows(InputCoercionException.class, () -> accessor.get(p), desc);
+                } else {
+                    assertEquals(expected, accessor.get(p), desc);
+                }
             }
         }
     }
@@ -1408,7 +1286,7 @@ public class TokenBufferTest extends DatabindTestUtil
 
     // Cover getBinaryValue from VALUE_STRING (base64 decode path)
     @Test
-    public void testGetBinaryValueFromString() throws Exception
+    public void testGetBinaryValue() throws Exception
     {
         byte[] original = new byte[] { 10, 20, 30, 40, 50 };
         String base64 = Base64.getEncoder().encodeToString(original);
@@ -1421,27 +1299,19 @@ public class TokenBufferTest extends DatabindTestUtil
                 assertArrayEquals(original, result);
             }
         }
-    }
 
-    // Cover getBinaryValue from VALUE_EMBEDDED_OBJECT with byte[]
-    @Test
-    public void testGetBinaryValueFromEmbeddedByteArray() throws Exception
-    {
+        // Cover getBinaryValue from VALUE_EMBEDDED_OBJECT with byte[]
         byte[] data = new byte[] { 1, 2, 3 };
         try (TokenBuffer buf = new TokenBuffer(null, false)) {
             buf.writeEmbeddedObject(data);
             try (JsonParser p = buf.asParser(ObjectReadContext.empty())) {
                 assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, p.nextToken());
-                byte[] result = p.getBinaryValue();
-                assertArrayEquals(data, result);
+                byte[] result2 = p.getBinaryValue();
+                assertArrayEquals(data, result2);
             }
         }
-    }
 
-    // Cover getBinaryValue called twice (exercises _byteBuilder reuse/reset path)
-    @Test
-    public void testGetBinaryValueReuse() throws Exception
-    {
+        // Cover getBinaryValue called twice (exercises _byteBuilder reuse/reset path)
         byte[] original1 = new byte[] { 1, 2, 3 };
         byte[] original2 = new byte[] { 4, 5, 6, 7 };
         String base64_1 = Base64.getEncoder().encodeToString(original1);
@@ -1486,12 +1356,8 @@ public class TokenBufferTest extends DatabindTestUtil
                 assertNull(p.nextToken());
             }
         }
-    }
 
-    // Segment overflow with native IDs exercises Segment.assignNativeIds across segments
-    @Test
-    public void testSegmentOverflowWithNativeIds() throws Exception
-    {
+        // Segment overflow with native IDs exercises Segment.assignNativeIds across segments
         try (TokenBuffer buf = new TokenBuffer(null, true)) {
             buf.writeStartArray();
             for (int i = 0; i < 20; i++) {

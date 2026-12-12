@@ -345,16 +345,12 @@ public class JavaTypeTest extends DatabindTestUtil
         Stream<String> stringStream = strings.stream();
         _verifyIteratorType(tf.constructType(stringStream.getClass()),
                 stringStream.getClass(), Object.class);
-    }
 
-    // for [databind#3950]: resolve `Iterator`, `Stream`
-    @Test
-    public void testIterationSubTypes() throws Exception
-    {
-        TypeFactory tf = defaultTypeFactory();
-        _verifyIteratorType(tf.constructType(StringIterator.class),
+        // for [databind#3950]: resolve `Iterator`, `Stream`
+        TypeFactory tf2 = defaultTypeFactory();
+        _verifyIteratorType(tf2.constructType(StringIterator.class),
                 StringIterator.class, String.class);
-        _verifyIteratorType(tf.constructType(StringStream.class),
+        _verifyIteratorType(tf2.constructType(StringStream.class),
                 StringStream.class, String.class);
     }
 

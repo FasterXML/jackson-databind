@@ -47,7 +47,7 @@ public class DeserializationConfigTest extends DatabindTestUtil
     }
 
     @Test
-    public void testStreamReadFeatures() throws Exception
+    public void testStreamAndFormatReadFeatures() throws Exception
     {
         DeserializationConfig config = MAPPER.deserializationConfig();
 
@@ -58,14 +58,10 @@ public class DeserializationConfigTest extends DatabindTestUtil
         assertSame(config, config.without(StreamReadFeature.IGNORE_UNDEFINED));
         assertSame(config, config.withoutFeatures(StreamReadFeature.IGNORE_UNDEFINED,
                 StreamReadFeature.STRICT_DUPLICATE_DETECTION));
-    }
 
-    @Test
-    public void testJsonReadFeatures() throws Exception
-    {
+        // and format (JSON) read features
         final JsonReadFeature DISABLED_BY_DEFAULT = JsonReadFeature.ALLOW_JAVA_COMMENTS;
         final JsonReadFeature DISABLED_BY_DEFAULT2 = JsonReadFeature.ALLOW_MISSING_VALUES;
-        DeserializationConfig config = MAPPER.deserializationConfig();
         DeserializationConfig config2 = config.with(DISABLED_BY_DEFAULT);
         assertNotSame(config, config2);
         DeserializationConfig config3 = config.withFeatures(DISABLED_BY_DEFAULT2,

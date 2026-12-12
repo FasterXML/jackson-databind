@@ -89,33 +89,21 @@ public class MapInclusionTest extends DatabindTestUtil
 
     // [databind#588]
     @Test
-    public void testNonEmptyValueMapViaProp() throws Exception
+    public void testMapInclusionViaProp() throws Exception
     {
         assertEquals(a2q("{}"),
                 MAPPER.writeValueAsString(new NoEmptiesMapContainer().add("a", null).add("b", "")));
-    }
 
-    @Test
-    public void testNoNullsMap() throws Exception
-    {
         assertEquals(a2q("{'stuff':{'b':''}}"),
                 MAPPER.writeValueAsString(new NoNullsMapContainer().add("a", null).add("b", "")));
-    }
 
-    @Test
-    public void testNonEmptyNoNullsMap() throws Exception
-    {
         assertEquals(a2q("{'stuff':{'b':''}}"),
                 MAPPER.writeValueAsString(new NoNullsNotEmptyMapContainer().add("a", null).add("b", "")));
 
         assertEquals(a2q("{}"),
                 MAPPER.writeValueAsString(new NoNullsNotEmptyMapContainer().add("a", null).add("b", null)));
-    }
 
-    // [databind#2909]
-    @Test
-    public void testMapViaJsonValue() throws Exception
-    {
+        // [databind#2909]
         assertEquals(a2q("{}"), MAPPER.writeValueAsString(new TopLevel2909()));
     }
 

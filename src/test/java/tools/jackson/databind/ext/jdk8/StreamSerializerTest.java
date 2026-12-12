@@ -79,44 +79,22 @@ public class StreamSerializerTest extends StreamTestBase
     final static TestBean[] multipleValues = { testBean1, testBean2 };
 
     @Test
-    public void testEmptyStream() throws Exception {
-        assertArrayEquals(empty, this.roundTrip(Stream.empty(), TestBean[].class));
-    }
-
-    @Test
-    public void testNestedStreamEmptyElement() throws Exception {
-        final List<NestedStream<String,List<String>>> expected = Arrays.asList(new NestedStream<>(new ArrayList<>()));
-        final Collection<NestedStream<String, List<String>>> actual = roundTrip(expected.stream(), new TypeReference<Collection<NestedStream<String,List<String>>>>() {});
-        assertEquals(expected,actual);
-    }
-
-    @Test
-    public void testSingleElement() throws Exception {
+    public void testRoundTrip() throws Exception {
+        assertArrayEquals(empty, roundTrip(Stream.empty(), TestBean[].class));
         assertArrayEquals(single, roundTrip(Stream.of(single), TestBean[].class));
-    }
-
-    @Test
-    public void testNestedStreamSingleElement() throws Exception {
-        final List<NestedStream<String,List<String>>> nestedStream = Arrays.asList(new NestedStream<>(Arrays.asList("foo")));
-        final Collection<NestedStream<String, List<String>>> roundTrip = roundTrip(nestedStream.stream(), new TypeReference<Collection<NestedStream<String,List<String>>>>() {});
-        assertEquals(roundTrip,nestedStream);
-    }
-
-    @Test
-    public void testMultiElements() throws Exception {
         assertArrayEquals(multipleValues, roundTrip(Stream.of(multipleValues), TestBean[].class));
-    }
-
-    @Test
-    public void testNestedStreamMultiElements() throws Exception {
-        final List<NestedStream<String,List<String>>> expected = Arrays.asList(new NestedStream<>(Arrays.asList("foo")),new NestedStream<>(Arrays.asList("bar")));
-        final Collection<NestedStream<String, List<String>>> actual = roundTrip(expected.stream(), new TypeReference<Collection<NestedStream<String,List<String>>>>() {});
-        assertEquals(expected,actual);
-    }
-
-    @Test
-    public void testStreamCloses() throws Exception {
         assertClosesOnSuccess(Stream.of(multipleValues), stream -> roundTrip(stream, TestBean[].class));
+    }
+
+    @Test
+    public void testNestedStreamRoundTrip() throws Exception {
+        final TypeReference<Collection<NestedStream<String,List<String>>>> type = new TypeReference<>() {};
+        for (List<NestedStream<String,List<String>>> expected : List.of(
+                Arrays.asList(new NestedStream<String,List<String>>(new ArrayList<>())),
+                Arrays.asList(new NestedStream<>(Arrays.asList("foo"))),
+                Arrays.asList(new NestedStream<>(Arrays.asList("foo")), new NestedStream<>(Arrays.asList("bar"))))) {
+            assertEquals(expected, roundTrip(expected.stream(), type));
+        }
     }
 
     @Test
@@ -142,15 +120,10 @@ public class StreamSerializerTest extends StreamTestBase
     }
 
     @Test
-    public void testStreamOfStrings() throws Exception
+    public void testStreamOfScalars() throws Exception
     {
         assertEquals("[\"hello\",\"world\"]",
                 objectMapper.writeValueAsString(Stream.of("hello", "world")));
-    }
-
-    @Test
-    public void testStreamOfIntegers() throws Exception
-    {
         assertEquals("[1,2,3]", objectMapper.writeValueAsString(Stream.of(1, 2, 3)));
     }
 

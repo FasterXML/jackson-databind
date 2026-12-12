@@ -64,26 +64,21 @@ class ExternalTypeIdWithAliases3209Test extends DatabindTestUtil {
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    void testAliasResolvesNarValue() throws Exception {
+    void testAliasResolves() throws Exception {
         Container c = MAPPER.readValue(
                 "{ \"id\": \"NAR\", \"narValue\": { \"dar\": \"d\" }}",
                 Container.class);
         assertNotNull(c.target);
         assertInstanceOf(Nar.class, c.target);
-    }
 
-    @Test
-    void testAliasResolvesFooValue() throws Exception {
-        Container c = MAPPER.readValue(
+        c = MAPPER.readValue(
                 "{ \"id\": \"FOO\", \"fooValue\": { \"bar\": \"b\" }}",
                 Container.class);
         assertNotNull(c.target);
         assertInstanceOf(Foo.class, c.target);
-    }
 
-    @Test
-    void testCanonicalNameStillWorks() throws Exception {
-        Container c = MAPPER.readValue(
+        // canonical name still works
+        c = MAPPER.readValue(
                 "{ \"id\": \"NAR\", \"target\": { \"dar\": \"d\" }}",
                 Container.class);
         assertNotNull(c.target);

@@ -243,7 +243,7 @@ public class SealedTypesWithSubtypesTest extends DatabindTestUtil
     }
 
     @Test
-    public void testDeserializationNonNamed() throws Exception
+    public void testDeserialization() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 // .registerSubtypes(SubC.class)
@@ -252,17 +252,13 @@ public class SealedTypesWithSubtypesTest extends DatabindTestUtil
         SuperType bean = mapper.readValue("{\"@type\":\"SealedTypesWithSubtypesTest$SubC\", \"c\":1}", SuperType.class);
         assertSame(SubC.class, bean.getClass());
         assertEquals(1, ((SubC) bean).c);
-    }
 
-    @Test
-    public void testDeserializatioNamed() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // and then with names
+        mapper = jsonMapperBuilder()
                 // .registerSubtypes(SubB.class)
                 .registerSubtypes(new NamedType(SubD.class, "TypeD"))
                 .build();
-
-        SuperType bean = mapper.readValue("{\"@type\":\"TypeB\", \"b\":13}", SuperType.class);
+        bean = mapper.readValue("{\"@type\":\"TypeB\", \"b\":13}", SuperType.class);
         assertSame(SubB.class, bean.getClass());
         assertEquals(13, ((SubB) bean).b);
 
@@ -332,7 +328,7 @@ public class SealedTypesWithSubtypesTest extends DatabindTestUtil
     // [databind#1125]: properties from base class too
 
     @Test
-    public void testIssue1125NonDefault() throws Exception
+    public void testIssue1125() throws Exception
     {
         String json = MAPPER.writeValueAsString(new Issue1125Wrapper(new Impl1125(1, 2, 3)));
 
@@ -343,24 +339,21 @@ public class SealedTypesWithSubtypesTest extends DatabindTestUtil
         assertEquals(1, impl.a);
         assertEquals(2, impl.b);
         assertEquals(3, impl.c);
-    }
 
-    @Test
-    public void testIssue1125WithDefault() throws Exception
-    {
-        Issue1125Wrapper result = MAPPER.readValue(a2q("{'value':{'a':3,'def':9,'b':5}}"),
+        // and then with default impl
+        result = MAPPER.readValue(a2q("{'value':{'a':3,'def':9,'b':5}}"),
         		Issue1125Wrapper.class);
         assertNotNull(result.value);
         assertEquals(Default1125.class, result.value.getClass());
-        Default1125 impl = (Default1125) result.value;
-        assertEquals(3, impl.a);
-        assertEquals(5, impl.b);
-        assertEquals(9, impl.def);
+        Default1125 defImpl = (Default1125) result.value;
+        assertEquals(3, defImpl.a);
+        assertEquals(5, defImpl.b);
+        assertEquals(9, defImpl.def);
     }
 
     // [databind#2525]
     @Test
-    public void testSerializationWithDuplicateRegisteredSubtypes() throws Exception {
+    public void testDuplicateRegisteredSubtypes() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
                 .registerSubtypes(new NamedType(Sub.class, "sub1"))
                 .registerSubtypes(new NamedType(Sub.class, "sub2"))
@@ -369,28 +362,19 @@ public class SealedTypesWithSubtypesTest extends DatabindTestUtil
         // the first registered type name is used for serialization
         Sub sub = new Sub(15);
         assertEquals("{\"#type\":\"sub1\",\"a\":15}", mapper.writeValueAsString(sub));
+
+        // and for deserialization, all names are accepted
+        // fields of a POJO will be deserialized correctly according to their field name
+        POJOWrapper pojoWrapper = mapper.readValue("{\"sub1\":{\"#type\":\"sub1\",\"a\":10},\"sub2\":{\"#type\":\"sub2\",\"a\":50}}", POJOWrapper.class);
+        assertEquals(10, pojoWrapper.sub1.a);
+        assertEquals(50, pojoWrapper.sub2.a);
+
+        // Instances of the same object can be deserialized with multiple names
+        SuperTypeWithoutDefault sub1 = mapper.readValue("{\"#type\":\"sub1\", \"a\":20}", SuperTypeWithoutDefault.class);
+        assertSame(Sub.class, sub1.getClass());
+        assertEquals(20, ((Sub) sub1).a);
+        SuperTypeWithoutDefault sub2 = mapper.readValue("{\"#type\":\"sub2\", \"a\":30}", SuperTypeWithoutDefault.class);
+        assertSame(Sub.class, sub2.getClass());
+        assertEquals(30, ((Sub) sub2).a);
     }
-
-    // [databind#2525]
-    @Test
-    public void testDeserializationWithDuplicateRegisteredSubtypes() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
-            // We can register the same class with different names
-            .registerSubtypes(new NamedType(Sub.class, "sub1"))
-            .registerSubtypes(new NamedType(Sub.class, "sub2"))
-            .build();
-
-            // fields of a POJO will be deserialized correctly according to their field name
-            POJOWrapper pojoWrapper = mapper.readValue("{\"sub1\":{\"#type\":\"sub1\",\"a\":10},\"sub2\":{\"#type\":\"sub2\",\"a\":50}}", POJOWrapper.class);
-            assertEquals(10, pojoWrapper.sub1.a);
-            assertEquals(50, pojoWrapper.sub2.a);
-
-            // Instances of the same object can be deserialized with multiple names
-            SuperTypeWithoutDefault sub1 = mapper.readValue("{\"#type\":\"sub1\", \"a\":20}", SuperTypeWithoutDefault.class);
-            assertSame(Sub.class, sub1.getClass());
-            assertEquals(20, ((Sub) sub1).a);
-            SuperTypeWithoutDefault sub2 = mapper.readValue("{\"#type\":\"sub2\", \"a\":30}", SuperTypeWithoutDefault.class);
-            assertSame(Sub.class, sub2.getClass());
-            assertEquals(30, ((Sub) sub2).a);
-        }
 }

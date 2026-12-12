@@ -57,16 +57,12 @@ public class WrapperNameAsPropertyNameTest extends DatabindTestUtil
             .build();
 
     @Test
-    public void testSerializationWithWrapperName() throws Exception
+    public void testWithWrapperName() throws Exception
     {
         String json = MAPPER_WITH_WRAPPER.writeValueAsString(new WrapperBean(42, "Bob"));
         // Properties should be renamed to wrapper names
         assertEquals(a2q("{'wrappedName':'Bob','wrappedValue':42}"), json);
-    }
 
-    @Test
-    public void testDeserializationWithWrapperName() throws Exception
-    {
         WrapperBean bean = MAPPER_WITH_WRAPPER.readValue(
                 a2q("{'wrappedValue':42,'wrappedName':'Bob'}"),
                 WrapperBean.class);
@@ -75,16 +71,12 @@ public class WrapperNameAsPropertyNameTest extends DatabindTestUtil
     }
 
     @Test
-    public void testSerializationWithoutFeature() throws Exception
+    public void testWithoutFeature() throws Exception
     {
         // Without feature enabled, original property names should be used
         String json = MAPPER_WITHOUT_WRAPPER.writeValueAsString(new WrapperBean(42, "Bob"));
         assertEquals(a2q("{'name':'Bob','value':42}"), json);
-    }
 
-    @Test
-    public void testDeserializationWithoutFeature() throws Exception
-    {
         // Without feature, original property names are used
         WrapperBean bean = MAPPER_WITHOUT_WRAPPER.readValue(
                 a2q("{'value':42,'name':'Bob'}"),
@@ -92,4 +84,5 @@ public class WrapperNameAsPropertyNameTest extends DatabindTestUtil
         assertEquals(42, bean.value);
         assertEquals("Bob", bean.name);
     }
+
 }

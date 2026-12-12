@@ -63,58 +63,36 @@ public class ExternalTypeIdOnContainer1127Test extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testExternalPropertyOnListFailsEagerly() throws Exception {
+    public void testExternalPropertyOnContainerFailsEagerly() throws Exception {
         _verifyReadFailure(ListHolder.class,
                 "{'footype':'a','foo':[{'msg':'Hello','hey':'there'}]}");
-    }
-
-    @Test
-    public void testExternalPropertyOnArrayFailsEagerly() throws Exception {
         _verifyReadFailure(ArrayHolder.class,
                 "{'footype':'a','foo':[{'msg':'Hello','hey':'there'}]}");
-    }
-
-    @Test
-    public void testExternalPropertyOnMapFailsEagerly() throws Exception {
         _verifyReadFailure(MapHolder.class,
                 "{'footype':'a','foo':{'x':{'msg':'Hello','hey':'there'}}}");
-    }
-
-    @Test
-    public void testExternalPropertyOnReferenceFailsEagerly() throws Exception {
         _verifyReadFailure(OptionalHolder.class,
                 "{'footype':'a','foo':{'msg':'Hello','hey':'there'}}");
     }
 
     // [databind#1127]: same eager failure must apply on serialization side
-
     @Test
-    public void testExternalPropertyOnListFailsEagerlyOnWrite() throws Exception {
-        ListHolder h = new ListHolder();
-        h.foo = new ArrayList<>(List.of(_fooA()));
-        _verifyWriteFailure(h);
-    }
+    public void testExternalPropertyOnContainerFailsEagerlyOnWrite() throws Exception {
+        ListHolder lh = new ListHolder();
+        lh.foo = new ArrayList<>(List.of(_fooA()));
+        _verifyWriteFailure(lh);
 
-    @Test
-    public void testExternalPropertyOnArrayFailsEagerlyOnWrite() throws Exception {
-        ArrayHolder h = new ArrayHolder();
-        h.foo = new Foo[] { _fooA() };
-        _verifyWriteFailure(h);
-    }
+        ArrayHolder ah = new ArrayHolder();
+        ah.foo = new Foo[] { _fooA() };
+        _verifyWriteFailure(ah);
 
-    @Test
-    public void testExternalPropertyOnMapFailsEagerlyOnWrite() throws Exception {
-        MapHolder h = new MapHolder();
-        h.foo = new LinkedHashMap<>();
-        h.foo.put("x", _fooA());
-        _verifyWriteFailure(h);
-    }
+        MapHolder mh = new MapHolder();
+        mh.foo = new LinkedHashMap<>();
+        mh.foo.put("x", _fooA());
+        _verifyWriteFailure(mh);
 
-    @Test
-    public void testExternalPropertyOnReferenceFailsEagerlyOnWrite() throws Exception {
-        OptionalHolder h = new OptionalHolder();
-        h.foo = Optional.of(_fooA());
-        _verifyWriteFailure(h);
+        OptionalHolder oh = new OptionalHolder();
+        oh.foo = Optional.of(_fooA());
+        _verifyWriteFailure(oh);
     }
 
     private FooA _fooA() {
@@ -126,14 +104,14 @@ public class ExternalTypeIdOnContainer1127Test extends DatabindTestUtil
 
     private void _verifyReadFailure(Class<?> type, String json) {
         InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
-                () -> MAPPER.readValue(a2q(json), type));
+                () -> MAPPER.readValue(a2q(json), type), type.getSimpleName());
         verifyException(e, "EXTERNAL_PROPERTY");
         verifyException(e, "container-typed property");
     }
 
     private void _verifyWriteFailure(Object value) {
         InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
-                () -> MAPPER.writeValueAsString(value));
+                () -> MAPPER.writeValueAsString(value), value.getClass().getSimpleName());
         verifyException(e, "EXTERNAL_PROPERTY");
         verifyException(e, "container-typed property");
     }

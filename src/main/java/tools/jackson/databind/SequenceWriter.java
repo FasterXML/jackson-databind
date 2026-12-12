@@ -227,7 +227,14 @@ public class SequenceWriter
             _closed = true;
             if (_openArray) {
                 _openArray = false;
-                _generator.writeEndArray();
+                try {
+                    _generator.writeEndArray();
+                } catch (RuntimeException e) {
+                    if (_closeGenerator) {
+                        ClassUtil.closeOnFailAndThrowAsJacksonE(_generator, e);
+                    }
+                    throw e;
+                }
             }
             if (_closeGenerator) {
                 _generator.close();

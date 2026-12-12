@@ -167,6 +167,54 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
         return _deserializeTypedUsingDefaultImpl(p, ctxt, tb, msgToReportIfDefaultImplFailsToo);
     }
 
+    /*
+    /**********************************************************
+    /* [databind#6563]: no type ids from input, ever
+    /**********************************************************
+     */
+
+    // Deduction does not use type ids: so unlike "as-property" handling, must not
+    // read one from "wrapper array" or native type id, but only deduce from properties
+    // (or use `defaultImpl` for non-Object input)
+
+    @Override
+    public Object deserializeTypedFromAny(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    public Object deserializeTypedFromArray(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    public Object deserializeTypedFromScalar(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    protected Object _deserializeTypedUsingDefaultImpl(JsonParser p,
+            DeserializationContext ctxt, TokenBuffer tb, String priorFailureMsg)
+        throws JacksonException
+    {
+        // Base implementation would read "wrapper array" type id: must not;
+        // otherwise handle same way (but must skip Array if returning `null`)
+        if (!hasDefaultImpl() && p.isExpectedStartArrayToken()) {
+            // "nullifying" deserializer, if FAIL_ON_INVALID_SUBTYPE disabled
+            ValueDeserializer<Object> deser = _findDefaultImplDeserializer(ctxt);
+            if (deser == null) {
+                JavaType t = _handleMissingTypeId(ctxt, priorFailureMsg);
+                if (t == null) {
+                    p.skipChildren();
+                    return null;
+                }
+                deser = ctxt.findContextualValueDeserializer(t, _property);
+            }
+            return deser.deserialize(p, ctxt);
+        }
+        return super._deserializeTypedUsingDefaultImpl(p, ctxt, tb, priorFailureMsg);
+    }
+
     // Keep only fingerprints containing this property
     private static void prune(List<BitSet> candidates, int bit) {
         for (Iterator<BitSet> iter = candidates.iterator(); iter.hasNext(); ) {

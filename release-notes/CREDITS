@@ -1025,3 +1025,8 @@ Nathan Nguyen (@barthollomew)
 Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
   [3.3.1]
+
+Shin seongsu (@shinseongsu)
+ * Reported, fixed #6383: Record update with `readerForUpdating()` passes existing values
+   to wrong parameters for non-canonical `@JsonCreator`
+  [3.4.0]

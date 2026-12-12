@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 
 public class InstantKeyDeserializer extends Jsr310KeyDeserializer {
 
@@ -20,6 +21,11 @@ public class InstantKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
+            // Optimized handling for common valid cases; `null` for anything else
+            Instant result = IsoDateTimeParser.parseInstant(key);
+            if (result != null) {
+                return result;
+            }
             return DateTimeFormatter.ISO_INSTANT.parse(key, Instant::from);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, Instant.class, e, key);

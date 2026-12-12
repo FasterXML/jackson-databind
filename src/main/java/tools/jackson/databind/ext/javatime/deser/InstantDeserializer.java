@@ -36,6 +36,7 @@ import tools.jackson.core.io.NumberInput;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 
@@ -264,7 +265,10 @@ public class InstantDeserializer<T extends Temporal>
                 result = _fromLong(ctxt, p.getLongValue());
                 break;
             case JsonTokenId.ID_STRING:
-                result = _fromString(p, ctxt, p.getString());
+                result = _fromDefaultFormat(p, ctxt);
+                if (result == null) {
+                    result = _fromString(p, ctxt, p.getString());
+                }
                 break;
             case JsonTokenId.ID_EMBEDDED_OBJECT:
                 // 20-Apr-2016, tatu: Related to [databind#1208], can try supporting embedded
@@ -393,8 +397,12 @@ public class InstantDeserializer<T extends Temporal>
 
         T value;
         try {
-            TemporalAccessor acc = _formatter.parse(string);
-            value = parsedToValue.apply(acc);
+            // Optimized handling for common valid cases; `null` for anything else
+            value = _parseWithDefaultFormat(string);
+            if (value == null) {
+                TemporalAccessor acc = _formatter.parse(string);
+                value = parsedToValue.apply(acc);
+            }
             if (shouldAdjustToContextTimezone(ctxt)) {
                 return adjust.apply(value, getZone(ctxt));
             }
@@ -402,6 +410,85 @@ public class InstantDeserializer<T extends Temporal>
             value = _handleDateTimeFormatException(ctxt, e, _formatter, string);
         }
         return value;
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     *<p>
+     * NOTE: pre-processing that {@code _fromString()} does is not needed: none of it
+     * has effect on input this method handles (other than replacing of zero offset
+     * with "Z", which results in the same value).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    @SuppressWarnings("unchecked")
+    private T _fromDefaultFormat(JsonParser p, DeserializationContext ctxt)
+    {
+        // Only for standard configuration: sub-classes may override `_fromString()`
+        if ((getClass() != InstantDeserializer.class) || !p.hasStringCharacters()) {
+            return null;
+        }
+        final char[] buf = p.getStringCharacters();
+        final int offset = p.getStringOffset();
+        final int len = p.getStringLength();
+        final T value;
+
+        if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
+            if (_valueClass != OffsetDateTime.class) {
+                return null;
+            }
+            value = (T) IsoDateTimeParser.parseOffsetDateTime(buf, offset, len);
+        } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
+            if (_valueClass != ZonedDateTime.class) {
+                return null;
+            }
+            value = (T) IsoDateTimeParser.parseZonedDateTime(buf, offset, len);
+        } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
+            if (_valueClass != Instant.class) {
+                return null;
+            }
+            value = (T) IsoDateTimeParser.parseInstant(buf, offset, len);
+        } else {
+            return null;
+        }
+        if ((value != null) && shouldAdjustToContextTimezone(ctxt)) {
+            try {
+                return adjust.apply(value, getZone(ctxt));
+            } catch (DateTimeException e) {
+                // leave for regular handling to report
+                return null;
+            }
+        }
+        return value;
+    }
+
+    /**
+     * Optimized alternative to parsing with one of standard default formatters
+     * (and conversion to value), for the standard value types.
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case
+     *    regular parsing is to be used
+     */
+    @SuppressWarnings("unchecked")
+    private T _parseWithDefaultFormat(String string)
+    {
+        if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
+            if (_valueClass == OffsetDateTime.class) {
+                return (T) IsoDateTimeParser.parseOffsetDateTime(string);
+            }
+        } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
+            if (_valueClass == ZonedDateTime.class) {
+                return (T) IsoDateTimeParser.parseZonedDateTime(string);
+            }
+        } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
+            if (_valueClass == Instant.class) {
+                return (T) IsoDateTimeParser.parseInstant(string);
+            }
+        }
+        return null;
     }
 
     protected T _fromLong(DeserializationContext context, long timestamp)

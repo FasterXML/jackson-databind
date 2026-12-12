@@ -10,6 +10,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonToken;
 
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeWriter;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
 
@@ -79,10 +80,10 @@ public class ZonedDateTimeSerializer extends InstantSerializerBase<ZonedDateTime
                 }
                 // write with zone (note: only standard default format gets here, so
                 // sub-second variant may be used as-is)
-                DateTimeFormatter formatter = ctxt.isEnabled(DateTimeFeature.ALWAYS_WRITE_SUBSECOND_DIGITS)
-                        ? SubSecondFormatters.ZONED_DATE_TIME
-                        : DateTimeFormatter.ISO_ZONED_DATE_TIME;
-                g.writeString(formatter.format(value));
+                // Optimized equivalent of formatting with `SubSecondFormatters.ZONED_DATE_TIME`
+                // or `DateTimeFormatter.ISO_ZONED_DATE_TIME`, respectively
+                g.writeString(IsoDateTimeWriter.zonedDateTime(value,
+                        ctxt.isEnabled(DateTimeFeature.ALWAYS_WRITE_SUBSECOND_DIGITS) ? 3 : 0));
                 return;
             }
         }

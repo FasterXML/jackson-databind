@@ -233,9 +233,12 @@ public class StdDateFormatTest extends DatabindTestUtil
                             }
                             final String str = date + time + offset;
                             _verifySameParsing(optimized, regular, str);
-                            // variations only for some of combinations, to limit time taken
+                            // variations only for some of combinations, to limit time taken:
+                            // sampled inputs (hash divisible by 53) split between UTC and
+                            // America/New_York, so each is mutated for one timezone only
                             if ((lenient != null) || (tz == null) || (tz.getRawOffset() > 0)
-                                    || (str.hashCode() % 53) != 0) {
+                                    || Math.floorMod(str.hashCode(), 106)
+                                        != ((tz.getRawOffset() == 0) ? 0 : 53)) {
                                 continue;
                             }
                             for (int i = 0; i <= str.length(); ++i) {

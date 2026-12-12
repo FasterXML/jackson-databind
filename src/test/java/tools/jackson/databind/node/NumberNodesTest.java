@@ -194,7 +194,7 @@ public class NumberNodesTest extends NodeTestBase
         assertFalse(DoubleNode.valueOf(-1L + Integer.MIN_VALUE).canConvertToInt());
 
         assertTrue(DoubleNode.valueOf(0L).canConvertToLong());
-        assertTrue(DoubleNode.valueOf(Long.MAX_VALUE).canConvertToLong());
+        assertTrue(DoubleNode.valueOf(Math.nextDown(0x1p63)).canConvertToLong());
         assertTrue(DoubleNode.valueOf(Long.MIN_VALUE).canConvertToLong());
 
         JsonNode num = objectMapper().readTree(" -0.0");
@@ -267,7 +267,7 @@ public class NumberNodesTest extends NodeTestBase
         //assertNodeNumbers(FloatNode.valueOf(4.5f), 4, 4.5f);
 
         assertTrue(FloatNode.valueOf(0).canConvertToInt());
-        assertTrue(FloatNode.valueOf(Integer.MAX_VALUE).canConvertToInt());
+        assertTrue(FloatNode.valueOf(Math.nextDown(0x1p31f)).canConvertToInt());
         assertTrue(FloatNode.valueOf(Integer.MIN_VALUE).canConvertToInt());
 
         // rounding errors if we just add/sub 1... so:
@@ -279,6 +279,54 @@ public class NumberNodesTest extends NodeTestBase
         assertTrue(FloatNode.valueOf(Integer.MIN_VALUE).canConvertToLong());
 
         assertNonContainerStreamMethods(n);
+    }
+
+    @Test
+    public void testDoubleToLongAtBounds()
+    {
+        assertLongBounds(DoubleNode.valueOf(-0x1p63), DoubleNode.valueOf(Math.nextDown(-0x1p63)),
+                DoubleNode.valueOf(Math.nextDown(0x1p63)), DoubleNode.valueOf(0x1p63),
+                (long) Math.nextDown(0x1p63));
+    }
+
+    @Test
+    public void testFloatToLongAtBounds()
+    {
+        assertTrue(FloatNode.valueOf(-0x1p63f).inLongRange());
+        assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p63f)).inLongRange());
+        assertTrue(FloatNode.valueOf(Math.nextDown(0x1p63f)).inLongRange());
+        FloatNode upper = FloatNode.valueOf(0x1p63f);
+        assertFalse(upper.inLongRange());
+        assertTrue(upper.asLongOpt().isEmpty());
+    }
+
+    @Test
+    public void testFloatToIntAtBounds()
+    {
+        FloatNode lower = FloatNode.valueOf(-0x1p31f);
+        FloatNode below = FloatNode.valueOf(Math.nextDown(-0x1p31f));
+        FloatNode last = FloatNode.valueOf(Math.nextDown(0x1p31f));
+        FloatNode upper = FloatNode.valueOf(0x1p31f);
+
+        assertTrue(lower.canConvertToInt());
+        assertEquals(Integer.MIN_VALUE, lower.intValue());
+        assertFalse(below.canConvertToInt());
+        assertTrue(last.canConvertToInt());
+        assertEquals((int) Math.nextDown(0x1p31f), last.intValue());
+        assertFalse(upper.canConvertToInt());
+        assertTrue(upper.intValueOpt().isEmpty());
+    }
+
+    private void assertLongBounds(NumericFPNode lower, NumericFPNode below, NumericFPNode last,
+            NumericFPNode upper, long lastValue)
+    {
+        assertTrue(lower.canConvertToLong());
+        assertEquals(Long.MIN_VALUE, lower.longValue());
+        assertFalse(below.canConvertToLong());
+        assertTrue(last.canConvertToLong());
+        assertEquals(lastValue, last.longValue());
+        assertFalse(upper.canConvertToLong());
+        assertTrue(upper.longValueOpt().isEmpty());
     }
 
     @Test

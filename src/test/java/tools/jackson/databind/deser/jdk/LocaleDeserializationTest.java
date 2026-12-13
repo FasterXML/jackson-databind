@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.type.TypeReference;
@@ -273,6 +275,38 @@ public class LocaleDeserializationTest
         locale = new Locale("th", "TH", "TH");
         deSerializedLocale = MAPPER.readValue(MAPPER.writeValueAsString(locale), Locale.class);
         assertLocale(locale, deSerializedLocale);
+    }
+
+    // [databind#6638]: `Locale.toString()` form with script and/or extensions,
+    // as written by Jackson 2.x (values and Map keys) and Jackson 3.0 - 3.2 (Map keys)
+    @ParameterizedTest
+    @CsvSource({
+        "zh_TW_#Hant, zh-Hant-TW",
+        "sr__#Latn, sr-Latn",
+        "en_US_#u-ca-buddhist, en-US-u-ca-buddhist",
+        "zh_TW_#Hant_x-java, zh-Hant-TW-x-java",
+        "en_GB_VARIANT_#Latn_x-dummy, en-Latn-GB-VARIANT-x-dummy",
+        "th_TH_TH_#u-nu-thai, th-TH-u-nu-thai-x-lvariant-TH",
+        "ja_JP_JP_#u-ca-japanese, ja-JP-u-ca-japanese-x-lvariant-JP"
+    })
+    public void testLocaleToStringWithScriptOrExtensions(String legacy, String tag) throws Exception
+    {
+        Locale expected = Locale.forLanguageTag(tag);
+        assertEquals(legacy, expected.toString());
+
+        assertEquals(expected, MAPPER.readValue(q(legacy), Locale.class));
+
+        Map<Locale, Integer> map = MAPPER.readValue("{" + q(legacy) + ":1}",
+                new TypeReference<Map<Locale, Integer>>() { });
+        assertEquals(Collections.singletonMap(expected, 1), map);
+    }
+
+    // [databind#6638]: ill-formed values after "_#" still decoded as before
+    @Test
+    public void testLocaleToStringWithIllFormedExtensions() throws Exception
+    {
+        assertEquals(new Locale("en", "US", "#x"),
+                MAPPER.readValue(q("en_US_#x"), Locale.class));
     }
 
     private void assertBaseValues(Locale expected, Locale actual) {

@@ -298,7 +298,31 @@ public class JDKFromStringDeserializer
         // which is what 2.x wrote and what 3.0 - 3.2 wrote for Map keys.
         int scriptIx = rest.indexOf("_#");
         if (scriptIx >= 0) {
-            return _localeFromToStringForm(first, rest.substring(0, scriptIx), rest.substring(scriptIx + 2));
+            final String countryAndVariant = rest.substring(0, scriptIx);
+            final String tail = rest.substring(scriptIx + 2);
+            int variantIx = countryAndVariant.indexOf('_');
+            if (variantIx < 0) {
+                return _localeFromToStringForm(first, countryAndVariant, tail);
+            }
+            // "th_TH_TH_#u-nu-thai", "en_US_POSIX_#Latn": the variant comes before "_#", so it has
+            // to be split off before the script and the extensions are applied.
+            Locale base = new Locale(first, countryAndVariant.substring(0, variantIx),
+                    countryAndVariant.substring(variantIx + 1));
+            try {
+                Locale extra = _localeFromToStringForm(first, "", tail);
+                Locale.Builder builder = new Locale.Builder().setLocale(base);
+                if (!extra.getScript().isEmpty()) {
+                    builder.setScript(extra.getScript());
+                }
+                for (Character key : extra.getExtensionKeys()) {
+                    builder.setExtension(key, extra.getExtension(key));
+                }
+                return builder.build();
+            } catch (IllformedLocaleException e) {
+                // The variant is not well-formed for a builder, which legacy locales allow;
+                // keeping language, country and variant is what the old code did.
+                return base;
+            }
         }
         ix = _firstHyphenOrUnderscore(rest);
         if (ix < 0) {
@@ -310,38 +334,54 @@ public class JDKFromStringDeserializer
 
     /**
      * Builds a {@link Locale} from the parts of a {@code Locale.toString()} value: language, country
-     * and the part after {@code "_#"}, which is either a script, an extension, or a script followed
-     * by an extension ({@code "zh_TW_#Hant_x-java"}).
+     * and the part after {@code "_#"}, which is a script, one or more extensions, or a script followed
+     * by extensions ({@code "zh_TW_#Hant_x-java"}).
      *
      * @since 3.4
      */
     private static Locale _localeFromToStringForm(String language, String country, String scriptAndExtensions)
     {
-        final StringBuilder tag = new StringBuilder(language);
-        // A script is four letters and goes before the region in a language tag; extensions start
-        // with "u-" or "x-" and go last. Locale.toString() can carry both, joined by "_".
-        int extIx = scriptAndExtensions.indexOf("_x-");
-        if (extIx < 0) {
-            extIx = scriptAndExtensions.indexOf("_u-");
+        // Inside the "_#" part the script, when present, is exactly four letters and comes first;
+        // everything after it is a BCP-47 extension, and so is the whole part when it does not start
+        // with a four-letter script. Any singleton counts, not just "u-" and "x-": Locale keeps
+        // "t-" (transformed content) and the other registered singletons as well.
+        final int ix = scriptAndExtensions.indexOf('_');
+        final String first = (ix < 0) ? scriptAndExtensions : scriptAndExtensions.substring(0, ix);
+        final String script;
+        final String extensions;
+        if (_isScript(first)) {
+            script = first;
+            extensions = (ix < 0) ? "" : scriptAndExtensions.substring(ix + 1);
+        } else {
+            script = "";
+            extensions = scriptAndExtensions;
         }
-        final String script = (extIx < 0) ? scriptAndExtensions : scriptAndExtensions.substring(0, extIx);
-        final String extensions = (extIx < 0) ? "" : scriptAndExtensions.substring(extIx + 1);
-        if (!script.isEmpty() && !script.startsWith("u-") && !script.startsWith("x-")) {
-            tag.append('-').append(script);
-        } else if (!script.isEmpty()) {
-            // Only an extension, no script
-            if (!country.isEmpty()) {
-                tag.append('-').append(country);
-            }
-            return Locale.forLanguageTag(tag.append('-').append(script).toString());
+        Locale.Builder builder = new Locale.Builder().setLanguage(language);
+        if (!script.isEmpty()) {
+            builder.setScript(script);
         }
         if (!country.isEmpty()) {
-            tag.append('-').append(country);
+            builder.setRegion(country);
         }
-        if (!extensions.isEmpty()) {
-            tag.append('-').append(extensions);
+        for (String extension : extensions.split("_")) {
+            if (extension.length() > 2 && extension.charAt(1) == '-') {
+                builder.setExtension(extension.charAt(0), extension.substring(2));
+            }
         }
-        return Locale.forLanguageTag(tag.toString());
+        return builder.build();
+    }
+
+    private static boolean _isScript(String value)
+    {
+        if (value.length() != 4) {
+            return false;
+        }
+        for (int i = 0; i < 4; ++i) {
+            if (!Character.isLetter(value.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     protected InetSocketAddress _inetSocketAddress(String host, int port) {

@@ -120,6 +120,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6555: Prefer more specific return type in `AnnotatedMethodCollector`
   (see [module-kotlin#1081])
  (fix by @barthollomew)
+#6637: `java.time.Month` with `@JsonFormat(shape = NUMBER)` serialized as
+  `[3]` (single-element Array), which could not be read back
+ (reported by @typat)
 
 3.3.1 (not yet released)
 

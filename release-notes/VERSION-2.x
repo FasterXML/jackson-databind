@@ -4,7 +4,7 @@ Project: jackson-databind
 === Releases === 
 ------------------------------------------------------------------------
 
-2.23.1 (not yet released)
+2.23.1 (12-Dec-2026)
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`

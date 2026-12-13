@@ -55,6 +55,7 @@ public class BeanPropertyWriterAccessorsTest extends DatabindTestUtil
         private static final long serialVersionUID = 1L;
 
         final Map<String, BeanPropertyWriter> writers = new LinkedHashMap<>();
+        final Map<String, ValueSerializer<Object>> nullSersBeforeResolve = new LinkedHashMap<>();
 
         @Override
         public List<BeanPropertyWriter> changeProperties(SerializationConfig config,
@@ -62,6 +63,7 @@ public class BeanPropertyWriterAccessorsTest extends DatabindTestUtil
             if (beanDescRef.getBeanClass() == Bean.class) {
                 for (BeanPropertyWriter w : props) {
                     writers.put(w.getName(), w);
+                    nullSersBeforeResolve.put(w.getName(), w.getNullSerializer());
                 }
             }
             return props;
@@ -87,6 +89,11 @@ public class BeanPropertyWriterAccessorsTest extends DatabindTestUtil
         assertTrue(w.get("nullAsDash").getNullSerializer() instanceof NullAsDashSerializer);
         // NON_EMPTY suppresses nulls, so no null serializer gets assigned
         assertNull(w.get("nonEmpty").getNullSerializer());
+        // Explicit null serializer is there from the start; default one only
+        // once the bean serializer has been resolved
+        assertTrue(mod.nullSersBeforeResolve.get("nullAsDash") instanceof NullAsDashSerializer);
+        assertNull(mod.nullSersBeforeResolve.get("plain"));
+        assertNotNull(w.get("plain").getNullSerializer());
 
         assertSame(BeanPropertyWriter.MARKER_FOR_EMPTY, w.get("nonEmpty").getSuppressableValue());
         assertNull(w.get("plain").getSuppressableValue());

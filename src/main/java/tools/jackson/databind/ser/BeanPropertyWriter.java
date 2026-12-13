@@ -663,9 +663,19 @@ public class BeanPropertyWriter
     /**
      * Accessor for the serializer used for writing out {@code null} values,
      * if any.
+     *<p>
+     * Note that a serializer configured for the property (like with
+     * {@code @JsonSerialize(nullsUsing = ...)}) is assigned when the writer is
+     * constructed, but the default one only when the bean serializer is resolved
+     * (and only if nulls are not suppressed, see {@link #willSuppressNulls()}).
+     * Before that, such as from {@link ValueSerializerModifier#changeProperties},
+     * this may return {@code null} for a property whose {@code null} values will
+     * still be written.
      *
-     * @return Serializer for {@code null} values; or {@code null} if none
-     *    has been assigned, in which case {@code null} values are not written
+     * @return Serializer for {@code null} values, if one has been assigned;
+     *    {@code null} if not. If none has been assigned when a {@code null} value
+     *    is serialized, the property is left out of Object output (and written
+     *    as {@code null} in array output).
      *
      * @since 3.4
      */

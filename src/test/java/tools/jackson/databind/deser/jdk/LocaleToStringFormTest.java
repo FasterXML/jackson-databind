@@ -46,6 +46,34 @@ public class LocaleToStringFormTest extends DatabindTestUtil
         assertEquals(expected, MAPPER.readValue(q(expected.toString()), Locale.class));
     }
 
+    // A variant sits before the "_#", so it has to be split off before the script and the
+    // extensions are applied: "th_TH_TH_#u-nu-thai" is country TH, variant TH and the u-nu-thai
+    // extension. java.util.Locale cannot hold an ill-formed variant such as "TH" together with
+    // extensions, so the builder keeps the country and the extension; the old code kept only
+    // language and country, and reading the tail as a variant kept none of the three.
+    @Test
+    public void readToStringFormWithVariantBeforeMarker() throws Exception
+    {
+        Locale expected = Locale.forLanguageTag("th-TH-u-nu-thai");
+        assertEquals(expected, MAPPER.readValue(q("th_TH_TH_#u-nu-thai"), Locale.class));
+    }
+
+    @Test
+    public void readToStringFormWithVariantAndScript() throws Exception
+    {
+        Locale expected = Locale.forLanguageTag("en-Latn-US-POSIX");
+        assertEquals(expected, MAPPER.readValue(q("en_US_POSIX_#Latn"), Locale.class));
+    }
+
+    // Any single-letter singleton is an extension, not a script: "ja_JP_#t-it" keeps the region
+    // and carries the transformed-content extension.
+    @Test
+    public void readToStringFormWithOtherSingleton() throws Exception
+    {
+        Locale expected = Locale.forLanguageTag("ja-JP-t-it");
+        assertEquals(expected, MAPPER.readValue(q("ja_JP_#t-it"), Locale.class));
+    }
+
     @Test
     public void plainOldStyleStillWorks() throws Exception
     {

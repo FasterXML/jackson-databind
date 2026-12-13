@@ -292,11 +292,56 @@ public class JDKFromStringDeserializer
         }
         final String first = fullValue.substring(0, ix);
         final String rest = fullValue.substring(ix+1);
+        // [databind#6638]: `Locale.toString()` appends the script and the extensions after "_#",
+        // so "zh_TW_#Hant" is language "zh", country "TW" and script "Hant", not a variant.
+        // Reading that as a variant loses the script and turns the value into a different Locale,
+        // which is what 2.x wrote and what 3.0 - 3.2 wrote for Map keys.
+        int scriptIx = rest.indexOf("_#");
+        if (scriptIx >= 0) {
+            return _localeFromToStringForm(first, rest.substring(0, scriptIx), rest.substring(scriptIx + 2));
+        }
         ix = _firstHyphenOrUnderscore(rest);
         if (ix < 0) {
             return new Locale(first, rest);
         }
         return new Locale(first, rest.substring(0, ix), rest.substring(ix+1));
+    }
+
+
+    /**
+     * Builds a {@link Locale} from the parts of a {@code Locale.toString()} value: language, country
+     * and the part after {@code "_#"}, which is either a script, an extension, or a script followed
+     * by an extension ({@code "zh_TW_#Hant_x-java"}).
+     *
+     * @since 3.4
+     */
+    private static Locale _localeFromToStringForm(String language, String country, String scriptAndExtensions)
+    {
+        final StringBuilder tag = new StringBuilder(language);
+        // A script is four letters and goes before the region in a language tag; extensions start
+        // with "u-" or "x-" and go last. Locale.toString() can carry both, joined by "_".
+        int extIx = scriptAndExtensions.indexOf("_x-");
+        if (extIx < 0) {
+            extIx = scriptAndExtensions.indexOf("_u-");
+        }
+        final String script = (extIx < 0) ? scriptAndExtensions : scriptAndExtensions.substring(0, extIx);
+        final String extensions = (extIx < 0) ? "" : scriptAndExtensions.substring(extIx + 1);
+        if (!script.isEmpty() && !script.startsWith("u-") && !script.startsWith("x-")) {
+            tag.append('-').append(script);
+        } else if (!script.isEmpty()) {
+            // Only an extension, no script
+            if (!country.isEmpty()) {
+                tag.append('-').append(country);
+            }
+            return Locale.forLanguageTag(tag.append('-').append(script).toString());
+        }
+        if (!country.isEmpty()) {
+            tag.append('-').append(country);
+        }
+        if (!extensions.isEmpty()) {
+            tag.append('-').append(extensions);
+        }
+        return Locale.forLanguageTag(tag.toString());
     }
 
     protected InetSocketAddress _inetSocketAddress(String host, int port) {

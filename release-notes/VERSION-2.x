@@ -188,7 +188,7 @@ Project: jackson-databind
  (requested by @SaiKrishna369)
  (contributed by Lee Jiwon)
 
-2.21.10 (not yet released)
+2.21.10 (12-Dec-2026)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
   [CVE-2026-142546]

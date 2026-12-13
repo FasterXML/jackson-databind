@@ -1316,10 +1316,12 @@ public class JacksonAnnotationIntrospector
         final JsonDeserializeAs jsonDeserAs = _findAnnotation(a, JsonDeserializeAs.class);
 
         // Ok: start by refining the main type itself; common to all types
-        Class<?> valueClass = (jsonDeser == null) ? null : _classIfExplicit(jsonDeser.as());
+        Class<?> valueClass = (jsonDeser == null) ? null
+                : _deserializationClass(config, a, JsonDeserialize.class, jsonDeser.as());
         // 09-Dec-2025, tatu: [databind#5475] Also check @JsonDeserializeAs
         if (valueClass == null && jsonDeserAs != null) {
-            valueClass = _classIfExplicit(jsonDeserAs.value());
+            valueClass = _deserializationClass(config, a, JsonDeserializeAs.class,
+                    jsonDeserAs.value());
         }
         if ((valueClass != null) && !type.hasRawClass(valueClass)
                 && !_primitiveAndWrapper(type, valueClass)) {
@@ -1374,6 +1376,32 @@ public class JacksonAnnotationIntrospector
             }
         }
         return type;
+    }
+
+    // [databind#3145] A default implementation of a supertype need not be
+    // a subtype of the specific implementation requested by the caller.
+    private Class<?> _deserializationClass(MapperConfig<?> config, Annotated a,
+            Class<? extends Annotation> annotationType, Class<?> target)
+    {
+        target = _classIfExplicit(target);
+        if (target == null || !(a instanceof AnnotatedClass ac)
+                || ac.getRawType().isAssignableFrom(target)) {
+            return target;
+        }
+
+        // Only on a mismatch, locate the annotation in resolution order,
+        // including mix-ins and bundles. Keep reporting invalid declarations.
+        if (AnnotatedClassResolver.resolveWithoutSuperTypes(config, ac.getRawType())
+                .hasAnnotation(annotationType)) {
+            return target;
+        }
+        for (JavaType parent : ac.getSuperTypes()) {
+            if (AnnotatedClassResolver.resolveWithoutSuperTypes(config, parent, config)
+                    .hasAnnotation(annotationType)) {
+                return parent.isTypeOrSuperTypeOf(target) ? null : target;
+            }
+        }
+        return target;
     }
 
     /*

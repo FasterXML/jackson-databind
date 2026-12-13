@@ -34,7 +34,7 @@ Project: jackson-databind
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
 
-2.23.1 (not yet released)
+2.23.1 (12-Dec-2026)
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
@@ -188,7 +188,7 @@ Project: jackson-databind
  (requested by @SaiKrishna369)
  (contributed by Lee Jiwon)
 
-2.21.10 (not yet released)
+2.21.10 (12-Dec-2026)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
   [CVE-2026-142546]
@@ -582,7 +582,7 @@ No changes since 2.19.2
 #5069: Add copy-constructor for `MappingIterator`
  (contributed by @wrongwrong)
 
-2.18.13 (not yet released)
+2.18.13 (12-Dec-2026)
 
 #6315: Map key deserializers should apply same type checks as bean deserializers
  (reported by @ab310013)

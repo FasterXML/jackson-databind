@@ -55,7 +55,7 @@ public class UnwrappedViewBypass6060Test extends DatabindTestUtil {
     }
 
     @Test
-    void testUnwrappedBypass() throws Exception {
+    void testUnwrappedWithViews() throws Exception {
         String jsonC = a2q("{'email':'e','flags':{'role':'ADMIN','approved':true,'creditBalance':1000000}}");
         Control c = MAPPER.readerWithView(PublicView.class)
                 .forType(Control.class)
@@ -72,25 +72,22 @@ public class UnwrappedViewBypass6060Test extends DatabindTestUtil {
         assertEquals("pw", r.password);
         // JsonUnwrapped flag in Registration class may affect this
         assertNull(r.flags, "expected registration flag to be null in PublicView read");
-    }
 
-    // Negative control: AdminView read MUST populate the unwrapped admin-only block,
-    // so the PublicView assertion above is not passing vacuously.
-    @Test
-    void testUnwrappedVisibleInAdminView() throws Exception {
-        String jsonR = a2q("{'email':'admin@corp.test','password':'pw',"
+        // Negative control: AdminView read MUST populate the unwrapped admin-only block,
+        // so the PublicView assertion above is not passing vacuously.
+        String jsonR2 = a2q("{'email':'admin@corp.test','password':'pw',"
                 + "'role':'ADMIN','approved':true,'creditBalance':1000000}");
-        Registration r = MAPPER.readerWithView(AdminView.class)
+        Registration r2 = MAPPER.readerWithView(AdminView.class)
                 .forType(Registration.class)
-                .readValue(jsonR);
-        assertEquals("admin@corp.test", r.email);
-        assertNotNull(r.flags, "expected registration flag to be populated in AdminView read");
-        assertEquals("ADMIN", r.flags.role);
-        assertEquals(1000000, r.flags.creditBalance);
+                .readValue(jsonR2);
+        assertEquals("admin@corp.test", r2.email);
+        assertNotNull(r2.flags, "expected registration flag to be populated in AdminView read");
+        assertEquals("ADMIN", r2.flags.role);
+        assertEquals(1000000, r2.flags.creditBalance);
     }
 
     @Test
-    void testUnwrappedBypassWithSetters() throws Exception {
+    void testUnwrappedWithViewsWithSetters() throws Exception {
         String jsonR = a2q("{'email':'mallory@evil.test','password':'pw',"
                 + "'role':'ADMIN','approved':true,'creditBalance':1000000}");
         RegistrationWithSetters r = MAPPER.readerWithView(PublicView.class)
@@ -100,20 +97,16 @@ public class UnwrappedViewBypass6060Test extends DatabindTestUtil {
         assertEquals("pw", r.password);
         // JsonUnwrapped flag in RegistrationWithSetters class may affect this
         assertNull(r.flags, "expected registration flag to be null in PublicView read");
-    }
 
-    // Negative control for the setter variant: AdminView read MUST populate flags.
-    @Test
-    void testUnwrappedVisibleInAdminViewWithSetters() throws Exception {
-        String jsonR = a2q("{'email':'admin@corp.test','password':'pw',"
+        // Negative control for the setter variant: AdminView read MUST populate flags.
+        String jsonR2 = a2q("{'email':'admin@corp.test','password':'pw',"
                 + "'role':'ADMIN','approved':true,'creditBalance':1000000}");
-        RegistrationWithSetters r = MAPPER.readerWithView(AdminView.class)
+        RegistrationWithSetters r2 = MAPPER.readerWithView(AdminView.class)
                 .forType(RegistrationWithSetters.class)
-                .readValue(jsonR);
-        assertEquals("admin@corp.test", r.email);
-        assertNotNull(r.flags, "expected registration flag to be populated in AdminView read");
-        assertEquals("ADMIN", r.flags.role);
-        assertEquals(1000000, r.flags.creditBalance);
+                .readValue(jsonR2);
+        assertEquals("admin@corp.test", r2.email);
+        assertNotNull(r2.flags, "expected registration flag to be populated in AdminView read");
+        assertEquals("ADMIN", r2.flags.role);
+        assertEquals(1000000, r2.flags.creditBalance);
     }
-
 }

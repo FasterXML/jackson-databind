@@ -43,42 +43,29 @@ class PolymorphicMapEntryPOJOTest extends DatabindTestUtil
             .build();
 
     @Test
-    void polymorphicKeyAndValue() throws Exception {
+    void polymorphicKeyAndOrValue() throws Exception {
         Map.Entry<KeyBase, ValueBase> result = MAPPER.readValue(
                 """
                 {"key":{"kind":"key","label":"answer"},"value":{"kind":"value","number":42}}
                 """, new TypeReference<>() { });
+        _verifyKey(result.getKey());
+        _verifyValue(result.getValue());
 
-        assertInstanceOf(Key.class, result.getKey());
-        assertEquals("answer", result.getKey().label);
-        assertInstanceOf(Value.class, result.getValue());
-        assertEquals(42, result.getValue().number);
-    }
-
-    @Test
-    void polymorphicKeyOnly() throws Exception {
-        Map.Entry<KeyBase, String> result = MAPPER.readValue(
+        Map.Entry<KeyBase, String> keyOnly = MAPPER.readValue(
                 """
                 {"key":{"kind":"key","label":"answer"},"value":"plain"}
                 """,
                 new TypeReference<>() { });
+        _verifyKey(keyOnly.getKey());
+        assertEquals("plain", keyOnly.getValue());
 
-        assertInstanceOf(Key.class, result.getKey());
-        assertEquals("answer", result.getKey().label);
-        assertEquals("plain", result.getValue());
-    }
-
-    @Test
-    void polymorphicValueOnly() throws Exception {
-        Map.Entry<String, ValueBase> result = MAPPER.readValue(
+        Map.Entry<String, ValueBase> valueOnly = MAPPER.readValue(
                 """
                 {"key":"plain","value":{"kind":"value","number":42}}
                 """,
                 new TypeReference<>() { });
-
-        assertEquals("plain", result.getKey());
-        assertInstanceOf(Value.class, result.getValue());
-        assertEquals(42, result.getValue().number);
+        assertEquals("plain", valueOnly.getKey());
+        _verifyValue(valueOnly.getValue());
     }
 
     @Test
@@ -87,11 +74,8 @@ class PolymorphicMapEntryPOJOTest extends DatabindTestUtil
                 """
                 {"entry":{"key":{"kind":"key","label":"answer"},"value":{"kind":"value","number":42}}}
                 """, Holder.class);
-
-        assertInstanceOf(Key.class, result.entry.getKey());
-        assertEquals("answer", result.entry.getKey().label);
-        assertInstanceOf(Value.class, result.entry.getValue());
-        assertEquals(42, result.entry.getValue().number);
+        _verifyKey(result.entry.getKey());
+        _verifyValue(result.entry.getValue());
     }
 
     @Test
@@ -100,9 +84,17 @@ class PolymorphicMapEntryPOJOTest extends DatabindTestUtil
                 """
                 {"answer":{"kind":"value","number":42}}
                 """, new TypeReference<>() { });
-
         assertEquals("answer", result.getKey());
-        assertInstanceOf(Value.class, result.getValue());
-        assertEquals(42, result.getValue().number);
+        _verifyValue(result.getValue());
+    }
+
+    private void _verifyKey(KeyBase key) {
+        assertInstanceOf(Key.class, key);
+        assertEquals("answer", key.label);
+    }
+
+    private void _verifyValue(ValueBase value) {
+        assertInstanceOf(Value.class, value);
+        assertEquals(42, value.number);
     }
 }

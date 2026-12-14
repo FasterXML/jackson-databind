@@ -160,54 +160,41 @@ public class CollectionDeserializationTest
     private final static ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testUntypedList() throws Exception
+    public void untypedAndTypedCollections() throws Exception
     {
         // to get "untyped" default List, pass Object.class
-        String JSON = "[ \"text!\", true, null, 23 ]";
+        // (we know that Jackson will construct an ArrayList here...)
+        Object value = MAPPER.readValue("[ \"text!\", true, null, 23 ]", Object.class);
+        assertEquals(ArrayList.class, value.getClass());
+        assertEquals(Arrays.asList("text!", true, null, 23), value);
 
-        // Not a guaranteed cast theoretically, but will work:
-        // (since we know that Jackson will construct an ArrayList here...)
-        Object value = MAPPER.readValue(JSON, Object.class);
-        assertNotNull(value);
-        assertInstanceOf(ArrayList.class, value);
-        List<?> result = (List<?>) value;
-
-        assertEquals(4, result.size());
-
-        assertEquals("text!", result.get(0));
-        assertEquals(Boolean.TRUE, result.get(1));
-        assertNull(result.get(2));
-        assertEquals(Integer.valueOf(23), result.get(3));
-    }
-
-    @Test
-    public void testExactStringCollection() throws Exception
-    {
         // to get typing, must use type reference
-        String JSON = "[ \"a\", \"b\" ]";
-        List<String> result = MAPPER.readValue(JSON, new TypeReference<ArrayList<String>>() { });
-
-        assertNotNull(result);
+        List<String> result = MAPPER.readValue("[ \"a\", \"b\" ]", new TypeReference<ArrayList<String>>() { });
         assertEquals(ArrayList.class, result.getClass());
-        assertEquals(2, result.size());
+        assertEquals(List.of("a", "b"), result);
 
-        assertEquals("a", result.get(0));
-        assertEquals("b", result.get(1));
-    }
+        EnumSet<Key> enums = MAPPER.readValue("[ \"KEY1\", \"KEY2\" ]", new TypeReference<EnumSet<Key>>() { });
+        assertEquals(EnumSet.of(Key.KEY1, Key.KEY2), enums);
 
-    @Test
-    public void testHashSet() throws Exception
-    {
-        String JSON = "[ \"KEY1\", \"KEY2\" ]";
+        // [databind#161]: ok to skip polymorphic type to get Object
+        ArrayBlockingQueue<?> q = MAPPER.readValue("[1, 2, 3]", ArrayBlockingQueue.class);
+        assertEquals(List.of(1, 2, 3), new ArrayList<>(q));
 
-        EnumSet<Key> result = MAPPER.readValue(JSON, new TypeReference<EnumSet<Key>>() { });
-        assertNotNull(result);
-        assertTrue(EnumSet.class.isAssignableFrom(result.getClass()));
-        assertEquals(2, result.size());
+        // for [databind#216]
+        Deque<?> dq = MAPPER.readValue("[1]", Deque.class);
+        assertEquals(1, dq.size());
+        NavigableSet<?> ns = MAPPER.readValue("[ true ]", NavigableSet.class);
+        assertEquals(1, ns.size());
 
-        assertTrue(result.contains(Key.KEY1));
-        assertTrue(result.contains(Key.KEY2));
-        assertFalse(result.contains(Key.WHATEVER));
+        // [databind#2251]
+        final String JSON = "{\"values\":[\"foo\", \"bar\"]}";
+        ListAsAbstract list = MAPPER.readValue(JSON, ListAsAbstract.class);
+        assertEquals(2, list.values.size());
+        assertEquals(ArrayList.class, list.values.getClass());
+
+        SetAsAbstract set = MAPPER.readValue(JSON, SetAsAbstract.class);
+        assertEquals(2, set.values.size());
+        assertEquals(HashSet.class, set.values.getClass());
     }
 
     /// Test to verify that @JsonDeserialize.using works as expected
@@ -265,98 +252,52 @@ public class CollectionDeserializationTest
         assertNull(result);
     }
 
-    // [databind#161]
-    @Test
-    public void testArrayBlockingQueue() throws Exception
-    {
-        // ok to skip polymorphic type to get Object
-        ArrayBlockingQueue<?> q = MAPPER.readValue("[1, 2, 3]", ArrayBlockingQueue.class);
-        assertNotNull(q);
-        assertEquals(3, q.size());
-        assertEquals(Integer.valueOf(1), q.take());
-        assertEquals(Integer.valueOf(2), q.take());
-        assertEquals(Integer.valueOf(3), q.take());
-    }
-
     // [databind#199]
     @Test
-    public void testIterableWithStrings() throws Exception
+    public void iterables() throws Exception
     {
-        String JSON = "{ \"values\":[\"a\",\"b\"]}";
-        ListAsIterable w = MAPPER.readValue(JSON, ListAsIterable.class);
-        assertNotNull(w);
-        assertNotNull(w.values);
+        ListAsIterable w = MAPPER.readValue("{ \"values\":[\"a\",\"b\"]}", ListAsIterable.class);
         Iterator<String> it = w.values.iterator();
-        assertTrue(it.hasNext());
         assertEquals("a", it.next());
         assertEquals("b", it.next());
         assertFalse(it.hasNext());
-    }
 
-    @Test
-    public void testIterableWithBeans() throws Exception
-    {
-        String JSON = "{ \"nums\":[{\"x\":1},{\"x\":2}]}";
-        ListAsIterableX w = MAPPER.readValue(JSON, ListAsIterableX.class);
-        assertNotNull(w);
-        assertNotNull(w.nums);
-        Iterator<XBean> it = w.nums.iterator();
-        assertTrue(it.hasNext());
-        XBean xb = it.next();
-        assertNotNull(xb);
-        assertEquals(1, xb.x);
-        xb = it.next();
-        assertEquals(2, xb.x);
-        assertFalse(it.hasNext());
+        ListAsIterableX wx = MAPPER.readValue("{ \"nums\":[{\"x\":1},{\"x\":2}]}", ListAsIterableX.class);
+        Iterator<XBean> itx = wx.nums.iterator();
+        assertEquals(1, itx.next().x);
+        assertEquals(2, itx.next().x);
+        assertFalse(itx.hasNext());
     }
 
     // for [databind#506]
     @Test
-    public void testArrayIndexForExceptions1() throws Exception
+    public void arrayIndexForExceptions() throws Exception
     {
-        try {
-            MAPPER.readValue("[ \"KEY2\", false ]", Key[].class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type");
-            verifyException(e, "from Boolean value");
-            assertEquals(1, e.getPath().size());
-            assertEquals(1, e.getPath().get(0).getIndex());
-        }
-    }
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("[ \"KEY2\", false ]", Key[].class));
+        verifyException(e, "Cannot deserialize value of type");
+        verifyException(e, "from Boolean value");
+        assertEquals(1, e.getPath().size());
+        assertEquals(1, e.getPath().get(0).getIndex());
 
-    @Test
-    public void testArrayIndexForExceptions2() throws Exception
-    {
-        try {
-            MAPPER.readValue("[ \"xyz\", { } ]", String[].class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type");
-            verifyException(e, "from Object value");
-            assertEquals(1, e.getPath().size());
-            assertEquals(1, e.getPath().get(0).getIndex());
-        }
-    }
+        e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("[ \"xyz\", { } ]", String[].class));
+        verifyException(e, "Cannot deserialize value of type");
+        verifyException(e, "from Object value");
+        assertEquals(1, e.getPath().size());
+        assertEquals(1, e.getPath().get(0).getIndex());
 
-    @Test
-    public void testArrayIndexForExceptions3() throws Exception
-    {
-        try {
-            MAPPER.readValue("{\"keys\":[ \"KEY2\", false ]}", KeyListBean.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type");
-            verifyException(e, "from Boolean value");
-            assertEquals(2, e.getPath().size());
-            // Bean has no index, but has name:
-            assertEquals(-1, e.getPath().get(0).getIndex());
-            assertEquals("keys", e.getPath().get(0).getPropertyName());
-
-            // and for List, reverse:
-            assertEquals(1, e.getPath().get(1).getIndex());
-            assertNull(e.getPath().get(1).getPropertyName());
-        }
+        e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("{\"keys\":[ \"KEY2\", false ]}", KeyListBean.class));
+        verifyException(e, "Cannot deserialize value of type");
+        verifyException(e, "from Boolean value");
+        assertEquals(2, e.getPath().size());
+        // Bean has no index, but has name:
+        assertEquals(-1, e.getPath().get(0).getIndex());
+        assertEquals("keys", e.getPath().get(0).getPropertyName());
+        // and for List, reverse:
+        assertEquals(1, e.getPath().get(1).getIndex());
+        assertNull(e.getPath().get(1).getPropertyName());
     }
 
     // for [databind#828]
@@ -386,21 +327,6 @@ public class CollectionDeserializationTest
         } catch (RuntimeException exc) {
             assertEquals("I want to catch this exception", exc.getMessage());
         }
-    }
-
-    // [databind#2251]
-    @Test
-    public void testAbstractListAndSet() throws Exception
-    {
-        final String JSON = "{\"values\":[\"foo\", \"bar\"]}";
-
-        ListAsAbstract list = MAPPER.readValue(JSON, ListAsAbstract.class);
-        assertEquals(2, list.values.size());
-        assertEquals(ArrayList.class, list.values.getClass());
-
-        SetAsAbstract set = MAPPER.readValue(JSON, SetAsAbstract.class);
-        assertEquals(2, set.values.size());
-        assertEquals(HashSet.class, set.values.getClass());
     }
 
     // for [databind#3068]
@@ -455,39 +381,29 @@ public class CollectionDeserializationTest
 
     // Round-trip test for singleton collections
     @Test
-    public void testSingletonCollections() throws Exception
+    public void singletonAndUnmodifiableCollections() throws Exception
     {
         final TypeReference<List<XBean>> xbeanListType = new TypeReference<List<XBean>>() { };
 
         String json = MAPPER.writeValueAsString(Collections.singleton(new XBean(3)));
         Collection<XBean> result = MAPPER.readValue(json, xbeanListType);
-        assertNotNull(result);
         assertEquals(1, result.size());
         assertEquals(3, result.iterator().next().x);
 
         json = MAPPER.writeValueAsString(Collections.singletonList(new XBean(28)));
         result = MAPPER.readValue(json, xbeanListType);
-        assertNotNull(result);
         assertEquals(1, result.size());
         assertEquals(28, result.iterator().next().x);
-    }
 
-    // [databind#1868]: Verify class name serialized as is
-    @Test
-    public void testUnmodifiableSet() throws Exception
-    {
+        // [databind#1868]: Verify class name serialized as is
         ObjectMapper mapper = jsonMapperBuilder()
                 .activateDefaultTyping(NoCheckSubTypeValidator.instance,
                         DefaultTyping.NON_FINAL, JsonTypeInfo.As.PROPERTY)
                 .build();
         Set<String> theSet = Collections.unmodifiableSet(Collections.singleton("a"));
-        String json = mapper.writeValueAsString(theSet);
-
+        json = mapper.writeValueAsString(theSet);
         assertEquals("[\"java.util.Collections$UnmodifiableSet\",[\"a\"]]", json);
-
-        Set<?> result = mapper.readValue(json, Set.class);
-        assertNotNull(result);
-        assertEquals(1, result.size());
+        assertEquals(theSet, mapper.readValue(json, Set.class));
     }
 
     // [databind#4262]: Handle problem of `null`s for `TreeSet`
@@ -503,20 +419,6 @@ public class CollectionDeserializationTest
         }
     }
 
-    // for [databind#216]
-    @Test
-    public void testJava6Types() throws Exception
-    {
-        Deque<?> dq = MAPPER.readValue("[1]", Deque.class);
-        assertNotNull(dq);
-        assertEquals(1, dq.size());
-        assertInstanceOf(Deque.class, dq);
-
-        NavigableSet<?> ns = MAPPER.readValue("[ true ]", NavigableSet.class);
-        assertEquals(1, ns.size());
-        assertInstanceOf(NavigableSet.class, ns);
-    }
-
     /*
     /**********************************************************
     /* Test methods, [databind#5522]
@@ -525,61 +427,23 @@ public class CollectionDeserializationTest
 
     // [databind#5522]
     @Test
-    public void testCustomNumberCollectionDeserialize5522() throws Exception {
+    public void customCollectionDeserialize5522() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
             .disable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
             .build();
 
-        String jsonValue = """
-            {
-                "value": 1
-            }
-            """;
-
-        CustomClassForNumber5522 result = mapper.readValue(jsonValue, CustomClassForNumber5522.class);
-
-        assertThat(result.value)
-            .hasSize(1)
+        assertThat(mapper.readValue("""
+                { "value": 1 }
+                """, CustomClassForNumber5522.class).value)
             .containsExactly(1);
-    }
-
-    // [databind#5522]
-    @Test
-    public void testCustomStringCollectionDeserialize5522() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
-            .disable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
-            .build();
-
-        String jsonValue = """
-            {
-                "value": "test"
-            }
-            """;
-
-        CustomClassForString5522 result = mapper.readValue(jsonValue, CustomClassForString5522.class);
-
-        assertThat(result.value)
-            .hasSize(1)
+        assertThat(mapper.readValue("""
+                { "value": "test" }
+                """, CustomClassForString5522.class).value)
+            .containsExactly("test");
+        assertThat(mapper.readValue("""
+                { "value": "test" }
+                """, CustomClassForListField5522.class).value)
             .containsExactly("test");
     }
 
-    // [databind#5522]
-    @Test
-    public void testStringCollectionDeserializeInField5522() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
-            .disable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
-            .build();
-
-        String jsonValue = """
-            {
-                "value": "test"
-            }
-            """;
-
-        CustomClassForListField5522 result = mapper.readValue(jsonValue, CustomClassForListField5522.class);
-
-        assertThat(result.value)
-            .hasSize(1)
-            .containsExactly("test");
-    }
 }

@@ -47,24 +47,14 @@ public class ParsingContext2525Test extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleArrayWithBuffer() throws Exception
+    public void testAllWithBuffer() throws Exception
     {
         try (TokenBuffer buf = _readAsTokenBuffer(MINIMAL_ARRAY_DOC)) {
             _testSimpleArrayUsingPathAsPointer(buf.asParser());
         }
-    }
-
-    @Test
-    public void testSimpleObjectWithBuffer() throws Exception
-    {
         try (TokenBuffer buf = _readAsTokenBuffer(MINIMAL_OBJECT_DOC)) {
             _testSimpleObjectUsingPathAsPointer(buf.asParser());
         }
-    }
-
-    @Test
-    public void testFullDocWithBuffer() throws Exception
-    {
         try (TokenBuffer buf = _readAsTokenBuffer(FULL_DOC)) {
             _testFullDocUsingPathAsPointer(buf.asParser());
         }
@@ -88,28 +78,15 @@ public class ParsingContext2525Test extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleArrayWithTree() throws Exception
+    public void testAllWithTree() throws Exception
     {
-        JsonNode root = MAPPER.readTree(MINIMAL_ARRAY_DOC);
-        try (JsonParser p = root.traverse(ObjectReadContext.empty())) {
+        try (JsonParser p = MAPPER.readTree(MINIMAL_ARRAY_DOC).traverse(ObjectReadContext.empty())) {
             _testSimpleArrayUsingPathAsPointer(p);
         }
-    }
-
-    @Test
-    public void testSimpleObjectWithTree() throws Exception
-    {
-        JsonNode root = MAPPER.readTree(MINIMAL_OBJECT_DOC);
-        try (JsonParser p = root.traverse(ObjectReadContext.empty())) {
+        try (JsonParser p = MAPPER.readTree(MINIMAL_OBJECT_DOC).traverse(ObjectReadContext.empty())) {
             _testSimpleObjectUsingPathAsPointer(p);
         }
-    }
-
-    @Test
-    public void testFullDocWithTree() throws Exception
-    {
-        JsonNode root = MAPPER.readTree(FULL_DOC);
-        try (JsonParser p = root.traverse(ObjectReadContext.empty())) {
+        try (JsonParser p = MAPPER.readTree(FULL_DOC).traverse(ObjectReadContext.empty())) {
             _testFullDocUsingPathAsPointer(p);
         }
     }

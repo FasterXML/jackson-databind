@@ -115,13 +115,20 @@ public class TestMixinDeserForCreators
      */
 
     @Test
-    public void testForConstructor() throws IOException
+    public void testForConstructorAndDelegatingFactory() throws IOException
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .addMixIn(BaseClassWithPrivateCtor.class, MixInForPrivate.class)
                 .build();
         BaseClassWithPrivateCtor result = mapper.readValue("\"?\"", BaseClassWithPrivateCtor.class);
         assertEquals("?...", result._a);
+
+        // and with delegating factory method
+        mapper = jsonMapperBuilder()
+                .addMixIn(StringWrapper.class, StringWrapperMixIn.class)
+                .build();
+        StringWrapper wrapper = mapper.readValue("\"a\"", StringWrapper.class);
+        assertEquals("a", wrapper._value);
     }
 
     @Test
@@ -139,16 +146,6 @@ public class TestMixinDeserForCreators
                 .build();
         result = mapper.readValue("\"string\"", BaseClass.class);
         assertEquals("stringX", result._a);
-    }
-
-    @Test
-    public void testFactoryDelegateMixIn() throws IOException
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addMixIn(StringWrapper.class, StringWrapperMixIn.class)
-                .build();
-        StringWrapper result = mapper.readValue("\"a\"", StringWrapper.class);
-        assertEquals("a", result._value);
     }
 
     // [databind#2020]

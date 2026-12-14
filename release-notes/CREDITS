@@ -1018,6 +1018,14 @@ Shivam Srivastav (@iam-ssrivastav)
    `["a","b"]`) since 3.1.0
   [3.3.1]
 
+Nathan Nguyen (@barthollomew)
+ * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`
+  [3.4.0]
+
+Mohammed Abdessetar Elyagoubi (@abdessattar23)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  [3.3.1]
+
 @havefunatcode
  * Fixed #6359: Self-referencing type with property-level `@JsonIdentityInfo`: nested value
    misses settings applied later in `resolve()`

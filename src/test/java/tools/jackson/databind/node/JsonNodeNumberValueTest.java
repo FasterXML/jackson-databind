@@ -41,25 +41,19 @@ public class JsonNodeNumberValueTest
     }
 
     @Test
-    public void numberValueFromNonNumberScalars()
+    public void numberValueFromNonNumber()
     {
         _assertFailForNonNumber(NODES.booleanNode(true));
         _assertFailForNonNumber(NODES.binaryNode(new byte[3]));
         _assertFailForNonNumber(NODES.stringNode("123"));
         _assertFailForNonNumber(NODES.rawValueNode(new RawValue("abc")));
         _assertFailForNonNumber(NODES.pojoNode(Boolean.TRUE));
-    }
 
-    @Test
-    public void numberValueFromStructural()
-    {
+        // Structural types
         _assertFailForNonNumber(NODES.arrayNode(3));
         _assertFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void numberValueFromNonNumberMisc()
-    {
+        // Misc other (null, missing)
         _assertFailForNonNumber(NODES.nullNode());
         _assertFailForNonNumber(NODES.missingNode());
     }

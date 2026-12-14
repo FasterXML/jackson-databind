@@ -123,7 +123,7 @@ public class SerializeUsingJDKTest
     }
 
     @Test
-    public void testObjectMapper() throws Exception
+    public void testObjectMapperReaderWriter() throws Exception
     {
         final String EXP_JSON = "{\"x\":2,\"y\":3}";
         final MyPojo p = new MyPojo(2, 3);
@@ -135,33 +135,14 @@ public class SerializeUsingJDKTest
         MyPojo p2 = mapper2.readValue(EXP_JSON, MyPojo.class);
         assertEquals(p.x, p2.x);
         assertEquals(p.y, p2.y);
-    }
 
-    @Test
-    public void testObjectWriter() throws Exception
-    {
-        // 20-Apr-2018, tatu: ObjectReader no longer JDK serializable so
+        // 20-Apr-2018, tatu: ObjectReader, ObjectWriter no longer JDK serializable so
         //    can only check via thawed ObjectMapper
-
-        byte[] bytes = jdkSerialize(MAPPER);
-        ObjectMapper mapper2 = jdkDeserialize(bytes);
         ObjectWriter origWriter = mapper2.writer();
-        final String EXP_JSON = "{\"x\":2,\"y\":3}";
-        final MyPojo p = new MyPojo(2, 3);
         assertEquals(EXP_JSON, origWriter.writeValueAsString(p));
         String json = origWriter.writeValueAsString(new AnyBean()
                 .addEntry("a", "b"));
         assertEquals("{\"a\":\"b\"}", json);
-    }
-
-    @Test
-    public void testObjectReader() throws Exception
-    {
-        // 20-Apr-2018, tatu: ObjectReader no longer JDK serializable so
-        //    can only check via thawed ObjectMapper
-
-        byte[] bytes = jdkSerialize(MAPPER);
-        ObjectMapper mapper2 = jdkDeserialize(bytes);
 
         ObjectReader origReader = mapper2.readerFor(MyPojo.class);
         String JSON = "{\"x\":1,\"y\":2}";

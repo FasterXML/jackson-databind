@@ -1,10 +1,11 @@
 package tools.jackson.databind;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -32,6 +33,9 @@ public class ObjectReaderTest extends DatabindTestUtil
 {
     private final ObjectMapper MAPPER = newJsonMapper();
 
+    @TempDir
+    Path tempDir;
+
     static class POJO {
         public Map<String, Object> name;
     }
@@ -47,22 +51,16 @@ public class ObjectReaderTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleViaParser() throws Exception
-    {
-        final String JSON = "[1]";
-        try (JsonParser p = MAPPER.createParser(JSON)) {
-            Object ob = MAPPER.readerFor(Object.class)
-                    .readValue(p);
-            assertInstanceOf(List.class, ob);
-        }
-    }
-
-    @Test
     public void testSimpleAltSources() throws Exception
     {
         final String JSON = "[1]";
         final byte[] BYTES = utf8Bytes(JSON);
         final Object EXP = Arrays.asList(1);
+        try (JsonParser p = MAPPER.createParser(JSON)) {
+            assertEquals(EXP, MAPPER
+                    .readerFor(Object.class)
+                    .readValue(p));
+        }
         assertEquals(EXP, MAPPER
                 .readerFor(Object.class)
                 .readValue(BYTES));
@@ -89,32 +87,19 @@ public class ObjectReaderTest extends DatabindTestUtil
 
     // [databind#2693]: convenience read methods:
     @Test
-    public void testReaderForArrayOf() throws Exception
+    public void readerForContainerOf() throws Exception
     {
         Object value = MAPPER.readerForArrayOf(ABC.class)
                 .readValue(a2q("[ 'A', 'C' ]"));
         assertEquals(ABC[].class, value.getClass());
-        ABC[] abcs = (ABC[]) value;
-        assertEquals(2, abcs.length);
-        assertEquals(ABC.A, abcs[0]);
-        assertEquals(ABC.C, abcs[1]);
-    }
+        assertArrayEquals(new ABC[] { ABC.A, ABC.C }, (ABC[]) value);
 
-    // [databind#2693]: convenience read methods:
-    @Test
-    public void testReaderForListOf() throws Exception
-    {
-        Object value = MAPPER.readerForListOf(ABC.class)
+        value = MAPPER.readerForListOf(ABC.class)
                 .readValue(a2q("[ 'B', 'C' ]"));
         assertEquals(ArrayList.class, value.getClass());
         assertEquals(Arrays.asList(ABC.B, ABC.C), value);
-    }
 
-    // [databind#2693]: convenience read methods:
-    @Test
-    public void testReaderForMapOf() throws Exception
-    {
-        Object value = MAPPER.readerForMapOf(ABC.class)
+        value = MAPPER.readerForMapOf(ABC.class)
                 .readValue(a2q("{'key' : 'B' }"));
         assertEquals(LinkedHashMap.class, value.getClass());
         assertEquals(Collections.singletonMap("key", ABC.B), value);
@@ -187,11 +172,10 @@ public class ObjectReaderTest extends DatabindTestUtil
      */
 
     @Test
-    public void testDeserializationFeatures() throws Exception
+    public void featureSettings() throws Exception
     {
         ObjectReader r = MAPPER.reader();
         assertFalse(r.isEnabled(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES));
-        assertFalse(r.isEnabled(StreamReadFeature.IGNORE_UNDEFINED));
 
         r = r.withoutFeatures(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES,
                 DeserializationFeature.FAIL_ON_INVALID_SUBTYPE);
@@ -209,12 +193,8 @@ public class ObjectReaderTest extends DatabindTestUtil
         // and another one
         assertSame(r, r.with(r.getConfig()));
 
-    }
-
-    @Test
-    public void testStreamReadFeatures() throws Exception
-    {
-        ObjectReader r = MAPPER.reader();
+        // StreamReadFeatures
+        r = MAPPER.reader();
         assertFalse(r.isEnabled(StreamReadFeature.IGNORE_UNDEFINED));
         ObjectReader r2 = r.with(StreamReadFeature.IGNORE_UNDEFINED);
         assertTrue(r2.isEnabled(StreamReadFeature.IGNORE_UNDEFINED));
@@ -230,26 +210,16 @@ public class ObjectReaderTest extends DatabindTestUtil
                 StreamReadFeature.CLEAR_CURRENT_TOKEN_ON_CLOSE);
         assertFalse(r.isEnabled(StreamReadFeature.AUTO_CLOSE_SOURCE));
         assertFalse(r.isEnabled(StreamReadFeature.CLEAR_CURRENT_TOKEN_ON_CLOSE));
-    }
 
-    @Test
-    public void testJsonReadFeatures() throws Exception
-    {
-        ObjectReader r = MAPPER.reader();
-
-        r = r.withFeatures(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER,
+        // JsonReadFeatures
+        r = MAPPER.reader().withFeatures(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER,
                 JsonReadFeature.ALLOW_JAVA_COMMENTS);
 
-        ObjectReader r2 = r.withoutFeatures(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER,
-                JsonReadFeature.ALLOW_JAVA_COMMENTS);
-        assertNotSame(r, r2);
-    }
+        assertNotSame(r, r.withoutFeatures(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER,
+                JsonReadFeature.ALLOW_JAVA_COMMENTS));
 
-    @Test
-    public void testDatatypeFeatures() throws Exception
-    {
-        ObjectReader r = MAPPER.reader();
-        r = r.withFeatures(EnumFeature.READ_ENUM_KEYS_USING_INDEX,
+        // DatatypeFeatures
+        r = MAPPER.reader().withFeatures(EnumFeature.READ_ENUM_KEYS_USING_INDEX,
                 EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
         assertTrue(r.isEnabled(EnumFeature.READ_ENUM_KEYS_USING_INDEX));
         assertTrue(r.isEnabled(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS));
@@ -284,7 +254,18 @@ public class ObjectReaderTest extends DatabindTestUtil
         newR = r.withHandler(probH);
         assertNotSame(r, newR);
         assertSame(newR, newR.withHandler(probH));
-        r = newR;
+
+        // value type
+        r = MAPPER.reader();
+        assertNull(r.getValueType());
+        r = r.forType(String.class);
+        assertEquals(MAPPER.constructType(String.class), r.getValueType());
+
+        // and reader creation with alternate settings
+        JsonNodeFactory nf = new JsonNodeFactory();
+        assertSame(nf, MAPPER.reader(nf).jsonNodeFactory());
+        assertEquals(Base64Variants.MODIFIED_FOR_URL,
+                MAPPER.reader(Base64Variants.MODIFIED_FOR_URL).getConfig().getBase64Variant());
     }
 
     @Test
@@ -294,27 +275,6 @@ public class ObjectReaderTest extends DatabindTestUtil
                 .without(DeserializationFeature.EAGER_DESERIALIZER_FETCH);
         Number n = r.forType(Integer.class).readValue("123 ");
         assertEquals(Integer.valueOf(123), n);
-    }
-
-    @Test
-    public void testGetValueType() throws Exception
-    {
-        ObjectReader r = MAPPER.reader();
-        assertNull(r.getValueType());
-
-        r = r.forType(String.class);
-        assertEquals(MAPPER.constructType(String.class), r.getValueType());
-    }
-
-    @Test
-    public void testMiscReaderCreation() {
-        JsonNodeFactory nf = new JsonNodeFactory();
-        ObjectReader r = MAPPER.reader(nf);
-        assertSame(nf, r.jsonNodeFactory());
-
-        r = MAPPER.reader(Base64Variants.MODIFIED_FOR_URL);
-        assertEquals(Base64Variants.MODIFIED_FOR_URL,
-                r.getConfig().getBase64Variant());
     }
 
     /*
@@ -327,14 +287,13 @@ public class ObjectReaderTest extends DatabindTestUtil
     void createParserVariants() throws Exception
     {
         final ObjectReader R = MAPPER.reader();
-        File f = _createFileWithNameAndJson("test.json", "{}");
-        try (JsonParser p = R.createParser(f)) {
+        Path path = ObjectMapperTest.tempFile(tempDir, "{}");
+        try (JsonParser p = R.createParser(path.toFile())) {
             assertNotNull(p);
         }
-        try (JsonParser p = R.createParser(f.toPath())) {
+        try (JsonParser p = R.createParser(path)) {
             assertNotNull(p);
         }
-        f.delete();
 
         try (JsonParser p = R.createParser(
                 new ByteArrayInputStream(utf8Bytes("{}")))) {
@@ -426,75 +385,47 @@ public class ObjectReaderTest extends DatabindTestUtil
      */
 
     @Test
-    public void testNoPointerLoading() throws Exception {
+    public void pointerLoading() throws Exception {
         final String source = a2q("{'foo':{'bar':{'caller':{'name':{'value':1234}}}}}");
 
-        JsonNode tree = MAPPER.readTree(source);
-        JsonNode node = tree.at("/foo/bar/caller");
-        POJO pojo = MAPPER.treeToValue(node, POJO.class);
-        assertTrue(pojo.name.containsKey("value"));
-        assertEquals(1234, pojo.name.get("value"));
-    }
+        // first, without pointer, via tree
+        JsonNode node = MAPPER.readTree(source).at("/foo/bar/caller");
+        _verifyPOJO(MAPPER.treeToValue(node, POJO.class), 1234);
 
-    @Test
-    public void testPointerLoading() throws Exception {
-        final String source = a2q("{'foo':{'bar':{'caller':{'name':{'value':1234}}}}}");
-
+        // then with pointer, as value
         ObjectReader reader = MAPPER.readerFor(POJO.class).at("/foo/bar/caller");
+        _verifyPOJO(reader.readValue(source), 1234);
 
-        POJO pojo = reader.readValue(source);
-        assertTrue(pojo.name.containsKey("value"));
-        assertEquals(1234, pojo.name.get("value"));
-    }
-
-    @Test
-    public void testPointerLoadingAsJsonNode() throws Exception {
-        final String source = a2q("{'foo':{'bar':{'caller':{'name':{'value':1234}}}}}");
-
-        ObjectReader reader = MAPPER.readerFor(POJO.class).at(JsonPointer.compile("/foo/bar/caller"));
-
-        JsonNode node = reader.readTree(source);
+        // and as tree
+        node = MAPPER.readerFor(POJO.class).at(JsonPointer.compile("/foo/bar/caller"))
+                .readTree(source);
         assertTrue(node.has("name"));
         assertEquals(a2q("{'value':1234}"), node.get("name").toString());
+
+        // and via MappingIterator
+        try (MappingIterator<POJO> itr = reader.readValues(source)) {
+            _verifyPOJO(itr.next(), 1234);
+            assertFalse(itr.hasNext());
+        }
     }
 
     @Test
-    public void testPointerLoadingMappingIteratorOne() throws Exception {
-        final String source = a2q("{'foo':{'bar':{'caller':{'name':{'value':1234}}}}}");
-
-        ObjectReader reader = MAPPER.readerFor(POJO.class).at("/foo/bar/caller");
-
-        MappingIterator<POJO> itr = reader.readValues(source);
-
-        POJO pojo = itr.next();
-
-        assertTrue(pojo.name.containsKey("value"));
-        assertEquals(1234, pojo.name.get("value"));
-        assertFalse(itr.hasNext());
-        itr.close();
-    }
-
-    @Test
-    public void testPointerLoadingMappingIteratorMany() throws Exception {
+    public void pointerLoadingMappingIteratorMany() throws Exception {
         final String source = a2q("{'foo':{'bar':{'caller':[{'name':{'value':1234}}, {'name':{'value':5678}}]}}}");
 
         ObjectReader reader = MAPPER.readerFor(POJO.class).at("/foo/bar/caller");
 
-        MappingIterator<POJO> itr = reader.readValues(source);
+        try (MappingIterator<POJO> itr = reader.readValues(source)) {
+            _verifyPOJO(itr.next(), 1234);
+            assertTrue(itr.hasNext());
+            _verifyPOJO(itr.next(), 5678);
+            assertFalse(itr.hasNext());
+        }
+    }
 
-        POJO pojo = itr.next();
-
-        assertTrue(pojo.name.containsKey("value"));
-        assertEquals(1234, pojo.name.get("value"));
-        assertTrue(itr.hasNext());
-
-        pojo = itr.next();
-
+    private void _verifyPOJO(POJO pojo, int exp) {
         assertNotNull(pojo.name);
-        assertTrue(pojo.name.containsKey("value"));
-        assertEquals(5678, pojo.name.get("value"));
-        assertFalse(itr.hasNext());
-        itr.close();
+        assertEquals(Collections.singletonMap("value", exp), pojo.name);
     }
 
     // [databind#1637]
@@ -649,28 +580,21 @@ public class ObjectReaderTest extends DatabindTestUtil
         }
     }
 
-    // [databind#3699]: custom object node classes
+    // [databind#3699]: custom object, array node classes
     @Test
-    public void testCustomObjectNode() throws Exception
+    public void customContainerNodes() throws Exception
     {
-        ObjectNode defaultNode = (ObjectNode) MAPPER.readTree(a2q("{'x': 1, 'y': 2}"));
-        CustomObjectNode customObjectNode = new CustomObjectNode(defaultNode);
-        Point point = MAPPER.readerFor(Point.class).readValue(customObjectNode);
+        ObjectNode objectNode = (ObjectNode) MAPPER.readTree(a2q("{'x': 1, 'y': 2}"));
+        Point point = MAPPER.readerFor(Point.class).readValue(new CustomObjectNode(objectNode));
         assertEquals(1, point.x);
         assertEquals(2, point.y);
-    }
 
-    // [databind#3699]: custom array node classes
-    @Test
-    public void testCustomArrayNode() throws Exception
-    {
-        ArrayNode defaultNode = (ArrayNode) MAPPER.readTree(
+        ArrayNode arrayNode = (ArrayNode) MAPPER.readTree(
                 new StringReader(a2q("[{'x': 1, 'y': 2}]")));
-        DelegatingArrayNode customArrayNode = new DelegatingArrayNode(defaultNode);
-        Point[] points = MAPPER.readerFor(Point[].class).readValue(customArrayNode);
-        Point point = points[0];
-        assertEquals(1, point.x);
-        assertEquals(2, point.y);
+        Point[] points = MAPPER.readerFor(Point[].class).readValue(new DelegatingArrayNode(arrayNode));
+        assertEquals(1, points.length);
+        assertEquals(1, points[0].x);
+        assertEquals(2, points[0].y);
     }
 
     // for [databind#3699]
@@ -930,19 +854,26 @@ public class ObjectReaderTest extends DatabindTestUtil
     // // // Tests for reading from Files
 
     @Test
-    public void testReadValueFromFile() throws Exception {
-        File file = _createFileWithNameAndJson(
-            "testReadValueFromFile",
-            a2q("{ 'name': 'John Doe'}"));
-
-        FilePerson bean = MAPPER.readerFor(FilePerson.class).readValue(file);
-
+    public void readFromFile() throws Exception {
+        final ObjectReader r = MAPPER.readerFor(FilePerson.class);
+        FilePerson bean = r.readValue(ObjectMapperTest.tempFile(tempDir,
+                a2q("{ 'name': 'John Doe'}")).toFile());
         assertEquals("John Doe", bean.name);
-        assertTrue(file.delete());
+
+        Path path = ObjectMapperTest.tempFile(tempDir,
+                a2q("{ 'name': 'One'} { 'name': 'Two'}"));
+
+        try (MappingIterator<FilePerson> iterator = r.readValues(path.toFile())) {
+            _verifyWithMappingIterator(iterator, "One", "Two");
+        }
+        // And also with "java.nio.file.Path"
+        try (MappingIterator<FilePerson> iterator = r.readValues(path)) {
+            _verifyWithMappingIterator(iterator, "One", "Two");
+        }
     }
 
     @Test
-    public void testReadValueFromNonExistentFile() throws Exception {
+    public void readFromNonExistentOrEmptyFile() throws Exception {
         File file = new File("SHOULD_NOT_EXIST");
         assertFalse(file.exists());
 
@@ -952,44 +883,14 @@ public class ObjectReaderTest extends DatabindTestUtil
         } catch (JacksonIOException e) {
             verifyException(e, "SHOULD_NOT_EXIST");
         }
-    }
 
-    @Test
-    public void testInputStreamFromEmptyFile() throws Exception {
-        File file = _createFileWithNameAndJson(
-            "testInputStreamFromEmptyFile",
-            "");
-
+        file = ObjectMapperTest.tempFile(tempDir, "").toFile();
         try {
             MAPPER.readerFor(FilePerson.class).readValue(file);
             fail("should not pass");
         } catch (MismatchedInputException e) {
             verifyException(e, "No content to map due to end-of-input");
-        } finally {
-            assertTrue(file.delete());
         }
-    }
-
-    @Test
-    public void testReadValuesFromFile() throws Exception {
-        File file = _createFileWithNameAndJson(
-            "testReadValuesFromFile",
-            a2q("{ 'name': 'One'} { 'name': 'Two'}"));
-
-        try (MappingIterator<FilePerson> iterator = MAPPER
-                .readerFor(FilePerson.class)
-                .readValues(file)) {
-            _verifyWithMappingIterator(iterator, "One", "Two");
-        }
-
-        // And also with "java.nio.file.Path"
-        try (MappingIterator<FilePerson> iterator = MAPPER
-                .readerFor(FilePerson.class)
-                .readValues(file.toPath())) {
-            _verifyWithMappingIterator(iterator, "One", "Two");
-        }
-
-        assertTrue(file.delete());
     }
 
     private void _verifyWithMappingIterator(MappingIterator<FilePerson> iterator, String... names) throws Exception {
@@ -997,17 +898,5 @@ public class ObjectReaderTest extends DatabindTestUtil
             assertEquals(n, iterator.next().name);
         }
         assertFalse(iterator.hasNext());
-        iterator.close();
-    }
-
-    private File _createFileWithNameAndJson(String fileName, String json) throws Exception {
-        File file = File.createTempFile(fileName, ".json");
-        file.deleteOnExit();
-        try (Writer writer = new OutputStreamWriter(new FileOutputStream(file),
-                StandardCharsets.UTF_8)) {
-            writer.write(json);
-            writer.flush();
-        }
-        return file;
     }
 }

@@ -348,20 +348,16 @@ public class UpdateViaObjectReaderTest
 
     // [databind#1831]
     @Test
-    public void test1831UsingNode() throws Exception {
+    public void test1831UsingNodeAndString() throws Exception {
         String catJson = MAPPER.writeValueAsString(new Cat());
         JsonNode jsonNode = MAPPER.readTree(catJson);
         AnimalWrapper optionalCat = new AnimalWrapper();
         ObjectReader r = MAPPER.readerForUpdating(optionalCat);
         AnimalWrapper result = r.readValue(jsonNode);
         assertSame(optionalCat, result);
-    }
 
-    @Test
-    public void test1831UsingString() throws Exception {
-        String catJson = MAPPER.writeValueAsString(new Cat());
-        AnimalWrapper optionalCat = new AnimalWrapper();
-        AnimalWrapper result = MAPPER.readerForUpdating(optionalCat).readValue(catJson);
+        optionalCat = new AnimalWrapper();
+        result = MAPPER.readerForUpdating(optionalCat).readValue(catJson);
         assertSame(optionalCat, result);
     }
 
@@ -380,7 +376,8 @@ public class UpdateViaObjectReaderTest
         assertEquals(30, newObj.age);
     }
 
-    // [databind#3229]: readerForUpdating should work with anonymous/local classes
+    // [databind#3229]: readerForUpdating should work with anonymous classes,
+    // but direct deserialization (not updating) should still fail
     @Test
     public void testReaderForUpdatingAnonymousClass3229() throws Exception {
         Object anonBean = new Object() {
@@ -391,9 +388,12 @@ public class UpdateViaObjectReaderTest
         assertSame(anonBean, result);
         // Verify the field was updated
         assertEquals(42, anonBean.getClass().getField("value").getInt(anonBean));
+
+        _verifyLocalClassFail(a2q("{'value':42}"), anonBean.getClass());
     }
 
-    // [databind#3229]: readerForUpdating should work with local classes
+    // [databind#3229]: readerForUpdating should work with local classes,
+    // but direct deserialization (not updating) should still fail
     @Test
     public void testReaderForUpdatingLocalClass3229() throws Exception {
         class LocalBean {
@@ -405,38 +405,15 @@ public class UpdateViaObjectReaderTest
         assertSame(localBean, result);
         assertEquals(99, localBean.x);
         assertEquals("updated", localBean.y);
+
+        _verifyLocalClassFail(a2q("{'x':42}"), LocalBean.class);
     }
 
-    // [databind#3229]: direct deserialization (not updating) of anonymous class should still fail
-    @Test
-    public void testDeserializeAnonymousClassFails3229() throws Exception {
-        Object anonBean = new Object() {
-            @SuppressWarnings("unused")
-            public int value = 1;
-        };
-        try {
-            MAPPER.readValue(a2q("{'value':42}"), anonBean.getClass());
-            fail("Should not pass");
-        } catch (DatabindException e) {
-            verifyException(e, "Cannot construct instance of");
-            verifyException(e, "local/anonymous class");
-        }
-    }
-
-    // [databind#3229]: direct deserialization (not updating) of local class should still fail
-    @Test
-    public void testDeserializeLocalClassFails3229() throws Exception {
-        class LocalBean {
-            @SuppressWarnings("unused")
-            public int x = 1;
-        }
-        try {
-            MAPPER.readValue(a2q("{'x':42}"), LocalBean.class);
-            fail("Should not pass");
-        } catch (DatabindException e) {
-            verifyException(e, "Cannot construct instance of");
-            verifyException(e, "local/anonymous class");
-        }
+    private void _verifyLocalClassFail(String json, Class<?> type) {
+        DatabindException e = assertThrows(DatabindException.class,
+                () -> MAPPER.readValue(json, type));
+        verifyException(e, "Cannot construct instance of");
+        verifyException(e, "local/anonymous class");
     }
 
     // [databind#3814]

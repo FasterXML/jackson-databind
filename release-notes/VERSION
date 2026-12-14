@@ -128,6 +128,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 
 #6644: Reduce stack frames per nesting level in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.1 (13-Dec-2026)
 
@@ -823,6 +825,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 3.1.11 (not yet released)
 
 #6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
 
 3.1.10 (13-Dec-2026)

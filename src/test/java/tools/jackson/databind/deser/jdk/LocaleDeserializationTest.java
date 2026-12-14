@@ -309,6 +309,15 @@ public class LocaleDeserializationTest
                 MAPPER.readValue(q("en_US_#x"), Locale.class));
     }
 
+    // [databind#6638]: `Locale.toString()` never starts with "_#" (empty String
+    // if no language or country), so leading marker still decoded as before
+    @Test
+    public void testLocaleWithLeadingExtMarker() throws Exception
+    {
+        assertEquals(new Locale("", "#Latn"),
+                MAPPER.readValue(q("_#Latn"), Locale.class));
+    }
+
     private void assertBaseValues(Locale expected, Locale actual) {
         assertEquals(expected.getLanguage(), actual.getLanguage(), "Language mismatch");
         assertEquals(expected.getCountry(), actual.getCountry(), "Country mismatch");

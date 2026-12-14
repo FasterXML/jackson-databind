@@ -308,7 +308,8 @@ public class JDKFromStringDeserializer
         // [databind#6638]: `Locale.toString()` puts script and extensions after "_#"
         //   (like "zh_TW_#Hant"); Jackson 2.x wrote this for values and keys
         final int extMarkerIx = fullValue.indexOf(LOCALE_EXT_MARKER);
-        if (extMarkerIx >= 0) {
+        // never at start: `toString()` is empty if no language or country
+        if (extMarkerIx > 0) {
             Locale loc = _deserializeLocaleWithExt(fullValue, extMarkerIx);
             if (loc != null) {
                 return loc;

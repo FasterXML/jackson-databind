@@ -4,6 +4,11 @@ Project: jackson-databind
 === Releases === 
 ------------------------------------------------------------------------
 
+2.23.2 (not yet released)
+
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+
 2.23.1 (12-Dec-2026)
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy

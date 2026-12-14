@@ -219,6 +219,15 @@ public class BeanDeserializer
             if (_objectIdReader != null) {
                 return deserializeWithObjectId(p, ctxt);
             }
+            // Properties-based Creator with nothing else needing special handling:
+            // `deserializeFromObject()` and `deserializeFromObjectUsingNonDefault()`
+            // would end up here, so call directly, to use two stack frames less
+            // per nesting level
+            if (_nonStandardCreation && (_propertyBasedCreator != null)
+                    && (_unwrappedPropertyHandler == null) && (_externalTypeIdHandler == null)
+                    && (_delegateDeserializer(p) == null)) {
+                return _deserializeUsingPropertyBased(p, ctxt);
+            }
             return deserializeFromObject(p, ctxt);
         }
         return _deserializeOther(p, ctxt, t);

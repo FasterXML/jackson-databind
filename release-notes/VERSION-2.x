@@ -4,6 +4,11 @@ Project: jackson-databind
 === Releases === 
 ------------------------------------------------------------------------
 
+2.21.11 (not yet released)
+
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+
 2.21.10 (12-Dec-2026)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`

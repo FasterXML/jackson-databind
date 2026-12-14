@@ -176,7 +176,20 @@ public class BeanDeserializer
             }
             return deserializeFromObject(p, ctxt);
         }
-        return _deserializeOther(p, ctxt, p.currentToken());
+        // Polymorphic handling (like `As.PROPERTY`) hands over at FIELD_NAME (or END_OBJECT):
+        // dispatch directly instead of via `_deserializeOther()`, to use one stack frame
+        // less per nesting level
+        final JsonToken t = p.currentToken();
+        if (t == JsonToken.FIELD_NAME || t == JsonToken.END_OBJECT) {
+            if (_vanillaProcessing) {
+                return vanillaDeserialize(p, ctxt, t);
+            }
+            if (_objectIdReader != null) {
+                return deserializeWithObjectId(p, ctxt);
+            }
+            return deserializeFromObject(p, ctxt);
+        }
+        return _deserializeOther(p, ctxt, t);
     }
 
     protected final Object _deserializeOther(JsonParser p, DeserializationContext ctxt,
@@ -443,7 +456,13 @@ public class BeanDeserializer
                     p.skipChildren();
                     continue;
                 }
-                value = _deserializeWithErrorWrapping(p, ctxt, creatorProp);
+                // Same as `_deserializeWithErrorWrapping()` but inlined, to use one stack frame
+                // less per nesting level
+                try {
+                    value = creatorProp.deserialize(p, ctxt);
+                } catch (Exception e) {
+                    value = wrapAndThrow(e, _beanType.getRawClass(), creatorProp.getName(), ctxt);
+                }
                 // Last creator property to set?
                 if (buffer.assignParameter(creatorProp, value)) {
                     p.nextToken(); // to move to following FIELD_NAME/END_OBJECT

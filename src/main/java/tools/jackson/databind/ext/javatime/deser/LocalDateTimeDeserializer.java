@@ -145,7 +145,11 @@ public class LocalDateTimeDeserializer
                             result = LocalDateTime.of(year, month, day, hour, minute, second);
                         } else {
                             int partialSecond = p.getIntValue();
-                            if (partialSecond < 1_000 && !shouldReadTimestampsAsNanoseconds(ctxt))
+                            // [databind#6650]: negative fraction must not be treated as
+                            // milliseconds (multiplication could overflow into a valid
+                            // positive nano value); let LocalDateTime.of() reject it below
+                            if (partialSecond >= 0 && partialSecond < 1_000
+                                    && !shouldReadTimestampsAsNanoseconds(ctxt))
                                 partialSecond *= 1_000_000; // value is milliseconds, convert it to nanoseconds
                             if (p.nextToken() != JsonToken.END_ARRAY) {
                                 throw ctxt.wrongTokenException(p, handledType(), JsonToken.END_ARRAY,

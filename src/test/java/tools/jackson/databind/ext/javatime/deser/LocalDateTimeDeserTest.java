@@ -281,6 +281,21 @@ public class LocalDateTimeDeserTest
                .readValue("[]"));
     }
 
+    // [databind#6650]
+    @Test
+    public void testNegativeFractionInArray() throws Exception
+    {
+        ObjectReader r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        // valid millisecond fraction still converts
+        assertEquals(LocalDateTime.of(2020, 1, 1, 0, 0, 0, 400_000_000),
+                r.readValue("[2020,1,1,0,0,0,400]"));
+        // negative fraction must be rejected, not overflow into a valid nano value
+        assertThrows(MismatchedInputException.class,
+                () -> r.readValue("[2020,1,1,0,0,0,-4000]"));
+        assertThrows(MismatchedInputException.class,
+                () -> r.readValue("[2020,1,1,0,0,0,-1]"));
+    }
+
     /*
     /**********************************************************
     /* Tests for polymorphic handling

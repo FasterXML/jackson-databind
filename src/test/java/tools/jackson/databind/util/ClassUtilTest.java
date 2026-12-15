@@ -110,6 +110,13 @@ public class ClassUtilTest extends DatabindTestUtil
 
         assertSame(e, ClassUtil.getRootCause(wrapper));
 
+        // [databind#6654] Cause cycle must not loop forever
+        RuntimeException a = new RuntimeException("a");
+        RuntimeException b = new RuntimeException("b", a);
+        a.initCause(b);
+        assertSame(a, ClassUtil.getRootCause(b));
+        assertSame(b, ClassUtil.getRootCause(a));
+
         try {
             ClassUtil.throwAsIAE(e);
             fail("Shouldn't get this far");

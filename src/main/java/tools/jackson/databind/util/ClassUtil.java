@@ -328,8 +328,13 @@ public final class ClassUtil
      */
     public static Throwable getRootCause(Throwable t)
     {
-        while (t.getCause() != null) {
-            t = t.getCause();
+        // [databind#6654] Guard against cause cycles (a -> b -> a), which
+        // Throwable.initCause() does not prevent: stop at the first repeat.
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(t);
+        Throwable cause;
+        while ((cause = t.getCause()) != null && seen.add(cause)) {
+            t = cause;
         }
         return t;
     }

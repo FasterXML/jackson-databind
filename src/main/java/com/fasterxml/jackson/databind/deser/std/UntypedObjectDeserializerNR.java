@@ -384,8 +384,10 @@ final class UntypedObjectDeserializerNR
         while (nextKey != null) {
             p.nextToken();
             newValue = deserialize(p, ctxt);
+            // [databind#6651]: an earlier `null` value is a duplicate too
+            final boolean dup = squashDups && result.containsKey(nextKey);
             oldValue = result.put(nextKey, newValue);
-            if ((oldValue != null) && squashDups) {
+            if (dup) {
                 _squashDups(result, nextKey, oldValue, newValue);
             }
             nextKey = p.nextFieldName();

@@ -513,6 +513,8 @@ public class MapDeserializer
     {
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = _valueDeserializer.getObjectIdReader() != null;
+        final boolean squashDups = _checkDupSquash
+                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(),
                     result);
@@ -563,8 +565,10 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
+                    // [databind#6651]: an earlier `null` value is a duplicate too
+                    final boolean dup = squashDups && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if (oldValue != null) {
+                    if ((oldValue != null) || dup) {
                         _squashDups(ctxt, result, key, oldValue, value);
                     }
                 }
@@ -587,6 +591,8 @@ public class MapDeserializer
     {
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = (_valueDeserializer.getObjectIdReader() != null);
+        final boolean squashDups = _checkDupSquash
+                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(), result);
         }
@@ -634,8 +640,10 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
+                    // [databind#6651]: an earlier `null` value is a duplicate too
+                    final boolean dup = squashDups && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if (oldValue != null) {
+                    if ((oldValue != null) || dup) {
                         _squashDups(ctxt, result, key, oldValue, value);
                     }
                 }

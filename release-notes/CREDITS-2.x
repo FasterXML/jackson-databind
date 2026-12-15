@@ -2163,7 +2163,7 @@ Martin Mirchev (@Marti2203)
    `IndexOutOfBoundsException` for a raw nested type argument
   [2.24.0]
  * Reported, fixed #6651: Merging duplicate properties into a `List` loses an earlier
-   `null` value (`UntypedObjectDeserializerNR`)
+   `null` value
   [2.24.0]
 
 DongNyoung Lee (@Dongnyoung)

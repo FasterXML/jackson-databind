@@ -33,6 +33,8 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)
 

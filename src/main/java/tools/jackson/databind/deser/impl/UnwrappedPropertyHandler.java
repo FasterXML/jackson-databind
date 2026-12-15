@@ -198,7 +198,12 @@ public class UnwrappedPropertyHandler
         // [databind#5971]: honor active @JsonView -- skip creator properties not
         // visible in the active view rather than populating them from buffered input.
         final Class<?> activeView = ctxt.getActiveView();
-        final Set<String> bufferedNames = _bufferedPropertyNames(ctxt, buffered);
+        // Only scan the buffer when the feature is enabled; otherwise the
+        // names are never consulted.
+        final Set<String> bufferedNames =
+                ctxt.isEnabled(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED)
+                        ? _bufferedPropertyNames(ctxt, buffered)
+                        : Collections.emptySet();
         for (SettableBeanProperty prop : _creatorProperties) {
             if ((activeView != null) && !prop.visibleInView(activeView)) {
                 continue;
@@ -249,12 +254,20 @@ public class UnwrappedPropertyHandler
     private Object _processUnwrapped(DeserializationContext ctxt,
             Object bean, TokenBuffer buffered, boolean hasUnwrappedContent, boolean builderBased)
     {
-        // [databind#6671]: emptiness is decided per unwrapped property, not
-        // once for the whole bean: one populated unwrapped property must not
-        // force empty instances for the others.
-        final Set<String> bufferedNames = hasUnwrappedContent
-                ? _bufferedPropertyNames(ctxt, buffered) : Collections.emptySet();
-        {
+        final boolean nullForEmpty =
+                ctxt.isEnabled(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED);
+        if (hasUnwrappedContent
+                || _unwrappedPropertyNames.isEmpty()
+                // [databind#1709]: Skip deserialization if no unwrapped content
+                // at all, so empty any-setter/opaque properties stay null too.
+                || !nullForEmpty) {
+            // [databind#6671]: when some unwrapped content exists, emptiness
+            // is decided per unwrapped property, not once for the whole bean:
+            // one populated unwrapped property must not force empty instances
+            // for the others. The buffer is only scanned when the feature is
+            // enabled, since the names are otherwise never consulted.
+            final Set<String> bufferedNames = (hasUnwrappedContent && nullForEmpty)
+                    ? _bufferedPropertyNames(ctxt, buffered) : Collections.emptySet();
             // [databind#6060]: honor active @JsonView -- skip Field/Setter properties not
             // visible in the active view rather than populating them from buffered input.
             final Class<?> activeView = ctxt.getActiveView();
@@ -262,7 +275,10 @@ public class UnwrappedPropertyHandler
                 if ((activeView != null) && !prop.visibleInView(activeView)) {
                     continue;
                 }
-                if (!_hasUnwrappedContent(ctxt, prop, bufferedNames)) {
+                // Per-property check only when some unwrapped content was
+                // seen; with none, the guard above has already decided
+                // (any-setter/opaque properties still deserialize as before).
+                if (hasUnwrappedContent && !_hasUnwrappedContent(ctxt, prop, bufferedNames)) {
                     continue;
                 }
                 try (JsonParser p = buffered.asParserOnFirstToken(ctxt)) {
@@ -276,7 +292,6 @@ public class UnwrappedPropertyHandler
         }
         return bean;
     }
-
 
     /**
      * Whether the buffered input contains any property belonging to the given
@@ -292,6 +307,11 @@ public class UnwrappedPropertyHandler
     {
         if (!ctxt.isEnabled(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED)) {
             return true;
+        }
+        if (bufferedNames.isEmpty()) {
+            // No unwrapped input at all: empty regardless of whether the
+            // property's names can be enumerated.
+            return false;
         }
         Set<String> ownNames = new HashSet<>();
         boolean acceptsAll = prop.collectValuePropertyNamesTo(ownNames);
@@ -326,7 +346,10 @@ public class UnwrappedPropertyHandler
     {
         Set<String> names = new HashSet<>();
         try (JsonParser p = buffered.asParserOnFirstToken(ctxt)) {
-            int depth = 0;
+            // asParserOnFirstToken() has already consumed the buffer's
+            // leading START_OBJECT, so top-level property names appear at
+            // depth 1.
+            int depth = 1;
             JsonToken token;
             while ((token = p.nextToken()) != null) {
                 if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {

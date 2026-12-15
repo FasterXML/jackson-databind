@@ -73,9 +73,10 @@ public class RawValue
     {
         if (_value instanceof JsonSerializable) {
             ((JsonSerializable) _value).serializeWithType(gen, serializers, typeSer);
-        } else if (_value instanceof SerializableString) {
+        } else {
             /* Since these are not really to be deserialized (with or without type info),
              * just re-route as regular write, which will create one... hopefully it works
+             * (both `SerializableString` and `String` values)
              */
             serialize(gen, serializers);
         }

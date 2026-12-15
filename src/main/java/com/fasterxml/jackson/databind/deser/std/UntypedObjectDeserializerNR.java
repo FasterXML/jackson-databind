@@ -616,8 +616,10 @@ final class UntypedObjectDeserializerNR
                 _map.put(key, newValue);
                 return;
             }
+            // [databind#6651]: an earlier `null` value is a duplicate too
+            final boolean dup = _map.containsKey(key);
             Object old = _map.put(key, newValue);
-            if (old != null) {
+            if (dup) {
                 // If value was already a List, append
                 if (old instanceof List<?>) {
                     ((List<Object>) old).add(newValue);

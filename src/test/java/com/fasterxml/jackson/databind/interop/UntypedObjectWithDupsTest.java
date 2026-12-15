@@ -97,6 +97,16 @@ public class UntypedObjectWithDupsTest extends DatabindTestUtil
     /* Method that will verify default JSON behavior of overwriting value
      * (no merging).
      */
+    // [databind#6651]: earlier `null` value must not be lost when merging
+    @Test
+    public void testDupsWithNullValueAreMerged() throws Exception
+    {
+        assertEquals(a2q("{'a':[null,1]}"),
+                _readWriteDupDoc(a2q("{'a':null,'a':1}"), Object.class));
+        assertEquals(a2q("{'a':[1,null,2],'b':null}"),
+                _readWriteDupDoc(a2q("{'a':1,'a':null,'a':2,'b':null}"), Object.class));
+    }
+
     private <T> void _verifyDupsNoMerging(Class<T> cls) throws Exception
     {
         // This is where need some trickery

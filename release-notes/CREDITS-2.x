@@ -2162,6 +2162,9 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [2.24.0]
+ * Reported, fixed #6651: Merging duplicate properties into a `List` loses an earlier
+   `null` value (`UntypedObjectDeserializerNR`)
+  [2.24.0]
 
 DongNyoung Lee (@Dongnyoung)
  * Contributed fix for #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected

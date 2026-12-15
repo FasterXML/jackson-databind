@@ -401,6 +401,23 @@ public class MapSerializationTest extends DatabindTestUtil
         }
     }
 
+    // [databind#6653] Null key in a non-HashMap must not reach TreeMap
+    @Test
+    public void testOrderByWithNullKeyInIdentityHashMap() throws IOException
+    {
+        final SimpleModule mod = new SimpleModule()
+                .setDefaultNullKeySerializer(new NullKeySerializer(""));
+        final ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(mod)
+                .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+                .build();
+        Map<String,Integer> map = new IdentityHashMap<String,Integer>();
+        map.put("b", 2);
+        map.put(null, 0);
+        map.put("a", 1);
+        assertEquals(a2q("{'':0,'a':1,'b':2}"), mapper.writeValueAsString(map));
+    }
+
     // [Databind#335]
     @Test
     public void testOrderByKeyViaProperty() throws IOException

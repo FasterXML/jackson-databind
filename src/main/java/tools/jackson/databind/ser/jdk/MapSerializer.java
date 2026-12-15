@@ -1063,7 +1063,27 @@ public class MapSerializer
         }
         // [databind#4773] Since 2.19: We should not try sorting Maps with uncomparable keys
         // And first key is a good enough sample for now.
-        Object firstKey = input.keySet().iterator().next();
+        // [databind#6653] A null key (handled below) must not be treated as
+        // the sample for comparability: use first non-null key, if any.
+        Object firstKey = null;
+        for (Object key : input.keySet()) {
+            if (key != null) {
+                firstKey = key;
+                break;
+            }
+        }
+        if (firstKey == null) {
+            // Only a null key: nothing to order, but it still needs the
+            // null-key handling below instead of TreeMap construction.
+            if (_hasNullKey(input)) {
+                TreeMap<Object,Object> result = new TreeMap<Object,Object>();
+                for (Map.Entry<?,?> entry : input.entrySet()) {
+                    _writeNullKeyedEntry(gen, ctxt, entry.getValue());
+                }
+                return result;
+            }
+            return input;
+        }
         if (!Comparable.class.isInstance(firstKey)) {
             // We cannot sort incomparable keys, should we fail or just skip sorting?
             if (!ctxt.isEnabled(SerializationFeature.FAIL_ON_ORDER_MAP_BY_INCOMPARABLE_KEY)) {
@@ -1106,7 +1126,16 @@ public class MapSerializer
         //   While my first instinct was to do black-listing (remove Hashtable and ConcurrentHashMap),
         //   all in all it is probably better to just white list `HashMap` (and its sub-classes).
 
-        return (input instanceof HashMap) && input.containsKey(null);
+        // [databind#6653] containsKey(null) can throw for some Maps (#1513),
+        // but iterating keys and comparing to null is safe for any Map and
+        // also covers non-HashMap implementations (e.g. IdentityHashMap)
+        // that permit a null key.
+        for (Object key : input.keySet()) {
+            if (key == null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected void _writeNullKeyedEntry(JsonGenerator g, SerializationContext ctxt,

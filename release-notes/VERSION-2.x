@@ -33,6 +33,9 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key
+  in a non-`HashMap` Map
+ (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)
 

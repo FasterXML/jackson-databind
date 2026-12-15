@@ -1,5 +1,6 @@
 package com.fasterxml.jackson.databind.deser.creators;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -142,7 +143,35 @@ public class DelegatingCreatorsTest
     /**********************************************************
      */
 
+    // [databind#6652]
+    static class LongOrDelegate6652 {
+        final String how;
+
+        LongOrDelegate6652(String how) { this.how = how; }
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        static LongOrDelegate6652 fromDelegate(BigDecimal d) {
+            return new LongOrDelegate6652("delegate(" + d + ")");
+        }
+
+        @JsonCreator
+        static LongOrDelegate6652 fromLong(long l) {
+            return new LongOrDelegate6652("long(" + l + ")");
+        }
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
+
+    // [databind#6652]: `long` creator, not delegate, for `long` input (as with `int`)
+    @Test
+    public void testLongCreatorOverDelegate6652() throws Exception
+    {
+        assertEquals("long(5000000000)",
+                MAPPER.readValue("5000000000", LongOrDelegate6652.class).how);
+        // non-integral input still goes via delegate
+        assertEquals("delegate(0.5)",
+                MAPPER.readValue("0.5", LongOrDelegate6652.class).how);
+    }
 
     @Test
     public void testBooleanDelegate() throws Exception

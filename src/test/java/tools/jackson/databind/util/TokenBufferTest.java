@@ -389,6 +389,26 @@ public class TokenBufferTest extends DatabindTestUtil
         buf.close();
     }
 
+    // [databind#6655]
+    @Test
+    public void testWriteBinaryOutOfBounds() throws IOException
+    {
+        TokenBuffer buf = TokenBuffer.forGeneration();
+        byte[] data = {1, 2, 3, 4};
+        // len past end of array must fail like core generators, not zero-pad
+        assertThrows(JacksonException.class, () -> buf.writeBinary(data, 0, 8));
+        assertThrows(JacksonException.class, () -> buf.writeBinary(data, 3, 2));
+        assertThrows(JacksonException.class, () -> buf.writeBinary(data, -1, 2));
+        assertThrows(JacksonException.class, () -> buf.writeBinary(data, 0, -1));
+        // valid sub-range still works
+        buf.writeBinary(data, 1, 2);
+        JsonParser parser = buf.asParser();
+        assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, parser.nextToken());
+        assertArrayEquals(new byte[] {2, 3}, (byte[]) parser.getEmbeddedObject());
+        parser.close();
+        buf.close();
+    }
+
     @Test
     public void testSimpleObject() throws IOException
     {

@@ -17,10 +17,12 @@ import tools.jackson.databind.ser.std.StdScalarSerializer;
  * Simple serializer for {@link java.net.InetAddress}. Main complexity is
  * with registration, since same serializer is to be used for sub-classes.
  *<p>
- * Since 2.9 allows use of {@link JsonFormat} configuration (annotation,
- * per-type defaulting) so that if <code>JsonFormat.Shape.NUMBER</code>
- * (or <code>ARRAY</code>) is used, will serialize as "host address"
- * (dotted numbers) instead of simple conversion.
+ * Always serializes as the numeric "host address" (dotted numbers / IPv6
+ * literal), never as the host name: since [databind#6058] deserialization
+ * only accepts IP address literals (to avoid DNS lookups), so emitting a
+ * host name would produce output that cannot be read back ([databind#6673]).
+ * {@link JsonFormat} shape configuration (NUMBER/ARRAY) is still accepted
+ * for compatibility but no longer changes the output.
  */
 @JacksonStdImpl
 public class InetAddressSerializer
@@ -59,23 +61,10 @@ public class InetAddressSerializer
     public void serialize(InetAddress value, JsonGenerator g, SerializationContext provider)
         throws JacksonException
     {
-        String str;
-
-        if (_asNumeric) { // since 2.9
-            str = value.getHostAddress();
-        } else {
-            // Ok: get textual description; choose "more specific" part
-            str = value.toString().trim();
-            int ix = str.indexOf('/');
-            if (ix >= 0) {
-                if (ix == 0) { // missing host name; use address
-                    str = str.substring(1);
-                } else { // otherwise use name
-                    str = str.substring(0, ix);
-                }
-            }
-        }
-        g.writeString(str);
+        // [databind#6673]: always the numeric address, even if the value
+        // carries a host name -- deserialization rejects host names
+        // ([databind#6058]), so the name would not round-trip.
+        g.writeString(value.getHostAddress());
     }
 
     @Override

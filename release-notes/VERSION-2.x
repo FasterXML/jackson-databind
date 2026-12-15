@@ -33,6 +33,8 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)
 

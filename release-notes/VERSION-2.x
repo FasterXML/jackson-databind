@@ -35,6 +35,8 @@ Project: jackson-databind
  (fix by @cowtowncoder, w/ Claude code)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)
 

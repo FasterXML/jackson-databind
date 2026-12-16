@@ -35,6 +35,8 @@ Project: jackson-databind
  (fix by @cowtowncoder, w/ Claude code)
 #6651: Merging duplicate properties into a `List` loses an earlier `null` value
  (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)
 

@@ -2162,6 +2162,11 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [2.24.0]
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
+   a `long` creator exists
+  [2.24.0]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [2.24.0]
  * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
   [2.24.0]
 

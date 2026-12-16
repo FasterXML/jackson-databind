@@ -717,6 +717,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
  (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
 
 3.1.10 (13-Dec-2026)
 

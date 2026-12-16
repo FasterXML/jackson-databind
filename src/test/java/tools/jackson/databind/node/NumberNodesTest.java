@@ -281,52 +281,48 @@ public class NumberNodesTest extends NodeTestBase
         assertNonContainerStreamMethods(n);
     }
 
+    // [databind#6632]
     @Test
-    public void testDoubleToLongAtBounds()
+    public void doubleToLongAtBounds()
     {
-        assertLongBounds(DoubleNode.valueOf(-0x1p63), DoubleNode.valueOf(Math.nextDown(-0x1p63)),
-                DoubleNode.valueOf(Math.nextDown(0x1p63)), DoubleNode.valueOf(0x1p63),
-                (long) Math.nextDown(0x1p63));
+        final double maxValid = Math.nextDown(0x1p63);
+
+        assertEquals(Long.MIN_VALUE, DoubleNode.valueOf(-0x1p63).longValue());
+        assertEquals((long) maxValid, DoubleNode.valueOf(maxValid).longValue());
+
+        assertFalse(DoubleNode.valueOf(Math.nextDown(-0x1p63)).canConvertToLong());
+        assertFalse(DoubleNode.valueOf(0x1p63).canConvertToLong());
+        assertTrue(DoubleNode.valueOf(0x1p63).longValueOpt().isEmpty());
     }
 
+    // [databind#6632]
+    // NOTE: uses `asLong()`/`inLongRange()` since `longValue()`/`canConvertToLong()` do not
+    // work for `float`s outside `int` range, see [databind#6493]
     @Test
-    public void testFloatToLongAtBounds()
+    public void floatToLongAtBounds()
     {
-        assertTrue(FloatNode.valueOf(-0x1p63f).inLongRange());
+        final float maxValid = Math.nextDown(0x1p63f);
+
+        assertEquals(Long.MIN_VALUE, FloatNode.valueOf(-0x1p63f).asLong());
+        assertEquals((long) maxValid, FloatNode.valueOf(maxValid).asLong());
+
         assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p63f)).inLongRange());
-        assertTrue(FloatNode.valueOf(Math.nextDown(0x1p63f)).inLongRange());
-        FloatNode upper = FloatNode.valueOf(0x1p63f);
-        assertFalse(upper.inLongRange());
-        assertTrue(upper.asLongOpt().isEmpty());
+        assertFalse(FloatNode.valueOf(0x1p63f).inLongRange());
+        assertTrue(FloatNode.valueOf(0x1p63f).asLongOpt().isEmpty());
     }
 
+    // [databind#6632]
     @Test
-    public void testFloatToIntAtBounds()
+    public void floatToIntAtBounds()
     {
-        FloatNode lower = FloatNode.valueOf(-0x1p31f);
-        FloatNode below = FloatNode.valueOf(Math.nextDown(-0x1p31f));
-        FloatNode last = FloatNode.valueOf(Math.nextDown(0x1p31f));
-        FloatNode upper = FloatNode.valueOf(0x1p31f);
+        final float maxValid = Math.nextDown(0x1p31f);
 
-        assertTrue(lower.canConvertToInt());
-        assertEquals(Integer.MIN_VALUE, lower.intValue());
-        assertFalse(below.canConvertToInt());
-        assertTrue(last.canConvertToInt());
-        assertEquals((int) Math.nextDown(0x1p31f), last.intValue());
-        assertFalse(upper.canConvertToInt());
-        assertTrue(upper.intValueOpt().isEmpty());
-    }
+        assertEquals(Integer.MIN_VALUE, FloatNode.valueOf(-0x1p31f).intValue());
+        assertEquals((int) maxValid, FloatNode.valueOf(maxValid).intValue());
 
-    private void assertLongBounds(NumericFPNode lower, NumericFPNode below, NumericFPNode last,
-            NumericFPNode upper, long lastValue)
-    {
-        assertTrue(lower.canConvertToLong());
-        assertEquals(Long.MIN_VALUE, lower.longValue());
-        assertFalse(below.canConvertToLong());
-        assertTrue(last.canConvertToLong());
-        assertEquals(lastValue, last.longValue());
-        assertFalse(upper.canConvertToLong());
-        assertTrue(upper.longValueOpt().isEmpty());
+        assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p31f)).canConvertToInt());
+        assertFalse(FloatNode.valueOf(0x1p31f).canConvertToInt());
+        assertTrue(FloatNode.valueOf(0x1p31f).intValueOpt().isEmpty());
     }
 
     @Test

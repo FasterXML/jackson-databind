@@ -201,8 +201,9 @@ public class DoubleNode
 
     @Override
     public boolean inLongRange() {
-        // The integral maximum rounds up to the next power of two.
-        return !isNaN() && (_value >= Long.MIN_VALUE) && (_value < 0x1p63);
+        // `Long.MAX_VALUE` would round up to next power of two, so use exclusive bound.
+        // NaN fails both comparisons.
+        return (_value >= -0x1p63) && (_value < 0x1p63);
     }
 
     /*

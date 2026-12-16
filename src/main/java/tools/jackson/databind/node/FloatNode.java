@@ -166,13 +166,15 @@ public class FloatNode
 
     @Override
     public boolean inIntRange() {
-        // The integral maximum rounds up to the next power of two.
-        return !isNaN() && (_value >= Integer.MIN_VALUE) && (_value < 0x1p31f);
+        // `Integer.MAX_VALUE` would round up to next power of two, so use exclusive bound.
+        // NaN fails both comparisons.
+        return (_value >= -0x1p31f) && (_value < 0x1p31f);
     }
 
     @Override
     public boolean inLongRange() {
-        return !isNaN() && (_value >= Long.MIN_VALUE) && (_value < 0x1p63f);
+        // Exclusive upper bound, as with `inIntRange()`
+        return (_value >= -0x1p63f) && (_value < 0x1p63f);
     }
 
     /*

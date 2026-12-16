@@ -20,6 +20,12 @@ jobs:
       JAVA_OPTS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
     # Fail a stuck build instead of holding a runner for the 6-hour default
     timeout-minutes: 15
+    # jackson-core pushes come in bursts, each sending a dispatch here: a newer one
+    # cancels the rebuild for an older one (which then triggers nothing downstream).
+    # Per JDK, as a job-level group is shared by all legs of the matrix.
+    concurrency:
+      group: dep-build-v2-${{ matrix.java_version }}
+      cancel-in-progress: true
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

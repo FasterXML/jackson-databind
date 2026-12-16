@@ -201,26 +201,16 @@ public class DefaultCreatorDetection4584Test extends DatabindTestUtil
      */
 
     @Test
-    public void testCanonicalConstructorDelegatingIntCreator() throws Exception
+    public void testCanonicalConstructorDelegatingCreator() throws Exception
     {
         assertEquals(POJO4584.factoryString("int[42]"),
                 readerWith(new PrimaryCreatorFindingIntrospector(JsonCreator.Mode.DELEGATING,
                         Integer.TYPE))
                     .readValue(a2q("42")));
-    }
-    
-    @Test
-    public void testCanonicalConstructorDelegatingListCreator() throws Exception
-    {
         assertEquals(POJO4584.factoryString("List[3]"),
                 readerWith(new PrimaryCreatorFindingIntrospector(JsonCreator.Mode.DELEGATING,
                         List.class))
                     .readValue(a2q("[1, 2, 3]")));
-    }
-
-    @Test
-    public void testCanonicalConstructorDelegatingArrayCreator() throws Exception
-    {
         assertEquals(POJO4584.factoryString("Array[1]"),
                 readerWith(new PrimaryCreatorFindingIntrospector(JsonCreator.Mode.DELEGATING,
                         Object[].class))

@@ -133,7 +133,7 @@ public class IsGetterBooleanTest extends DatabindTestUtil
 
     // [databind#3609]
     @Test
-    public void testAllowIntIsGetter() throws Exception
+    public void testIntIsGetter() throws Exception
     {
         ObjectMapper MAPPER = jsonMapperBuilder()
                 .enable(MapperFeature.ALLOW_IS_GETTERS_FOR_NON_BOOLEAN)
@@ -148,44 +148,26 @@ public class IsGetterBooleanTest extends DatabindTestUtil
 
         POJO3609 output = MAPPER.readValue(json, POJO3609.class);
         assertEquals(input.isEnabled, output.isEnabled);
-    }
 
-    // [databind#3609]
-    @Test
-    public void testDisallowIntIsGetter() throws Exception
-    {
-        ObjectMapper MAPPER = jsonMapperBuilder()
+        // and then disallowed
+        ObjectMapper mapper2 = jsonMapperBuilder()
                 .disable(MapperFeature.ALLOW_IS_GETTERS_FOR_NON_BOOLEAN)
                 .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
                 .build();
-
-        POJO3609 input = new POJO3609(12);
-        final String json = MAPPER.writeValueAsString(input);
-
-        assertEquals("{}", json);
-
+        assertEquals("{}", mapper2.writeValueAsString(input));
     }
 
     // [databind#3836]
     @Test
-    public void testBooleanReference() throws Exception
+    public void testReferenceBooleanGetters() throws Exception
     {
+        // AtomicReference<Boolean>
         assertEquals(a2q("{'atomic':true}"),
                 sharedMapper().writeValueAsString(new POJO3836_AR()));
-    }
-
-    // [databind#3836]
-    @Test
-    public void testAtomicBoolean() throws Exception
-    {
+        // AtomicBoolean
         assertEquals(a2q("{'atomic':true}"),
                 sharedMapper().writeValueAsString(new POJO3836_AB()));
-    }
-
-    // [databind#3836]
-    @Test
-    public void testOptionalBoolean() throws Exception
-    {
+        // Optional<Boolean>
         assertEquals(a2q("{'atomic':true}"),
                 sharedMapper().writeValueAsString(new POJO3836_OB()));
     }

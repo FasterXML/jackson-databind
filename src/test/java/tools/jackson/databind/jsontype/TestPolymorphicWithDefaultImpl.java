@@ -225,42 +225,36 @@ public class TestPolymorphicWithDefaultImpl extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testDeserializationWithObject() throws Exception
+    public void testDeserializationWithDifferentShapes() throws Exception
     {
-        Inter inter = MAPPER.readerFor(Inter.class).readValue("{\"type\": \"mine\", \"blah\": [\"a\", \"b\", \"c\"]}");
+        final ObjectReader r = MAPPER.readerFor(Inter.class);
+
+        // Object
+        Inter inter = r.readValue("{\"type\": \"mine\", \"blah\": [\"a\", \"b\", \"c\"]}");
         assertFalse(inter instanceof LegacyInter);
         MyInter myInter = assertInstanceOf(MyInter.class, inter);
         assertEquals(Arrays.asList("a", "b", "c"), myInter.blah);
-    }
 
-    @Test
-    public void testDeserializationWithString() throws Exception
-    {
-        Inter inter = MAPPER.readerFor(Inter.class).readValue("\"a,b,c,d\"");
+        // String
+        inter = r.readValue("\"a,b,c,d\"");
         assertInstanceOf(LegacyInter.class, inter);
-        MyInter myInter = assertInstanceOf(MyInter.class, inter);
+        myInter = assertInstanceOf(MyInter.class, inter);
         assertEquals(Arrays.asList("a", "b", "c", "d"), myInter.blah);
-    }
 
-    @Test
-    public void testDeserializationWithArray() throws Exception
-    {
-        Inter inter = MAPPER.readerFor(Inter.class).readValue("[\"a\", \"b\", \"c\", \"d\"]");
+        // Array
+        inter = r.readValue("[\"a\", \"b\", \"c\", \"d\"]");
         LegacyInter legacyInter = assertInstanceOf(LegacyInter.class, inter);
         assertEquals(Arrays.asList("a", "b", "c", "d"), legacyInter.blah);
-    }
 
-    @Test
-    public void testDeserializationWithArrayOfSize2() throws Exception
-    {
-        Inter inter = MAPPER.readerFor(Inter.class).readValue("[\"a\", \"b\"]");
-        LegacyInter legacyInter = assertInstanceOf(LegacyInter.class, inter);
+        // Array of size 2
+        inter = r.readValue("[\"a\", \"b\"]");
+        legacyInter = assertInstanceOf(LegacyInter.class, inter);
         assertEquals(Arrays.asList("a", "b"), legacyInter.blah);
     }
 
     // [databind#148]
     @Test
-    public void testDefaultAsVoid() throws Exception
+    public void testDefaultAsVoidOrBadTypeAsNull() throws Exception
     {
         // 07-Mar-2018, tatu: Specifically, use of `Void` should infer that unknown type
         //   values should become `null`s
@@ -268,15 +262,11 @@ public class TestPolymorphicWithDefaultImpl extends DatabindTestUtil
         assertNull(ob);
         ob = MAPPER.readerFor(DefaultWithVoidAsDefault.class).readValue("{ \"bogus\":3 }");
         assertNull(ob);
-    }
 
-    // [databind#148]
-    @Test
-    public void testBadTypeAsNull() throws Exception
-    {
+        // and bad type as null
         ObjectReader r = MAPPER.readerFor(MysteryPolymorphic.class)
                 .without(DeserializationFeature.FAIL_ON_INVALID_SUBTYPE);
-        Object ob = r.readValue("{}");
+        ob = r.readValue("{}");
         assertNull(ob);
         ob = r.readValue("{ \"whatever\":13}");
         assertNull(ob);
@@ -340,23 +330,18 @@ public class TestPolymorphicWithDefaultImpl extends DatabindTestUtil
         assertNull(w.value);
     }
 
-    @Test
-    public void testWithoutEmptyStringAsNullObject1533() throws Exception
-    {
-        ObjectReader r = MAPPER.readerFor(AsPropertyWrapper.class)
-                .without(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> r.readValue("{ \"value\": \"\" }"));
-        verifyException(e, "missing type id property 'type'");
-    }
-
     // [databind#1533]
     @Test
-    public void testWithEmptyStringAsNullObject1533() throws Exception
+    public void testEmptyStringAsNullObject1533() throws Exception
     {
-        ObjectReader r = MAPPER.readerFor(AsPropertyWrapper.class)
-                .with(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
-        AsPropertyWrapper wrapper = r.readValue("{ \"value\": \"\" }");
+        final ObjectReader r = MAPPER.readerFor(AsPropertyWrapper.class);
+        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                () -> r.without(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
+                    .readValue("{ \"value\": \"\" }"));
+        verifyException(e, "missing type id property 'type'");
+
+        AsPropertyWrapper wrapper = r.with(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)
+                .readValue("{ \"value\": \"\" }");
         assertNull(wrapper.value);
     }
 

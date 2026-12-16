@@ -255,19 +255,16 @@ public class ApplyViewSerializationTest extends DatabindTestUtil
         assertFalse(map.containsKey("a"));
         assertEquals("2", map.get("aa"));
         assertEquals("3", map.get("b"));
-    }
 
-    @Test
-    public void jsonApplyViewNoneOnUnwrapped() {
-        StringWriter sw = new StringWriter();
-        MAPPER.writerWithView(ViewA.class).writeValue(sw, new UnwrappedNoneBean());
+        StringWriter sw2 = new StringWriter();
+        MAPPER.writerWithView(ViewA.class).writeValue(sw2, new UnwrappedNoneBean());
 
-        Map<?,?> map = MAPPER.readValue(sw.toString(), Map.class);
+        Map<?,?> map2 = MAPPER.readValue(sw2.toString(), Map.class);
         // NONE disables view processing for the unwrapped Bean: all 3 properties
-        assertEquals(3, map.size());
-        assertEquals("1", map.get("a"));
-        assertEquals("2", map.get("aa"));
-        assertEquals("3", map.get("b"));
+        assertEquals(3, map2.size());
+        assertEquals("1", map2.get("a"));
+        assertEquals("2", map2.get("aa"));
+        assertEquals("3", map2.get("b"));
     }
 
     // [databind#5745]: @JsonApplyView was silently ignored for @JsonAnyGetter
@@ -285,37 +282,31 @@ public class ApplyViewSerializationTest extends DatabindTestUtil
         assertFalse(beanMap.containsKey("a"));
         assertEquals("2", beanMap.get("aa"));
         assertEquals("3", beanMap.get("b"));
-    }
 
-    @Test
-    public void jsonApplyViewOnAnyGetterGetter() {
-        StringWriter sw = new StringWriter();
-        MAPPER.writerWithView(ViewA.class).writeValue(sw, new AnyGetterGetterBean());
+        StringWriter sw2 = new StringWriter();
+        MAPPER.writerWithView(ViewA.class).writeValue(sw2, new AnyGetterGetterBean());
 
-        Map<?,?> map = MAPPER.readValue(sw.toString(), Map.class);
-        assertEquals(1, map.size());
-        Map<?,?> beanMap = (Map<?,?>) map.get("bean");
-        assertEquals(2, beanMap.size());
-        assertFalse(beanMap.containsKey("a"));
-        assertEquals("2", beanMap.get("aa"));
-        assertEquals("3", beanMap.get("b"));
-    }
+        Map<?,?> map2 = MAPPER.readValue(sw2.toString(), Map.class);
+        assertEquals(1, map2.size());
+        Map<?,?> beanMap2 = (Map<?,?>) map2.get("bean");
+        assertEquals(2, beanMap2.size());
+        assertFalse(beanMap2.containsKey("a"));
+        assertEquals("2", beanMap2.get("aa"));
+        assertEquals("3", beanMap2.get("b"));
 
-    @Test
-    public void jsonApplyViewOnFilteredAnyGetter() {
-        StringWriter sw = new StringWriter();
+        StringWriter sw3 = new StringWriter();
         MAPPER.writer(new SimpleFilterProvider()
                         .addFilter("anyFilter", SimpleBeanPropertyFilter.serializeAll()))
                 .withView(ViewA.class)
-                .writeValue(sw, new FilteredAnyGetterBean());
+                .writeValue(sw3, new FilteredAnyGetterBean());
 
-        Map<?,?> map = MAPPER.readValue(sw.toString(), Map.class);
-        assertEquals(1, map.size());
-        Map<?,?> beanMap = (Map<?,?>) map.get("bean");
-        assertEquals(2, beanMap.size());
-        assertFalse(beanMap.containsKey("a"));
-        assertEquals("2", beanMap.get("aa"));
-        assertEquals("3", beanMap.get("b"));
+        Map<?,?> map3 = MAPPER.readValue(sw3.toString(), Map.class);
+        assertEquals(1, map3.size());
+        Map<?,?> beanMap3 = (Map<?,?>) map3.get("bean");
+        assertEquals(2, beanMap3.size());
+        assertFalse(beanMap3.containsKey("a"));
+        assertEquals("2", beanMap3.get("aa"));
+        assertEquals("3", beanMap3.get("b"));
     }
 
     // Same scenario as testJsonApplyView but with DEFAULT_VIEW_INCLUSION disabled

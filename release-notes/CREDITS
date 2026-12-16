@@ -748,6 +748,9 @@ Jake Wang (@jakezwang)
  * Fixed #6225: `ArrayStoreException` when a Builder-based typed array resolves
    a forward Object Id reference within the same array
   [3.2.4]
+ * Fixed #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.4.0]
 
 Fabian Lange (@CodingFabian)
  * Requested #3182: Support value deduplication for enumeration like values
@@ -1020,4 +1023,13 @@ Shivam Srivastav (@iam-ssrivastav)
 
 Nathan Nguyen (@barthollomew)
  * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`
+  [3.4.0]
+
+Mohammed Abdessetar Elyagoubi (@abdessattar23)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  [3.3.1]
+
+董艺宽 (@dongyikuan919)
+ * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
   [3.4.0]

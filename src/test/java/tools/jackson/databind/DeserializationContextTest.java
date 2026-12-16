@@ -70,4 +70,35 @@ public class DeserializationContextTest extends DatabindTestUtil
             assertSame(original, ctxt.getParser());
         }
     }
+
+    @Test
+    void deserializeWithParserSwapsAndRestores() {
+        try (JsonParser original = MAPPER.createParser("1");
+                JsonParser replay = MAPPER.createParser("2")) {
+            DeserializationContext ctxt = MAPPER.readerFor(Integer.class)
+                    ._deserializationContext(original);
+            IllegalStateException failure = new IllegalStateException("failed deserialization");
+            ValueDeserializer<Object> okDeser = new ValueDeserializer<Object>() {
+                @Override
+                public Object deserialize(JsonParser p, DeserializationContext c) {
+                    assertSame(replay, p);
+                    assertSame(replay, c.getParser());
+                    return "success";
+                }
+            };
+            ValueDeserializer<Object> failingDeser = new ValueDeserializer<Object>() {
+                @Override
+                public Object deserialize(JsonParser p, DeserializationContext c) {
+                    assertSame(replay, c.getParser());
+                    throw failure;
+                }
+            };
+
+            assertEquals("success", ctxt.deserializeWithParser(okDeser, replay));
+            assertSame(original, ctxt.getParser());
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                    () -> ctxt.deserializeWithParser(failingDeser, replay)));
+            assertSame(original, ctxt.getParser());
+        }
+    }
 }

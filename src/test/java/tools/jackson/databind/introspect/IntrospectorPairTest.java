@@ -2,6 +2,7 @@ package tools.jackson.databind.introspect;
 
 import java.lang.annotation.Annotation;
 import java.util.*;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -404,17 +405,6 @@ public class IntrospectorPairTest extends DatabindTestUtil
      */
 
     @Test
-    public void testFindRootName() throws Exception
-    {
-        PropertyName name = new PropertyName("test");
-        IntrospectorWithMap intr = new IntrospectorWithMap()
-                .add("findRootName", name);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).findRootName(null, null));
-        assertEquals(name, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr).findRootName(null, null));
-        assertEquals(name, new AnnotationIntrospectorPair(intr, NO_ANNOTATIONS).findRootName(null, null));
-    }
-
-    @Test
     public void testPropertyIgnorals() throws Exception
     {
         JsonIgnoreProperties.Value incl = JsonIgnoreProperties.Value.forIgnoredProperties("foo");
@@ -429,57 +419,51 @@ public class IntrospectorPairTest extends DatabindTestUtil
         assertEquals(incl, new AnnotationIntrospectorPair(intr, intrEmpty).findPropertyIgnoralByName(null, null));
     }
 
+    // Methods where primary value takes precedence, and secondary is used
+    // if primary has none
     @Test
-    public void testIsIgnorableType() throws Exception
+    public void testSimplePrecedence() throws Exception
     {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("isIgnorableType", Boolean.TRUE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("isIgnorableType", Boolean.FALSE);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).isIgnorableType(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, intr2).isIgnorableType(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, intr1).isIgnorableType(null, null));
-    }
-
-    @Test
-    public void testFindFilterId() throws Exception
-    {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findFilterId", "a");
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findFilterId", "b");
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).findFilterId(null, null));
-        assertEquals("a", new AnnotationIntrospectorPair(intr1, intr2).findFilterId(null, null));
-        assertEquals("b", new AnnotationIntrospectorPair(intr2, intr1).findFilterId(null, null));
-    }
-
-    @Test
-    public void testFindNamingStrategy() throws Exception
-    {
+        final ObjectMapper mapper = newJsonMapper();
+        // general class annotations
+        _verifyPrecedence("findRootName", new PropertyName("test"), new PropertyName("test2"),
+                ai -> ai.findRootName(null, null));
+        _verifyPrecedence("isIgnorableType", Boolean.TRUE, Boolean.FALSE,
+                ai -> ai.isIgnorableType(null, null));
+        _verifyPrecedence("findFilterId", "a", "b", ai -> ai.findFilterId(null, null));
         // shouldn't be bogus Classes for real use, but works here
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findNamingStrategy", Integer.class);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findNamingStrategy", String.class);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).findNamingStrategy(null, null));
-        assertEquals(Integer.class,
-                new AnnotationIntrospectorPair(intr1, intr2).findNamingStrategy(null, null));
-        assertEquals(String.class,
-                new AnnotationIntrospectorPair(intr2, intr1).findNamingStrategy(null, null));
-    }
+        _verifyPrecedence("findNamingStrategy", Integer.class, String.class,
+                ai -> ai.findNamingStrategy(null, null));
+        _verifyPrecedence("findClassDescription", "Desc1", "Desc2",
+                ai -> ai.findClassDescription(null, null));
 
-    @Test
-    public void testFindClassDescription() throws Exception
-    {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findClassDescription", "Desc1");
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findClassDescription", "Desc2");
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).findClassDescription(null, null));
-        assertEquals("Desc1",
-                new AnnotationIntrospectorPair(intr1, intr2).findClassDescription(null, null));
-        assertEquals("Desc2",
-                new AnnotationIntrospectorPair(intr2, intr1).findClassDescription(null, null));
+        // serialization
+        _verifyPrecedence("findSerializationTyping", JsonSerialize.Typing.STATIC,
+                JsonSerialize.Typing.DYNAMIC, ai -> ai.findSerializationTyping(null, null));
+        // [databind#5754]: using arbitrary Class objects as stand-ins for View classes
+        _verifyPrecedence("findApplyView", Integer.class, String.class,
+                ai -> ai.findApplyView(null, null));
+        _verifyPrecedence("hasAsValue", Boolean.TRUE, Boolean.FALSE, ai -> ai.hasAsValue(null, null));
+        _verifyPrecedence("hasAsKey", Boolean.TRUE, Boolean.FALSE, ai -> ai.hasAsKey(null, null));
+        _verifyPrecedence("hasAnyGetter", Boolean.TRUE, Boolean.FALSE, ai -> ai.hasAnyGetter(null, null));
+
+        // deserialization; for [databind#1672]
+        _verifyPrecedence("hasAnySetter", Boolean.TRUE, Boolean.FALSE, ai -> ai.hasAnySetter(null, null));
+
+        // type handling
+        _verifyPrecedence("findTypeResolverBuilder", "resolver1", "resolver2",
+                ai -> ai.findTypeResolverBuilder(null, null));
+        _verifyPrecedence("findPolymorphicBaseType",
+                mapper.constructType(String.class), mapper.constructType(Integer.class),
+                ai -> ai.findPolymorphicBaseType(null, null, null, null));
+        _verifyPrecedence("findTypeName", "type1", "type2", ai -> ai.findTypeName(null, null));
+        _verifyPrecedence("isTypeId", Boolean.TRUE, Boolean.FALSE, ai -> ai.isTypeId(null, null));
+
+        // enums; using Class objects as stand-ins for enum naming strategies
+        _verifyPrecedence("findDefaultEnumValue", SimpleEnum.ONE, SimpleEnum.TWO,
+                ai -> ai.findDefaultEnumValue(null, null, null));
+        _verifyPrecedence("findEnumNamingStrategy", Integer.class, String.class,
+                ai -> ai.findEnumNamingStrategy(null, null));
     }
 
     // // // 3 deprecated methods, skip
@@ -553,223 +537,6 @@ public class IntrospectorPairTest extends DatabindTestUtil
         assertNull(new AnnotationIntrospectorPair(nop2, nop).findSerializer(null, null));
     }
 
-    @Test
-    public void testFindKeySerializer() throws Exception
-    {
-        final ValueSerializer<?> serString = new StringSerializer();
-        final ValueSerializer<?> serToString = ToStringSerializer.instance;
-
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findKeySerializer", serString);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findKeySerializer", serToString);
-        AnnotationIntrospector nop = AnnotationIntrospector.nopInstance();
-        IntrospectorWithMap nop2 = new IntrospectorWithMap()
-                .add("findKeySerializer", ValueSerializer.None.class);
-
-        // Primary takes precedence when both have values
-        assertSame(serString,
-                new AnnotationIntrospectorPair(intr1, intr2).findKeySerializer(null, null));
-        assertSame(serToString,
-                new AnnotationIntrospectorPair(intr2, intr1).findKeySerializer(null, null));
-
-        // No-op instance should not block real one
-        assertSame(serString,
-                new AnnotationIntrospectorPair(nop, intr1).findKeySerializer(null, null));
-        assertSame(serString,
-                new AnnotationIntrospectorPair(nop2, intr1).findKeySerializer(null, null));
-
-        // No-ops should result in null
-        assertNull(new AnnotationIntrospectorPair(nop, nop2).findKeySerializer(null, null));
-        assertNull(new AnnotationIntrospectorPair(nop2, nop).findKeySerializer(null, null));
-    }
-
-    @Test
-    public void testFindContentSerializer() throws Exception
-    {
-        final ValueSerializer<?> serString = new StringSerializer();
-        final ValueSerializer<?> serToString = ToStringSerializer.instance;
-
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findContentSerializer", serString);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findContentSerializer", serToString);
-        AnnotationIntrospector nop = AnnotationIntrospector.nopInstance();
-        IntrospectorWithMap nop2 = new IntrospectorWithMap()
-                .add("findContentSerializer", ValueSerializer.None.class);
-
-        // Primary takes precedence when both have values
-        assertSame(serString,
-                new AnnotationIntrospectorPair(intr1, intr2).findContentSerializer(null, null));
-        assertSame(serToString,
-                new AnnotationIntrospectorPair(intr2, intr1).findContentSerializer(null, null));
-
-        // No-op instance should not block real one
-        assertSame(serString,
-                new AnnotationIntrospectorPair(nop, intr1).findContentSerializer(null, null));
-        assertSame(serString,
-                new AnnotationIntrospectorPair(nop2, intr1).findContentSerializer(null, null));
-
-        // No-ops should result in null
-        assertNull(new AnnotationIntrospectorPair(nop, nop2).findContentSerializer(null, null));
-        assertNull(new AnnotationIntrospectorPair(nop2, nop).findContentSerializer(null, null));
-    }
-
-    @Test
-    public void testFindNullSerializer() throws Exception
-    {
-        final ValueSerializer<?> serString = new StringSerializer();
-        final ValueSerializer<?> serToString = ToStringSerializer.instance;
-
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findNullSerializer", serString);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findNullSerializer", serToString);
-        AnnotationIntrospector nop = AnnotationIntrospector.nopInstance();
-        IntrospectorWithMap nop2 = new IntrospectorWithMap()
-                .add("findNullSerializer", ValueSerializer.None.class);
-
-        // Primary takes precedence when both have values
-        assertSame(serString,
-                new AnnotationIntrospectorPair(intr1, intr2).findNullSerializer(null, null));
-        assertSame(serToString,
-                new AnnotationIntrospectorPair(intr2, intr1).findNullSerializer(null, null));
-
-        // No-op instance should not block real one
-        assertSame(serString,
-                new AnnotationIntrospectorPair(nop, intr1).findNullSerializer(null, null));
-        assertSame(serString,
-                new AnnotationIntrospectorPair(nop2, intr1).findNullSerializer(null, null));
-
-        // No-ops should result in null
-        assertNull(new AnnotationIntrospectorPair(nop, nop2).findNullSerializer(null, null));
-        assertNull(new AnnotationIntrospectorPair(nop2, nop).findNullSerializer(null, null));
-    }
-
-    @Test
-    public void testFindSerializationTyping() throws Exception
-    {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findSerializationTyping", JsonSerialize.Typing.STATIC);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findSerializationTyping", JsonSerialize.Typing.DYNAMIC);
-
-        // Both null -> null
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .findSerializationTyping(null, null));
-
-        // Primary takes precedence
-        assertEquals(JsonSerialize.Typing.STATIC,
-                new AnnotationIntrospectorPair(intr1, intr2).findSerializationTyping(null, null));
-        assertEquals(JsonSerialize.Typing.DYNAMIC,
-                new AnnotationIntrospectorPair(intr2, intr1).findSerializationTyping(null, null));
-
-        // If primary returns null, secondary is used
-        assertEquals(JsonSerialize.Typing.STATIC,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1).findSerializationTyping(null, null));
-        assertEquals(JsonSerialize.Typing.DYNAMIC,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).findSerializationTyping(null, null));
-    }
-
-    // [databind#5754]
-    @Test
-    public void testFindApplyView() throws Exception
-    {
-        // Using arbitrary Class objects as stand-ins for View classes
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findApplyView", Integer.class);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findApplyView", String.class);
-
-        // Both null -> null
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .findApplyView(null, null));
-
-        // Primary takes precedence
-        assertEquals(Integer.class,
-                new AnnotationIntrospectorPair(intr1, intr2).findApplyView(null, null));
-        assertEquals(String.class,
-                new AnnotationIntrospectorPair(intr2, intr1).findApplyView(null, null));
-
-        // If primary returns null, secondary is used
-        assertEquals(Integer.class,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1).findApplyView(null, null));
-        assertEquals(String.class,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).findApplyView(null, null));
-    }
-
-    @Test
-    public void testHasAsValue() throws Exception
-    {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("hasAsValue", Boolean.TRUE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("hasAsValue", Boolean.FALSE);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .hasAsValue(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, NO_ANNOTATIONS)
-                .hasAsValue(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1)
-                .hasAsValue(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, NO_ANNOTATIONS)
-                .hasAsValue(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2)
-                .hasAsValue(null, null));
-
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, intr2)
-                .hasAsValue(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, intr1)
-                .hasAsValue(null, null));
-    }
-
-    @Test
-    public void testHasAsKey() throws Exception
-    {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("hasAsKey", Boolean.TRUE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("hasAsKey", Boolean.FALSE);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .hasAsKey(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, NO_ANNOTATIONS)
-                .hasAsKey(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1)
-                .hasAsKey(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, NO_ANNOTATIONS)
-                .hasAsKey(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2)
-                .hasAsKey(null, null));
-
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, intr2)
-                .hasAsKey(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, intr1)
-                .hasAsKey(null, null));
-    }
-
-    @Test
-    public void testHasAnyGetter() throws Exception
-    {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("hasAnyGetter", Boolean.TRUE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("hasAnyGetter", Boolean.FALSE);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .hasAnyGetter(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, NO_ANNOTATIONS)
-                .hasAnyGetter(null, null));
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1)
-                .hasAnyGetter(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, NO_ANNOTATIONS)
-                .hasAnyGetter(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2)
-                .hasAnyGetter(null, null));
-
-        assertEquals(Boolean.TRUE, new AnnotationIntrospectorPair(intr1, intr2)
-                .hasAnyGetter(null, null));
-        assertEquals(Boolean.FALSE, new AnnotationIntrospectorPair(intr2, intr1)
-                .hasAnyGetter(null, null));
-    }
-
     /*
     /**********************************************************
     /* Test methods, deser
@@ -802,66 +569,26 @@ public class IntrospectorPairTest extends DatabindTestUtil
         assertNull(new AnnotationIntrospectorPair(nop2, nop).findDeserializer(null, null));
     }
 
+    // Handler-finding methods: primary takes precedence; "None" marker
+    // classes are considered no-ops (do not block, nor produce non-null result)
     @Test
-    public void testFindKeyDeserializer() throws Exception
+    public void testHandlerPrecedence() throws Exception
     {
+        final ValueSerializer<?> serString = new StringSerializer();
+        final ValueSerializer<?> serToString = ToStringSerializer.instance;
+        _verifyHandlerPrecedence("findKeySerializer", serString, serToString,
+                ValueSerializer.None.class, ai -> ai.findKeySerializer(null, null));
+        _verifyHandlerPrecedence("findContentSerializer", serString, serToString,
+                ValueSerializer.None.class, ai -> ai.findContentSerializer(null, null));
+        _verifyHandlerPrecedence("findNullSerializer", serString, serToString,
+                ValueSerializer.None.class, ai -> ai.findNullSerializer(null, null));
+
         final ValueDeserializer<?> deserString = StringDeserializer.instance;
         final ValueDeserializer<?> deserBoolean = NumberDeserializers.find(Boolean.TYPE);
-
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findKeyDeserializer", deserString);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findKeyDeserializer", deserBoolean);
-        AnnotationIntrospector nop = AnnotationIntrospector.nopInstance();
-        IntrospectorWithMap nop2 = new IntrospectorWithMap()
-                .add("findKeyDeserializer", KeyDeserializer.None.class);
-
-        // Primary takes precedence when both have values
-        assertSame(deserString,
-                new AnnotationIntrospectorPair(intr1, intr2).findKeyDeserializer(null, null));
-        assertSame(deserBoolean,
-                new AnnotationIntrospectorPair(intr2, intr1).findKeyDeserializer(null, null));
-
-        // No-op instance should not block real one
-        assertSame(deserString,
-                new AnnotationIntrospectorPair(nop, intr1).findKeyDeserializer(null, null));
-        assertSame(deserString,
-                new AnnotationIntrospectorPair(nop2, intr1).findKeyDeserializer(null, null));
-
-        // No-ops should result in null
-        assertNull(new AnnotationIntrospectorPair(nop, nop2).findKeyDeserializer(null, null));
-        assertNull(new AnnotationIntrospectorPair(nop2, nop).findKeyDeserializer(null, null));
-    }
-
-    @Test
-    public void testFindContentDeserializer() throws Exception
-    {
-        final ValueDeserializer<?> deserString = StringDeserializer.instance;
-        final ValueDeserializer<?> deserBoolean = NumberDeserializers.find(Boolean.TYPE);
-
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findContentDeserializer", deserString);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findContentDeserializer", deserBoolean);
-        AnnotationIntrospector nop = AnnotationIntrospector.nopInstance();
-        IntrospectorWithMap nop2 = new IntrospectorWithMap()
-                .add("findContentDeserializer", ValueDeserializer.None.class);
-
-        // Primary takes precedence when both have values
-        assertSame(deserString,
-                new AnnotationIntrospectorPair(intr1, intr2).findContentDeserializer(null, null));
-        assertSame(deserBoolean,
-                new AnnotationIntrospectorPair(intr2, intr1).findContentDeserializer(null, null));
-
-        // No-op instance should not block real one
-        assertSame(deserString,
-                new AnnotationIntrospectorPair(nop, intr1).findContentDeserializer(null, null));
-        assertSame(deserString,
-                new AnnotationIntrospectorPair(nop2, intr1).findContentDeserializer(null, null));
-
-        // No-ops should result in null
-        assertNull(new AnnotationIntrospectorPair(nop, nop2).findContentDeserializer(null, null));
-        assertNull(new AnnotationIntrospectorPair(nop2, nop).findContentDeserializer(null, null));
+        _verifyHandlerPrecedence("findKeyDeserializer", deserString, deserBoolean,
+                KeyDeserializer.None.class, ai -> ai.findKeyDeserializer(null, null));
+        _verifyHandlerPrecedence("findContentDeserializer", deserString, deserBoolean,
+                ValueDeserializer.None.class, ai -> ai.findContentDeserializer(null, null));
     }
 
     /*
@@ -890,57 +617,6 @@ public class IntrospectorPairTest extends DatabindTestUtil
     /* Type handling
     /******************************************************
      */
-
-    @Test
-    public void testFindTypeResolver() throws Exception
-    {
-        // Test findTypeResolverBuilder (the actual method name in AnnotationIntrospectorPair)
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findTypeResolverBuilder", "resolver1");
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findTypeResolverBuilder", "resolver2");
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .findTypeResolverBuilder(null, null));
-        assertEquals("resolver1",
-                new AnnotationIntrospectorPair(intr1, intr2).findTypeResolverBuilder(null, null));
-        assertEquals("resolver2",
-                new AnnotationIntrospectorPair(intr2, intr1).findTypeResolverBuilder(null, null));
-        // When primary returns null, secondary should be used
-        assertEquals("resolver2",
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).findTypeResolverBuilder(null, null));
-    }
-
-    @Test
-    public void testFindPolymorphicBaseType() {
-        ObjectMapper mapper = newJsonMapper();
-        JavaType stringType = mapper.constructType(String.class);
-        JavaType intType = mapper.constructType(Integer.class);
-
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findPolymorphicBaseType", stringType);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findPolymorphicBaseType", intType);
-
-        // Both null -> null
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .findPolymorphicBaseType(null, null, null, null));
-
-        // Primary wins when both return non-null
-        assertSame(stringType,
-                new AnnotationIntrospectorPair(intr1, intr2)
-                        .findPolymorphicBaseType(null, null, null, null));
-        assertSame(intType,
-                new AnnotationIntrospectorPair(intr2, intr1)
-                        .findPolymorphicBaseType(null, null, null, null));
-
-        // Falls back to secondary when primary returns null
-        assertSame(intType,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2)
-                        .findPolymorphicBaseType(null, null, null, null));
-        assertSame(stringType,
-                new AnnotationIntrospectorPair(intr1, NO_ANNOTATIONS)
-                        .findPolymorphicBaseType(null, null, null, null));
-    }
 
     @Test
     public void testFindSubtypes() {
@@ -976,43 +652,6 @@ public class IntrospectorPairTest extends DatabindTestUtil
         assertEquals(2, mergedReverse.size());
         assertEquals(type2, mergedReverse.get(0));
         assertEquals(type1, mergedReverse.get(1));
-    }
-
-    @Test
-    public void testFindTypeName() {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findTypeName", "type1");
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findTypeName", "type2");
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).findTypeName(null, null));
-        assertEquals("type1",
-                new AnnotationIntrospectorPair(intr1, intr2).findTypeName(null, null));
-        assertEquals("type2",
-                new AnnotationIntrospectorPair(intr2, intr1).findTypeName(null, null));
-    }
-
-    @Test
-    public void testIsTypeId() {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("isTypeId", Boolean.TRUE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("isTypeId", Boolean.FALSE);
-
-        // Both null -> null
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .isTypeId(null, null));
-
-        // Primary takes precedence
-        assertEquals(Boolean.TRUE,
-                new AnnotationIntrospectorPair(intr1, intr2).isTypeId(null, null));
-        assertEquals(Boolean.FALSE,
-                new AnnotationIntrospectorPair(intr2, intr1).isTypeId(null, null));
-
-        // If primary returns null, secondary is used
-        assertEquals(Boolean.TRUE,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1).isTypeId(null, null));
-        assertEquals(Boolean.FALSE,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).isTypeId(null, null));
     }
 
     /*
@@ -1090,78 +729,11 @@ public class IntrospectorPairTest extends DatabindTestUtil
         assertNull(aliases[2]);
     }
 
-    @Test
-    public void testFindDefaultEnumValue() {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findDefaultEnumValue", SimpleEnum.ONE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findDefaultEnumValue", SimpleEnum.TWO);
-
-        // Both null -> null
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .findDefaultEnumValue(null, null, null));
-
-        // Primary takes precedence
-        assertEquals(SimpleEnum.ONE,
-                new AnnotationIntrospectorPair(intr1, intr2).findDefaultEnumValue(null, null, null));
-        assertEquals(SimpleEnum.TWO,
-                new AnnotationIntrospectorPair(intr2, intr1).findDefaultEnumValue(null, null, null));
-
-        // If primary returns null, secondary is used
-        assertEquals(SimpleEnum.ONE,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1).findDefaultEnumValue(null, null, null));
-        assertEquals(SimpleEnum.TWO,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).findDefaultEnumValue(null, null, null));
-    }
-
-    @Test
-    public void testFindEnumNamingStrategy() {
-        // Using Class objects as stand-ins for enum naming strategies
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("findEnumNamingStrategy", Integer.class);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("findEnumNamingStrategy", String.class);
-
-        // Both null -> null
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)
-                .findEnumNamingStrategy(null, null));
-
-        // Primary takes precedence
-        assertEquals(Integer.class,
-                new AnnotationIntrospectorPair(intr1, intr2).findEnumNamingStrategy(null, null));
-        assertEquals(String.class,
-                new AnnotationIntrospectorPair(intr2, intr1).findEnumNamingStrategy(null, null));
-
-        // If primary returns null, secondary is used
-        assertEquals(Integer.class,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1).findEnumNamingStrategy(null, null));
-        assertEquals(String.class,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).findEnumNamingStrategy(null, null));
-    }
-
     /*
     /******************************************************
     /* Deserialization introspection
     /******************************************************
      */
-
-    // for [databind#1672]
-    @Test
-    public void testHasAnySetter() {
-        IntrospectorWithMap intr1 = new IntrospectorWithMap()
-                .add("hasAnySetter", Boolean.TRUE);
-        IntrospectorWithMap intr2 = new IntrospectorWithMap()
-                .add("hasAnySetter", Boolean.FALSE);
-        assertNull(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS).hasAnySetter(null, null));
-        assertEquals(Boolean.TRUE,
-                new AnnotationIntrospectorPair(intr1, intr2).hasAnySetter(null, null));
-        assertEquals(Boolean.TRUE,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1).hasAnySetter(null, null));
-        assertEquals(Boolean.FALSE,
-                new AnnotationIntrospectorPair(intr2, intr1).hasAnySetter(null, null));
-        assertEquals(Boolean.FALSE,
-                new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2).hasAnySetter(null, null));
-    }
 
     /*
     /**********************************************************
@@ -1286,5 +858,46 @@ public class IntrospectorPairTest extends DatabindTestUtil
             assertTrue(e.getMessage().contains("Conflicting setter definitions"));
         }
         assertFalse(successReadingUnreadableInjectedBean);
+    }
+    /*
+    /**********************************************************
+    /* Helper methods
+    /**********************************************************
+     */
+
+    private void _verifyPrecedence(String method, Object value1, Object value2,
+            Function<AnnotationIntrospector, Object> accessor)
+    {
+        IntrospectorWithMap intr1 = new IntrospectorWithMap().add(method, value1);
+        IntrospectorWithMap intr2 = new IntrospectorWithMap().add(method, value2);
+
+        // Both null -> null
+        assertNull(accessor.apply(new AnnotationIntrospectorPair(NO_ANNOTATIONS, NO_ANNOTATIONS)), method);
+        // Primary takes precedence
+        assertSame(value1, accessor.apply(new AnnotationIntrospectorPair(intr1, intr2)), method);
+        assertSame(value2, accessor.apply(new AnnotationIntrospectorPair(intr2, intr1)), method);
+        // If primary returns null, secondary is used (and vice versa)
+        assertSame(value1, accessor.apply(new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr1)), method);
+        assertSame(value1, accessor.apply(new AnnotationIntrospectorPair(intr1, NO_ANNOTATIONS)), method);
+        assertSame(value2, accessor.apply(new AnnotationIntrospectorPair(NO_ANNOTATIONS, intr2)), method);
+    }
+
+    private void _verifyHandlerPrecedence(String method, Object handler1, Object handler2,
+            Class<?> noneMarker, Function<AnnotationIntrospector, Object> accessor)
+    {
+        IntrospectorWithMap intr1 = new IntrospectorWithMap().add(method, handler1);
+        IntrospectorWithMap intr2 = new IntrospectorWithMap().add(method, handler2);
+        AnnotationIntrospector nop = AnnotationIntrospector.nopInstance();
+        IntrospectorWithMap nop2 = new IntrospectorWithMap().add(method, noneMarker);
+
+        // Primary takes precedence when both have values
+        assertSame(handler1, accessor.apply(new AnnotationIntrospectorPair(intr1, intr2)), method);
+        assertSame(handler2, accessor.apply(new AnnotationIntrospectorPair(intr2, intr1)), method);
+        // No-op instance should not block real one
+        assertSame(handler1, accessor.apply(new AnnotationIntrospectorPair(nop, intr1)), method);
+        assertSame(handler1, accessor.apply(new AnnotationIntrospectorPair(nop2, intr1)), method);
+        // No-ops should result in null
+        assertNull(accessor.apply(new AnnotationIntrospectorPair(nop, nop2)), method);
+        assertNull(accessor.apply(new AnnotationIntrospectorPair(nop2, nop)), method);
     }
 }

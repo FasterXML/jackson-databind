@@ -105,7 +105,7 @@ public class JsonNodeFloatValueTest
     // // // floatValue() + non-Numeric types
 
     @Test
-    public void failFloatValueFromNonNumberScalar()
+    public void failFloatValueFromNonNumber()
     {
         _assertFailFloatForNonNumber(NODES.booleanNode(true));
         _assertFailFloatForNonNumber(NODES.binaryNode(new byte[3]));
@@ -113,18 +113,12 @@ public class JsonNodeFloatValueTest
         _assertFailFloatForNonNumber(NODES.rawValueNode(new RawValue("abc")));
         _assertFailFloatForNonNumber(NODES.pojoNode(Boolean.TRUE));
         _assertFailFloatForNonNumber(NODES.pojoNode(3.8f));
-    }
 
-    @Test
-    public void failFloatValueFromStructural()
-    {
+        // Structural types
         _assertFailFloatForNonNumber(NODES.arrayNode(3));
         _assertFailFloatForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void failFloatValueFromMiscOther()
-    {
+        // Misc other (null, missing)
         _assertFailFloatForNonNumber(NODES.nullNode());
         _assertFailFloatForNonNumber(NODES.missingNode());
     }
@@ -208,7 +202,7 @@ public class JsonNodeFloatValueTest
     // from non-Numeric types
 
     @Test
-    public void asFloatFromNonNumberScalar()
+    public void asFloatFromNonNumber()
     {
         // First, failing cases:
         _assertAsFloatFailForNonNumber(NODES.booleanNode(true));
@@ -222,18 +216,12 @@ public class JsonNodeFloatValueTest
         // Then passing ones:
         _assertAsFloat(2.5f, NODES.pojoNode(2.5f));
         _assertAsFloat(0.5f, NODES.stringNode("0.5"));
-    }
 
-    @Test
-    public void asFloatFromStructuralFail()
-    {
+        // Structural types
         _assertAsFloatFailForNonNumber(NODES.arrayNode(3));
         _assertAsFloatFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void asFloatFromMiscOther()
-    {
+        // Misc other (null, missing)
         // Null node converts to 0.0f
         assertEquals(0.0f, NODES.nullNode().asFloat());
 

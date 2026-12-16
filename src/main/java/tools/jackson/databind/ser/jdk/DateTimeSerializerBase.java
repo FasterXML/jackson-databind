@@ -44,6 +44,14 @@ public abstract class DateTimeSerializerBase<T>
      */
     protected final AtomicReference<DateFormat> _reusedCustomFormat;
 
+    /**
+     * Reuse slot for the {@link StdDateFormat} variant with effective
+     * zero-offset configuration differing from {@link #_customFormat},
+     * as writers sharing a mapper may override
+     * {@link DateTimeFeature#WRITE_UTC_AS_OFFSET}.
+     */
+    private final AtomicReference<DateFormat> _reusedUtcOffsetFormat;
+
     protected DateTimeSerializerBase(Class<T> type,
             Boolean useTimestamp, DateFormat customFormat)
     {
@@ -51,6 +59,8 @@ public abstract class DateTimeSerializerBase<T>
         _useTimestamp = useTimestamp;
         _customFormat = customFormat;
         _reusedCustomFormat = (customFormat == null) ? null : new AtomicReference<DateFormat>();
+        _reusedUtcOffsetFormat = (customFormat instanceof StdDateFormat)
+                ? new AtomicReference<DateFormat>() : null;
     }
 
     public abstract DateTimeSerializerBase<T> withFormat(Boolean timestamp, DateFormat customFormat);
@@ -96,6 +106,10 @@ public abstract class DateTimeSerializerBase<T>
         DateFormat df0 = serializers.getConfig().getDateFormat();
         // Jackson's own `StdDateFormat` is quite easy to deal with...
         if (df0 instanceof StdDateFormat std) {
+            // [databind#6534]: match SerializationContext._dateFormat() handling
+            if (serializers.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET)) {
+                std = std.withZeroOffsetAsZ(false);
+            }
             if (format.hasLocale()) {
                 std = std.withLocale(format.getLocale());
             }
@@ -207,11 +221,25 @@ public abstract class DateTimeSerializerBase<T>
         //    higher memory footprint, but without much upside -- if we cannot reuse, we'll just
         //    clone(), which has some overhead but not drastic one.
 
-        DateFormat f = _reusedCustomFormat.getAndSet(null);
+        // [databind#6534]: Contextual serializers may be cached and shared by writers
+        // with differing DateTimeFeature settings; apply feature override per call,
+        // otherwise strictly respect configured `_customFormat`
+        DateFormat prototype = _customFormat;
+        AtomicReference<DateFormat> reusable = _reusedCustomFormat;
+        if (prototype instanceof StdDateFormat std
+                && provider.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET)) {
+            StdDateFormat effective = std.withZeroOffsetAsZ(false);
+            if (effective != std) {
+                prototype = effective;
+                reusable = _reusedUtcOffsetFormat;
+            }
+        }
+
+        DateFormat f = reusable.getAndSet(null);
         if (f == null) {
-            f = (DateFormat) _customFormat.clone();
+            f = (prototype == _customFormat) ? (DateFormat) _customFormat.clone() : prototype;
         }
         g.writeString(f.format(value));
-        _reusedCustomFormat.compareAndSet(null, f);
+        reusable.compareAndSet(null, f);
     }
 }

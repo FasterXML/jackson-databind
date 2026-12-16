@@ -2193,7 +2193,13 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             //   2^63 as `double`: need to check exact value
             if ((n instanceof Double d) && (d == TWO_POW_63_D)
                     && (_currentObject() instanceof String)) {
-                return _convertNumberToLong(_numberValue(NR_BIGDECIMAL, true));
+                Number exact = n;
+                try {
+                    exact = _numberValue(NR_BIGDECIMAL, true);
+                } catch (NumberFormatException e) {
+                    // No exact value available from text: use `double`, out of range
+                }
+                return _convertNumberToLong(exact);
             }
             return _convertNumberToLong(n);
         }

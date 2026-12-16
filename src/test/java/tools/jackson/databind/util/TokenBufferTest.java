@@ -1145,6 +1145,12 @@ public class TokenBufferTest extends DatabindTestUtil
         _verifyDeferredToLong("9223372036854774784.0", 9223372036854774784L);
         _verifyDeferredToLong("9223372036854775807.5", null);
         _verifyDeferredToLong("9223372036854775808.0", null);
+
+        // Text valid for `double` but not `BigDecimal`: no exact value to check
+        _verifyConvert("Hex 2^63", b -> b.writeNumber("0x1p63"),
+                FP, JsonParser::getLongValue, null);
+        _verifyConvert("2^63 with suffix", b -> b.writeNumber("9223372036854775808d"),
+                FP, JsonParser::getLongValue, null);
     }
 
     private void _verifyDeferredToLong(String doc, Long expected) throws Exception

@@ -748,6 +748,9 @@ Jake Wang (@jakezwang)
  * Fixed #6225: `ArrayStoreException` when a Builder-based typed array resolves
    a forward Object Id reference within the same array
   [3.2.4]
+ * Fixed #6558: `TreeTraversingParser` integer accessors fail on fractional numbers
+   instead of truncating
+  [3.4.0]
  * Fixed #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
    as an `int`
   [3.4.0]
@@ -1020,6 +1023,16 @@ Shivam Srivastav (@iam-ssrivastav)
  * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
    `["a","b"]`) since 3.1.0
   [3.3.1]
+ * Reported #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
+  [3.4.0]
+ * Reported #6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`,
+   `cause`, etc.) on duplicate "message"
+  [3.4.0]
+ * Reported #6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed
+  [3.3.1]
+ * Reported #6558: `TreeTraversingParser` integer accessors fail on fractional numbers
+   instead of truncating
+  [3.4.0]
 
 Nathan Nguyen (@barthollomew)
  * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`

@@ -363,10 +363,7 @@ public class BasicBeanDescription extends BeanDescription
         try {
             return ac.call();
         } catch (Exception e) {
-            Throwable t = e;
-            while (t.getCause() != null) {
-                t = t.getCause();
-            }
+            final Throwable t = ClassUtil.getRootCause(e);
             ClassUtil.throwIfError(t);
             ClassUtil.throwIfRTE(t);
             throw new IllegalArgumentException("Failed to instantiate bean of type "+ClassUtil.nameOf(_classInfo.getAnnotated())

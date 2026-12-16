@@ -327,8 +327,19 @@ public final class ClassUtil
      */
     public static Throwable getRootCause(Throwable t)
     {
+        // [databind#6654]: cause chain may contain a cycle; detect it by
+        // advancing a second reference at half the speed
+        Throwable slow = t;
+        boolean advanceSlow = false;
         while (t.getCause() != null) {
             t = t.getCause();
+            if (t == slow) { // cycle: no root, return last distinct one seen
+                break;
+            }
+            if (advanceSlow) {
+                slow = slow.getCause();
+            }
+            advanceSlow = !advanceSlow;
         }
         return t;
     }

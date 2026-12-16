@@ -859,6 +859,8 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [3.3.2]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [3.1.11]
 
 @essiembre
  * Reported #6275: Regression in 3.2: per-type `@JsonInclude(NON_DEFAULT)` no longer

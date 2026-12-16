@@ -37,6 +37,8 @@ Project: jackson-databind
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
  (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)
 

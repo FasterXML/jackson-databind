@@ -2167,6 +2167,8 @@ Martin Mirchev (@Marti2203)
   [2.24.0]
  * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
   [2.24.0]
+ * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
+  [2.24.0]
 
 DongNyoung Lee (@Dongnyoung)
  * Contributed fix for #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected

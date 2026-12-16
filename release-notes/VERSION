@@ -120,6 +120,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6555: Prefer more specific return type in `AnnotatedMethodCollector`
   (see [module-kotlin#1081])
  (fix by @barthollomew)
+#6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31 as an `int`
+  (and 2^63 as a `long`), silently saturating value
+ (reported by @dongyikuan919)
+ (fix by @jakezwang)
 #6643: Add `BeanPropertyWriter` accessors `getApplyView()`, `getNullSerializer()`
   and `getSuppressableValue()`
  (implemented by @cowtowncoder, w/ Claude code)

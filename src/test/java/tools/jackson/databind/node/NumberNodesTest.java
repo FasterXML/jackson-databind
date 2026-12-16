@@ -194,7 +194,7 @@ public class NumberNodesTest extends NodeTestBase
         assertFalse(DoubleNode.valueOf(-1L + Integer.MIN_VALUE).canConvertToInt());
 
         assertTrue(DoubleNode.valueOf(0L).canConvertToLong());
-        assertTrue(DoubleNode.valueOf(Long.MAX_VALUE).canConvertToLong());
+        assertTrue(DoubleNode.valueOf(Math.nextDown(0x1p63)).canConvertToLong());
         assertTrue(DoubleNode.valueOf(Long.MIN_VALUE).canConvertToLong());
 
         JsonNode num = objectMapper().readTree(" -0.0");
@@ -267,7 +267,7 @@ public class NumberNodesTest extends NodeTestBase
         //assertNodeNumbers(FloatNode.valueOf(4.5f), 4, 4.5f);
 
         assertTrue(FloatNode.valueOf(0).canConvertToInt());
-        assertTrue(FloatNode.valueOf(Integer.MAX_VALUE).canConvertToInt());
+        assertTrue(FloatNode.valueOf(Math.nextDown(0x1p31f)).canConvertToInt());
         assertTrue(FloatNode.valueOf(Integer.MIN_VALUE).canConvertToInt());
 
         // rounding errors if we just add/sub 1... so:
@@ -279,6 +279,50 @@ public class NumberNodesTest extends NodeTestBase
         assertTrue(FloatNode.valueOf(Integer.MIN_VALUE).canConvertToLong());
 
         assertNonContainerStreamMethods(n);
+    }
+
+    // [databind#6632]
+    @Test
+    public void doubleToLongAtBounds()
+    {
+        final double maxValid = Math.nextDown(0x1p63);
+
+        assertEquals(Long.MIN_VALUE, DoubleNode.valueOf(-0x1p63).longValue());
+        assertEquals((long) maxValid, DoubleNode.valueOf(maxValid).longValue());
+
+        assertFalse(DoubleNode.valueOf(Math.nextDown(-0x1p63)).canConvertToLong());
+        assertFalse(DoubleNode.valueOf(0x1p63).canConvertToLong());
+        assertTrue(DoubleNode.valueOf(0x1p63).longValueOpt().isEmpty());
+    }
+
+    // [databind#6632]
+    // NOTE: uses `asLong()`/`inLongRange()` since `longValue()`/`canConvertToLong()` do not
+    // work for `float`s outside `int` range, see [databind#6493]
+    @Test
+    public void floatToLongAtBounds()
+    {
+        final float maxValid = Math.nextDown(0x1p63f);
+
+        assertEquals(Long.MIN_VALUE, FloatNode.valueOf(-0x1p63f).asLong());
+        assertEquals((long) maxValid, FloatNode.valueOf(maxValid).asLong());
+
+        assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p63f)).inLongRange());
+        assertFalse(FloatNode.valueOf(0x1p63f).inLongRange());
+        assertTrue(FloatNode.valueOf(0x1p63f).asLongOpt().isEmpty());
+    }
+
+    // [databind#6632]
+    @Test
+    public void floatToIntAtBounds()
+    {
+        final float maxValid = Math.nextDown(0x1p31f);
+
+        assertEquals(Integer.MIN_VALUE, FloatNode.valueOf(-0x1p31f).intValue());
+        assertEquals((int) maxValid, FloatNode.valueOf(maxValid).intValue());
+
+        assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p31f)).canConvertToInt());
+        assertFalse(FloatNode.valueOf(0x1p31f).canConvertToInt());
+        assertTrue(FloatNode.valueOf(0x1p31f).intValueOpt().isEmpty());
     }
 
     @Test

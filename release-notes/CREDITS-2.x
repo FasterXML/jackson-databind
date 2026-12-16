@@ -2162,7 +2162,7 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [2.24.0]
- * Reported, fixed #6652: `long`-valued input uses the delegating creator even when
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [2.24.0]
 

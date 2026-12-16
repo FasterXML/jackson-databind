@@ -33,7 +33,7 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
-#6652: `long`-valued input uses the delegating creator even when a `long` creator exists
+#6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 
 2.23.2 (not yet released)

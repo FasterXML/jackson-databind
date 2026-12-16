@@ -168,6 +168,9 @@ public class DelegatingCreatorsTest
     {
         assertEquals("long(5000000000)",
                 MAPPER.readValue("5000000000", LongOrDelegate6652.class).how);
+        // and same for `int`-sized input: choice must not depend on magnitude
+        assertEquals("long(5)",
+                MAPPER.readValue("5", LongOrDelegate6652.class).how);
         // non-integral input still goes via delegate
         assertEquals("delegate(0.5)",
                 MAPPER.readValue("0.5", LongOrDelegate6652.class).how);

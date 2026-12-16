@@ -72,7 +72,7 @@ public class JsonNodeLongValueTest
         _assertLongValue(100_000, NODES.numberNode(100_000.0d));
         _assertLongValue(-100_000, NODES.numberNode(-100_000.0d));
         _assertLongValue(Long.MIN_VALUE, NODES.numberNode((double) Long.MIN_VALUE));
-        _assertLongValue(Long.MAX_VALUE, NODES.numberNode((double) Long.MAX_VALUE));
+        _assertLongValue((long) Math.nextDown(0x1p63), NODES.numberNode(Math.nextDown(0x1p63)));
 
         _assertLongValue(1,
                 NODES.numberNode(BigDecimal.valueOf(1.0d)));
@@ -92,6 +92,7 @@ public class JsonNodeLongValueTest
 
         _assertLongValueFailForValueRange(NODES.numberNode(underflow_d));
         _assertLongValueFailForValueRange(NODES.numberNode(overflow_d));
+        _assertLongValueFailForValueRange(NODES.numberNode(0x1p63));
 
         _assertLongValueFailForValueRange(NODES.numberNode(-Float.MAX_VALUE));
         _assertLongValueFailForValueRange(NODES.numberNode(Float.MAX_VALUE));
@@ -202,7 +203,7 @@ public class JsonNodeLongValueTest
         _assertAsLong(100_000, NODES.numberNode(100_000.0d));
         _assertAsLong(-100_000, NODES.numberNode(-100_000.0d));
         _assertAsLong(Long.MIN_VALUE, NODES.numberNode((double) Long.MIN_VALUE));
-        _assertAsLong(Long.MAX_VALUE, NODES.numberNode((double) Long.MAX_VALUE));
+        _assertAsLong((long) Math.nextDown(0x1p63), NODES.numberNode(Math.nextDown(0x1p63)));
 
         _assertAsLong(1,
                 NODES.numberNode(BigDecimal.valueOf(1.0d)));
@@ -222,6 +223,7 @@ public class JsonNodeLongValueTest
 
         _assertAsLongFailForValueRange(NODES.numberNode(underflow_d));
         _assertAsLongFailForValueRange(NODES.numberNode(overflow_d));
+        _assertAsLongFailForValueRange(NODES.numberNode(0x1p63));
 
         _assertAsLongFailForValueRange(NODES.numberNode(-Float.MAX_VALUE));
         _assertAsLongFailForValueRange(NODES.numberNode(Float.MAX_VALUE));

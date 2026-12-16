@@ -1832,7 +1832,9 @@ ClassUtil.getTypeDescription(ct));
         NumberType nt = p.getNumberType();
         if (nt == NumberType.INT) {
             if (delegateDeser != null) {
-                if (!_valueInstantiator.canCreateFromInt()) {
+                // [databind#6652]: `createFromInt()` can use `long` creator too
+                if (!_valueInstantiator.canCreateFromInt()
+                        && !_valueInstantiator.canCreateFromLong()) {
                     Object bean = _valueInstantiator.createUsingDelegate(ctxt,
                             delegateDeser.deserialize(p, ctxt));
                     if (_injectables != null) {
@@ -1845,7 +1847,7 @@ ClassUtil.getTypeDescription(ct));
         }
         if (nt == NumberType.LONG) {
             if (delegateDeser != null) {
-                if (!_valueInstantiator.canCreateFromInt()) {
+                if (!_valueInstantiator.canCreateFromLong()) {
                     Object bean = _valueInstantiator.createUsingDelegate(ctxt,
                             delegateDeser.deserialize(p, ctxt));
                     if (_injectables != null) {

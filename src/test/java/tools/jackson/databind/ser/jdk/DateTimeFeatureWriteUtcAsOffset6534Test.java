@@ -232,6 +232,28 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
                 zWriter.writeValueAsString(new ShapeStringValues()));
     }
 
+    @Test
+    public void enabledFirstThenDisabledWriterWithCachedSerializer() throws Exception
+    {
+        ObjectMapper mapper = JsonMapper.builder()
+                .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
+                .build();
+        ObjectWriter enabledWriter = mapper.writer();
+        ObjectWriter zWriter = mapper.writer()
+                .without(DateTimeFeature.WRITE_UTC_AS_OFFSET);
+
+        // Enabled writer first triggers createContextual() and caches serializer;
+        // feature must not be baked into the cached contextual StdDateFormat
+        assertEquals(a2q(UTC_OFFSET_JSON),
+                enabledWriter.writeValueAsString(new ShapeStringValues()));
+        assertEquals(a2q(UTC_Z_JSON),
+                zWriter.writeValueAsString(new ShapeStringValues()));
+        assertEquals(a2q(UTC_OFFSET_JSON),
+                enabledWriter.writeValueAsString(new ShapeStringValues()));
+        assertEquals(a2q(UTC_Z_JSON),
+                zWriter.writeValueAsString(new ShapeStringValues()));
+    }
+
     private static Calendar utcCalendar(long timestamp) {
         Calendar cal = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
         cal.setTimeInMillis(timestamp);

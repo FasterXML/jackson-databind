@@ -106,10 +106,9 @@ public abstract class DateTimeSerializerBase<T>
         DateFormat df0 = serializers.getConfig().getDateFormat();
         // Jackson's own `StdDateFormat` is quite easy to deal with...
         if (df0 instanceof StdDateFormat std) {
-            // [databind#6534]: match SerializationContext._dateFormat() handling
-            if (serializers.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET)) {
-                std = std.withZeroOffsetAsZ(false);
-            }
+            // [databind#6534]: Do NOT apply WRITE_UTC_AS_OFFSET here since contextual
+            // serializers may be cached and reused by writers with differing settings;
+            // feature is applied per-call in `_serializeAsString()` instead
             if (format.hasLocale()) {
                 std = std.withLocale(format.getLocale());
             }

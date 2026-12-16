@@ -356,8 +356,8 @@ public class TreeTraversingParser
 
     @Override
     public BigInteger getBigIntegerValue() throws InputCoercionException {
-        final JsonNode node = currentNumericNode(NR_BIGINT);
-        if (isNaN()) {
+        final NumericNode node = (NumericNode) currentNumericNode(NR_BIGINT);
+        if (node.isNaN()) {
             throw _constructInputCoercion("Non-finite value cannot be converted to `BigInteger`",
                     currentToken(), BigInteger.class);
         }

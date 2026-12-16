@@ -340,6 +340,23 @@ public class TreeTraversingParserTest
         }
     }
 
+    // [databind#6558]
+    @Test
+    public void nonFiniteAsBigIntegerFails() throws Exception
+    {
+        final JsonNodeFactory nodes = MAPPER.getNodeFactory();
+        for (JsonNode node : List.of(nodes.numberNode(Double.NaN),
+                nodes.numberNode(Double.POSITIVE_INFINITY),
+                nodes.numberNode(Float.NEGATIVE_INFINITY))) {
+            try (JsonParser p = MAPPER.treeAsTokens(node)) {
+                p.nextToken();
+                InputCoercionException e = assertThrows(InputCoercionException.class,
+                        p::getBigIntegerValue);
+                verifyException(e, "Non-finite value cannot be converted to `BigInteger`");
+            }
+        }
+    }
+
     @Test
     public void testNumberOverflowInt() throws Exception
     {

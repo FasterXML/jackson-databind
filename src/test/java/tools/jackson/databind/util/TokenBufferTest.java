@@ -1130,6 +1130,35 @@ public class TokenBufferTest extends DatabindTestUtil
         _verifyConvert("Float", b -> b.writeNumber(42.0f), FP, JsonParser::getLongValue, 42L);
     }
 
+    // [core#1925]: values closest to `Long.MAX_VALUE` round up to 2^63 as `double`
+    @Test
+    public void testConvertNumberToLongUpperBound() throws Exception
+    {
+        _verifyConvert("Double 2^63", b -> b.writeNumber(0x1p63), FP, JsonParser::getLongValue, null);
+        _verifyConvert("Float 2^63", b -> b.writeNumber(0x1p63f), FP, JsonParser::getLongValue, null);
+        _verifyConvert("Double -2^63", b -> b.writeNumber(-0x1p63),
+                FP, JsonParser::getLongValue, Long.MIN_VALUE);
+
+        // Deferred (textual) values: exact value matters
+        _verifyDeferredToLong("9223372036854775807.0", Long.MAX_VALUE);
+        _verifyDeferredToLong("9223372036854775296.0", 9223372036854775296L);
+        _verifyDeferredToLong("9223372036854774784.0", 9223372036854774784L);
+        _verifyDeferredToLong("9223372036854775807.5", null);
+        _verifyDeferredToLong("9223372036854775808.0", null);
+    }
+
+    private void _verifyDeferredToLong(String doc, Long expected) throws Exception
+    {
+        java.util.function.Consumer<TokenBuffer> copier = b -> {
+            try (JsonParser p = MAPPER.createParser(doc)) {
+                assertToken(FP, p.nextToken());
+                b.copyCurrentEvent(p);
+            }
+        };
+        _verifyConvert(doc, copier, FP, JsonParser::getLongValue, expected);
+        _verifyConvert(doc, copier, FP, JsonParser::getValueAsLong, expected);
+    }
+
     interface NumberAccessor { Number get(JsonParser p) throws Exception; }
 
     private final static JsonToken FP = JsonToken.VALUE_NUMBER_FLOAT;

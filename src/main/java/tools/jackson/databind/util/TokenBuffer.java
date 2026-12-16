@@ -2189,6 +2189,12 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             if ((n instanceof Long) || _smallerThanLong(n)) {
                 return n.longValue();
             }
+            // 15-Dec-2026, tatu: [core#1925] Deferred value that fits may be rounded up to
+            //   2^63 as `double`: need to check exact value
+            if ((n instanceof Double d) && (d == TWO_POW_63_D)
+                    && (_currentObject() instanceof String)) {
+                return _convertNumberToLong(_numberValue(NR_BIGDECIMAL, true));
+            }
             return _convertNumberToLong(n);
         }
 

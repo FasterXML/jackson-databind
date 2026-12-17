@@ -335,7 +335,7 @@ name, i, t.getRawClass()));
      * Enclosing instance type for a non-static member class, when parameterized.
      * Its parameters are separate from the parameters returned by {@link #getTypeParameters()}.
      *
-     * @since 3.3
+     * @since 3.4
      */
     public JavaType getOwnerType() {
         if (_ownerType instanceof ResolvedRecursiveType recursive) {

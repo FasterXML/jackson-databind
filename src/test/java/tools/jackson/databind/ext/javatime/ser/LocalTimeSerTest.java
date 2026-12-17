@@ -52,97 +52,38 @@ public class LocalTimeSerTest extends DateTimeTestBase
     }
 
     @Test
-    public void testSerializationAsTimestamp01() throws Exception
+    public void testSerializationAsTimestamp() throws Exception
     {
-        String json = writer.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(LocalTime.of(15, 43));
-        assertEquals("[15,43]", json, "The value is not correct.");
-    }
+        final ObjectWriter tsW = writer.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        assertEquals("[15,43]", tsW.writeValueAsString(LocalTime.of(15, 43)));
+        assertEquals("[9,22,57]", tsW.writeValueAsString(LocalTime.of(9, 22, 57)));
+        assertEquals("[9,22,0,57]", tsW.with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
+                .writeValueAsString(LocalTime.of(9, 22, 0, 57)));
 
-    @Test
-    public void testSerializationAsTimestamp02() throws Exception
-    {
-        String json = writer.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(LocalTime.of(9, 22, 57));
-        assertEquals("[9,22,57]", json, "The value is not correct.");
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Nanoseconds() throws Exception
-    {
-        String json = writer.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(LocalTime.of(9, 22, 0, 57));
-        assertEquals("[9,22,0,57]", json, "The value is not correct.");
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Milliseconds() throws Exception
-    {
-        LocalTime time = LocalTime.of(9, 22, 0, 57);
         ObjectMapper mapper = newMapperBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
                 .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, false)
                 .build();
-        String value = mapper.writeValueAsString(time);
+        assertEquals("[9,22,0,0]", mapper.writeValueAsString(LocalTime.of(9, 22, 0, 57)));
+        assertEquals("[22,31,5,422]", mapper.writeValueAsString(LocalTime.of(22, 31, 5, 422829837)));
 
-        assertEquals("[9,22,0,0]", value, "The value is not correct.");
-    }
-
-    @Test
-    public void testSerializationAsTimestamp04Nanoseconds() throws Exception
-    {
-        LocalTime time = LocalTime.of(22, 31, 5, 829837);
-        ObjectMapper mapper = newMapperBuilder()
+        mapper = newMapperBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
                 .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, true)
                 .build();
-        String value = mapper.writeValueAsString(time);
-        assertEquals("[22,31,5,829837]", value, "The value is not correct.");
+        assertEquals("[22,31,5,829837]", mapper.writeValueAsString(LocalTime.of(22, 31, 5, 829837)));
     }
 
     @Test
-    public void testSerializationAsTimestamp04Milliseconds() throws Exception
+    public void testSerializationAsString() throws Exception
     {
-        LocalTime time = LocalTime.of(22, 31, 5, 422829837);
-        ObjectMapper mapper = newMapperBuilder()
-                .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .disable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .build();
-        String value = mapper.writeValueAsString(time);
-        assertEquals("[22,31,5,422]", value, "The value is not correct.");
-    }
-
-    @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        LocalTime time = LocalTime.of(15, 43, 20);
         ObjectMapper mapper = newMapperBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
                 .build();
-        assertEquals("\"15:43:20\"", mapper.writeValueAsString(time));
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        LocalTime time = LocalTime.of(9, 22, 57);
-        ObjectMapper mapper = newMapperBuilder()
-                    .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                    .build();
-        String value = mapper.writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value, "The value is not correct.");
-    }
-
-    @Test
-    public void testSerializationAsString03() throws Exception
-    {
-        LocalTime time = LocalTime.of(22, 31, 5, 829837);
-        ObjectMapper m = newMapperBuilder()
-                .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                .build();
-        String value = m.writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value, "The value is not correct.");
+        assertEquals(q("15:43:20"), mapper.writeValueAsString(LocalTime.of(15, 43, 20)));
+        for (LocalTime time : new LocalTime[] { LocalTime.of(9, 22, 57), LocalTime.of(22, 31, 5, 829837) }) {
+            assertEquals(q(time.toString()), mapper.writeValueAsString(time));
+        }
     }
 
     // [modules-java8#115]
@@ -154,46 +95,28 @@ public class LocalTimeSerTest extends DateTimeTestBase
     }
 
     @Test
-    public void testSerializationWithTypeInfo01() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
+        final String prefix = "[\"" + LocalTime.class.getName() + "\",";
         LocalTime time = LocalTime.of(22, 31, 5, 829837);
         ObjectMapper m = newMapperBuilder()
                 .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .enable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        String json = m.writeValueAsString(time);
+        assertEquals(prefix + "[22,31,5,829837]]", m.writeValueAsString(time));
 
-        assertEquals("[\"" + LocalTime.class.getName() + "\",[22,31,5,829837]]", json,
-                "The value is not correct.");
-    }
+        m = newMapperBuilder()
+                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .addMixIn(Temporal.class, MockObjectConfiguration.class)
+                .build();
+        assertEquals(prefix + "\"" + time.toString() + "\"]", m.writeValueAsString(time));
 
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
-        LocalTime time = LocalTime.of(22, 31, 5, 422829837);
-
-        ObjectMapper m = newMapperBuilder()
+        m = newMapperBuilder()
                 .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .disable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        String json = m.writeValueAsString(time);
-        assertEquals("[\"" + LocalTime.class.getName() + "\",[22,31,5,422]]", json,
-                "The value is not correct.");
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo03() throws Exception
-    {
-        LocalTime time = LocalTime.of(22, 31, 5, 829837);
-        ObjectMapper m = newMapperBuilder()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        String value = m.writeValueAsString(time);
-
-        assertEquals("[\"" + LocalTime.class.getName() + "\",\"" + time.toString() + "\"]", value,
-                "The value is not correct.");
+        assertEquals(prefix + "[22,31,5,422]]", m.writeValueAsString(LocalTime.of(22, 31, 5, 422829837)));
     }
 }

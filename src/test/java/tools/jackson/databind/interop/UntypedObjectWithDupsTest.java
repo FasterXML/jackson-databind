@@ -46,28 +46,23 @@ public class UntypedObjectWithDupsTest extends DatabindTestUtil
         _verifyDupsNoMerging(Map.class);
     }
 
-    // For [dataformat-xml#???]
+    // For [dataformat-xml#???] (as untyped) and [dataformat-xml#498] / [databind#3484]
+    // (as Map): duplicates merged into Lists
     @Test
-    public void testDocWithDupsAsUntyped() throws Exception
+    public void testDocWithDupsMerged() throws Exception
     {
         _verifyDupsAreMerged(Object.class);
-    }
-
-    // For [dataformat-xml#498] / [databind#3484]
-    @Test
-    public void testDocWithDupsAsMap() throws Exception
-    {
         _verifyDupsAreMerged(Map.class);
     }
 
     // And also verify that Maps with values other than `Object` will
-    // NOT try merging no matter what
+    // NOT try merging no matter what (separate test to start with fresh
+    // mapper, no cached content serializers)
     @Test
     public void testDocWithDupsAsNonUntypedMap() throws Exception
     {
-        final String DOC = a2q("{'key':'a','key':'b'}");
         assertEquals(a2q("{'key':'b'}"),
-                _readWriteDupDoc(DOC, StringStringMap.class));
+                _readWriteDupDoc(a2q("{'key':'a','key':'b'}"), StringStringMap.class));
     }
 
     // [databind#6296]: with a custom key deserializer the non-vanilla deserializer

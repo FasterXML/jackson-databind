@@ -653,50 +653,17 @@ public class EnumDeserializationTest
     }
 
     @Test
-    public void testEnumWithDefaultAnnotationUsingIndexInBound1() throws Exception {
+    public void testEnumWithDefaultAnnotationUsingIndex() throws Exception {
         final ObjectMapper mapper = jsonMapperBuilder()
                 .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
                 .build();
 
-        EnumWithDefaultAnno myEnum = mapper.readValue("1", EnumWithDefaultAnno.class);
-        assertSame(EnumWithDefaultAnno.B, myEnum);
-    }
-
-    @Test
-    public void testEnumWithDefaultAnnotationUsingIndexInBound2() throws Exception {
-        final ObjectMapper mapper = jsonMapperBuilder()
-                .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
-                .build();
-
-        EnumWithDefaultAnno myEnum = mapper.readValue("2", EnumWithDefaultAnno.class);
-        assertSame(EnumWithDefaultAnno.OTHER, myEnum);
-    }
-
-    @Test
-    public void testEnumWithDefaultAnnotationUsingIndexSameAsLength() throws Exception {
-        final ObjectMapper mapper = jsonMapperBuilder()
-                .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
-                .build();
-
-        EnumWithDefaultAnno myEnum = mapper.readValue("3", EnumWithDefaultAnno.class);
-        assertSame(EnumWithDefaultAnno.OTHER, myEnum);
-    }
-
-    @Test
-    public void testEnumWithDefaultAnnotationUsingIndexOutOfBound() throws Exception {
-        final ObjectMapper mapper = jsonMapperBuilder()
-                .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
-                .build();
-
-        EnumWithDefaultAnno myEnum = mapper.readValue("4", EnumWithDefaultAnno.class);
-        assertSame(EnumWithDefaultAnno.OTHER, myEnum);
-    }
-
-    @Test
-    public void testEnumWithDefaultAnnotationWithConstructor() throws Exception {
-        final ObjectMapper mapper = jsonMapperBuilder()
-                .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
-                .build();
+        // in bounds
+        assertSame(EnumWithDefaultAnno.B, mapper.readValue("1", EnumWithDefaultAnno.class));
+        assertSame(EnumWithDefaultAnno.OTHER, mapper.readValue("2", EnumWithDefaultAnno.class));
+        // same as length, out of bounds
+        assertSame(EnumWithDefaultAnno.OTHER, mapper.readValue("3", EnumWithDefaultAnno.class));
+        assertSame(EnumWithDefaultAnno.OTHER, mapper.readValue("4", EnumWithDefaultAnno.class));
 
         EnumWithDefaultAnnoAndConstructor myEnum = mapper.readValue("\"foo\"", EnumWithDefaultAnnoAndConstructor.class);
         assertNull(myEnum, "When using a constructor, the default value annotation shouldn't be used.");

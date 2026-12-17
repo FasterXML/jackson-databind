@@ -14,6 +14,7 @@ import tools.jackson.databind.introspect.AnnotatedParameter;
 import tools.jackson.databind.introspect.JacksonAnnotationIntrospector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
@@ -95,61 +96,44 @@ public class CreatorNullPrimitivesTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // [databind#2101]: ensure that the property is included in the path
+    // [databind#5734]: explicit null should fail, but absent should not
     @Test
     public void testCreatorNullPrimitive() throws Exception {
-        final ObjectReader r = MAPPER.readerFor(JsonEntity.class)
-            .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
-        // [databind#5734]: explicit null should fail, but absent should not
-        String json = a2q("{'x': 2, 'y': null}");
-        try {
-            r.readValue(json);
-            fail("Should not have succeeded");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `int`");
-            assertEquals(1, e.getPath().size());
-            assertEquals("y", e.getPath().get(0).getPropertyName());
-        }
-    }
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readerFor(JsonEntity.class)
+                    .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                    .readValue(a2q("{'x': 2, 'y': null}")));
+        verifyException(e, "Cannot map `null` into type `int`");
+        assertEquals(1, e.getPath().size());
+        assertEquals("y", e.getPath().get(0).getPropertyName());
 
-    @Test
-    public void testCreatorNullPrimitiveInNestedObject() throws Exception {
-        final ObjectReader r = MAPPER.readerFor(NestedJsonEntity.class)
-                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
-        // [databind#5734]: explicit null should fail, but absent should not
-        String json = a2q("{ 'entity': {'x': 2, 'y': null}}");
-        try {
-            r.readValue(json);
-            fail("Should not have succeeded");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot map `null` into type `int`");
-            assertEquals(2, e.getPath().size());
-            assertEquals("y", e.getPath().get(1).getPropertyName());
-            assertEquals("entity", e.getPath().get(0).getPropertyName());
-        }
+        // and in nested Object
+        e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readerFor(NestedJsonEntity.class)
+                    .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                    .readValue(a2q("{ 'entity': {'x': 2, 'y': null}}")));
+        verifyException(e, "Cannot map `null` into type `int`");
+        assertEquals(2, e.getPath().size());
+        assertEquals("y", e.getPath().get(1).getPropertyName());
+        assertEquals("entity", e.getPath().get(0).getPropertyName());
     }
 
     // [databind#5734]: absent primitive creator properties should get JVM defaults
     @Test
     public void testCreatorAbsentPrimitiveShouldDefault() throws Exception {
-        final ObjectReader r = MAPPER.readerFor(JsonEntity.class)
-            .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
         // Missing "y" should default to 0, not fail
-        String json = a2q("{'x': 2}");
-        JsonEntity result = r.readValue(json);
+        JsonEntity result = MAPPER.readerFor(JsonEntity.class)
+            .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .readValue(a2q("{'x': 2}"));
         assertEquals(2, result.x);
         assertEquals(0, result.y);
-    }
 
-    // [databind#5734]: absent primitive creator properties in nested objects
-    @Test
-    public void testCreatorAbsentPrimitiveInNestedObjectShouldDefault() throws Exception {
-        final ObjectReader r = MAPPER.readerFor(NestedJsonEntity.class)
-                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
         // Missing "y" in nested entity should default to 0, not fail
-        String json = a2q("{ 'entity': {'x': 2}}");
-        NestedJsonEntity result = r.readValue(json);
-        assertEquals(2, result.entity.x);
-        assertEquals(0, result.entity.y);
+        NestedJsonEntity nested = MAPPER.readerFor(NestedJsonEntity.class)
+                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .readValue(a2q("{ 'entity': {'x': 2}}"));
+        assertEquals(2, nested.entity.x);
+        assertEquals(0, nested.entity.y);
     }
 
     // [databind#988]

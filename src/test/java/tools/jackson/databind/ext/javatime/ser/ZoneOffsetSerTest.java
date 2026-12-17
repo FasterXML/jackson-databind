@@ -32,27 +32,11 @@ public class ZoneOffsetSerTest extends DateTimeTestBase
     private final ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerialization01() throws Exception
+    public void testSerialization() throws Exception
     {
-        ZoneOffset offset = ZoneOffset.of("Z");
-        String value = MAPPER.writeValueAsString(offset);
-        assertEquals("\"Z\"", value);
-    }
-
-    @Test
-    public void testSerialization02() throws Exception
-    {
-        ZoneOffset offset = ZoneOffset.of("+0300");
-        String value = MAPPER.writeValueAsString(offset);
-        assertEquals("\"+03:00\"", value);
-    }
-
-    @Test
-    public void testSerialization03() throws Exception
-    {
-        ZoneOffset offset = ZoneOffset.of("-0630");
-        String value = MAPPER.writeValueAsString(offset);
-        assertEquals("\"-06:30\"", value);
+        assertEquals(q("Z"), MAPPER.writeValueAsString(ZoneOffset.of("Z")));
+        assertEquals(q("+03:00"), MAPPER.writeValueAsString(ZoneOffset.of("+0300")));
+        assertEquals(q("-06:30"), MAPPER.writeValueAsString(ZoneOffset.of("-0630")));
     }
 
     @Test

@@ -228,13 +228,9 @@ public class JavaUtilDateSerializationTest
         TimeZone input = TimeZone.getTimeZone("PST");
         String json = MAPPER.writeValueAsString(input);
         assertEquals(q("PST"), json);
-    }
 
-    @Test
-    public void testTimeZoneInBean() throws IOException
-    {
-        String json = MAPPER.writeValueAsString(new TimeZoneBean("PST"));
-        assertEquals("{\"tz\":\"PST\"}", json);
+        String json2 = MAPPER.writeValueAsString(new TimeZoneBean("PST"));
+        assertEquals("{\"tz\":\"PST\"}", json2);
     }
 
     @Test

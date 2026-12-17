@@ -89,46 +89,6 @@ public class CollectingErrorsTest extends DatabindTestUtil
     }
 
     /**
-     * Overload for byte[] input
-     */
-    private DeferredBindingException expectDeferredBinding(ObjectReader reader, byte[] json) {
-        return catchThrowableOfType(
-            DeferredBindingException.class,
-            () -> reader.readValueCollectingProblems(json)
-        );
-    }
-
-    /**
-     * Overload for File input
-     */
-    private DeferredBindingException expectDeferredBinding(ObjectReader reader, File json) {
-        return catchThrowableOfType(
-            DeferredBindingException.class,
-            () -> reader.readValueCollectingProblems(json)
-        );
-    }
-
-    /**
-     * Overload for InputStream input
-     */
-    private DeferredBindingException expectDeferredBinding(ObjectReader reader, InputStream json) {
-        return catchThrowableOfType(
-            DeferredBindingException.class,
-            () -> reader.readValueCollectingProblems(json)
-        );
-    }
-
-    /**
-     * Overload for Reader input
-     */
-    private DeferredBindingException expectDeferredBinding(ObjectReader reader, Reader json) {
-        return catchThrowableOfType(
-            DeferredBindingException.class,
-            () -> reader.readValueCollectingProblems(json)
-        );
-    }
-
-    /**
      * Helper to build JSON with specified number of invalid order items.
      * Used for testing limit behavior and hard failures.
      */
@@ -300,48 +260,19 @@ public class CollectingErrorsTest extends DatabindTestUtil
     class JsonPointerEscapingTests {
 
         @Test
-        @DisplayName("should escape tilde in property names")
-        void escapeTilde() {
-            // setup
-            String json = "{\"field~name\":\"invalid\"}";
-            ObjectReader reader = MAPPER.readerFor(JsonPointerTestBean.class)
-                .problemCollectingReader();
-
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
-
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
+        @DisplayName("should escape tilde and/or slash in property names")
+        void escapeTildeAndSlash() {
             // Tilde should be escaped as ~0
-            assertThat(ex.getProblems().get(0).getPath().toString())
-                .isEqualTo("/field~0name");
-        }
-
-        @Test
-        @DisplayName("should escape slash in property names")
-        void escapeSlash() {
-            // setup
-            String json = "{\"field/name\":\"invalid\"}";
-            ObjectReader reader = MAPPER.readerFor(JsonPointerTestBean.class)
-                .problemCollectingReader();
-
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
-
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
+            _verifyEscapedPath("field~name", "/field~0name");
             // Slash should be escaped as ~1
-            assertThat(ex.getProblems().get(0).getPath().toString())
-                .isEqualTo("/field~1name");
+            _verifyEscapedPath("field/name", "/field~1name");
+            // Must escape ~ first (to ~0), then / (to ~1)
+            _verifyEscapedPath("field~/name", "/field~0~1name");
         }
 
-        @Test
-        @DisplayName("should escape both tilde and slash correctly")
-        void escapeBoth() {
+        private void _verifyEscapedPath(String propName, String expPath) {
             // setup
-            String json = "{\"field~/name\":\"invalid\"}";
+            String json = "{\"" + propName + "\":\"invalid\"}";
             ObjectReader reader = MAPPER.readerFor(JsonPointerTestBean.class)
                 .problemCollectingReader();
 
@@ -351,9 +282,8 @@ public class CollectingErrorsTest extends DatabindTestUtil
             // then
             assertThat(ex).isNotNull();
             assertThat(ex.getProblems()).hasSize(1);
-            // Must escape ~ first (to ~0), then / (to ~1)
             assertThat(ex.getProblems().get(0).getPath().toString())
-                .isEqualTo("/field~0~1name");
+                .isEqualTo(expPath);
         }
 
         @Test
@@ -510,79 +440,22 @@ public class CollectingErrorsTest extends DatabindTestUtil
     class DefaultValuePolicyTests {
 
         @Test
-        @DisplayName("should collect error for primitive int coercion")
-        void primitiveInt() {
-            // setup
-            String json = "{\"intValue\":\"invalid\"}";
+        @DisplayName("should collect error for primitive and boxed coercion")
+        void primitiveAndBoxed() {
             ObjectReader reader = MAPPER.readerFor(TypedData.class).problemCollectingReader();
+            for (String prop : new String[] { "intValue", "longValue", "doubleValue",
+                    "boolValue", "boxedInt" }) {
+                // setup
+                String json = "{\"" + prop + "\":\"invalid\"}";
 
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
+                // when
+                DeferredBindingException ex = expectDeferredBinding(reader, json);
 
-            // then - error collected with default value used
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
-            assertThat(ex.getProblems().get(0).getRawValue()).isEqualTo("invalid");
-        }
-
-        @Test
-        @DisplayName("should collect error for primitive long coercion")
-        void primitiveLong() {
-            // setup
-            String json = "{\"longValue\":\"invalid\"}";
-            ObjectReader reader = MAPPER.readerFor(TypedData.class).problemCollectingReader();
-
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
-
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("should collect error for primitive double coercion")
-        void primitiveDouble() {
-            // setup
-            String json = "{\"doubleValue\":\"invalid\"}";
-            ObjectReader reader = MAPPER.readerFor(TypedData.class).problemCollectingReader();
-
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
-
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("should collect error for primitive boolean coercion")
-        void primitiveBoolean() {
-            // setup
-            String json = "{\"boolValue\":\"invalid\"}";
-            ObjectReader reader = MAPPER.readerFor(TypedData.class).problemCollectingReader();
-
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
-
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("should collect error for boxed Integer coercion")
-        void boxedInteger() {
-            // setup
-            String json = "{\"boxedInt\":\"invalid\"}";
-            ObjectReader reader = MAPPER.readerFor(TypedData.class).problemCollectingReader();
-
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, json);
-
-            // then - error collected for reference type
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
+                // then - error collected (with default value used for primitives)
+                assertThat(ex).as(prop).isNotNull();
+                assertThat(ex.getProblems()).as(prop).hasSize(1);
+                assertThat(ex.getProblems().get(0).getRawValue()).as(prop).isEqualTo("invalid");
+            }
         }
 
         @Test
@@ -779,82 +652,42 @@ public class CollectingErrorsTest extends DatabindTestUtil
         }
 
         @Test
-        @DisplayName("should collect errors via byte[] overload")
-        void collectFromByteArray() {
+        @DisplayName("should collect errors via byte[], File, InputStream and Reader overloads")
+        void collectFromAlternateSources() throws Exception {
             // setup
-            String jsonString = "{\"name\":\"Alice\",\"age\":\"invalid\"}";
-            byte[] jsonBytes = jsonString.getBytes(StandardCharsets.UTF_8);
-            ObjectReader reader = MAPPER.readerFor(Person.class).problemCollectingReader();
+            final String json = "{\"name\":\"Alice\",\"age\":\"invalid\"}";
+            final byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
+            final ObjectReader reader = MAPPER.readerFor(Person.class).problemCollectingReader();
 
-            // when
-            DeferredBindingException ex = expectDeferredBinding(reader, jsonBytes);
+            // when/then
+            _verifyAgeProblem(catchThrowableOfType(DeferredBindingException.class,
+                    () -> reader.readValueCollectingProblems(jsonBytes)));
 
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
-            assertThat(ex.getProblems().get(0).getPath().toString()).isEqualTo("/age");
-        }
-
-        @Test
-        @DisplayName("should collect errors via File overload")
-        void collectFromFile() throws Exception {
-            // setup
             File tempFile = File.createTempFile("test", ".json");
             try {
-                java.nio.file.Files.writeString(tempFile.toPath(),
-                    "{\"name\":\"Bob\",\"age\":\"notANumber\"}");
-                ObjectReader reader = MAPPER.readerFor(Person.class).problemCollectingReader();
-
-                // when
-                DeferredBindingException ex = expectDeferredBinding(reader, tempFile);
-
-                // then
-                assertThat(ex).isNotNull();
-                assertThat(ex.getProblems()).hasSize(1);
-                assertThat(ex.getProblems().get(0).getMessage())
-                    .contains("notANumber");
+                java.nio.file.Files.write(tempFile.toPath(), jsonBytes);
+                _verifyAgeProblem(catchThrowableOfType(DeferredBindingException.class,
+                        () -> reader.readValueCollectingProblems(tempFile)));
             } finally {
                 java.nio.file.Files.deleteIfExists(tempFile.toPath());
             }
-        }
 
-        @Test
-        @DisplayName("should collect errors via InputStream overload")
-        void collectFromInputStream() throws Exception {
-            // setup
-            String json = "{\"name\":\"Charlie\",\"age\":\"bad\"}";
-            ObjectReader reader = MAPPER.readerFor(Person.class).problemCollectingReader();
-
-            // when
-            DeferredBindingException ex;
-            try (InputStream input = new java.io.ByteArrayInputStream(
-                    json.getBytes(StandardCharsets.UTF_8))) {
-                ex = expectDeferredBinding(reader, input);
+            try (InputStream input = new java.io.ByteArrayInputStream(jsonBytes)) {
+                _verifyAgeProblem(catchThrowableOfType(DeferredBindingException.class,
+                        () -> reader.readValueCollectingProblems(input)));
             }
 
-            // then
+            try (Reader r = new java.io.StringReader(json)) {
+                _verifyAgeProblem(catchThrowableOfType(DeferredBindingException.class,
+                        () -> reader.readValueCollectingProblems(r)));
+            }
+        }
+
+        private void _verifyAgeProblem(DeferredBindingException ex) {
             assertThat(ex).isNotNull();
             assertThat(ex.getProblems()).hasSize(1);
             assertThat(ex.getProblems().get(0).getPath().toString()).isEqualTo("/age");
-        }
-
-        @Test
-        @DisplayName("should collect errors via Reader overload")
-        void collectFromReader() throws Exception {
-            // setup
-            String json = "{\"name\":\"Diana\",\"age\":\"invalid\"}";
-            ObjectReader objectReader = MAPPER.readerFor(Person.class).problemCollectingReader();
-
-            // when
-            DeferredBindingException ex;
-            try (Reader reader = new java.io.StringReader(json)) {
-                ex = expectDeferredBinding(objectReader, reader);
-            }
-
-            // then
-            assertThat(ex).isNotNull();
-            assertThat(ex.getProblems()).hasSize(1);
-            assertThat(ex.getProblems().get(0).getPath().toString()).isEqualTo("/age");
+            assertThat(ex.getProblems().get(0).getMessage()).contains("invalid");
         }
     }
 }

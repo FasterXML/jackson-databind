@@ -346,10 +346,12 @@ public class MapDeserializer
             valueDeser = findConvertingContentDeserializer(ctxt, property, valueDeser);
         }
         final JavaType vt = _containerType.getContentType();
+        // [databind#5742]: content nulls of property only apply to immediate content
+        final BeanProperty contentProp = _contentProperty(ctxt, property, vt);
         if (valueDeser == null) {
-            valueDeser = ctxt.findContextualValueDeserializer(vt, property);
+            valueDeser = ctxt.findContextualValueDeserializer(vt, contentProp);
         } else { // if directly assigned, probably not yet contextual, so:
-            valueDeser = ctxt.handleSecondaryContextualization(valueDeser, property, vt);
+            valueDeser = ctxt.handleSecondaryContextualization(valueDeser, contentProp, vt);
         }
         TypeDeserializer vtd = _valueTypeDeserializer;
         if (vtd != null) {
@@ -358,7 +360,8 @@ public class MapDeserializer
         Set<String> ignored = _ignorableProperties;
         Set<String> included = _includableProperties;
         AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-        if (_neitherNull(intr, property)) {
+        // NOTE: any-setters apply same rules via `IgnorePropertiesUtil.buildCheckerFor()`
+        if (property != null) {
             AnnotatedMember member = property.getMember();
             if (member != null) {
                 final DeserializationConfig config = ctxt.getConfig();

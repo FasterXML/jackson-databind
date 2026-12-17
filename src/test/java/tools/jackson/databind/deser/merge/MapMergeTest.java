@@ -162,70 +162,38 @@ public class MapMergeTest
      */
 
     @Test
-    public void testDefaultDeepMapMerge() throws Exception
+    public void testRootMapMergeConfigs() throws Exception
     {
         // First: deep merge should be enabled by default
-        HashMap<String,Object> input = new HashMap<>();
-        input.put("list", new ArrayList<>(Arrays.asList("a")));
+        assertEquals(Arrays.asList("a", "b"), _mergeRootList(MAPPER, "a", "b"));
 
-        Map<?,?> resultMap = MAPPER.readerForUpdating(input)
-                .readValue(a2q("{'list':['b']}"));
-
-        List<?> resultList = (List<?>) resultMap.get("list");
-        assertEquals(Arrays.asList("a", "b"), resultList);
-    }
-
-    @Test
-    public void testDisabledMergeViaGlobal() throws Exception
-    {
         // disable merging, globally; does not affect main level
-        ObjectMapper mapper = jsonMapperBuilder()
+        assertEquals(Arrays.asList("b"), _mergeRootList(jsonMapperBuilder()
                 .defaultMergeable(false)
-                .build();
+                .build(), "a", "b"));
 
-        HashMap<String,Object> input = new HashMap<>();
-        input.put("list", new ArrayList<>(Arrays.asList("a")));
-
-        Map<?,?> resultMap = mapper.readerForUpdating(input)
-                .readValue(a2q("{'list':['b']}"));
-
-        List<?> resultList = (List<?>) resultMap.get("list");
-
-        assertEquals(Arrays.asList("b"), resultList);
-    }
-
-    @Test
-    public void testDisabledMergeByType() throws Exception
-    {
         // disable merging for "untyped", that is, `Object.class`
-        ObjectMapper mapper = jsonMapperBuilder()
+        assertEquals(Arrays.asList("b"), _mergeRootList(jsonMapperBuilder()
                 .withConfigOverride(Object.class,
                         o -> o.setMergeable(false))
-                .build();
-
-        HashMap<String,Object> input = new HashMap<>();
-        input.put("list", new ArrayList<>(Arrays.asList("a")));
-
-        Map<?,?> resultMap = mapper.readerForUpdating(input)
-                .readValue(a2q("{'list':['b']}"));
-        List<?> resultList = (List<?>) resultMap.get("list");
-        assertEquals(Arrays.asList("b"), resultList);
+                .build(), "a", "b"));
 
         // and for extra points, disable by default but ENABLE for type,
         // which should once again allow merging
-
-        mapper = jsonMapperBuilder()
+        assertEquals(Arrays.asList("x", "y"), _mergeRootList(jsonMapperBuilder()
                 .withConfigOverride(Object.class,
                         o -> o.setMergeable(true))
                 .defaultMergeable(Boolean.FALSE)
-                .build();
-        input = new HashMap<>();
-        input.put("list", new ArrayList<>(Arrays.asList("x")));
+                .build(), "x", "y"));
+    }
 
-        resultMap = mapper.readerForUpdating(input)
-                .readValue(a2q("{'list':['y']}"));
-        resultList = (List<?>) resultMap.get("list");
-        assertEquals(Arrays.asList("x", "y"), resultList);
+    private List<?> _mergeRootList(ObjectMapper mapper, String initial, String update) throws Exception
+    {
+        HashMap<String,Object> input = new HashMap<>();
+        input.put("list", new ArrayList<>(Arrays.asList(initial)));
+        Map<?,?> resultMap = mapper.readerForUpdating(input)
+                .readValue(a2q("{'list':['"+update+"']}"));
+        return (List<?>) resultMap.get("list");
     }
 
     // [databind#3205]: ConfigOverrides for merging not applied for items inside containers

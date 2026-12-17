@@ -177,27 +177,24 @@ public class ThrowableViewExplicit6190Test extends DatabindTestUtil
                 .readValue(json);
         assertNotNull(exInternal.getCause());
         assertEquals("secret root cause", exInternal.getCause().getMessage());
-    }
 
-    // [databind#6190]: explicit @JsonView on getter-only cause must also be honored
-    @Test
-    public void explicitViewOnGetCauseOnlyRespected() throws Exception {
-        final String json = """
+        // [databind#6190]: explicit @JsonView on getter-only cause must also be honored
+        final String json2 = """
 {
   "cause" : { "message" : "secret root cause" }
 }
 """;
-        ExplicitGetCauseOnlyException exPublic = MAPPER.readerWithView(Public.class)
+        ExplicitGetCauseOnlyException exPublic2 = MAPPER.readerWithView(Public.class)
                 .forType(ExplicitGetCauseOnlyException.class)
-                .readValue(json);
-        assertNull(exPublic.getCause(),
+                .readValue(json2);
+        assertNull(exPublic2.getCause(),
                 "cause with @JsonView on getCause only must not be populated under Public view");
 
-        ExplicitGetCauseOnlyException exInternal = MAPPER.readerWithView(Internal.class)
+        ExplicitGetCauseOnlyException exInternal2 = MAPPER.readerWithView(Internal.class)
                 .forType(ExplicitGetCauseOnlyException.class)
-                .readValue(json);
-        assertNotNull(exInternal.getCause());
-        assertEquals("secret root cause", exInternal.getCause().getMessage());
+                .readValue(json2);
+        assertNotNull(exInternal2.getCause());
+        assertEquals("secret root cause", exInternal2.getCause().getMessage());
     }
 
     // [databind#6190]: with FAIL_ON_UNEXPECTED_VIEW_PROPERTIES, an explicit view on a
@@ -255,7 +252,7 @@ public class ThrowableViewExplicit6190Test extends DatabindTestUtil
     // `@JsonView`; it exists for properties defaulted out of every view, not for ones
     // the user explicitly placed in a view
     @Test
-    public void classLevelViewRespectedOnStandardProps() throws Exception {
+    public void classLevelViewRespected() throws Exception {
         final String json = """
                 {"message":"the msg","cause":{"message":"root"}}""";
 
@@ -270,23 +267,20 @@ public class ThrowableViewExplicit6190Test extends DatabindTestUtil
                 .forType(ClassViewException.class).readValue(json);
         assertNotNull(exInternal.getCause());
         assertEquals("root", exInternal.getCause().getMessage());
-    }
 
-    // ...and the Creator-bound path must agree with the setter-bound one above
-    @Test
-    public void classLevelViewRespectedViaCreator() throws Exception {
-        final String json = """
+        // ...and the Creator-bound path must agree with the setter-bound one above
+        final String json2 = """
                 {"message":"the msg","cause":{"message":"root"}}""";
 
-        ClassViewCreatorException exPublic = MAPPER.readerWithView(Public.class)
-                .forType(ClassViewCreatorException.class).readValue(json);
-        assertNull(exPublic.getCause(),
+        ClassViewCreatorException exPublic2 = MAPPER.readerWithView(Public.class)
+                .forType(ClassViewCreatorException.class).readValue(json2);
+        assertNull(exPublic2.getCause(),
                 "class-level @JsonView(Internal) must exclude Creator-bound 'cause' under Public view");
 
-        ClassViewCreatorException exInternal = MAPPER.readerWithView(Internal.class)
-                .forType(ClassViewCreatorException.class).readValue(json);
-        assertNotNull(exInternal.getCause());
-        assertEquals("root", exInternal.getCause().getMessage());
+        ClassViewCreatorException exInternal2 = MAPPER.readerWithView(Internal.class)
+                .forType(ClassViewCreatorException.class).readValue(json2);
+        assertNotNull(exInternal2.getCause());
+        assertEquals("root", exInternal2.getCause().getMessage());
     }
 
     // [databind#6190]: explicit view on the non-settable "message"
@@ -308,6 +302,25 @@ public class ThrowableViewExplicit6190Test extends DatabindTestUtil
         ExplicitMessageException exNoView = MAPPER.readerFor(ExplicitMessageException.class)
                 .readValue(json);
         assertEquals("the msg", exNoView.getMessage());
+
+        // ...and the view check must not depend on some *other* property having views:
+        // `_needViewProcesing` is derived from settable properties only, and "message" is
+        // not one, so with DEFAULT_VIEW_INCLUSION enabled there may be none at all
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
+                .build();
+        ExplicitMessageException exPublic2 = mapper.readerWithView(Public.class)
+                .forType(ExplicitMessageException.class)
+                .readValue("""
+                        {"message":"the msg"}""");
+        assertNull(exPublic2.getMessage(),
+                "'message' restricted to Internal must not be set under Public view");
+
+        ExplicitMessageException exInternal2 = mapper.readerWithView(Internal.class)
+                .forType(ExplicitMessageException.class)
+                .readValue("""
+                        {"message":"the msg"}""");
+        assertEquals("the msg", exInternal2.getMessage());
     }
 
     // ...same for the non-settable "suppressed"
@@ -366,28 +379,6 @@ public class ThrowableViewExplicit6190Test extends DatabindTestUtil
             verifyException(e, "Input mismatch while deserializing");
             verifyException(e, "Property 'message' is not part of current active view");
         }
-    }
-
-    // ...and the view check must not depend on some *other* property having views:
-    // `_needViewProcesing` is derived from settable properties only, and "message" is
-    // not one, so with DEFAULT_VIEW_INCLUSION enabled there may be none at all
-    @Test
-    public void explicitViewOnMessageRespectedWithDefaultViewInclusion() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
-                .build();
-        ExplicitMessageException exPublic = mapper.readerWithView(Public.class)
-                .forType(ExplicitMessageException.class)
-                .readValue("""
-                        {"message":"the msg"}""");
-        assertNull(exPublic.getMessage(),
-                "'message' restricted to Internal must not be set under Public view");
-
-        ExplicitMessageException exInternal = mapper.readerWithView(Internal.class)
-                .forType(ExplicitMessageException.class)
-                .readValue("""
-                        {"message":"the msg"}""");
-        assertEquals("the msg", exInternal.getMessage());
     }
 
     // [databind#6190]: `@JsonView({})` on the class must treat the standard `Throwable`

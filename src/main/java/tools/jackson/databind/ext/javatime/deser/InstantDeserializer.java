@@ -428,6 +428,7 @@ public class InstantDeserializer<T extends Temporal>
     private T _fromDefaultFormat(JsonParser p, DeserializationContext ctxt)
     {
         // Only for standard configuration: sub-classes may override `_fromString()`
+        // (and may specify custom `parsedToValue`, checked separately below)
         if ((getClass() != InstantDeserializer.class) || !p.hasStringCharacters()) {
             return null;
         }
@@ -437,17 +438,17 @@ public class InstantDeserializer<T extends Temporal>
         final T value;
 
         if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
-            if (_valueClass != OffsetDateTime.class) {
+            if (parsedToValue != OFFSET_DATE_TIME.parsedToValue) {
                 return null;
             }
             value = (T) IsoDateTimeParser.parseOffsetDateTime(buf, offset, len);
         } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
-            if (_valueClass != ZonedDateTime.class) {
+            if (parsedToValue != ZONED_DATE_TIME.parsedToValue) {
                 return null;
             }
             value = (T) IsoDateTimeParser.parseZonedDateTime(buf, offset, len);
         } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
-            if (_valueClass != Instant.class) {
+            if (parsedToValue != INSTANT.parsedToValue) {
                 return null;
             }
             value = (T) IsoDateTimeParser.parseInstant(buf, offset, len);
@@ -468,6 +469,8 @@ public class InstantDeserializer<T extends Temporal>
     /**
      * Optimized alternative to parsing with one of standard default formatters
      * (and conversion to value), for the standard value types.
+     * Only used with standard {@code parsedToValue} converters: custom ones (from
+     * sub-classes) need to be called with result of regular parsing.
      *
      * @return Value parsed; or {@code null} if not handled, in which case
      *    regular parsing is to be used
@@ -476,15 +479,15 @@ public class InstantDeserializer<T extends Temporal>
     private T _parseWithDefaultFormat(String string)
     {
         if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
-            if (_valueClass == OffsetDateTime.class) {
+            if (parsedToValue == OFFSET_DATE_TIME.parsedToValue) {
                 return (T) IsoDateTimeParser.parseOffsetDateTime(string);
             }
         } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
-            if (_valueClass == ZonedDateTime.class) {
+            if (parsedToValue == ZONED_DATE_TIME.parsedToValue) {
                 return (T) IsoDateTimeParser.parseZonedDateTime(string);
             }
         } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
-            if (_valueClass == Instant.class) {
+            if (parsedToValue == INSTANT.parsedToValue) {
                 return (T) IsoDateTimeParser.parseInstant(string);
             }
         }

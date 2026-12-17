@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -102,7 +103,12 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
         OffsetTime result;
 
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = (_formatter == DateTimeFormatter.ISO_OFFSET_TIME)
+                    ? _fromTextBuffer(p, OffsetTimeDeserializer.class, IsoDateTimeParser::parseOffsetTime)
+                    : null;
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -213,6 +219,13 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
             return _fromEmptyString(p, ctxt, string);
         }
         try {
+            if (_formatter == DateTimeFormatter.ISO_OFFSET_TIME) {
+                // Optimized handling for common valid cases; `null` for anything else
+                OffsetTime result = IsoDateTimeParser.parseOffsetTime(string);
+                if (result != null) {
+                    return result;
+                }
+            }
             return OffsetTime.parse(string, _formatter);
         } catch (DateTimeException e) {
             return _handleDateTimeFormatException(ctxt, e, _formatter, string);

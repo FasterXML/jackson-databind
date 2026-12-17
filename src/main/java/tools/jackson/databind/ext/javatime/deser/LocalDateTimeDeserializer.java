@@ -28,6 +28,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -101,7 +102,12 @@ public class LocalDateTimeDeserializer
         LocalDateTime result;
 
         if (p.hasTokenId(JsonTokenId.ID_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, LocalDateTimeDeserializer.class, IsoDateTimeParser::parseLocalDateTime)
+                    : null;
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -203,6 +209,11 @@ public class LocalDateTimeDeserializer
             // 21-Oct-2020, tatu: Changed as per [modules-base#94] for 2.12,
             //    had bad timezone handle change from [modules-base#56]
             if (_formatter == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                LocalDateTime result = IsoDateTimeParser.parseLocalDateTime(string);
+                if (result != null) {
+                    return result;
+                }
                 // ... only allow iff lenient mode enabled since
                 // JavaScript by default includes time and zone in JSON serialized Dates (UTC/ISO instant format).
                 if (string.length() > 10 && string.charAt(10) == 'T') {

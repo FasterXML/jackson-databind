@@ -748,6 +748,12 @@ Jake Wang (@jakezwang)
  * Fixed #6225: `ArrayStoreException` when a Builder-based typed array resolves
    a forward Object Id reference within the same array
   [3.2.4]
+ * Fixed #6558: `TreeTraversingParser` integer accessors fail on fractional numbers
+   instead of truncating
+  [3.4.0]
+ * Fixed #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.4.0]
 
 Fabian Lange (@CodingFabian)
  * Requested #3182: Support value deduplication for enumeration like values
@@ -868,9 +874,16 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6469: `POJONode.asDecimalOpt()` throws NPE for a wrapped NaN (and
    `asDecimal()` variants return `null`)
   [3.4.0]
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
+   a `long` creator exists
+  [3.3.2]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [3.3.2]
  * Reported, fixed #6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when
    `offset + len` exceeds the array
   [3.4.0]
+ * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
+  [3.3.2]
 
 @essiembre
  * Reported #6275: Regression in 3.2: per-type `@JsonInclude(NON_DEFAULT)` no longer
@@ -1020,6 +1033,16 @@ Shivam Srivastav (@iam-ssrivastav)
  * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
    `["a","b"]`) since 3.1.0
   [3.3.1]
+ * Reported #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
+  [3.4.0]
+ * Reported #6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`,
+   `cause`, etc.) on duplicate "message"
+  [3.4.0]
+ * Reported #6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed
+  [3.3.1]
+ * Reported #6558: `TreeTraversingParser` integer accessors fail on fractional numbers
+   instead of truncating
+  [3.4.0]
 
 Nathan Nguyen (@barthollomew)
  * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`
@@ -1028,3 +1051,8 @@ Nathan Nguyen (@barthollomew)
 Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
   [3.3.1]
+
+董艺宽 (@dongyikuan919)
+ * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.4.0]

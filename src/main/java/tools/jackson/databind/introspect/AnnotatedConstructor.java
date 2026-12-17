@@ -171,21 +171,33 @@ public final class AnnotatedConstructor
     private MethodHandle _invokerWithArgsHandle() throws IllegalAccessException {
         MethodHandle h = _invokerWithArgs;
         if (h == null) {
-            try {
-                h = _unreflect().asSpreader(Object[].class, _constructor.getParameterCount())
-                        .asType(INVOKER_WITH_ARGS_TYPE);
-            } catch (IllegalArgumentException e) {
-                // [databind#6531] A legal JVM signature can exceed the method handle slot limit.
+            if (AnnotatedConstructor.exceedsHandleLimit(_constructor, 1)) {
                 try {
                     h = MethodHandles.lookup().findVirtual(AnnotatedConstructor.class,
                             "_callReflectively", INVOKER_WITH_ARGS_TYPE).bindTo(this);
                 } catch (NoSuchMethodException impossible) {
                     throw new IllegalStateException(impossible);
                 }
+            } else {
+                h = _unreflect().asSpreader(Object[].class, _constructor.getParameterCount())
+                        .asType(INVOKER_WITH_ARGS_TYPE);
             }
             _invokerWithArgs = h;
         }
         return h;
+    }
+
+    // A MethodHandle needs one JVM slot for itself. Count the receiver
+    // and both slots of long/double parameters only for large signatures.
+    static boolean exceedsHandleLimit(java.lang.reflect.Executable member, int receiverSlots) {
+        if (member.getParameterCount() < 127) {
+            return false;
+        }
+        int slots = receiverSlots;
+        for (Class<?> type : member.getParameterTypes()) {
+            slots += (type == long.class || type == double.class) ? 2 : 1;
+        }
+        return slots > 254;
     }
 
     private Object _callReflectively(Object[] args) throws Throwable {

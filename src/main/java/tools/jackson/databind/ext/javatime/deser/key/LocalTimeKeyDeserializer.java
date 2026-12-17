@@ -21,12 +21,8 @@ public class LocalTimeKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Optimized handling for common valid cases; `null` for anything else
             LocalTime result = IsoDateTimeParser.parseLocalTime(key);
-            if (result != null) {
-                return result;
-            }
-            return LocalTime.parse(key, DateTimeFormatter.ISO_LOCAL_TIME);
+            return (result != null) ? result : LocalTime.parse(key, DateTimeFormatter.ISO_LOCAL_TIME);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, LocalTime.class, e, key);
         }

@@ -21,12 +21,8 @@ public class OffsetDateTimeKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Optimized handling for common valid cases; `null` for anything else
             OffsetDateTime result = IsoDateTimeParser.parseOffsetDateTime(key);
-            if (result != null) {
-                return result;
-            }
-            return OffsetDateTime.parse(key, DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+            return (result != null) ? result : OffsetDateTime.parse(key, DateTimeFormatter.ISO_OFFSET_DATE_TIME);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, OffsetDateTime.class, e, key);
         }

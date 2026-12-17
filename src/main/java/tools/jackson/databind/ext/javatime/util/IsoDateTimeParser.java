@@ -95,12 +95,13 @@ public final class IsoDateTimeParser
         if (offsetStart < 0) {
             return null;
         }
-        final LocalTime time = _time(buf, offset, offsetStart);
-        if (time == null) {
+        // Offset first as that is cheaper to reject
+        final ZoneOffset zoneOffset = _offset(buf, offsetStart, end);
+        if (zoneOffset == null) {
             return null;
         }
-        final ZoneOffset zoneOffset = _offset(buf, offsetStart, end);
-        return (zoneOffset == null) ? null : OffsetTime.of(time, zoneOffset);
+        final LocalTime time = _time(buf, offset, offsetStart);
+        return (time == null) ? null : OffsetTime.of(time, zoneOffset);
     }
 
     public static OffsetTime parseOffsetTime(String str) {
@@ -118,12 +119,13 @@ public final class IsoDateTimeParser
         if (offsetStart < 0) {
             return null;
         }
-        final LocalDateTime dateTime = _dateTime(buf, offset, offsetStart);
-        if (dateTime == null) {
+        // Offset first as that is cheaper to reject
+        final ZoneOffset zoneOffset = _offset(buf, offsetStart, end);
+        if (zoneOffset == null) {
             return null;
         }
-        final ZoneOffset zoneOffset = _offset(buf, offsetStart, end);
-        return (zoneOffset == null) ? null : OffsetDateTime.of(dateTime, zoneOffset);
+        final LocalDateTime dateTime = _dateTime(buf, offset, offsetStart);
+        return (dateTime == null) ? null : OffsetDateTime.of(dateTime, zoneOffset);
     }
 
     public static OffsetDateTime parseOffsetDateTime(String str) {
@@ -143,7 +145,6 @@ public final class IsoDateTimeParser
             return null;
         }
         int offsetEnd = end;
-        ZoneId zone = null;
         if (buf[end - 1] == ']') {
             offsetEnd = offsetStart + 1;
             while (buf[offsetEnd] != '[') {
@@ -151,22 +152,20 @@ public final class IsoDateTimeParser
                     return null;
                 }
             }
-            zone = _regionZone(new String(buf, offsetEnd + 1, end - offsetEnd - 2));
-            if (zone == null) {
-                return null;
-            }
-        }
-        final LocalDateTime dateTime = _dateTime(buf, offset, offsetStart);
-        if (dateTime == null) {
-            return null;
         }
         final ZoneOffset zoneOffset = _offset(buf, offsetStart, offsetEnd);
         if (zoneOffset == null) {
             return null;
         }
+        final LocalDateTime dateTime = _dateTime(buf, offset, offsetStart);
+        if (dateTime == null) {
+            return null;
+        }
+        final ZoneId zone = (offsetEnd == end) ? zoneOffset
+                : _regionZone(new String(buf, offsetEnd + 1, end - offsetEnd - 2));
         // Same as what `ZonedDateTime.from()` does with parsed results: offset
         // determines the instant, zone (if any) is then applied to that
-        return ZonedDateTime.ofInstant(dateTime, zoneOffset, (zone == null) ? zoneOffset : zone);
+        return (zone == null) ? null : ZonedDateTime.ofInstant(dateTime, zoneOffset, zone);
     }
 
     public static ZonedDateTime parseZonedDateTime(String str) {
@@ -290,9 +289,6 @@ public final class IsoDateTimeParser
             final int section;
             switch (buf[i++]) {
             case 'D':
-                if (inTime) {
-                    return null;
-                }
                 section = 1;
                 number *= 86400L;
                 break;
@@ -328,13 +324,13 @@ public final class IsoDateTimeParser
             default:
                 return null;
             }
-            if ((section <= lastSection) || ((section > 1) && !inTime)) {
+            if ((section <= lastSection) || ((section > 1) != inTime)) {
                 return null;
             }
             lastSection = section;
             seconds += number;
         }
-        return (lastSection == 0) ? null : Duration.ofSeconds(seconds, nanos);
+        return Duration.ofSeconds(seconds, nanos);
     }
 
     public static Duration parseDuration(String str) {
@@ -415,25 +411,10 @@ public final class IsoDateTimeParser
                 || (str[offset + 4] != '-') || (str[offset + 7] != '-')) {
             return null;
         }
-        if ((day > 28) && (day > _lastDayOfMonth(year, month))) {
+        if ((day > 28) && (day > Month.of(month).length(Year.isLeap(year)))) {
             return null;
         }
         return LocalDate.of(year, month, day);
-    }
-
-    private static int _lastDayOfMonth(int year, int month)
-    {
-        switch (month) {
-        case 2:
-            return Year.isLeap(year) ? 29 : 28;
-        case 4:
-        case 6:
-        case 9:
-        case 11:
-            return 30;
-        default:
-            return 31;
-        }
     }
 
     // Time from characters in range [start, end)
@@ -527,11 +508,11 @@ public final class IsoDateTimeParser
         if ((hours < 0) || (minutes < 0) || (minutes > 59) || (seconds < 0) || (seconds > 59)) {
             return null;
         }
+        final int total = (hours * 3600) + (minutes * 60) + seconds;
         // Maximum is 18 hours
-        if ((hours > 18) || ((hours == 18) && ((minutes | seconds) != 0))) {
+        if (total > (18 * 3600)) {
             return null;
         }
-        final int total = (hours * 3600) + (minutes * 60) + seconds;
         return ZoneOffset.ofTotalSeconds((sign == '-') ? -total : total);
     }
 

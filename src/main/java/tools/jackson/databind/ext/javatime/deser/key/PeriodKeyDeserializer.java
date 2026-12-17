@@ -20,12 +20,8 @@ public class PeriodKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Optimized handling for common valid cases; `null` for anything else
             Period result = IsoDateTimeParser.parsePeriod(key);
-            if (result != null) {
-                return result;
-            }
-            return Period.parse(key);
+            return (result != null) ? result : Period.parse(key);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, Period.class, e, key);
         }

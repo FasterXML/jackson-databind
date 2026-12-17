@@ -102,7 +102,9 @@ public class LocalDateTimeDeserializer
         LocalDateTime result;
 
         if (p.hasTokenId(JsonTokenId.ID_STRING)) {
-            result = _fromDefaultFormat(p);
+            result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, LocalDateTimeDeserializer.class, IsoDateTimeParser::parseLocalDateTime)
+                    : null;
             if (result == null) {
                 result = _fromString(p, ctxt, p.getString());
             }
@@ -189,24 +191,6 @@ public class LocalDateTimeDeserializer
     protected boolean shouldReadTimestampsAsNanoseconds(DeserializationContext context) {
         return (_readTimestampsAsNanosOverride != null) ? _readTimestampsAsNanosOverride :
             context.isEnabled(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-    }
-
-    /**
-     * Optimized handling of the default format, directly from parser's text buffer
-     * (to avoid constructing a {@code String}).
-     *
-     * @return Value parsed; or {@code null} if not handled, in which case regular
-     *    handling via {@code _fromString()} is to be used
-     */
-    private LocalDateTime _fromDefaultFormat(JsonParser p)
-    {
-        // Only for standard configuration: sub-classes may override `_fromString()`
-        if ((_formatter == DEFAULT_FORMATTER) && (getClass() == LocalDateTimeDeserializer.class)
-                && p.hasStringCharacters()) {
-            return IsoDateTimeParser.parseLocalDateTime(p.getStringCharacters(),
-                    p.getStringOffset(), p.getStringLength());
-        }
-        return null;
     }
 
     protected LocalDateTime _fromString(JsonParser p, DeserializationContext ctxt,

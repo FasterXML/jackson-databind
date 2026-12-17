@@ -87,7 +87,9 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
     public YearMonth deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            YearMonth result = _fromDefaultFormat(p);
+            YearMonth result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, YearMonthDeserializer.class, IsoDateTimeParser::parseYearMonth)
+                    : null;
             return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
@@ -140,24 +142,6 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
         }
         return _handleUnexpectedToken(ctxt, p,
                 JsonToken.VALUE_STRING, JsonToken.START_ARRAY);
-    }
-
-    /**
-     * Optimized handling of the default format, directly from parser's text buffer
-     * (to avoid constructing a {@code String}).
-     *
-     * @return Value parsed; or {@code null} if not handled, in which case regular
-     *    handling via {@code _fromString()} is to be used
-     */
-    private YearMonth _fromDefaultFormat(JsonParser p)
-    {
-        // Only for standard configuration: sub-classes may override `_fromString()`
-        if ((_formatter == DEFAULT_FORMATTER) && (getClass() == YearMonthDeserializer.class)
-                && p.hasStringCharacters()) {
-            return IsoDateTimeParser.parseYearMonth(p.getStringCharacters(),
-                    p.getStringOffset(), p.getStringLength());
-        }
-        return null;
     }
 
     protected YearMonth _fromString(JsonParser p, DeserializationContext ctxt,

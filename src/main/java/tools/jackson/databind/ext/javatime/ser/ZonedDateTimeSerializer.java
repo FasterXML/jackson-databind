@@ -78,10 +78,7 @@ public class ZonedDateTimeSerializer extends InstantSerializerBase<ZonedDateTime
                 if (ctxt.isEnabled(DateTimeFeature.TRUNCATE_TO_MSECS_ON_WRITE)) {
                     value = value.truncatedTo(ChronoUnit.MILLIS);
                 }
-                // write with zone (note: only standard default format gets here, so
-                // sub-second variant may be used as-is)
-                // Optimized equivalent of formatting with `SubSecondFormatters.ZONED_DATE_TIME`
-                // or `DateTimeFormatter.ISO_ZONED_DATE_TIME`, respectively
+                // write with zone (note: only standard default format gets here)
                 g.writeString(IsoDateTimeWriter.zonedDateTime(value,
                         ctxt.isEnabled(DateTimeFeature.ALWAYS_WRITE_SUBSECOND_DIGITS) ? 3 : 0));
                 return;

@@ -97,7 +97,9 @@ public final class IsoDateTimeWriter
     {
         final char[] buf = new char[MAX_LOCAL_DATE_TIME_LENGTH + MAX_OFFSET_LENGTH];
         int offset = writeLocalDateTime(dateTime, buf, 0, minFractionDigits);
-        return new String(buf, 0, _writeOffset(zoneOffset, buf, offset));
+        // Id is same as what `DateTimeFormatterBuilder.appendOffsetId()` writes:
+        // "Z", "+HH:mm" or "+HH:mm:ss"
+        return new String(buf, 0, _writeString(zoneOffset.getId(), buf, offset));
     }
 
     /**
@@ -112,11 +114,10 @@ public final class IsoDateTimeWriter
         final char[] buf = new char[MAX_LOCAL_DATE_TIME_LENGTH + MAX_OFFSET_LENGTH
                 + ((zoneId == null) ? 0 : (zoneId.length() + 2))];
         int offset = writeLocalDateTime(value.toLocalDateTime(), buf, 0, minFractionDigits);
-        offset = _writeOffset(value.getOffset(), buf, offset);
+        offset = _writeString(value.getOffset().getId(), buf, offset);
         if (zoneId != null) {
             buf[offset++] = '[';
-            zoneId.getChars(0, zoneId.length(), buf, offset);
-            offset += zoneId.length();
+            offset = _writeString(zoneId, buf, offset);
             buf[offset++] = ']';
         }
         return new String(buf, 0, offset);
@@ -138,26 +139,18 @@ public final class IsoDateTimeWriter
             return null;
         }
         final int nanos = value.getNano();
-        final LocalDateTime dateTime = LocalDateTime.ofEpochSecond(seconds, nanos, ZoneOffset.UTC);
-        final char[] buf = new char[MAX_LOCAL_DATE_TIME_LENGTH + 1];
-        int offset;
+        final int minFractionDigits;
         if (alwaysWriteSubSecondDigits) {
-            offset = writeLocalDateTime(dateTime, buf, 0, 3);
+            minFractionDigits = 3;
+        } else if (nanos == 0) {
+            minFractionDigits = 0;
+        } else if ((nanos % 1_000_000) == 0) {
+            minFractionDigits = 3;
         } else {
-            // Start with no fraction
-            offset = writeLocalDateTime(dateTime.withNano(0), buf, 0, 0);
-            if (nanos != 0) {
-                if ((nanos % 1_000_000) == 0) {
-                    offset = _writeFraction(nanos / 1_000_000, 3, buf, offset);
-                } else if ((nanos % 1_000) == 0) {
-                    offset = _writeFraction(nanos / 1_000, 6, buf, offset);
-                } else {
-                    offset = _writeFraction(nanos, 9, buf, offset);
-                }
-            }
+            minFractionDigits = ((nanos % 1_000) == 0) ? 6 : 9;
         }
-        buf[offset++] = 'Z';
-        return new String(buf, 0, offset);
+        return offsetDateTime(LocalDateTime.ofEpochSecond(seconds, nanos, ZoneOffset.UTC),
+                ZoneOffset.UTC, minFractionDigits);
     }
 
     /*
@@ -178,9 +171,7 @@ public final class IsoDateTimeWriter
             buf[offset++] = '+';
         }
         if (year > 9999) {
-            final String str = Integer.toString(year);
-            str.getChars(0, str.length(), buf, offset);
-            offset += str.length();
+            offset = _writeString(Integer.toString(year), buf, offset);
         } else {
             offset = _write2Digits(year / 100, buf, offset);
             offset = _write2Digits(year % 100, buf, offset);
@@ -191,29 +182,10 @@ public final class IsoDateTimeWriter
         return _write2Digits(value.getDayOfMonth(), buf, offset);
     }
 
-    // As per `DateTimeFormatterBuilder.appendOffsetId()`: "Z", "+HH:mm" or "+HH:mm:ss"
-    private static int _writeOffset(ZoneOffset value, char[] buf, int offset)
+    private static int _writeString(String value, char[] buf, int offset)
     {
-        int total = value.getTotalSeconds();
-        if (total == 0) {
-            buf[offset++] = 'Z';
-            return offset;
-        }
-        if (total < 0) {
-            buf[offset++] = '-';
-            total = -total;
-        } else {
-            buf[offset++] = '+';
-        }
-        offset = _write2Digits(total / 3600, buf, offset);
-        buf[offset++] = ':';
-        offset = _write2Digits((total / 60) % 60, buf, offset);
-        final int seconds = total % 60;
-        if (seconds != 0) {
-            buf[offset++] = ':';
-            offset = _write2Digits(seconds, buf, offset);
-        }
-        return offset;
+        value.getChars(0, value.length(), buf, offset);
+        return offset + value.length();
     }
 
     // Writes decimal point and given number of digits; nothing if no digits

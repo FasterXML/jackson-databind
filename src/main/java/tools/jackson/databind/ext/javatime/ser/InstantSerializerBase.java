@@ -212,20 +212,18 @@ public abstract class InstantSerializerBase<T extends Temporal>
      */
     private String _formatWithDefaultFormat(T value, DateTimeFormatter formatter)
     {
+        if (value instanceof java.time.Instant inst) {
+            if ((formatter == null) || (formatter == SubSecondFormatters.INSTANT)) {
+                return IsoDateTimeWriter.instant(inst, formatter != null);
+            }
+            return null;
+        }
         final int minFractionDigits;
         if (formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
             minFractionDigits = 0;
         } else if (formatter == SubSecondFormatters.OFFSET_DATE_TIME) {
             minFractionDigits = 3;
         } else {
-            if (value instanceof java.time.Instant inst) {
-                if (formatter == null) {
-                    return IsoDateTimeWriter.instant(inst, false);
-                }
-                if (formatter == SubSecondFormatters.INSTANT) {
-                    return IsoDateTimeWriter.instant(inst, true);
-                }
-            }
             return null;
         }
         if (value instanceof java.time.OffsetDateTime odt) {

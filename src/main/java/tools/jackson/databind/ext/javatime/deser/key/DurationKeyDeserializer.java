@@ -20,12 +20,8 @@ public class DurationKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Optimized handling for common valid cases; `null` for anything else
             Duration result = IsoDateTimeParser.parseDuration(key);
-            if (result != null) {
-                return result;
-            }
-            return Duration.parse(key);
+            return (result != null) ? result : Duration.parse(key);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, Duration.class, e, key);
         }

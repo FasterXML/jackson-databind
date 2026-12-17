@@ -103,7 +103,9 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
         OffsetTime result;
 
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            result = _fromDefaultFormat(p);
+            result = (_formatter == DateTimeFormatter.ISO_OFFSET_TIME)
+                    ? _fromTextBuffer(p, OffsetTimeDeserializer.class, IsoDateTimeParser::parseOffsetTime)
+                    : null;
             if (result == null) {
                 result = _fromString(p, ctxt, p.getString());
             }
@@ -203,24 +205,6 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
     protected boolean shouldReadTimestampsAsNanoseconds(DeserializationContext context) {
         return (_readTimestampsAsNanosOverride != null) ? _readTimestampsAsNanosOverride :
             context.isEnabled(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-    }
-
-    /**
-     * Optimized handling of the default format, directly from parser's text buffer
-     * (to avoid constructing a {@code String}).
-     *
-     * @return Value parsed; or {@code null} if not handled, in which case regular
-     *    handling via {@code _fromString()} is to be used
-     */
-    private OffsetTime _fromDefaultFormat(JsonParser p)
-    {
-        // Only for standard configuration: sub-classes may override `_fromString()`
-        if ((_formatter == DateTimeFormatter.ISO_OFFSET_TIME) && (getClass() == OffsetTimeDeserializer.class)
-                && p.hasStringCharacters()) {
-            return IsoDateTimeParser.parseOffsetTime(p.getStringCharacters(),
-                    p.getStringOffset(), p.getStringLength());
-        }
-        return null;
     }
 
     protected OffsetTime _fromString(JsonParser p, DeserializationContext ctxt,

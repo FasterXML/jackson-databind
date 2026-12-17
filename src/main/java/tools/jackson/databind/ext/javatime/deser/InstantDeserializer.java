@@ -398,7 +398,7 @@ public class InstantDeserializer<T extends Temporal>
         T value;
         try {
             // Optimized handling for common valid cases; `null` for anything else
-            value = _parseWithDefaultFormat(string);
+            value = _parseWithDefaultFormat(string.toCharArray(), 0, string.length());
             if (value == null) {
                 TemporalAccessor acc = _formatter.parse(string);
                 value = parsedToValue.apply(acc);
@@ -424,37 +424,14 @@ public class InstantDeserializer<T extends Temporal>
      * @return Value parsed; or {@code null} if not handled, in which case regular
      *    handling via {@code _fromString()} is to be used
      */
-    @SuppressWarnings("unchecked")
     private T _fromDefaultFormat(JsonParser p, DeserializationContext ctxt)
     {
-        // Only for standard configuration: sub-classes may override `_fromString()`
-        // (and may specify custom `parsedToValue`, checked separately below)
+        // Only for standard class: sub-classes may override `_fromString()`
         if ((getClass() != InstantDeserializer.class) || !p.hasStringCharacters()) {
             return null;
         }
-        final char[] buf = p.getStringCharacters();
-        final int offset = p.getStringOffset();
-        final int len = p.getStringLength();
-        final T value;
-
-        if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
-            if (parsedToValue != OFFSET_DATE_TIME.parsedToValue) {
-                return null;
-            }
-            value = (T) IsoDateTimeParser.parseOffsetDateTime(buf, offset, len);
-        } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
-            if (parsedToValue != ZONED_DATE_TIME.parsedToValue) {
-                return null;
-            }
-            value = (T) IsoDateTimeParser.parseZonedDateTime(buf, offset, len);
-        } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
-            if (parsedToValue != INSTANT.parsedToValue) {
-                return null;
-            }
-            value = (T) IsoDateTimeParser.parseInstant(buf, offset, len);
-        } else {
-            return null;
-        }
+        final T value = _parseWithDefaultFormat(p.getStringCharacters(),
+                p.getStringOffset(), p.getStringLength());
         if ((value != null) && shouldAdjustToContextTimezone(ctxt)) {
             try {
                 return adjust.apply(value, getZone(ctxt));
@@ -476,22 +453,22 @@ public class InstantDeserializer<T extends Temporal>
      *    regular parsing is to be used
      */
     @SuppressWarnings("unchecked")
-    private T _parseWithDefaultFormat(String string)
+    private T _parseWithDefaultFormat(char[] buf, int offset, int len)
     {
-        if (_formatter == DateTimeFormatter.ISO_OFFSET_DATE_TIME) {
-            if (parsedToValue == OFFSET_DATE_TIME.parsedToValue) {
-                return (T) IsoDateTimeParser.parseOffsetDateTime(string);
-            }
-        } else if (_formatter == DateTimeFormatter.ISO_ZONED_DATE_TIME) {
-            if (parsedToValue == ZONED_DATE_TIME.parsedToValue) {
-                return (T) IsoDateTimeParser.parseZonedDateTime(string);
-            }
-        } else if (_formatter == DateTimeFormatter.ISO_INSTANT) {
-            if (parsedToValue == INSTANT.parsedToValue) {
-                return (T) IsoDateTimeParser.parseInstant(string);
-            }
+        if (_hasSameFormatAs(OFFSET_DATE_TIME)) {
+            return (T) IsoDateTimeParser.parseOffsetDateTime(buf, offset, len);
+        }
+        if (_hasSameFormatAs(ZONED_DATE_TIME)) {
+            return (T) IsoDateTimeParser.parseZonedDateTime(buf, offset, len);
+        }
+        if (_hasSameFormatAs(INSTANT)) {
+            return (T) IsoDateTimeParser.parseInstant(buf, offset, len);
         }
         return null;
+    }
+
+    private boolean _hasSameFormatAs(InstantDeserializer<?> std) {
+        return (_formatter == std._formatter) && (parsedToValue == std.parsedToValue);
     }
 
     protected T _fromLong(DeserializationContext context, long timestamp)

@@ -20,13 +20,9 @@ public class ZonedDateTimeKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Not supplying a formatter allows the use of all supported formats
-            // Optimized handling for common valid cases; `null` for anything else
             ZonedDateTime result = IsoDateTimeParser.parseZonedDateTime(key);
-            if (result != null) {
-                return result;
-            }
-            return ZonedDateTime.parse(key);
+            // Not supplying a formatter allows the use of all supported formats
+            return (result != null) ? result : ZonedDateTime.parse(key);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, ZonedDateTime.class, e, key);
         }

@@ -30,12 +30,8 @@ public class YearMonthKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Optimized handling for common valid cases; `null` for anything else
             YearMonth result = IsoDateTimeParser.parseYearMonth(key);
-            if (result != null) {
-                return result;
-            }
-            return YearMonth.parse(key, FORMATTER);
+            return (result != null) ? result : YearMonth.parse(key, FORMATTER);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, YearMonth.class, e, key);
         }

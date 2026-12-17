@@ -33,12 +33,8 @@ public class MonthDayKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            // Optimized handling for common valid cases; `null` for anything else
             MonthDay result = IsoDateTimeParser.parseMonthDay(key);
-            if (result != null) {
-                return result;
-            }
-            return MonthDay.parse(key, PARSER);
+            return (result != null) ? result : MonthDay.parse(key, PARSER);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, MonthDay.class, e, key);
         }

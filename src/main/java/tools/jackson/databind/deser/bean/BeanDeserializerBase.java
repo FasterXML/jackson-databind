@@ -238,6 +238,17 @@ public abstract class BeanDeserializerBase
      */
     private boolean _creatorBeingResolved;
 
+    /**
+     * Contextual copies of this deserializer created (by {@link #createContextual})
+     * while {@link #resolve} is in progress, which happens with self-referential types:
+     * these are copied before the final {@link PropertyBasedCreator} exists, so
+     * {@code resolve()} needs to pass it to them once constructed ([databind#6523]).
+     * Non-null only during {@code resolve()}.
+     *
+     * @since 3.3.1
+     */
+    private List<BeanDeserializerBase> _copiesDuringResolve;
+
     /*
     /**********************************************************************
     /* Life-cycle, construction, initialization
@@ -530,6 +541,9 @@ public abstract class BeanDeserializerBase
     public void resolve(DeserializationContext ctxt)
     {
         ExternalTypeHandler.Builder extTypes = null;
+        // [databind#6523]: track contextual copies created before we are done
+        final List<BeanDeserializerBase> copies = new ArrayList<>();
+        _copiesDuringResolve = copies;
         // if ValueInstantiator can use "creator" approach, need to resolve it here...
         SettableBeanProperty[] creatorProps;
 
@@ -696,7 +710,14 @@ public abstract class BeanDeserializerBase
             _propertyBasedCreator = PropertyBasedCreator.construct(ctxt, _valueInstantiator,
                     creatorProps, _beanProperties)
                     .withByNameInclusion(_ignorableProps, _includableProps);
+            // [databind#6523]: copies created during resolution (for self-references)
+            // have Creator built from not-yet-contextualized properties, replace
+            for (BeanDeserializerBase copy : copies) {
+                copy._propertyBasedCreator = _propertyBasedCreator
+                        .withByNameInclusion(copy._ignorableProps, copy._includableProps);
+            }
         }
+        _copiesDuringResolve = null;
 
         if (extTypes != null) {
             // 21-Jun-2016, tatu: related to [databind#999], may need to link type ids too,
@@ -1004,9 +1025,17 @@ Working alternatives:
         // without content deserializer). Contextualize them here.
         // The flag also serves as recursion guard: setting it before contextualizing
         // prevents infinite recursion on self-referencing types.
-        if (contextual != this && !_propertiesContextualized) {
+        // [databind#6523]: but not if the copy shares property map with this (partially
+        // resolved) deserializer, as is the case for "as-array" variant: `resolve()` of
+        // this deserializer will contextualize the shared properties, and changing them
+        // here would pull entries from under its iteration.
+        if (contextual != this && !_propertiesContextualized
+                && (contextual._beanProperties != _beanProperties)) {
             _propertiesContextualized = true;
             contextual._contextualizeProperties(ctxt);
+        }
+        if ((contextual != this) && (_copiesDuringResolve != null)) {
+            _copiesDuringResolve.add(contextual);
         }
         return contextual;
     }

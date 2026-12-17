@@ -13,6 +13,7 @@ import tools.jackson.core.*;
 import tools.jackson.core.JsonParser.NumberType;
 import tools.jackson.core.JsonParser.NumberTypeFP;
 import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.core.io.SerializedString;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.core.util.JsonParserSequence;
@@ -1409,6 +1410,24 @@ public class TokenBufferTest extends DatabindTestUtil
                 }
                 assertToken(JsonToken.END_ARRAY, p.nextToken());
                 assertNull(p.nextToken());
+            }
+        }
+    }
+
+    // [databind#6655]: out-of-bounds range must fail, not be zero-padded
+    @Test
+    public void testWriteBinaryOutOfBounds() throws Exception
+    {
+        final byte[] data = {1, 2, 3, 4};
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            assertThrows(StreamWriteException.class, () -> buf.writeBinary(data, 0, 8));
+            assertThrows(StreamWriteException.class, () -> buf.writeBinary(data, 3, 2));
+            assertThrows(StreamWriteException.class, () -> buf.writeBinary(data, -1, 2));
+            // valid sub-range still fine
+            buf.writeBinary(data, 1, 2);
+            try (JsonParser p = buf.asParser()) {
+                assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, p.nextToken());
+                assertArrayEquals(new byte[] {2, 3}, p.getBinaryValue());
             }
         }
     }

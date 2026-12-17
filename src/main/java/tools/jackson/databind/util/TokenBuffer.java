@@ -1166,6 +1166,17 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         // 12-Jan-2021, tatu: Should we try to preserve the variant? Depends a
         //   lot on whether this during read (no need to retain probably) or
         //   write (probably important)
+        // [databind#6655]: check bounds like other generators (`copyOfRange()` would
+        //   silently pad with zeroes)
+        if (data == null) {
+            _reportArgumentError("Invalid `byte[]` argument: `null`");
+        }
+        final int dataLen = data.length;
+        if ((offset < 0) || (len < 0) || (offset > dataLen - len)) {
+            _reportArgumentError(String.format(
+                    "Invalid 'offset' (%d) and/or 'len' (%d) arguments for `byte[]` of length %d",
+                    offset, len, dataLen));
+        }
         byte[] copy = Arrays.copyOfRange(data, offset, offset + len);
         return writePOJO(copy);
     }

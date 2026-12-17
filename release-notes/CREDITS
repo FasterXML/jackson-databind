@@ -879,6 +879,9 @@ Martin Mirchev (@Marti2203)
   [3.3.2]
  * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
   [3.3.2]
+ * Reported, fixed #6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when
+   `offset + len` exceeds the array
+  [3.4.0]
  * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
   [3.3.2]
 

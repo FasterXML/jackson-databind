@@ -135,6 +135,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6646: Reduce stack frames for buffered polymorphic replay; add
   `DeserializationContext.deserializeWithParser()`
  (implemented by @cowtowncoder, w/ Claude code)
+#6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when `offset + len`
+  exceeds the array
+ (reported, fixed by @Marti2203)
 #6677: `TokenBuffer`: `getLongValue()` fails for buffered floating-point values that
   fit in `long` but round up to 2^63 as `double` (like `9223372036854775807.0`)
   (see [core#1925])

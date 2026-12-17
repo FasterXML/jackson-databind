@@ -1166,6 +1166,17 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         // 12-Jan-2021, tatu: Should we try to preserve the variant? Depends a
         //   lot on whether this during read (no need to retain probably) or
         //   write (probably important)
+        // [databind#6655]: check bounds like other generators (`copyOfRange()` would
+        //   silently pad with zeroes)
+        if (data == null) {
+            _reportArgumentError("Invalid `byte[]` argument: `null`");
+        }
+        final int dataLen = data.length;
+        if ((offset < 0) || (len < 0) || (offset > dataLen - len)) {
+            _reportArgumentError(String.format(
+                    "Invalid 'offset' (%d) and/or 'len' (%d) arguments for `byte[]` of length %d",
+                    offset, len, dataLen));
+        }
         byte[] copy = Arrays.copyOfRange(data, offset, offset + len);
         return writePOJO(copy);
     }
@@ -2188,6 +2199,18 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             final Number n = _numberValue(NR_LONG, false);
             if ((n instanceof Long) || _smallerThanLong(n)) {
                 return n.longValue();
+            }
+            // 15-Dec-2026, tatu: [core#1925] Deferred value that fits may be rounded up to
+            //   2^63 as `double`: need to check exact value
+            if ((n instanceof Double d) && (d == TWO_POW_63_D)
+                    && (_currentObject() instanceof String)) {
+                Number exact = n;
+                try {
+                    exact = _numberValue(NR_BIGDECIMAL, true);
+                } catch (NumberFormatException e) {
+                    // No exact value available from text: use `double`, out of range
+                }
+                return _convertNumberToLong(exact);
             }
             return _convertNumberToLong(n);
         }

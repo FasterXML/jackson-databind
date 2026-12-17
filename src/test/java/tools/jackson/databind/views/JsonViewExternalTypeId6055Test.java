@@ -97,7 +97,7 @@ public class JsonViewExternalTypeId6055Test extends DatabindTestUtil {
     // PublicView, so the property is NOT visible under PublicView and must be
     // skipped (left null) -- including its external type id -- rather than read.
     @Test
-    void externalTypeIdFilteredByPublicView() throws Exception {
+    void externalTypeIdWithViews() throws Exception {
         Wrapper r = MAPPER.readerWithView(PublicView.class)
                 .forType(Wrapper.class)
                 .readValue(JSON_TYPEID_FIRST);
@@ -105,78 +105,63 @@ public class JsonViewExternalTypeId6055Test extends DatabindTestUtil {
         assertEquals("hello", r.data.label);
         // Admin-only "asset" must not be populated when reading with PublicView
         assertNull(r.data.asset);
-    }
 
-    // As above, but with the type id appearing after the value in the input.
-    @Test
-    void externalTypeIdFilteredByPublicView_valueBeforeTypeId() throws Exception {
-        Wrapper r = MAPPER.readerWithView(PublicView.class)
+        // As above, but with the type id appearing after the value in the input.
+        Wrapper r2 = MAPPER.readerWithView(PublicView.class)
                 .forType(Wrapper.class)
                 .readValue(JSON_VALUE_FIRST);
 
-        assertEquals("hello", r.data.label);
-        assertNull(r.data.asset);
-    }
+        assertEquals("hello", r2.data.label);
+        assertNull(r2.data.asset);
 
-    // Sanity check: with AdminView the property IS visible and read normally.
-    @Test
-    void externalTypeIdVisibleForAdminView() throws Exception {
-        Wrapper r = MAPPER.readerWithView(AdminView.class)
+        // Sanity check: with AdminView the property IS visible and read normally.
+        Wrapper r3 = MAPPER.readerWithView(AdminView.class)
                 .forType(Wrapper.class)
                 .readValue(JSON_TYPEID_FIRST);
 
-        assertEquals("hello", r.data.label);
-        AdminAsset asset = (AdminAsset) r.data.asset;
+        assertEquals("hello", r3.data.label);
+        AdminAsset asset = (AdminAsset) r3.data.asset;
         assertEquals("foo", asset.name);
         assertEquals("LEAKED", asset.secret);
     }
 
     // Same as above but for the bean-based (default-constructor) path.
     @Test
-    void externalTypeIdFilteredByPublicView_beanBased() throws Exception {
+    void externalTypeIdWithViews_beanBased() throws Exception {
         BeanWrapper r = MAPPER.readerWithView(PublicView.class)
                 .forType(BeanWrapper.class)
                 .readValue(JSON_TYPEID_FIRST);
 
         assertEquals("hello", r.data.label);
         assertNull(r.data.asset);
-    }
 
-    // Bean-based path with the type id appearing after the value.
-    @Test
-    void externalTypeIdFilteredByPublicView_beanBased_valueBeforeTypeId() throws Exception {
-        BeanWrapper r = MAPPER.readerWithView(PublicView.class)
+        // Bean-based path with the type id appearing after the value.
+        BeanWrapper r2 = MAPPER.readerWithView(PublicView.class)
                 .forType(BeanWrapper.class)
                 .readValue(JSON_VALUE_FIRST);
 
-        assertEquals("hello", r.data.label);
-        assertNull(r.data.asset);
-    }
+        assertEquals("hello", r2.data.label);
+        assertNull(r2.data.asset);
 
-    @Test
-    void externalTypeIdVisibleForAdminView_beanBased() throws Exception {
-        BeanWrapper r = MAPPER.readerWithView(AdminView.class)
+        BeanWrapper r3 = MAPPER.readerWithView(AdminView.class)
                 .forType(BeanWrapper.class)
                 .readValue(JSON_TYPEID_FIRST);
 
-        assertEquals("hello", r.data.label);
-        AdminAsset asset = (AdminAsset) r.data.asset;
+        assertEquals("hello", r3.data.label);
+        AdminAsset asset = (AdminAsset) r3.data.asset;
         assertEquals("foo", asset.name);
         assertEquals("LEAKED", asset.secret);
-    }
 
-    // Bean-based, AdminView, value-before-type-id: confirms the eager-bind path
-    // still binds the value correctly when the property IS visible.
-    @Test
-    void externalTypeIdVisibleForAdminView_beanBased_valueBeforeTypeId() throws Exception {
-        BeanWrapper r = MAPPER.readerWithView(AdminView.class)
+        // Bean-based, AdminView, value-before-type-id: confirms the eager-bind path
+        // still binds the value correctly when the property IS visible.
+        BeanWrapper r4 = MAPPER.readerWithView(AdminView.class)
                 .forType(BeanWrapper.class)
                 .readValue(JSON_VALUE_FIRST);
 
-        assertEquals("hello", r.data.label);
-        AdminAsset asset = (AdminAsset) r.data.asset;
-        assertEquals("foo", asset.name);
-        assertEquals("LEAKED", asset.secret);
+        assertEquals("hello", r4.data.label);
+        AdminAsset asset2 = (AdminAsset) r4.data.asset;
+        assertEquals("foo", asset2.name);
+        assertEquals("LEAKED", asset2.secret);
     }
 
     // When a view-filtered external property is skipped, its value and its type id

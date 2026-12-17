@@ -10,6 +10,7 @@ import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 public class ExceptionJDKSerializable1195Test extends DatabindTestUtil
@@ -29,35 +30,13 @@ public class ExceptionJDKSerializable1195Test extends DatabindTestUtil
     final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void testExceptionSerializabilitySimple() throws Exception
+    public void testExceptionSerializability() throws Exception
     {
-        try {
-            MAPPER.readValue("{\"x\": \"B\"}", ClassToRead.class);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `int` from String \"B\": not a valid `int` value");
-            _testSerializability(e);
-        }
-        try {
-            MAPPER.readValue("{\"classToRead\": {\"x\": \"B\"}}", ContainerClassToRead.class);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `int` from String \"B\": not a valid `int` value");
-            _testSerializability(e);
-        }
-    }
-
-    @Test
-    public void testExceptionSerializabilityStructured() throws Exception
-    {
-        try {
-            MAPPER.readValue("{\"classesToRead\": [{\"x\": 1}, {\"x\": \"B\"}]}",
-                    ContainerClassesToRead.class);
-            fail("Should not have passed");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `int` from String \"B\": not a valid `int` value");
-            _testSerializability(e);
-        }
+        _verifyFailAndSerializability("{\"x\": \"B\"}", ClassToRead.class);
+        _verifyFailAndSerializability("{\"classToRead\": {\"x\": \"B\"}}", ContainerClassToRead.class);
+        // and structured
+        _verifyFailAndSerializability("{\"classesToRead\": [{\"x\": 1}, {\"x\": \"B\"}]}",
+                ContainerClassesToRead.class);
     }
 
     /*
@@ -65,6 +44,14 @@ public class ExceptionJDKSerializable1195Test extends DatabindTestUtil
     /* Helper methods
     /**********************************************************
      */
+
+    private void _verifyFailAndSerializability(String json, Class<?> type) throws IOException
+    {
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue(json, type), json);
+        verifyException(e, "Cannot deserialize value of type `int` from String \"B\": not a valid `int` value");
+        _testSerializability(e);
+    }
 
     private void _testSerializability(Exception e) throws IOException
     {

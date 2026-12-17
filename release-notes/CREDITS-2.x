@@ -2162,6 +2162,13 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [2.24.0]
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
+   a `long` creator exists
+  [2.24.0]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [2.24.0]
+ * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
+  [2.24.0]
 
 DongNyoung Lee (@Dongnyoung)
  * Contributed fix for #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected
@@ -2180,6 +2187,8 @@ Anna Breeva (@ab310013)
 Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to
    legacy `ObjectMapper.enableDefaultTyping()`
+  (2.18.13)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
   (2.18.13)
 
 @nu11Po1nter1

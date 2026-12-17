@@ -1,5 +1,7 @@
 package tools.jackson.databind.ext.sql;
 
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.TimeZone;
 
@@ -11,7 +13,10 @@ import tools.jackson.databind.testutil.DatabindTestUtil;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-public class SqlDateDeserializationTest
+/**
+ * Tests for deserialization of {@code java.sql.Date} and {@code java.sql.Timestamp}.
+ */
+public class SqlDeserializationTest
     extends DatabindTestUtil
 {
     /*
@@ -65,6 +70,32 @@ public class SqlDateDeserializationTest
     public void testDatesWithEmptyStrings() throws Exception
     {
         assertNull(MAPPER.readValue(q(""), java.sql.Date.class));
+    }
+
+    // As for TestDateDeserialization except we don't need to test date conversion routines, so
+    // just check we pick up timestamp class
+    @Test
+    public void testTimestampUtil() throws Exception
+    {
+        // Then from String. This is bit tricky, since JDK does not really
+        // suggest a 'standard' format. So let's try using something...
+        final DateFormat df = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
+
+        long now = 123456789L;
+        java.sql.Timestamp value = new java.sql.Timestamp(now);
+        // First from long
+        assertEquals(value, MAPPER.readValue(""+now, java.sql.Timestamp.class));
+        java.sql.Timestamp result = MAPPER.readValue(q(df.format(value)), java.sql.Timestamp.class);
+        assertEquals(value.getTime(), result.getTime());
+
+        // and then as single-element arrays (fresh mapper, to resolve deserializer anew)
+        final ObjectReader r = newJsonMapper().readerFor(java.sql.Timestamp.class)
+                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
+        now = System.currentTimeMillis();
+        value = new java.sql.Timestamp(now);
+        assertEquals(value, r.readValue("["+now+"]"));
+        result = r.readValue("["+q(df.format(value))+"]");
+        assertEquals(value.getTime(), result.getTime());
     }
 
     private static Calendar gmtCalendar(long time)

@@ -111,7 +111,7 @@ public class AnnotatedClassTest
     }
 
     @Test
-    public void testArrayTypeIntrospection() throws Exception
+    public void testArrayAndRawClassIntrospection() throws Exception
     {
         AnnotatedClass ac = AnnotatedClassResolver.resolve(MAPPER.serializationConfig(),
                 MAPPER.constructType(int[].class), null);
@@ -119,16 +119,13 @@ public class AnnotatedClassTest
         //    certain points so
         assertFalse(ac.memberMethods().iterator().hasNext());
         assertFalse(ac.fields().iterator().hasNext());
-    }
 
-    @Test
-    public void testIntrospectionWithRawClass() throws Exception
-    {
-        AnnotatedClass ac = AnnotatedClassResolver.resolveWithoutSuperTypes(MAPPER.serializationConfig(),
+        AnnotatedClass ac2 = AnnotatedClassResolver.resolveWithoutSuperTypes(MAPPER.serializationConfig(),
                 String.class, null);
         // 09-Jun-2017, tatu: During 2.9 development, access methods were failing at
         //    certain points so
-        assertFalse(ac.memberMethods().iterator().hasNext());
-        assertFalse(ac.fields().iterator().hasNext());
+        assertFalse(ac2.memberMethods().iterator().hasNext());
+        assertFalse(ac2.fields().iterator().hasNext());
     }
+
 }

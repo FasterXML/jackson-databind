@@ -72,7 +72,7 @@ public class JsonNodeLongValueTest
         _assertLongValue(100_000, NODES.numberNode(100_000.0d));
         _assertLongValue(-100_000, NODES.numberNode(-100_000.0d));
         _assertLongValue(Long.MIN_VALUE, NODES.numberNode((double) Long.MIN_VALUE));
-        _assertLongValue(Long.MAX_VALUE, NODES.numberNode((double) Long.MAX_VALUE));
+        _assertLongValue((long) Math.nextDown(0x1p63), NODES.numberNode(Math.nextDown(0x1p63)));
 
         _assertLongValue(1,
                 NODES.numberNode(BigDecimal.valueOf(1.0d)));
@@ -92,6 +92,7 @@ public class JsonNodeLongValueTest
 
         _assertLongValueFailForValueRange(NODES.numberNode(underflow_d));
         _assertLongValueFailForValueRange(NODES.numberNode(overflow_d));
+        _assertLongValueFailForValueRange(NODES.numberNode(0x1p63));
 
         _assertLongValueFailForValueRange(NODES.numberNode(-Float.MAX_VALUE));
         _assertLongValueFailForValueRange(NODES.numberNode(Float.MAX_VALUE));
@@ -133,7 +134,7 @@ public class JsonNodeLongValueTest
     // longValue() + non-Numeric types
 
     @Test
-    public void longValueFromNonNumberScalarFail()
+    public void longValueFromNonNumberFail()
     {
         _assertLongValueFailForNonNumber(NODES.booleanNode(true));
         _assertLongValueFailForNonNumber(NODES.binaryNode(new byte[3]));
@@ -141,18 +142,12 @@ public class JsonNodeLongValueTest
         _assertLongValueFailForNonNumber(NODES.rawValueNode(new RawValue("abc")));
         _assertLongValueFailForNonNumber(NODES.pojoNode(Boolean.TRUE));
         _assertLongValueFailForNonNumber(NODES.pojoNode(456L));
-    }
 
-    @Test
-    public void longValueFromStructuralFail()
-    {
+        // Structural types
         _assertLongValueFailForNonNumber(NODES.arrayNode(3));
         _assertLongValueFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void longValueFromMiscOtherFail()
-    {
+        // Misc other (null, missing)
         _assertLongValueFailForNonNumber(NODES.nullNode());
         _assertLongValueFailForNonNumber(NODES.missingNode());
     }
@@ -208,7 +203,7 @@ public class JsonNodeLongValueTest
         _assertAsLong(100_000, NODES.numberNode(100_000.0d));
         _assertAsLong(-100_000, NODES.numberNode(-100_000.0d));
         _assertAsLong(Long.MIN_VALUE, NODES.numberNode((double) Long.MIN_VALUE));
-        _assertAsLong(Long.MAX_VALUE, NODES.numberNode((double) Long.MAX_VALUE));
+        _assertAsLong((long) Math.nextDown(0x1p63), NODES.numberNode(Math.nextDown(0x1p63)));
 
         _assertAsLong(1,
                 NODES.numberNode(BigDecimal.valueOf(1.0d)));
@@ -228,6 +223,7 @@ public class JsonNodeLongValueTest
 
         _assertAsLongFailForValueRange(NODES.numberNode(underflow_d));
         _assertAsLongFailForValueRange(NODES.numberNode(overflow_d));
+        _assertAsLongFailForValueRange(NODES.numberNode(0x1p63));
 
         _assertAsLongFailForValueRange(NODES.numberNode(-Float.MAX_VALUE));
         _assertAsLongFailForValueRange(NODES.numberNode(Float.MAX_VALUE));
@@ -269,7 +265,7 @@ public class JsonNodeLongValueTest
     // longValue() + non-Numeric types
 
     @Test
-    public void asLongFromNonNumberScalarFail()
+    public void asLongFromNonNumberFail()
     {
         // Some fail;
         _assertAsLongFailForNonNumber(NODES.booleanNode(true));
@@ -283,18 +279,12 @@ public class JsonNodeLongValueTest
         _assertAsLong(1234L, NODES.stringNode("1234"));
         _assertAsLong(123456L, NODES.pojoNode(123456L));
         _assertAsLong(789L, NODES.pojoNode(BigInteger.valueOf(789)));
-    }
 
-    @Test
-    public void asLongFromStructuralFail()
-    {
+        // Structural types
         _assertAsLongFailForNonNumber(NODES.arrayNode(3));
         _assertAsLongFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void asLongFromMiscOther()
-    {
+        // Misc other (null, missing)
         // NullNode works
         assertEquals(0L, NODES.nullNode().asLong());
 
@@ -307,6 +297,7 @@ public class JsonNodeLongValueTest
         assertEquals(999999L, NODES.missingNode().asLong(999999L));
         assertFalse(NODES.missingNode().asLongOpt().isPresent());
     }
+
     
     // // // Shared helper methods, longValue()
 

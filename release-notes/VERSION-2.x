@@ -33,8 +33,19 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
 
-2.23.1 (not yet released)
+2.23.2 (not yet released)
+
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+
+2.23.1 (12-Dec-2026)
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
@@ -188,7 +199,7 @@ Project: jackson-databind
  (requested by @SaiKrishna369)
  (contributed by Lee Jiwon)
 
-2.21.10 (not yet released)
+2.21.10 (12-Dec-2026)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
   [CVE-2026-142546]
@@ -198,6 +209,9 @@ Project: jackson-databind
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
  (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
+#6563: Polymorphic deduction must not accept type ids from input
+  [CVE-2026-150521]
+ (fix by @abdessattar23)
 
 2.21.9 (24-Nov-2026)
 
@@ -579,7 +593,7 @@ No changes since 2.19.2
 #5069: Add copy-constructor for `MappingIterator`
  (contributed by @wrongwrong)
 
-2.18.13 (not yet released)
+2.18.13 (12-Dec-2026)
 
 #6315: Map key deserializers should apply same type checks as bean deserializers
  (reported by @ab310013)
@@ -598,6 +612,9 @@ No changes since 2.19.2
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
  (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
+#6563: Polymorphic deduction must not accept type ids from input
+  [CVE-2026-150521]
+ (fix by @abdessattar23)
 
 2.18.12 (17-Oct-2026)
 

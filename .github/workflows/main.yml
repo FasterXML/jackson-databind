@@ -105,9 +105,13 @@ jobs:
         test -n "$version"
         test "$version" != "null"
         echo "version=$version" >>"$GITHUB_OUTPUT"
+    # Windows leg only checks that tests pass on Windows: packaging and coverage are
+    # not platform-specific (and are covered by the other legs), and Windows runner
+    # is the slowest leg, so skip both there. (Quotes needed for PowerShell, which
+    # would split unquoted `-Dx.y=z` at the dot.)
     - name: Build
       if: ${{ !(matrix.release_build && github.event_name != 'pull_request' && github.repository == 'FasterXML/jackson-databind' && endsWith(steps.projectVersion.outputs.version, '-SNAPSHOT')) }}
-      run: ./mvnw -B -ff -ntp verify
+      run: ./mvnw -B -ff -ntp ${{ matrix.is_windows && 'test "-Djacoco.skip=true"' || 'verify' }}
     # Pushes: build, test and deploy the snapshot in one Maven run (a separate deploy
     # step started Maven again and rebuilt everything); no SBOMs for snapshots (2 of 6
     # uploaded files). The Android check below thus runs after the deploy.

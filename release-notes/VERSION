@@ -103,6 +103,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for `java.util.Date`, `Calendar`
   and `java.sql.Date` with `@JsonFormat` (or Config Override) `shape = STRING`,
   `locale` or `timezone`
+  (NOTE: also, feature no longer replaces custom sub-classes of `StdDateFormat`
+  with plain `StdDateFormat`)
  (reported by @mihohren)
  (fix by @subingbo)
 #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types

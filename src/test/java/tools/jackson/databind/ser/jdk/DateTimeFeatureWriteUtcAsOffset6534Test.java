@@ -3,6 +3,7 @@ package tools.jackson.databind.ser.jdk;
 import java.text.FieldPosition;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.Map;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
@@ -184,6 +185,12 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
                 .build();
         assertEquals(shapeStringJson("CUSTOM"),
                 mapper.writeValueAsString(new ShapeStringValues()));
+        // And without contextual format: both as value and as Map key
+        assertEquals(valueJson("CUSTOM"),
+                mapper.writeValueAsString(new PlainDateBean()));
+        assertEquals("""
+                {"CUSTOM":1}""",
+                mapper.writeValueAsString(Map.of(new Date(TIMESTAMP), 1)));
     }
 
     // Contextual serializers are cached and shared by writers: result must not

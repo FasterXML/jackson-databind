@@ -2162,6 +2162,16 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [2.24.0]
+ * Reported, fixed #6648: `RawValue` with a `String` value writes nothing under polymorphic
+   typing
+  [2.24.0]
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
+   a `long` creator exists
+  [2.24.0]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [2.24.0]
+ * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
+  [2.24.0]
 
 DongNyoung Lee (@Dongnyoung)
  * Contributed fix for #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected
@@ -2192,3 +2202,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6496: Polymorphic type validation should use resolved content types
    if possible (not raw)
   (2.18.13)
+
+@sagarrsharmaa
+ * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
+   values outside of `int` range
+  [2.24.0]

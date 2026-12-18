@@ -27,6 +27,7 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.core.StreamReadCapability;
 import tools.jackson.core.io.NumberInput;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -82,7 +83,10 @@ public class YearDeserializer extends JSR310DateTimeDeserializerBase<Year>
     {
         JsonToken t = p.currentToken();
         if (t == JsonToken.VALUE_STRING) {
-            return _fromString(p, ctxt, p.getString());
+            Year result = (_formatter == null)
+                    ? _fromTextBuffer(p, YearDeserializer.class, IsoDateTimeParser::parseYear)
+                    : null;
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         if (t == JsonToken.VALUE_NUMBER_INT) {
             return _fromNumber(ctxt, p.getIntValue());
@@ -131,7 +135,9 @@ public class YearDeserializer extends JSR310DateTimeDeserializerBase<Year>
         }
         try {
             if (_formatter == null) {
-                return Year.parse(string);
+                // Optimized handling for common valid cases; `null` for anything else
+                Year result = IsoDateTimeParser.parseYear(string);
+                return (result != null) ? result : Year.parse(string);
             }
             return Year.parse(string, _formatter);
         } catch (DateTimeException e) {

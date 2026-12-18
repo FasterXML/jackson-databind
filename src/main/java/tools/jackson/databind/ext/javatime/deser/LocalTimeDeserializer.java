@@ -31,6 +31,7 @@ import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -107,7 +108,12 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
         LocalTime result;
 
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, LocalTimeDeserializer.class, IsoDateTimeParser::parseLocalTime)
+                    : null;
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -208,6 +214,11 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
         final DateTimeFormatter format = _formatter;
         try {
             if (format == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                LocalTime result = IsoDateTimeParser.parseLocalTime(string);
+                if (result != null) {
+                    return result;
+                }
                 if (string.contains("T")) {
                     return LocalTime.parse(string, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
                 }

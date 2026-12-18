@@ -874,6 +874,9 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6469: `POJONode.asDecimalOpt()` throws NPE for a wrapped NaN (and
    `asDecimal()` variants return `null`)
   [3.4.0]
+ * Reported, fixed #6648: `RawValue` with a `String` value writes nothing under polymorphic
+   typing
+  [3.3.2]
  * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [3.3.2]

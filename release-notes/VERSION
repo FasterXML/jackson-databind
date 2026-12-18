@@ -156,6 +156,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
@@ -868,6 +870,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle

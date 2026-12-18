@@ -541,17 +541,53 @@ public class TypeFactory
         return newType;
     }
 
-    // Returns `baseType` if it is a strict subtype of `resolved`; `null` otherwise
+    // Returns `baseType` if it is more specific than `resolved`: either a strict subtype,
+    // or (as per [databind#3288]) same class but with more specific type parameters;
+    // `null` otherwise
     private JavaType _refinedOrNull(JavaType baseType, JavaType resolved)
     {
         if ((baseType == null) || (resolved == null)) {
             return null;
         }
         final Class<?> baseRaw = baseType.getRawClass();
-        if (resolved.hasRawClass(baseRaw) || !resolved.getRawClass().isAssignableFrom(baseRaw)) {
+        if (resolved.hasRawClass(baseRaw)) {
+            return _hasRefinedTypeParameters(baseType, resolved) ? baseType : null;
+        }
+        if (!resolved.getRawClass().isAssignableFrom(baseRaw)) {
             return null;
         }
         return baseType;
+    }
+
+    // [databind#3288]: type variables of an enclosing class (or method) are not bound
+    // when resolving a non-static inner class (like `Collection<V>` of a `Map` view),
+    // and get resolved as `Object`: this checks whether types of same class only differ
+    // by `baseType` having more specific type(s) for such parameters.
+    private boolean _hasRefinedTypeParameters(JavaType baseType, JavaType resolved)
+    {
+        final List<JavaType> baseParams = baseType.getBindings().getTypeParameters();
+        final List<JavaType> resolvedParams = resolved.getBindings().getTypeParameters();
+        final int count = baseParams.size();
+        if (count != resolvedParams.size()) {
+            return false;
+        }
+        boolean refined = false;
+        for (int i = 0; i < count; ++i) {
+            final JavaType baseParam = baseParams.get(i);
+            final JavaType resolvedParam = resolvedParams.get(i);
+            if (baseParam.equals(resolvedParam)) {
+                continue;
+            }
+            if (resolvedParam.hasRawClass(baseParam.getRawClass())) {
+                if (!_hasRefinedTypeParameters(baseParam, resolvedParam)) {
+                    return false;
+                }
+            } else if (!resolvedParam.hasRawClass(Object.class)) {
+                return false;
+            }
+            refined = true;
+        }
+        return refined;
     }
 
     private TypeBindings _bindingsForSubtype(JavaType baseType, int typeParamCount,

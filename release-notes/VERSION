@@ -10,6 +10,12 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #1591: Add `ObjectReader.convertValue(Object, ObjectWriter)`
  (requested by @apjoseph)
  (implemented by @wozhenbang2004)
+#3288: Inner classes that get their generic information from an outer class
+  lose type information
+  (NOTE: partial fix -- only for nested content types of `Collection`s, `Map`s
+  and reference types)
+ (reported by @jackwickham)
+ (fix by @cowtowncoder, w/ Claude code)
 #5742: `@JsonSetter(contentNulls)` (and Config Override "content nulls") propagates
   into nested containers (like `List<List<String>>`)
   (NOTE: setting now only applies to immediate content of the property value;

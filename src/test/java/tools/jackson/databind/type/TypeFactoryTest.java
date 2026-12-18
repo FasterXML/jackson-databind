@@ -522,6 +522,30 @@ public class TypeFactoryTest extends DatabindTestUtil
         assertEquals(Long.class, subList.getContentType().getRawClass());
     }
 
+    // [databind#3288]: type variables of enclosing class are not bound for a non-static
+    // inner class: base type's more specific content type must be retained
+    @Test
+    public void specializedTypeRetainsContentForInnerClass()
+    {
+        TypeFactory tf = newTypeFactory();
+        JavaType base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
+        JavaType sub = tf.constructSpecializedType(base, MultiMap3288.AsMap.class);
+        assertEquals(MultiMap3288.AsMap.class, sub.getRawClass());
+        assertEquals(String.class, sub.getKeyType().getRawClass());
+        assertEquals(Collection.class, sub.getContentType().getRawClass());
+        assertEquals(Long.class, sub.getContentType().getContentType().getRawClass());
+
+        // also for deeper nesting
+        base = tf.constructType(new TypeReference<Map<String, Collection<List<Long>>>>() { });
+        sub = tf.constructSpecializedType(base, MultiMap3288.AsListMap.class);
+        assertEquals(base.getContentType(), sub.getContentType());
+
+        // but type parameter bound by subtype itself is not replaced
+        base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
+        sub = tf.constructSpecializedType(base, StringCollectionMap3288.class, true);
+        assertEquals(String.class, sub.getContentType().getContentType().getRawClass());
+    }
+
     @Test
     public void testTypeGeneralization()
     {
@@ -816,6 +840,15 @@ public class TypeFactoryTest extends DatabindTestUtil
 
     static class Left<V> extends Either<V, Void> { }
     static class Right<V> extends Either<Void, V> { }
+
+    // [databind#3288]
+
+    static class MultiMap3288<K, V> {
+        class AsMap extends HashMap<K, Collection<V>> { }
+        class AsListMap extends HashMap<K, Collection<List<V>>> { }
+    }
+
+    static class StringCollectionMap3288 extends HashMap<String, Collection<String>> { }
 
     // [databind#6463]
 

@@ -711,6 +711,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 
 3.1.11 (not yet released)
 
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
 #6644: Reduce stack frames per nesting level in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`

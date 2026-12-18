@@ -247,9 +247,7 @@ public class EnumSetDeserializer
             EnumSet result)
         throws JacksonException
     {
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
 
         if (!canWrap) {
             return (EnumSet<?>) ctxt.handleUnexpectedToken(getValueType(ctxt), p);

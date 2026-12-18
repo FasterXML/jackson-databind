@@ -157,7 +157,10 @@ public class FloatNode
     }
 
     @Override
-    public boolean hasFractionalPart() { return _value != Math.round(_value); }
+    public boolean hasFractionalPart() {
+        // [databind#6493]: not `Math.round()`, result of which is limited to `int` range
+        return _value != Math.rint(_value);
+    }
 
     @Override
     public boolean inShortRange() {

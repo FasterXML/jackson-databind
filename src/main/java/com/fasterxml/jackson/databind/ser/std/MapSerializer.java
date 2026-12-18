@@ -1190,28 +1190,37 @@ public class MapSerializer
         //   check above should prevent this code from being called in that case)
         // [databind#153]: but, apparently, some custom Maps do manage hit this
         //   problem.
-        if (_hasNullKey(input)) {
-            // Must not write `null`-keyed entry from here: needs to go through regular
-            // handling (filtering, inclusion, type ids). So retain it, as the first entry
-            Map<Object,Object> result = new LinkedHashMap<>();
-            TreeMap<Object,Object> sorted = new TreeMap<>();
-            for (Map.Entry<?,?> entry : input.entrySet()) {
-                Object key = entry.getKey();
-                if (key == null) {
-                    result.put(null, entry.getValue());
-                } else {
-                    sorted.put(key, entry.getValue());
-                }
+        // [databind#6653]: look for `null` key while copying entries, for all Map types
+        TreeMap<Object,Object> sorted = new TreeMap<>();
+        boolean hasNullKey = false;
+        Object nullKeyedValue = null;
+        for (Map.Entry<?,?> entry : input.entrySet()) {
+            Object key = entry.getKey();
+            if (key == null) {
+                hasNullKey = true;
+                nullKeyedValue = entry.getValue();
+            } else {
+                sorted.put(key, entry.getValue());
             }
-            result.putAll(sorted);
-            return result;
         }
-        return new TreeMap<Object,Object>(input);
+        if (!hasNullKey) {
+            return sorted;
+        }
+        // [databind#6682]: Must not write `null`-keyed entry from here: needs to go through
+        //   regular handling (filtering, inclusion, type ids). So retain it, as the first entry
+        Map<Object,Object> result = new LinkedHashMap<>();
+        result.put(null, nullKeyedValue);
+        result.putAll(sorted);
+        return result;
     }
 
     /**
      * @since 2.8.7
+     *
+     * @deprecated Since 2.24 no longer called: {@code null} key is detected when
+     *   copying entries to sort
      */
+    @Deprecated
     protected boolean _hasNullKey(Map<?,?> input) {
         // 19-Feb-2017, tatu: As per [databind#1513] there are many cases where `null`
         //   keys are not allowed, and even attempt to check for presence can cause

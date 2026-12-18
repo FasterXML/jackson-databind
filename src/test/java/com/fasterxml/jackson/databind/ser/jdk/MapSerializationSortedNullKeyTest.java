@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// `null`-keyed entry must get same handling as other entries with
+// [databind#6682]: `null`-keyed entry must get same handling as other entries with
 // `ORDER_MAP_ENTRIES_BY_KEYS`
 public class MapSerializationSortedNullKeyTest extends DatabindTestUtil
 {
@@ -29,18 +29,23 @@ public class MapSerializationSortedNullKeyTest extends DatabindTestUtil
     }
 
     static class TypedBean {
-        public Map<String, TypedValue> values = _map(new TypedValue(2),
-                new TypedValue(0), new TypedValue(1));
+        public Map<String, TypedValue> values;
+
+        TypedBean(Map<String, TypedValue> values) { this.values = values; }
     }
 
     static class FilteredBean {
         @JsonFilter("f")
-        public Map<String, Integer> values = _map(2, 0, 1);
+        public Map<String, Integer> values;
+
+        FilteredBean(Map<String, Integer> values) { this.values = values; }
     }
 
     static class IncludedBean {
         @JsonIncludeProperties({ "a" })
-        public Map<String, Integer> values = _map(2, 0, 1);
+        public Map<String, Integer> values;
+
+        IncludedBean(Map<String, Integer> values) { this.values = values; }
     }
 
     @SuppressWarnings("serial")
@@ -62,25 +67,55 @@ public class MapSerializationSortedNullKeyTest extends DatabindTestUtil
     }
 
     @Test
-    public void testNullKeyWithPolymorphicValue() throws Exception
+    public void testPolymorphicValueWithHashMap() throws Exception {
+        _testPolymorphicValue(_map(new TypedValue(2), new TypedValue(0), new TypedValue(1)));
+    }
+
+    @Test
+    public void testPolymorphicValueWithNonHashMap() throws Exception {
+        _testPolymorphicValue(Collections.unmodifiableMap(
+                _map(new TypedValue(2), new TypedValue(0), new TypedValue(1))));
+    }
+
+    @Test
+    public void testFilterWithHashMap() throws Exception {
+        _testFilter(_map(2, 0, 1));
+    }
+
+    @Test
+    public void testFilterWithNonHashMap() throws Exception {
+        _testFilter(Collections.unmodifiableMap(_map(2, 0, 1)));
+    }
+
+    @Test
+    public void testIncludePropertiesWithHashMap() throws Exception {
+        _testIncludeProperties(_map(2, 0, 1));
+    }
+
+    @Test
+    public void testIncludePropertiesWithNonHashMap() throws Exception {
+        _testIncludeProperties(Collections.unmodifiableMap(_map(2, 0, 1)));
+    }
+
+    private void _testPolymorphicValue(Map<String, TypedValue> map) throws Exception
     {
         assertEquals(a2q("{'values':{'':{'@type':'A','x':0},"
                 +"'a':{'@type':'A','x':1},'b':{'@type':'A','x':2}}}"),
-                MAPPER.writeValueAsString(new TypedBean()));
+                MAPPER.writeValueAsString(new TypedBean(map)));
     }
 
-    @Test
-    public void testNullKeyWithFilter() throws Exception
+    private void _testFilter(Map<String, Integer> map) throws Exception
     {
         ObjectWriter w = MAPPER.writer(new SimpleFilterProvider()
                 .addFilter("f", SimpleBeanPropertyFilter.filterOutAllExcept("a")));
-        assertEquals(a2q("{'values':{'a':1}}"), w.writeValueAsString(new FilteredBean()));
+        assertEquals(a2q("{'values':{'a':1}}"),
+                w.writeValueAsString(new FilteredBean(map)));
     }
 
-    @Test
-    public void testNullKeyWithIncludeProperties() throws Exception
+    private void _testIncludeProperties(Map<String, Integer> map) throws Exception
     {
-        assertEquals(a2q("{'values':{'a':1}}"), MAPPER.writeValueAsString(new IncludedBean()));
+        assertEquals(a2q("{'values':{'a':1}}"),
+                MAPPER.writeValueAsString(new IncludedBean(map)));
     }
 
     // NOTE: sorting is skipped if the first key is `null`, so must not be first

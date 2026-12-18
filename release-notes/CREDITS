@@ -864,7 +864,7 @@ Martin Mirchev (@Marti2203)
   [3.3.2]
  * Reported, fixed #6651: Merging duplicate properties into a `List` loses an earlier
    `null` value
-  [3.1.11]
+  [3.3.2]
  * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [3.3.2]

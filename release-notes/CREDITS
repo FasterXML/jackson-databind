@@ -979,4 +979,4 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 @sagarrsharmaa
  * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
    values outside of `int` range
-  [3.1.11]
+  [3.3.2]

@@ -195,8 +195,11 @@ public class BeanDeserializer
     @Override
     public Object deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
-        // [databind#4889]: single-Map any-setter gets called once all properties are read
-        return _finishAnySetter(ctxt, _deserializeBean(p, ctxt));
+        if (_anySetter == null || !_anySetter.needsBuffering()) {
+            return _deserializeBean(p, ctxt);
+        }
+        BeanDeserializer reader = _forBufferedAnySetter();
+        return reader._finishAnySetter(ctxt, reader._deserializeBean(p, ctxt));
     }
 
     /**
@@ -269,7 +272,11 @@ public class BeanDeserializer
     public Object deserialize(JsonParser p, DeserializationContext ctxt, Object bean) throws JacksonException
     {
         // [databind#4889]: single-Map any-setter gets called once all properties are read
-        return _finishAnySetter(ctxt, _deserializeInto(p, ctxt, bean));
+        if (_anySetter == null || !_anySetter.needsBuffering()) {
+            return _deserializeInto(p, ctxt, bean);
+        }
+        BeanDeserializer reader = _forBufferedAnySetter();
+        return reader._finishAnySetter(ctxt, reader._deserializeInto(p, ctxt, bean));
     }
 
     /**
@@ -688,12 +695,17 @@ public class BeanDeserializer
         }
     }
 
+    /** @since 3.4 */
+    protected BeanDeserializer _forBufferedAnySetter() {
+        BeanDeserializer reader = new BeanDeserializer(this);
+        reader._anySetter = _anySetter.forDeserialization();
+        return reader;
+    }
+
     private Object _finishAnySetter(DeserializationContext ctxt, Object bean)
         throws JacksonException
     {
-        if (_anySetter != null) {
-            _anySetter.finishAnySetter(ctxt, bean);
-        }
+        _anySetter.finishAnySetter(ctxt, bean, false);
         return bean;
     }
 

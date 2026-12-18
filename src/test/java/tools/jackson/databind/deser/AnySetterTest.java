@@ -183,6 +183,7 @@ public class AnySetterTest extends DatabindTestUtil
         public Map<String, String> other;
         public int anySetterCalls;
 
+        @JsonView(View4889.class)
         @JsonAnySetter
         public void setOther(Map<String, String> other) {
             ++anySetterCalls;
@@ -191,6 +192,85 @@ public class AnySetterTest extends DatabindTestUtil
     }
 
     static class View4889 { }
+
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class Item4889 {
+        public String name;
+    }
+
+    static class Holder4889 {
+        Map<String, Item4889> other;
+        int calls;
+
+        @JsonAnySetter
+        public void setOther(Map<String, Item4889> entries) {
+            ++calls;
+            other = Map.copyOf(entries);
+        }
+    }
+
+    static class Root4889 {
+        public Holder4889 holder;
+        public Item4889 item;
+    }
+
+    static class CreatorHolder4889 {
+        Map<String, Item4889> other;
+
+        @JsonCreator
+        CreatorHolder4889(@JsonProperty("name") String name) { }
+
+        @JsonAnySetter
+        public void setOther(Map<String, Item4889> entries) {
+            other = new LinkedHashMap<>(entries);
+        }
+    }
+
+    static class CreatorRoot4889 {
+        public CreatorHolder4889 holder;
+        public List<Item4889> items;
+    }
+
+    @Test
+    public void mapMethodPreservesCreatorOrder4889() {
+        CreatorRoot4889 root = MAPPER.readValue("""
+                {"holder":{"x":1,"name":"n","y":2,"x":{"@id":3,"name":"latest"}},
+                 "items":[{"@id":2},{"@id":1}]}
+                """, CreatorRoot4889.class);
+        assertEquals(List.of("x", "y"), new ArrayList<>(root.holder.other.keySet()));
+        assertEquals("latest", root.holder.other.get("x").name);
+        assertSame(root.items.get(0), root.holder.other.get("y"));
+    }
+
+    @Test
+    public void mapMethodHonorsUnrelatedView4889() {
+        JsonAnySetterOnMapMethod4889 bean = MAPPER.readerWithView(String.class)
+                .forType(JsonAnySetterOnMapMethod4889.class).readValue("{\"x\":1}");
+        assertEquals(0, bean.anySetterCalls);
+    }
+
+    @Test
+    public void mapMethodCollectsForwardReferences4889() {
+        Root4889 root = MAPPER.readValue("""
+                {"holder":{"x":1,"y":{"@id":2,"name":"other"}},"item":{"@id":1,"name":"n"}}
+                """, Root4889.class);
+        assertEquals(1, root.holder.calls);
+        assertSame(root.item, root.holder.other.get("x"));
+        assertEquals("other", root.holder.other.get("y").name);
+    }
+
+    @Test
+    public void mapMethodSkipsOnlyMissingReferences4889() {
+        ObjectReader reader = MAPPER.readerFor(Holder4889.class)
+                .without(DeserializationFeature.FAIL_ON_UNRESOLVED_OBJECT_IDS);
+        Holder4889 holder = reader.readValue("""
+                {"x":1,"y":{"@id":2,"name":"other"}}
+                """);
+        assertEquals(1, holder.calls);
+        assertEquals(Set.of("y"), holder.other.keySet());
+        Holder4889 missing = reader.readValue("{\"x\":1}");
+        assertEquals(0, missing.calls);
+    }
 
     static class IgnoringMapMethod4889 {
         public int id;

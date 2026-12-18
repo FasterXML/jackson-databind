@@ -10,6 +10,7 @@ import tools.jackson.core.Version;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.introspect.NopAnnotationIntrospector;
 
@@ -287,6 +288,67 @@ public class BuilderSimpleTest
             this.stuff = stuff;
             this.anySetterCalls = anySetterCalls;
         }
+    }
+
+    @JsonDeserialize(builder = ReplacingBuilder4889.class)
+    record ReplacingValue4889(String name, Map<String,Object> other) { }
+
+    @JsonPOJOBuilder
+    static class ReplacingBuilder4889 {
+        String name;
+        Map<String,Object> other;
+
+        public ReplacingBuilder4889 withName(String value) {
+            ReplacingBuilder4889 next = new ReplacingBuilder4889();
+            next.name = value;
+            return next;
+        }
+
+        @JsonAnySetter
+        public void withProps(Map<String,Object> entries) {
+            other = Map.copyOf(entries);
+        }
+
+        public ReplacingValue4889 build() {
+            return new ReplacingValue4889(name, other);
+        }
+    }
+
+    @Test
+    public void mapMethodSurvivesBuilderReplacement4889() {
+        ReplacingValue4889 value = MAPPER.readValue("""
+                {"x":1,"name":"a","y":2}
+                """, ReplacingValue4889.class);
+        assertEquals("a", value.name());
+        assertEquals(Map.of("x", 1, "y", 2), value.other());
+    }
+
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class Item4889 {
+        public String name;
+    }
+
+    @JsonDeserialize(builder = RefBuilder4889.class)
+    record RefValue4889(Map<String, Item4889> values) { }
+
+    static class RefBuilder4889 {
+        private Map<String, Item4889> values;
+
+        @JsonAnySetter
+        public void withValues(Map<String, Item4889> entries) {
+            values = entries;
+        }
+
+        public RefValue4889 build() {
+            return new RefValue4889(values);
+        }
+    }
+
+    @Test
+    public void mapMethodRejectsUnresolvedBuilderReference4889() {
+        InvalidDefinitionException failure = assertThrows(InvalidDefinitionException.class,
+                () -> MAPPER.readValue("{\"x\":1}", RefValue4889.class));
+        assertTrue(failure.getMessage().contains("forward Object Id references"));
     }
 
     protected static class NopModule1557 extends tools.jackson.databind.JacksonModule

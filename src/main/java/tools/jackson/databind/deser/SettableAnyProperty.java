@@ -1,8 +1,10 @@
 package tools.jackson.databind.deser;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.IdentityHashMap;
+import java.util.AbstractMap;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -190,9 +192,9 @@ public abstract class SettableAnyProperty
             mapType = LinkedHashMap.class;
         }
         ValueInstantiator vi = JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
-        return new MapMethodAnyProperty(property, setter, valueType,
+        return _withViews(ctxt, setter, new MapMethodAnyProperty(property, setter, valueType,
                 keyDeser, valueDeser, typeDeser,
-                vi);
+                vi));
     }
 
     public static SettableAnyProperty constructForJsonNodeField(DeserializationContext ctxt,
@@ -396,14 +398,14 @@ public abstract class SettableAnyProperty
         throw new UnsupportedOperationException("Cannot call createParameterObject() on " + getClass().getName());
     }
 
-    /**
-     * Method called after all entries have been assigned through this any-setter.
-     * Default implementation does nothing; map-method any-setters override it to
-     * invoke the annotated method with the collected entries.
-     *
-     * @since 3.4
-     */
-    public void finishAnySetter(DeserializationContext ctxt, Object instance)
+    /** @since 3.4 */
+    public boolean needsBuffering() { return false; }
+
+    /** @since 3.4 */
+    public SettableAnyProperty forDeserialization() { return this; }
+
+    /** @since 3.4 */
+    public void finishAnySetter(DeserializationContext ctxt, Object instance, boolean builder)
         throws JacksonException { }
 
     /*
@@ -420,20 +422,25 @@ public abstract class SettableAnyProperty
             Object instance, String propName)
         throws JacksonException
     {
+        Object key = propName;
         try {
             if (skipValue(p, ctxt, propName)) {
                 return;
             }
-            Object key = (_keyDeserializer == null) ? propName
+            key = (_keyDeserializer == null) ? propName
                     : _keyDeserializer.deserializeKey(propName, ctxt);
             set(ctxt, instance, key, deserialize(p, ctxt));
         } catch (UnresolvedForwardReference reference) {
             if (_valueDeserializer.getObjectIdReader(ctxt) == null) {
                 throw DatabindException.from(p, "Unresolved forward reference but no identity info.", reference);
             }
-            AnySetterReferring referring = new AnySetterReferring(this, reference,
-                    _type.getRawClass(), instance, propName);
-            reference.getRoid().appendReferring(referring);
+            if (this instanceof MapMethodAnyProperty mapMethod) {
+                mapMethod.defer(reference, key);
+            } else {
+                AnySetterReferring referring = new AnySetterReferring(this, reference,
+                        _type.getRawClass(), instance, propName);
+                reference.getRoid().appendReferring(referring);
+            }
         }
     }
 
@@ -671,7 +678,12 @@ public abstract class SettableAnyProperty
 
     protected static class MapMethodAnyProperty extends SettableAnyProperty
     {
+        private static final Object MISSING = new Object();
         protected final ValueInstantiator _valueInstantiator;
+        private Map<Object,Object> entries;
+        private List<Map.Entry<Object,Object>> deferred;
+        private int pending;
+        private Object target;
 
         public MapMethodAnyProperty(BeanProperty property,
                 AnnotatedMember setter, JavaType valueType,
@@ -705,42 +717,82 @@ public abstract class SettableAnyProperty
             return new MapMethodAnyProperty(this, _valueDeserializer, _nullProvider, inclusionChecker);
         }
 
-        @SuppressWarnings("unchecked")
+        @Override
+        public boolean needsBuffering() { return true; }
+
+        @Override
+        public SettableAnyProperty forDeserialization() {
+            return new MapMethodAnyProperty(this, _valueDeserializer, _nullProvider, _inclusionChecker);
+        }
+
         @Override
         protected void _set(DeserializationContext ctxt, Object instance, Object propName, Object value)
             throws Exception
         {
-            IdentityHashMap<Object, Map<Object,Object>> maps =
-                    (IdentityHashMap<Object, Map<Object,Object>>) ctxt.getAttribute(this);
-            if (maps == null) {
-                maps = new IdentityHashMap<>();
-                ctxt.setAttribute(this, maps);
+            if (deferred != null) {
+                deferred.add(new AbstractMap.SimpleEntry<>(propName, value));
+                return;
             }
-            Map<Object,Object> map = maps.get(instance);
-            if (map == null) {
-                map = _createMap(ctxt);
-                maps.put(instance, map);
+            if (entries == null) {
+                entries = _createMap(ctxt);
             }
-            map.put(propName, value);
+            entries.put(propName, value);
         }
 
-        @SuppressWarnings("unchecked")
+        // From the first unresolved value on, replay inserts in input order,
+        // not resolution order: the last occurrence of a key wins.
+        private void defer(UnresolvedForwardReference reference, Object key) {
+            if (deferred == null) {
+                deferred = new ArrayList<>();
+            }
+            Map.Entry<Object,Object> entry = new AbstractMap.SimpleEntry<>(key, null);
+            deferred.add(entry);
+            ++pending;
+            reference.getRoid().appendReferring(new Referring(reference, _type.getRawClass()) {
+                @Override
+                void skipUnresolvedReference(DeserializationContext ctxt) {
+                    handleResolvedForwardReference(ctxt, reference.getUnresolvedId(), MISSING);
+                }
+
+                @Override
+                public void handleResolvedForwardReference(DeserializationContext ctxt, Object id, Object value) {
+                    entry.setValue(value);
+                    if (--pending == 0 && target != null) {
+                        finishAnySetter(ctxt, target, false);
+                    }
+                }
+            });
+        }
+
         @Override
-        public void finishAnySetter(DeserializationContext ctxt, Object instance)
+        public void finishAnySetter(DeserializationContext ctxt, Object instance, boolean builder)
             throws JacksonException
         {
-            IdentityHashMap<Object, Map<Object,Object>> maps =
-                    (IdentityHashMap<Object, Map<Object,Object>>) ctxt.getAttribute(this);
-            if (maps == null) {
+            if (pending != 0) {
+                if (builder) {
+                    ctxt.reportBadDefinition(_property.getType(),
+                            "Cannot resolve forward Object Id references after building the target");
+                }
+                target = instance;
                 return;
             }
-            Map<Object,Object> map = maps.remove(instance);
-            if (map == null) {
+            if (deferred != null) {
+                if (entries == null) {
+                    entries = _createMap(ctxt);
+                }
+                for (Map.Entry<Object,Object> entry : deferred) {
+                    if (entry.getValue() != MISSING) {
+                        entries.put(entry.getKey(), entry.getValue());
+                    }
+                }
+                deferred = null;
+            }
+            Map<Object,Object> map = entries;
+            if (map == null || map.isEmpty()) {
                 return;
             }
-            if (maps.isEmpty()) {
-                ctxt.setAttribute(this, null);
-            }
+            entries = null;
+            target = null;
             try {
                 ((AnnotatedMethod) _setter).callOnWith(instance, map);
             } catch (JacksonException e) {

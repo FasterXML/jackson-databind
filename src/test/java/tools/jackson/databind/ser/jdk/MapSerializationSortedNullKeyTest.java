@@ -47,6 +47,16 @@ public class MapSerializationSortedNullKeyTest extends DatabindTestUtil
         IncludedBean(Map<String, Integer> values) { this.values = values; }
     }
 
+    @JsonFilter("f")
+    static class FilteredAnyBean {
+        private final Map<String, Integer> _values;
+
+        FilteredAnyBean(Map<String, Integer> values) { _values = values; }
+
+        @JsonAnyGetter
+        public Map<String, Integer> any() { return _values; }
+    }
+
     static class NullKeySerializer extends ValueSerializer<Object> {
         @Override
         public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
@@ -91,6 +101,16 @@ public class MapSerializationSortedNullKeyTest extends DatabindTestUtil
         _testIncludeProperties(Collections.unmodifiableMap(_map(2, 0, 1)));
     }
 
+    @Test
+    public void testFilteredAnyGetterWithHashMap() throws Exception {
+        _testFilteredAnyGetter(_map(2, 0, 1));
+    }
+
+    @Test
+    public void testFilteredAnyGetterWithNonHashMap() throws Exception {
+        _testFilteredAnyGetter(Collections.unmodifiableMap(_map(2, 0, 1)));
+    }
+
     private void _testPolymorphicValue(Map<String, TypedValue> map) throws Exception
     {
         assertEquals(a2q("{'values':{'':{'@type':'A','x':0},"
@@ -104,6 +124,14 @@ public class MapSerializationSortedNullKeyTest extends DatabindTestUtil
                 .addFilter("f", SimpleBeanPropertyFilter.filterOutAllExcept("a")));
         assertEquals(a2q("{'values':{'a':1}}"),
                 w.writeValueAsString(new FilteredBean(map)));
+    }
+
+    // Entries of filtered any-getter are sorted separately from regular Maps
+    private void _testFilteredAnyGetter(Map<String, Integer> map) throws Exception
+    {
+        ObjectWriter w = MAPPER.writer(new SimpleFilterProvider()
+                .addFilter("f", SimpleBeanPropertyFilter.filterOutAllExcept("a")));
+        assertEquals(a2q("{'a':1}"), w.writeValueAsString(new FilteredAnyBean(map)));
     }
 
     private void _testIncludeProperties(Map<String, Integer> map) throws Exception

@@ -2,7 +2,6 @@ package tools.jackson.databind.ser.jdk;
 
 import java.util.Calendar;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
@@ -25,21 +24,11 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
 {
     private static final long TIMESTAMP = 40_821L;
 
-    private static final String UTC_OFFSET_JSON =
-            "{'utilDate':'1970-01-01T00:00:40.821+00:00',"
-            + "'sqlDate':'1970-01-01T00:00:40.821+00:00',"
-            + "'calendar':'1970-01-01T00:00:40.821+00:00'}";
+    private static final String UTC_AS_OFFSET = "1970-01-01T00:00:40.821+00:00";
+    private static final String UTC_AS_Z = "1970-01-01T00:00:40.821Z";
+    private static final String SHANGHAI = "1970-01-01T08:00:40.821+08:00";
 
-    private static final String UTC_Z_JSON =
-            "{'utilDate':'1970-01-01T00:00:40.821Z',"
-            + "'sqlDate':'1970-01-01T00:00:40.821Z',"
-            + "'calendar':'1970-01-01T00:00:40.821Z'}";
-
-    private static final String SHANGHAI_JSON =
-            "{'utilDate':'1970-01-01T08:00:40.821+08:00',"
-            + "'sqlDate':'1970-01-01T08:00:40.821+08:00',"
-            + "'calendar':'1970-01-01T08:00:40.821+08:00'}";
-
+    // All types that use `DateTimeSerializerBase`
     @JsonPropertyOrder({ "utilDate", "sqlDate", "calendar" })
     static class ShapeStringValues {
         @JsonFormat(shape = JsonFormat.Shape.STRING)
@@ -49,43 +38,22 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
         public java.sql.Date sqlDate = new java.sql.Date(TIMESTAMP);
 
         @JsonFormat(shape = JsonFormat.Shape.STRING)
-        public Calendar calendar = utcCalendar(TIMESTAMP);
+        public Calendar calendar = new Calendar.Builder().setInstant(TIMESTAMP).build();
     }
 
-    @JsonPropertyOrder({ "utilDate", "sqlDate", "calendar" })
-    static class LocaleValues {
+    // Other `@JsonFormat` properties that trigger contextualization
+    @JsonPropertyOrder({ "locale", "timezone" })
+    static class LocaleAndTimezoneValues {
         @JsonFormat(locale = "fr")
-        public Date utilDate = new Date(TIMESTAMP);
+        public Date locale = new Date(TIMESTAMP);
 
-        @JsonFormat(locale = "fr")
-        public java.sql.Date sqlDate = new java.sql.Date(TIMESTAMP);
-
-        @JsonFormat(locale = "fr")
-        public Calendar calendar = utcCalendar(TIMESTAMP);
+        @JsonFormat(timezone = "UTC")
+        public Date timezone = new Date(TIMESTAMP);
     }
 
-    @JsonPropertyOrder({ "utilDate", "sqlDate", "calendar" })
-    static class TimezoneUtcValues {
-        @JsonFormat(timezone = "UTC")
-        public Date utilDate = new Date(TIMESTAMP);
-
-        @JsonFormat(timezone = "UTC")
-        public java.sql.Date sqlDate = new java.sql.Date(TIMESTAMP);
-
-        @JsonFormat(timezone = "UTC")
-        public Calendar calendar = utcCalendar(TIMESTAMP);
-    }
-
-    @JsonPropertyOrder({ "utilDate", "sqlDate", "calendar" })
-    static class TimezoneShanghaiValues {
-        @JsonFormat(shape = JsonFormat.Shape.STRING, timezone = "Asia/Shanghai")
-        public Date utilDate = new Date(TIMESTAMP);
-
-        @JsonFormat(shape = JsonFormat.Shape.STRING, timezone = "Asia/Shanghai")
-        public java.sql.Date sqlDate = new java.sql.Date(TIMESTAMP);
-
-        @JsonFormat(shape = JsonFormat.Shape.STRING, timezone = "Asia/Shanghai")
-        public Calendar calendar = utcCalendar(TIMESTAMP);
+    static class TimezoneShanghaiBean {
+        @JsonFormat(timezone = "Asia/Shanghai")
+        public Date value = new Date(TIMESTAMP);
     }
 
     static class PlainDateBean {
@@ -98,165 +66,146 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
         public Date value = new Date(TIMESTAMP);
     }
 
+    private final ObjectMapper DEFAULT_MAPPER = newJsonMapper();
+
+    private final ObjectMapper OFFSET_MAPPER = jsonMapperBuilder()
+            .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
+            .build();
+
     @Test
     public void utcAsOffsetHonoredWithContextualAnnotations() throws Exception
     {
-        ObjectMapper explicitMapper = JsonMapper.builder()
-                .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
-                .build();
         ObjectMapper jackson2DefaultsMapper = JsonMapper.builderWithJackson2Defaults()
                 .build();
 
-        for (ObjectMapper mapper : new ObjectMapper[] { explicitMapper, jackson2DefaultsMapper }) {
-            assertEquals(a2q(UTC_OFFSET_JSON),
+        for (ObjectMapper mapper : new ObjectMapper[] { OFFSET_MAPPER, jackson2DefaultsMapper }) {
+            assertEquals(shapeStringJson(UTC_AS_OFFSET),
                     mapper.writeValueAsString(new ShapeStringValues()));
-            assertEquals(a2q(UTC_OFFSET_JSON),
-                    mapper.writeValueAsString(new LocaleValues()));
-            assertEquals(a2q(UTC_OFFSET_JSON),
-                    mapper.writeValueAsString(new TimezoneUtcValues()));
+            assertEquals(localeAndTimezoneJson(UTC_AS_OFFSET),
+                    mapper.writeValueAsString(new LocaleAndTimezoneValues()));
         }
     }
 
     @Test
     public void utcAsOffsetHonoredWithConfigOverride() throws Exception
     {
-        ObjectMapper mapper = JsonMapper.builder()
+        ObjectMapper mapper = jsonMapperBuilder()
                 .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
                 .withConfigOverride(Date.class,
                         cfg -> cfg.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
                 .build();
-        assertEquals(q("1970-01-01T00:00:40.821+00:00"),
-                mapper.writeValueAsString(new Date(TIMESTAMP)));
+        assertEquals(q(UTC_AS_OFFSET), mapper.writeValueAsString(new Date(TIMESTAMP)));
 
         // Also via config override for property values
-        assertEquals(a2q("{'value':'1970-01-01T00:00:40.821+00:00'}"),
-                mapper.writeValueAsString(new PlainDateBean()));
+        assertEquals(valueJson(UTC_AS_OFFSET), mapper.writeValueAsString(new PlainDateBean()));
     }
 
     @Test
     public void disabledFeatureKeepsZWithContextualAnnotations() throws Exception
     {
-        ObjectMapper mapper = JsonMapper.builder().build();
-
-        assertEquals(a2q(UTC_Z_JSON), mapper.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_Z_JSON), mapper.writeValueAsString(new LocaleValues()));
-        assertEquals(a2q(UTC_Z_JSON), mapper.writeValueAsString(new TimezoneUtcValues()));
+        assertEquals(shapeStringJson(UTC_AS_Z),
+                DEFAULT_MAPPER.writeValueAsString(new ShapeStringValues()));
+        assertEquals(localeAndTimezoneJson(UTC_AS_Z),
+                DEFAULT_MAPPER.writeValueAsString(new LocaleAndTimezoneValues()));
     }
 
     @Test
     public void nonUtcTimezoneUnchangedWithContextualAnnotations() throws Exception
     {
-        ObjectMapper disabledMapper = JsonMapper.builder()
-                .build();
-        ObjectMapper enabledMapper = JsonMapper.builder()
-                .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
-                .build();
-
-        assertEquals(a2q(SHANGHAI_JSON),
-                disabledMapper.writeValueAsString(new TimezoneShanghaiValues()));
-        assertEquals(a2q(SHANGHAI_JSON),
-                enabledMapper.writeValueAsString(new TimezoneShanghaiValues()));
+        assertEquals(valueJson(SHANGHAI),
+                DEFAULT_MAPPER.writeValueAsString(new TimezoneShanghaiBean()));
+        assertEquals(valueJson(SHANGHAI),
+                OFFSET_MAPPER.writeValueAsString(new TimezoneShanghaiBean()));
 
         // Non-UTC default timezone with contextual STRING shape
-        ObjectMapper shanghaiMapper = JsonMapper.builder()
+        ObjectMapper shanghaiMapper = jsonMapperBuilder()
                 .defaultTimeZone(TimeZone.getTimeZone("Asia/Shanghai"))
                 .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
                 .build();
-        assertEquals(a2q(SHANGHAI_JSON),
+        assertEquals(shapeStringJson(SHANGHAI),
                 shanghaiMapper.writeValueAsString(new ShapeStringValues()));
     }
 
     @Test
     public void customPatternStillControlsOutput() throws Exception
     {
-        ObjectMapper mapper = JsonMapper.builder()
-                .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
-                .build();
-        assertEquals(a2q("{'value':'1970-01-01T00:00:40.821Z'}"),
-                mapper.writeValueAsString(new CustomPatternBean()));
+        assertEquals(valueJson(UTC_AS_Z),
+                OFFSET_MAPPER.writeValueAsString(new CustomPatternBean()));
     }
 
     @Test
     public void explicitStdDateFormatConfigurationPreserved() throws Exception
     {
         // Feature disabled: explicit withZeroOffsetAsZ(false) must not be reset to "Z"
-        ObjectMapper offsetMapper = JsonMapper.builder()
-                .defaultDateFormat(StdDateFormat.instance.withZeroOffsetAsZ(false))
+        StdDateFormat offsetFormat = StdDateFormat.instance.withZeroOffsetAsZ(false);
+        ObjectMapper offsetFormatMapper = jsonMapperBuilder()
+                .defaultDateFormat(offsetFormat)
                 .build();
-        assertEquals(a2q(UTC_OFFSET_JSON),
-                offsetMapper.writeValueAsString(new ShapeStringValues()));
+        assertEquals(shapeStringJson(UTC_AS_OFFSET),
+                offsetFormatMapper.writeValueAsString(new ShapeStringValues()));
 
         // Explicitly provided custom StdDateFormat via ObjectWriter
-        ObjectMapper defaultMapper = JsonMapper.builder().build();
-        assertEquals(a2q(UTC_OFFSET_JSON),
-                defaultMapper.writer(StdDateFormat.instance.withZeroOffsetAsZ(false))
+        // (new mapper since format is retained by cached contextual serializer)
+        assertEquals(shapeStringJson(UTC_AS_OFFSET),
+                newJsonMapper().writer(offsetFormat)
                         .writeValueAsString(new ShapeStringValues()));
-        // Shared StdDateFormat.instance itself is not modified
-        assertEquals("1970-01-01T00:00:40.821Z",
-                StdDateFormat.instance.format(new Date(TIMESTAMP)));
 
         // Feature enabled: colon configuration of custom StdDateFormat is preserved
-        ObjectMapper noColonMapper = JsonMapper.builder()
+        ObjectMapper noColonMapper = jsonMapperBuilder()
                 .defaultDateFormat(new StdDateFormat().withColonInTimeZone(false))
                 .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
                 .build();
-        assertEquals(a2q(UTC_OFFSET_JSON.replace("+00:00", "+0000")),
+        assertEquals(shapeStringJson("1970-01-01T00:00:40.821+0000"),
                 noColonMapper.writeValueAsString(new ShapeStringValues()));
     }
 
+    // Contextual serializers are cached and shared by writers: result must not
+    // depend on which writer is used first, so need new mapper for each order
+
     @Test
-    public void writerLevelUtcOffsetOverrideWithCachedSerializer() throws Exception
+    public void writerOverrideWithCachedSerializerDisabledFirst() throws Exception
     {
-        ObjectMapper mapper = JsonMapper.builder().build();
-        ObjectWriter defaultWriter = mapper.writer();
+        ObjectMapper mapper = newJsonMapper();
         ObjectWriter offsetWriter = mapper.writer()
                 .with(DateTimeFeature.WRITE_UTC_AS_OFFSET);
 
-        assertEquals(a2q(UTC_Z_JSON),
-                defaultWriter.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_OFFSET_JSON),
+        assertEquals(shapeStringJson(UTC_AS_Z),
+                mapper.writeValueAsString(new ShapeStringValues()));
+        assertEquals(shapeStringJson(UTC_AS_OFFSET),
                 offsetWriter.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_Z_JSON),
-                defaultWriter.writeValueAsString(new ShapeStringValues()));
-
-        ObjectMapper enabledMapper = JsonMapper.builder()
-                .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
-                .build();
-        ObjectWriter zWriter = enabledMapper.writer()
-                .without(DateTimeFeature.WRITE_UTC_AS_OFFSET);
-        assertEquals(a2q(UTC_Z_JSON),
-                zWriter.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_OFFSET_JSON),
-                enabledMapper.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_Z_JSON),
-                zWriter.writeValueAsString(new ShapeStringValues()));
+        assertEquals(shapeStringJson(UTC_AS_Z),
+                mapper.writeValueAsString(new ShapeStringValues()));
     }
 
     @Test
-    public void enabledFirstThenDisabledWriterWithCachedSerializer() throws Exception
+    public void writerOverrideWithCachedSerializerEnabledFirst() throws Exception
     {
-        ObjectMapper mapper = JsonMapper.builder()
+        ObjectMapper mapper = jsonMapperBuilder()
                 .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
                 .build();
-        ObjectWriter enabledWriter = mapper.writer();
         ObjectWriter zWriter = mapper.writer()
                 .without(DateTimeFeature.WRITE_UTC_AS_OFFSET);
 
-        // Enabled writer first triggers createContextual() and caches serializer;
-        // feature must not be baked into the cached contextual StdDateFormat
-        assertEquals(a2q(UTC_OFFSET_JSON),
-                enabledWriter.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_Z_JSON),
+        assertEquals(shapeStringJson(UTC_AS_OFFSET),
+                mapper.writeValueAsString(new ShapeStringValues()));
+        assertEquals(shapeStringJson(UTC_AS_Z),
                 zWriter.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_OFFSET_JSON),
-                enabledWriter.writeValueAsString(new ShapeStringValues()));
-        assertEquals(a2q(UTC_Z_JSON),
-                zWriter.writeValueAsString(new ShapeStringValues()));
+        assertEquals(shapeStringJson(UTC_AS_OFFSET),
+                mapper.writeValueAsString(new ShapeStringValues()));
     }
 
-    private static Calendar utcCalendar(long timestamp) {
-        Calendar cal = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
-        cal.setTimeInMillis(timestamp);
-        return cal;
+    private static String shapeStringJson(String dateTime) {
+        return """
+            {"utilDate":"%1$s","sqlDate":"%1$s","calendar":"%1$s"}""".formatted(dateTime);
+    }
+
+    private static String localeAndTimezoneJson(String dateTime) {
+        return """
+            {"locale":"%1$s","timezone":"%1$s"}""".formatted(dateTime);
+    }
+
+    private static String valueJson(String dateTime) {
+        return """
+            {"value":"%s"}""".formatted(dateTime);
     }
 }

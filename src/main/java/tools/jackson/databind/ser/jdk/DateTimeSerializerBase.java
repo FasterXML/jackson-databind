@@ -122,9 +122,6 @@ public abstract class DateTimeSerializerBase<T>
         DateFormat df0 = serializers.getConfig().getDateFormat();
         // Jackson's own `StdDateFormat` is quite easy to deal with...
         if (df0 instanceof StdDateFormat std) {
-            // [databind#6534]: Do NOT apply WRITE_UTC_AS_OFFSET here since contextual
-            // serializers may be cached and reused by writers with differing settings;
-            // feature is applied per-call in `_serializeAsString()` instead
             if (format.hasLocale()) {
                 std = std.withLocale(format.getLocale());
             }
@@ -236,8 +233,8 @@ public abstract class DateTimeSerializerBase<T>
         //    higher memory footprint, but without much upside -- if we cannot reuse, we'll just
         //    clone(), which has some overhead but not drastic one.
 
-        // [databind#6534]: Contextual serializers may be cached and shared by writers
-        // with differing DateTimeFeature settings; so select format per call
+        // [databind#6534]: Must check per call, not in `createContextual()`: contextual
+        // serializers are cached and shared by writers with differing settings
         final boolean utcAsOffset = (_utcOffsetFormat != null)
                 && provider.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET);
         final DateFormat baseFormat = utcAsOffset ? _utcOffsetFormat : _customFormat;

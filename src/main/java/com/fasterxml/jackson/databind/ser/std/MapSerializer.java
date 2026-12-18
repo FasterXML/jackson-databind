@@ -1191,15 +1191,19 @@ public class MapSerializer
         // [databind#153]: but, apparently, some custom Maps do manage hit this
         //   problem.
         if (_hasNullKey(input)) {
-            TreeMap<Object,Object> result = new TreeMap<Object,Object>();
+            // Must not write `null`-keyed entry from here: needs to go through regular
+            // handling (filtering, inclusion, type ids). So retain it, as the first entry
+            Map<Object,Object> result = new LinkedHashMap<>();
+            TreeMap<Object,Object> sorted = new TreeMap<>();
             for (Map.Entry<?,?> entry : input.entrySet()) {
                 Object key = entry.getKey();
                 if (key == null) {
-                    _writeNullKeyedEntry(gen, provider, entry.getValue());
-                    continue;
+                    result.put(null, entry.getValue());
+                } else {
+                    sorted.put(key, entry.getValue());
                 }
-                result.put(key, entry.getValue());
             }
+            result.putAll(sorted);
             return result;
         }
         return new TreeMap<Object,Object>(input);
@@ -1221,6 +1225,11 @@ public class MapSerializer
         return (input instanceof HashMap) && input.containsKey(null);
     }
 
+    /**
+     * @deprecated Since 2.24 no longer called: {@code null}-keyed entries are written
+     *   along with all other entries
+     */
+    @Deprecated
     protected void _writeNullKeyedEntry(JsonGenerator gen, SerializerProvider provider,
             Object value)
         throws IOException

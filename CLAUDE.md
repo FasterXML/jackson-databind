@@ -11,10 +11,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is **jackson-databind**, the general-purpose data-binding functionality and tree-model for Jackson Data Processor. It builds on the Streaming API (jackson-core) and uses jackson-annotations for configuration. This is the 3.x branch (Jackson 3.0+) which requires JDK 17+ and uses the `tools.jackson` package namespace (2.x used `com.fasterxml.jackson`).
+This is **jackson-databind**, the general-purpose data-binding functionality and tree-model for Jackson Data Processor. It builds on the Streaming API (jackson-core) and uses jackson-annotations for configuration. This file covers the Jackson 3 branches (`3.1` through `3.x`), which require JDK 17+ and use the `tools.jackson` package namespace (2.x used `com.fasterxml.jackson`).
 
 **Key characteristics:**
-- ~790 test files with comprehensive test coverage
+- Comprehensive test coverage
 - Thread-safe mapper instances (as of Jackson 3.0)
 - Maven-based build system with Maven wrapper (`./mvnw`)
 - Supports multiple JDK versions (17, 21, 25) with special test profiles
@@ -229,7 +229,7 @@ Which changes each line accepts as a direct target:
 
 ## Maven Configuration
 
-- Parent POM: `tools.jackson:jackson-base`, version-locked to the project version, which tracks the branch (`3.1.9-SNAPSHOT` on `3.1`, `3.4.0-SNAPSHOT` on `3.x`, ...)
+- Parent POM: `tools.jackson:jackson-base`, version-locked to the project version, which tracks the branch (`3.1.x-SNAPSHOT` on `3.1`, `3.4.0-SNAPSHOT` on `3.x`, ...)
 - Generated file: `PackageVersion.java`, into `tools.jackson.databind.cfg` (via maven-replacer-plugin)
 - Special profiles:
   - `java21` - Enables JDK 21+ test sources (`src/test-jdk21/java/`); auto-activated by `<jdk>[21,)</jdk>`
@@ -252,7 +252,6 @@ Tests require these JVM arguments (defined in pom.xml):
 2. Deserializers should extend `ValueDeserializer<T>` and override `deserialize()`
 3. Check if contextual configuration is needed (override `createContextual()`, defined directly on `ValueSerializer`/`ValueDeserializer` in 3.x -- the 2.x `ContextualSerializer`/`ContextualDeserializer` interfaces are gone; `ContextualKeyDeserializer` remains for key deserializers)
 4. Consider caching implications - deserializers are heavily cached
-5. Handle null values appropriately
 
 ### When adding features:
 
@@ -264,8 +263,7 @@ Tests require these JVM arguments (defined in pom.xml):
 ### When fixing bugs:
 
 1. Find or create test that reproduces the issue (in `tofix/` package if deferred)
-2. Fix should typically be in factory, serializer, or deserializer layer
-3. Ensure fix doesn't break existing tests
+2. Ensure fix doesn't break existing tests
 
 ## Important Implementation Details
 

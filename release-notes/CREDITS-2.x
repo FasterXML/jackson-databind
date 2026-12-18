@@ -2165,6 +2165,9 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6648: `RawValue` with a `String` value writes nothing under polymorphic
    typing
   [2.24.0]
+ * Reported, fixed #6651: Merging duplicate properties into a `List` loses an earlier
+   `null` value
+  [2.24.0]
  * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [2.24.0]

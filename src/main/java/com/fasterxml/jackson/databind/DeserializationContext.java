@@ -417,7 +417,8 @@ public abstract class DeserializationContext
      * @since 2.12
      */
     public final boolean isEnabled(StreamReadCapability cap) {
-        return _readCapabilities.isEnabled(cap);
+        // Capabilities not available if context constructed without parser
+        return (_readCapabilities != null) && _readCapabilities.isEnabled(cap);
     }
 
     /**

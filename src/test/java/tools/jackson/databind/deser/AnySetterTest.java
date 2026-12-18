@@ -176,6 +176,176 @@ public class AnySetterTest extends DatabindTestUtil
         }
     }
 
+    // [databind#4889]
+    static class JsonAnySetterOnMapMethod4889 {
+        @JsonView(View4889.class)
+        public int id;
+        public Map<String, String> other;
+        public int anySetterCalls;
+
+        @JsonView(View4889.class)
+        @JsonAnySetter
+        public void setOther(Map<String, String> other) {
+            ++anySetterCalls;
+            this.other = other;
+        }
+    }
+
+    static class View4889 { }
+
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class Item4889 {
+        public String name;
+    }
+
+    static class Holder4889 {
+        Map<String, Item4889> other;
+        int calls;
+
+        @JsonAnySetter
+        public void setOther(Map<String, Item4889> entries) {
+            ++calls;
+            other = Map.copyOf(entries);
+        }
+    }
+
+    static class Root4889 {
+        public Holder4889 holder;
+        public Item4889 item;
+    }
+
+    static class CreatorHolder4889 {
+        Map<String, Item4889> other;
+
+        @JsonCreator
+        CreatorHolder4889(@JsonProperty("name") String name) { }
+
+        @JsonAnySetter
+        public void setOther(Map<String, Item4889> entries) {
+            other = new LinkedHashMap<>(entries);
+        }
+    }
+
+    static class CreatorRoot4889 {
+        public CreatorHolder4889 holder;
+        public List<Item4889> items;
+    }
+
+    @Test
+    public void mapMethodPreservesCreatorOrder4889() {
+        CreatorRoot4889 root = MAPPER.readValue("""
+                {"holder":{"x":1,"name":"n","y":2,"x":{"@id":3,"name":"latest"}},
+                 "items":[{"@id":2},{"@id":1}]}
+                """, CreatorRoot4889.class);
+        assertEquals(List.of("x", "y"), new ArrayList<>(root.holder.other.keySet()));
+        assertEquals("latest", root.holder.other.get("x").name);
+        assertSame(root.items.get(0), root.holder.other.get("y"));
+    }
+
+    @Test
+    public void mapMethodHonorsUnrelatedView4889() {
+        JsonAnySetterOnMapMethod4889 bean = MAPPER.readerWithView(String.class)
+                .forType(JsonAnySetterOnMapMethod4889.class).readValue("{\"x\":1}");
+        assertEquals(0, bean.anySetterCalls);
+    }
+
+    @Test
+    public void mapMethodCollectsForwardReferences4889() {
+        Root4889 root = MAPPER.readValue("""
+                {"holder":{"x":1,"y":{"@id":2,"name":"other"}},"item":{"@id":1,"name":"n"}}
+                """, Root4889.class);
+        assertEquals(1, root.holder.calls);
+        assertSame(root.item, root.holder.other.get("x"));
+        assertEquals("other", root.holder.other.get("y").name);
+    }
+
+    @Test
+    public void mapMethodSkipsOnlyMissingReferences4889() {
+        ObjectReader reader = MAPPER.readerFor(Holder4889.class)
+                .without(DeserializationFeature.FAIL_ON_UNRESOLVED_OBJECT_IDS);
+        Holder4889 holder = reader.readValue("""
+                {"x":1,"y":{"@id":2,"name":"other"}}
+                """);
+        assertEquals(1, holder.calls);
+        assertEquals(Set.of("y"), holder.other.keySet());
+        Holder4889 missing = reader.readValue("{\"x\":1}");
+        assertEquals(0, missing.calls);
+    }
+
+    static class IgnoringMapMethod4889 {
+        public int id;
+        public Map<String, Object> other;
+
+        @JsonAnySetter
+        @JsonIgnoreProperties("secret")
+        public void setOther(Map<String, Object> other) {
+            this.other = other;
+        }
+    }
+
+    static class AnySetterMapMethodException4889 extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        public Map<String, Object> other;
+        public int anySetterCalls;
+
+        public AnySetterMapMethodException4889(String msg) {
+            super(msg);
+        }
+
+        @JsonAnySetter
+        public void setOther(Map<String, Object> other) {
+            ++anySetterCalls;
+            this.other = other;
+        }
+    }
+
+    static class RegularMapSetter4889 {
+        public Map<String, String> other;
+
+        public void setOther(Map<String, String> other) {
+            this.other = other;
+        }
+    }
+
+    static class RegularStringSetter4889 {
+        public String value;
+
+        @JsonAnySetter
+        public void setValue(String value) {
+            this.value = value;
+        }
+    }
+
+    static abstract class ExternalValue4889 {
+        public String name;
+    }
+
+    static class ExternalValueImpl4889 extends ExternalValue4889 { }
+
+    static class ExternalTypeAnySetter4889 {
+        public final int id;
+
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
+                include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
+        @JsonSubTypes(@JsonSubTypes.Type(value = ExternalValueImpl4889.class, name = "impl"))
+        public ExternalValue4889 value;
+
+        public Map<String, Object> other;
+        public int anySetterCalls;
+
+        @JsonCreator
+        ExternalTypeAnySetter4889(@JsonProperty("id") int id) {
+            this.id = id;
+        }
+
+        @JsonAnySetter
+        public void setOther(Map<String, Object> other) {
+            ++anySetterCalls;
+            this.other = other;
+        }
+    }
+
     static class JsonAnySetterOnNullMap {
         public int id;
 
@@ -194,6 +364,11 @@ public class AnySetterTest extends DatabindTestUtil
     static class JsonAnySetterOnCustomNullMap {
         @JsonAnySetter
         public CustomMap other;
+    }
+
+    static class JsonAnySetterOnCustomMapMethod4889 {
+        @JsonAnySetter
+        public void setOther(CustomMap other) { }
     }
 
     static class MyGeneric<T>
@@ -315,6 +490,24 @@ public class AnySetterTest extends DatabindTestUtil
         @JsonAnySetter
         public void setAny(String name, Object value) {
             any.put(name, value);
+        }
+    }
+
+    // [databind#4889]
+    public static class AnySetterMapMethodCreatorBean4889 {
+        final int id;
+        Map<String, Object> any;
+        int anySetterCalls;
+
+        @JsonCreator
+        public AnySetterMapMethodCreatorBean4889(@JsonProperty("id") int id) {
+            this.id = id;
+        }
+
+        @JsonAnySetter
+        public void setAny(Map<String, Object> any) {
+            ++anySetterCalls;
+            this.any = any;
         }
     }
 
@@ -455,6 +648,127 @@ public class AnySetterTest extends DatabindTestUtil
 		assertEquals(2, result.id);
 		assertEquals("Joe", result.other.get("name"));
 		assertEquals("New Jersey", result.other.get("city"));
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethod4889() throws Exception {
+        JsonAnySetterOnMapMethod4889 result = MAPPER.readValue("""
+                {"id":2,"name":"Joe", "city":"New Jersey"}
+                """, JsonAnySetterOnMapMethod4889.class);
+        assertEquals(2, result.id);
+        assertEquals(1, result.anySetterCalls);
+        assertNotNull(result.other);
+        assertEquals("Joe", result.other.get("name"));
+        assertEquals("New Jersey", result.other.get("city"));
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodWithView4889() throws Exception {
+        JsonAnySetterOnMapMethod4889 result = MAPPER.readerWithView(View4889.class)
+                .forType(JsonAnySetterOnMapMethod4889.class)
+                .readValue("""
+                        {"id":2,"name":"Joe"}
+                        """);
+        assertEquals(2, result.id);
+        assertEquals(1, result.anySetterCalls);
+        assertEquals(Collections.singletonMap("name", "Joe"), result.other);
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodWithoutUnknowns4889() throws Exception {
+        JsonAnySetterOnMapMethod4889 result = MAPPER.readValue("""
+                {"id":2}
+                """, JsonAnySetterOnMapMethod4889.class);
+        assertEquals(2, result.id);
+        assertEquals(0, result.anySetterCalls);
+        assertNull(result.other);
+    }
+
+    @Test
+    public void regularMapSetterIsNotAnySetter4889() throws Exception {
+        RegularMapSetter4889 result = MAPPER.readValue("""
+                {"other":{"name":"Joe"}}
+                """, RegularMapSetter4889.class);
+        assertEquals(Collections.singletonMap("name", "Joe"), result.other);
+    }
+
+    @Test
+    public void nonMapAnySetterMethodRemainsRegularSetter4889() throws Exception {
+        RegularStringSetter4889 result = MAPPER.readValue("""
+                {"value":"Joe"}
+                """, RegularStringSetter4889.class);
+        assertEquals("Joe", result.value);
+    }
+
+    @Test
+    public void jsonAnySetterOnUnsupportedCustomMapMethod4889() throws Exception {
+        try {
+            MAPPER.readValue("""
+                    {"name":"Joe"}
+                    """, JsonAnySetterOnCustomMapMethod4889.class);
+            fail("Should not pass");
+        } catch (DatabindException e) {
+            verifyException(e, "Cannot create an instance of");
+            // must name the Map type, not its value type
+            verifyException(e, "`tools.jackson.databind.deser.AnySetterTest$CustomMap`");
+            verifyException(e, "for use as \"any-setter\" 'setOther'");
+        }
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodWithExternalTypeId4889() throws Exception {
+        ExternalTypeAnySetter4889 result = MAPPER.readValue("""
+                {"extra":3,"value":{"name":"Joe"},"type":"impl","id":2}
+                """, ExternalTypeAnySetter4889.class);
+        assertEquals(2, result.id);
+        assertEquals("Joe", result.value.name);
+        assertEquals(1, result.anySetterCalls);
+        assertEquals(Collections.singletonMap("extra", 3), result.other);
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodForUpdate4889() throws Exception {
+        JsonAnySetterOnMapMethod4889 bean = new JsonAnySetterOnMapMethod4889();
+        JsonAnySetterOnMapMethod4889 result = MAPPER.readerForUpdating(bean)
+                .readValue("""
+                        {"name":"Joe","id":2,"city":"New Jersey"}
+                        """);
+        assertSame(bean, result);
+        assertEquals(2, result.id);
+        assertEquals(1, result.anySetterCalls);
+        assertEquals(Map.of("name", "Joe", "city", "New Jersey"), result.other);
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodForThrowable4889() throws Exception {
+        AnySetterMapMethodException4889 result = MAPPER.readValue("""
+                {"message":"boom","code":42}
+                """, AnySetterMapMethodException4889.class);
+        assertEquals("boom", result.getMessage());
+        assertEquals(1, result.anySetterCalls);
+        assertEquals(Collections.singletonMap("code", 42), result.other);
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodWithNullSkip4889() throws Exception {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .changeDefaultNullHandling(v -> v.withValueNulls(Nulls.SKIP))
+                .build();
+        JsonAnySetterOnMapMethod4889 result = mapper.readValue("""
+                {"id":2,"name":null,"city":"New Jersey"}
+                """, JsonAnySetterOnMapMethod4889.class);
+        assertEquals(2, result.id);
+        assertEquals(1, result.anySetterCalls);
+        assertEquals(Collections.singletonMap("city", "New Jersey"), result.other);
+    }
+
+    @Test
+    public void jsonAnySetterOnMapMethodWithIgnoral4889() throws Exception {
+        IgnoringMapMethod4889 result = MAPPER.readValue("""
+                {"id":2,"secret":"s3cr3t","ok":3}
+                """, IgnoringMapMethod4889.class);
+        assertEquals(2, result.id);
+        assertEquals(Collections.singletonMap("ok", 3), result.other);
     }
 
     @Test
@@ -604,6 +918,19 @@ public class AnySetterTest extends DatabindTestUtil
         expected.put("e", 5);
         expected.put("f", 6);
         assertEquals(expected, bean.any);
+    }
+
+    @Test
+    public void anySetterMapMethodWithCreator4889() throws Exception
+    {
+        AnySetterMapMethodCreatorBean4889 bean = MAPPER.readValue("""
+                {"name":"Joe","id":2,"city":"New Jersey"}
+                """, AnySetterMapMethodCreatorBean4889.class);
+        assertEquals(2, bean.id);
+        assertEquals(1, bean.anySetterCalls);
+        assertNotNull(bean.any);
+        assertEquals("Joe", bean.any.get("name"));
+        assertEquals("New Jersey", bean.any.get("city"));
     }
 
     /*

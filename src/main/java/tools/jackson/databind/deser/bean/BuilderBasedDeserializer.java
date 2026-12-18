@@ -217,6 +217,9 @@ public class BuilderBasedDeserializer
     protected Object finishBuild(DeserializationContext ctxt, Object builder)
             throws JacksonException
     {
+        if (_anySetter != null) {
+            _anySetter.finishAnySetter(ctxt, builder, true);
+        }
         // As per [databind#777], allow returning builder itself
         if (null == _buildMethod) {
             return builder;
@@ -263,6 +266,19 @@ public class BuilderBasedDeserializer
     public Object deserialize(JsonParser p, DeserializationContext ctxt)
         throws JacksonException
     {
+        return _forRead()._deserializeBuilder(p, ctxt);
+    }
+
+    private BuilderBasedDeserializer _forRead() {
+        if (_anySetter == null || !_anySetter.needsBuffering()) {
+            return this;
+        }
+        BuilderBasedDeserializer reader = new BuilderBasedDeserializer(this);
+        reader._anySetter = _anySetter.forDeserialization();
+        return reader;
+    }
+
+    private Object _deserializeBuilder(JsonParser p, DeserializationContext ctxt) {
         // common case first:
         if (p.isExpectedStartObjectToken()) {
             if (_useVanillaProcessing(ctxt)) {
@@ -321,7 +337,8 @@ public class BuilderBasedDeserializer
     		Object value) throws JacksonException
     {
         if (handledType().isAssignableFrom(value.getClass())) {
-            return finishBuild(ctxt, _deserialize(p, ctxt, value));
+            BuilderBasedDeserializer reader = _forRead();
+            return reader.finishBuild(ctxt, reader._deserialize(p, ctxt, value));
         }
         return ctxt.reportBadDefinition(_targetType, String.format(
                 "Deserialization of %s by passing existing instance (of %s) not supported:"

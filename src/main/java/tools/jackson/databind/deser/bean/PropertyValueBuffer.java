@@ -475,6 +475,11 @@ public class PropertyValueBuffer
      */
     public void bufferAnyProperty(SettableAnyProperty prop, String propName,
             JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        if (prop.needsBuffering()) {
+            // Single-map setters already buffer until construction completes.
+            prop.deserializeAndSet(p, ctxt, null, propName);
+            return;
+        }
         if (!prop.skipValue(p, ctxt, propName)) {
             bufferAnyProperty(prop, propName, prop.deserialize(p, ctxt));
         }

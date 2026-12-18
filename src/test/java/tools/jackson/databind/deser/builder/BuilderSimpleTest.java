@@ -10,6 +10,7 @@ import tools.jackson.core.Version;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.introspect.NopAnnotationIntrospector;
 
@@ -253,6 +254,103 @@ public class BuilderSimpleTest
         }
     }
 
+    @JsonPOJOBuilder(buildMethodName = "build", withPrefix = "with")
+    static class ValueBuilderAnySetterMapMethod
+    {
+        public int x;
+        private Map<String,Object> stuff;
+        private int anySetterCalls;
+
+        public ValueBuilderAnySetterMapMethod withX(int x0) {
+            x = x0;
+            return this;
+        }
+
+        @JsonAnySetter
+        public void setStuff(Map<String,Object> stuff) {
+            ++anySetterCalls;
+            this.stuff = stuff;
+        }
+
+        public ValueClassAnySetterMapMethod build() {
+            return new ValueClassAnySetterMapMethod(x, stuff, anySetterCalls);
+        }
+    }
+
+    @JsonDeserialize(builder = ValueBuilderAnySetterMapMethod.class)
+    static class ValueClassAnySetterMapMethod {
+        public int x;
+        public Map<String,Object> stuff;
+        public int anySetterCalls;
+
+        public ValueClassAnySetterMapMethod(int x, Map<String,Object> stuff, int anySetterCalls) {
+            this.x = x;
+            this.stuff = stuff;
+            this.anySetterCalls = anySetterCalls;
+        }
+    }
+
+    @JsonDeserialize(builder = ReplacingBuilder4889.class)
+    record ReplacingValue4889(String name, Map<String,Object> other) { }
+
+    @JsonPOJOBuilder
+    static class ReplacingBuilder4889 {
+        String name;
+        Map<String,Object> other;
+
+        public ReplacingBuilder4889 withName(String value) {
+            ReplacingBuilder4889 next = new ReplacingBuilder4889();
+            next.name = value;
+            return next;
+        }
+
+        @JsonAnySetter
+        public void withProps(Map<String,Object> entries) {
+            other = Map.copyOf(entries);
+        }
+
+        public ReplacingValue4889 build() {
+            return new ReplacingValue4889(name, other);
+        }
+    }
+
+    @Test
+    public void mapMethodSurvivesBuilderReplacement4889() {
+        ReplacingValue4889 value = MAPPER.readValue("""
+                {"x":1,"name":"a","y":2}
+                """, ReplacingValue4889.class);
+        assertEquals("a", value.name());
+        assertEquals(Map.of("x", 1, "y", 2), value.other());
+    }
+
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class Item4889 {
+        public String name;
+    }
+
+    @JsonDeserialize(builder = RefBuilder4889.class)
+    record RefValue4889(Map<String, Item4889> values) { }
+
+    static class RefBuilder4889 {
+        private Map<String, Item4889> values;
+
+        @JsonAnySetter
+        public void withValues(Map<String, Item4889> entries) {
+            values = entries;
+        }
+
+        public RefValue4889 build() {
+            return new RefValue4889(values);
+        }
+    }
+
+    @Test
+    public void mapMethodRejectsUnresolvedBuilderReference4889() {
+        InvalidDefinitionException failure = assertThrows(InvalidDefinitionException.class,
+                () -> MAPPER.readValue("{\"x\":1}", RefValue4889.class));
+        assertTrue(failure.getMessage().contains("forward Object Id references"));
+    }
+
     protected static class NopModule1557 extends tools.jackson.databind.JacksonModule
     {
         @Override
@@ -435,6 +533,24 @@ public class BuilderSimpleTest
         final String json = "{\"extra\":3,\"foobar\":[ ],\"x\":1,\"name\":\"bob\"}";
         ValueClass822 value = MAPPER.readValue(json, ValueClass822.class);
         assertEquals(1, value.x);
+        assertNotNull(value.stuff);
+        assertEquals(3, value.stuff.size());
+        assertEquals(Integer.valueOf(3), value.stuff.get("extra"));
+        assertEquals("bob", value.stuff.get("name"));
+        Object ob = value.stuff.get("foobar");
+        assertNotNull(ob);
+        assertInstanceOf(List.class, ob);
+        assertTrue(((List<?>) ob).isEmpty());
+    }
+
+    @Test
+    public void withAnySetterMapMethod4889() throws Exception
+    {
+        ValueClassAnySetterMapMethod value = MAPPER.readValue("""
+                {"extra":3,"foobar":[ ],"x":1,"name":"bob"}
+                """, ValueClassAnySetterMapMethod.class);
+        assertEquals(1, value.x);
+        assertEquals(1, value.anySetterCalls);
         assertNotNull(value.stuff);
         assertEquals(3, value.stuff.size());
         assertEquals(Integer.valueOf(3), value.stuff.get("extra"));

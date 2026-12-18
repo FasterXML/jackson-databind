@@ -264,6 +264,10 @@ public class ReadableObjectId
                 Object id, Object value)
             throws JacksonException;
 
+        // A buffered setter may still need to deliver its other properties
+        // when unresolved ids are explicitly allowed.
+        void skipUnresolvedReference(DeserializationContext ctxt) { }
+
         public boolean hasId(Object id) {
             return id.equals(_reference.getUnresolvedId());
         }

@@ -47,8 +47,9 @@ public abstract class DateTimeSerializerBase<T>
     /**
      * Variant of {@link #_customFormat} to use when
      * {@link DateTimeFeature#WRITE_UTC_AS_OFFSET} is enabled; {@code null} if
-     * feature has no effect (not a {@link StdDateFormat}, or already configured
-     * to write zero offset as number).
+     * feature has no effect (not a {@link StdDateFormat}, already configured
+     * to write zero offset as number, or a sub-class that does not support
+     * {@link StdDateFormat#withZeroOffsetAsZ(boolean)}).
      *
      * @since 3.4
      */
@@ -71,7 +72,8 @@ public abstract class DateTimeSerializerBase<T>
         DateFormat utcOffsetFormat = null;
         if (customFormat instanceof StdDateFormat std) {
             StdDateFormat std2 = std.withZeroOffsetAsZ(false);
-            if (std2 != std) {
+            // Sub-classes may override formatting: must not replace with plain `StdDateFormat`
+            if ((std2 != std) && (std2.getClass() == std.getClass())) {
                 utcOffsetFormat = std2;
             }
         }

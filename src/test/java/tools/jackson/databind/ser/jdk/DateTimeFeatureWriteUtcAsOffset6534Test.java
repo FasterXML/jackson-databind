@@ -1,5 +1,6 @@
 package tools.jackson.databind.ser.jdk;
 
+import java.text.FieldPosition;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.TimeZone;
@@ -64,6 +65,20 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
         @JsonFormat(shape = JsonFormat.Shape.STRING,
                 pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
         public Date value = new Date(TIMESTAMP);
+    }
+
+    // Does not override `withZeroOffsetAsZ()`, which returns plain `StdDateFormat`
+    @SuppressWarnings("serial")
+    static class CustomStdDateFormat extends StdDateFormat {
+        @Override
+        public StringBuffer format(Date date, StringBuffer sb, FieldPosition pos) {
+            return sb.append("CUSTOM");
+        }
+
+        @Override
+        public CustomStdDateFormat clone() {
+            return new CustomStdDateFormat();
+        }
     }
 
     private final ObjectMapper DEFAULT_MAPPER = newJsonMapper();
@@ -157,6 +172,18 @@ public class DateTimeFeatureWriteUtcAsOffset6534Test extends DatabindTestUtil
                 .build();
         assertEquals(shapeStringJson("1970-01-01T00:00:40.821+0000"),
                 noColonMapper.writeValueAsString(new ShapeStringValues()));
+    }
+
+    // Feature must not replace custom sub-class with plain `StdDateFormat`
+    @Test
+    public void customStdDateFormatSubClassPreserved() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .defaultDateFormat(new CustomStdDateFormat())
+                .enable(DateTimeFeature.WRITE_UTC_AS_OFFSET)
+                .build();
+        assertEquals(shapeStringJson("CUSTOM"),
+                mapper.writeValueAsString(new ShapeStringValues()));
     }
 
     // Contextual serializers are cached and shared by writers: result must not

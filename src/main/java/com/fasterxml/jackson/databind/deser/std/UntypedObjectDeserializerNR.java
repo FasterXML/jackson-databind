@@ -389,9 +389,6 @@ final class UntypedObjectDeserializerNR
         private Map<String, Object> _map;
         private List<Object> _list;
 
-        // Whether `null` has been added in `_map`: only tracked if squashing duplicates
-        private boolean _nullAdded;
-
         /*
         /******************************************************************
         /* Life cycle
@@ -575,16 +572,11 @@ final class UntypedObjectDeserializerNR
         private void _putValueHandleDups(String key, Object newValue) {
             if (_map == null) {
                 _map = new LinkedHashMap<>();
-                _map.put(key, newValue);
-                _nullAdded = (newValue == null);
-                return;
             }
-            // [databind#6651]: earlier `null` is a duplicate too, but only need to
-            // check for that once one has been added
-            final boolean nullDup = _nullAdded && _map.containsKey(key);
+            final int oldSize = _map.size();
             Object old = _map.put(key, newValue);
-            _nullAdded |= (newValue == null);
-            if ((old != null) || nullDup) {
+            // [databind#6651]: check size, not old value, as that may be `null`
+            if (_map.size() == oldSize) {
                 // If value was already a List, append
                 if (old instanceof List<?>) {
                     ((List<Object>) old).add(newValue);

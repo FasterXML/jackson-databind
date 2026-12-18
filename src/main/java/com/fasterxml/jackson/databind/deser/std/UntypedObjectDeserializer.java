@@ -553,16 +553,13 @@ public class UntypedObjectDeserializer
         p.nextToken();
         Object value2 = deserialize(p, ctxt);
 
-        // [databind#6651]: earlier `null` is a duplicate too, but only need to
-        // check for that once one has been added
-        final boolean squashDups = ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
-        boolean nullAdded = squashDups && (value1 == null);
         String key = p.nextFieldName();
         if (key == null) {
             LinkedHashMap<String, Object> result = new LinkedHashMap<>(4);
             result.put(key1, value1);
-            final boolean nullDup = nullAdded && result.containsKey(key2);
-            if ((result.put(key2, value2) != null) || nullDup) {
+            result.put(key2, value2);
+            // [databind#6651]: check size, not old value, as that may be `null`
+            if (result.size() == 1) {
                 // 22-May-2020, tatu: [databind#2733] may need extra handling
                 return _mapObjectWithDups(p, ctxt, result, key1, value1, value2, key);
             }
@@ -573,23 +570,21 @@ public class UntypedObjectDeserializer
         // And then the general case; default map size is 16
         LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         result.put(key1, value1);
-        final boolean nullDup2 = nullAdded && result.containsKey(key2);
-        if ((result.put(key2, value2) != null) || nullDup2) {
+        result.put(key2, value2);
+        if (result.size() == 1) {
             // 22-May-2020, tatu: [databind#2733] may need extra handling
             return _mapObjectWithDups(p, ctxt, result, key1, value1, value2, key);
         }
-        nullAdded |= squashDups && (value2 == null);
 
         do {
             p.nextToken();
             final Object newValue = deserialize(p, ctxt);
-            final boolean nullDup = nullAdded && result.containsKey(key);
+            final int oldSize = result.size();
             final Object oldValue = result.put(key, newValue);
-            if ((oldValue != null) || nullDup) {
+            if (result.size() == oldSize) {
                 return _mapObjectWithDups(p, ctxt, result, key, oldValue, newValue,
                         _customDeserializeNullableKey(p.nextFieldName(), ctxt));
             }
-            nullAdded |= squashDups && (newValue == null);
         } while ((key = _customDeserializeNullableKey(p.nextFieldName(), ctxt)) != null);
         return result;
     }
@@ -604,18 +599,15 @@ public class UntypedObjectDeserializer
         if (squashDups) {
             _squashDups(result, initialKey, oldValue, newValue);
         }
-        // [databind#6651]: `null`s may have been added before first duplicate
-        boolean nullAdded = squashDups && result.containsValue(null);
 
         while (nextKey != null) {
             p.nextToken();
             newValue = deserialize(p, ctxt);
-            final boolean nullDup = nullAdded && result.containsKey(nextKey);
+            final int oldSize = result.size();
             oldValue = result.put(nextKey, newValue);
-            if (squashDups && ((oldValue != null) || nullDup)) {
+            if (squashDups && (result.size() == oldSize)) {
                 _squashDups(result, nextKey, oldValue, newValue);
             }
-            nullAdded |= squashDups && (newValue == null);
             nextKey = _customDeserializeNullableKey(p.nextFieldName(), ctxt);
         }
 

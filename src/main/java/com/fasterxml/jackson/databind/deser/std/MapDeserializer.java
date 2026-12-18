@@ -513,8 +513,6 @@ public class MapDeserializer
     {
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = _valueDeserializer.getObjectIdReader() != null;
-        final boolean squashDups = _checkDupSquash
-                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
         // [databind#6651]: earlier `null` is a duplicate too, but only need to
         // check for that once one has been added
         boolean nullAdded = false;
@@ -573,8 +571,9 @@ public class MapDeserializer
                     if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
                     }
-                    if (squashDups && (value == null)) {
-                        nullAdded = true;
+                    if (value == null) {
+                        nullAdded = _checkDupSquash
+                                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
                     }
                 }
             } catch (UnresolvedForwardReference reference) {
@@ -596,8 +595,6 @@ public class MapDeserializer
     {
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = (_valueDeserializer.getObjectIdReader() != null);
-        final boolean squashDups = _checkDupSquash
-                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
         // [databind#6651]: earlier `null` is a duplicate too, but only need to
         // check for that once one has been added
         boolean nullAdded = false;
@@ -653,8 +650,9 @@ public class MapDeserializer
                     if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
                     }
-                    if (squashDups && (value == null)) {
-                        nullAdded = true;
+                    if (value == null) {
+                        nullAdded = _checkDupSquash
+                                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
                     }
                 }
             } catch (UnresolvedForwardReference reference) {

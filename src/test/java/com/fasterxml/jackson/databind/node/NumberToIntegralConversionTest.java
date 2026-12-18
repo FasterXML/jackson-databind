@@ -26,6 +26,47 @@ public class NumberToIntegralConversionTest extends DatabindTestUtil
         assertFalse(NODES.numberNode(0.25f).canConvertToExactIntegral());
     }
 
+    // [databind#6493]: integral values outside of `int` range
+    @Test
+    public void floatOutsideIntRangeToIntegrals() throws Exception
+    {
+        // First `float`s past either end of `int` range
+        _verifyFloatExactIntegral(true, Math.nextUp((float) Integer.MAX_VALUE));
+        _verifyFloatExactIntegral(true, Math.nextDown((float) Integer.MIN_VALUE));
+
+        // and then all the way past `long` range
+        for (int exp = 31; exp <= Float.MAX_EXPONENT; ++exp) {
+            final float f = Math.scalb(1f, exp);
+            _verifyFloatExactIntegral(true, f);
+            _verifyFloatExactIntegral(true, -f);
+        }
+        _verifyFloatExactIntegral(true, Float.MAX_VALUE);
+    }
+
+    // [databind#6493]: fractions still need to be detected
+    @Test
+    public void floatWithFractionToIntegrals() throws Exception
+    {
+        // Above 2^23 `float` has no bits left for fraction
+        final float firstWithoutFraction = Math.scalb(1f, 23);
+        _verifyFloatExactIntegral(true, firstWithoutFraction);
+        _verifyFloatExactIntegral(false, Math.nextDown(firstWithoutFraction));
+        _verifyFloatExactIntegral(false, -Math.nextDown(firstWithoutFraction));
+
+        _verifyFloatExactIntegral(false, 1.5f);
+        _verifyFloatExactIntegral(false, -2.5f);
+        _verifyFloatExactIntegral(false, Float.MIN_VALUE);
+    }
+
+    // `FloatNode` should agree with `DoubleNode` of the same value
+    private void _verifyFloatExactIntegral(boolean expected, float value)
+    {
+        assertEquals(expected, NODES.numberNode(value).canConvertToExactIntegral(),
+                () -> "FloatNode, value: "+value);
+        assertEquals(expected, NODES.numberNode((double) value).canConvertToExactIntegral(),
+                () -> "DoubleNode, value: "+value);
+    }
+
     @Test
     public void testDoubleToIntegrals() throws Exception
     {

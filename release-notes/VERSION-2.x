@@ -39,6 +39,8 @@ Project: jackson-databind
  (fix by @cowtowncoder, w/ Claude code)
 #6648: `RawValue` with a `String` value writes nothing under polymorphic typing
  (reported, fixed by @Marti2203)
+#6651: Merging duplicate properties into a `List` loses an earlier `null` value
+ (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 #6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key

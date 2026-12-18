@@ -236,28 +236,8 @@ public class CollectionDeserializer
             BeanProperty property)
     {
         // May need to resolve types for delegate-based creators:
-        ValueDeserializer<Object> delegateDeser = null;
-        if (_valueInstantiator != null) {
-            if (_valueInstantiator.canCreateUsingDelegate()) {
-                JavaType delegateType = _valueInstantiator.getDelegateType(ctxt.getConfig());
-                if (delegateType == null) {
-                    ctxt.reportBadDefinition(_containerType, String.format(
-                            "Invalid delegate-creator definition for %s: value instantiator (%s) returned true for 'canCreateUsingDelegate()', but null for 'getDelegateType()'",
-                            _containerType,
-                            _valueInstantiator.getClass().getName()));
-                }
-                delegateDeser = findDeserializer(ctxt, delegateType, property);
-            } else if (_valueInstantiator.canCreateUsingArrayDelegate()) {
-                JavaType delegateType = _valueInstantiator.getArrayDelegateType(ctxt.getConfig());
-                if (delegateType == null) {
-                    ctxt.reportBadDefinition(_containerType, String.format(
-                            "Invalid delegate-creator definition for %s: value instantiator (%s) returned true for 'canCreateUsingArrayDelegate()', but null for 'getArrayDelegateType()'",
-                            _containerType,
-                            _valueInstantiator.getClass().getName()));
-                }
-                delegateDeser = findDeserializer(ctxt, delegateType, property);
-            }
-        }
+        ValueDeserializer<Object> delegateDeser = _findDelegateDeserializer(ctxt,
+                _valueInstantiator, property);
         // [databind#1043]: allow per-property allow-wrapping of single overrides:
         // 11-Dec-2015, tatu: Should we pass basic `Collection.class`, or more refined? Mostly
         //   comes down to "List vs Collection" I suppose... for now, pass Collection
@@ -496,9 +476,7 @@ public class CollectionDeserializer
         throws JacksonException
     {
         // Implicit arrays from single values?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (!canWrap) {
             return (Collection<Object>) ctxt.handleUnexpectedToken(_containerType, p);
         }

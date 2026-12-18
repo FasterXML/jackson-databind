@@ -515,6 +515,9 @@ public class MapDeserializer
         boolean useObjectId = _valueDeserializer.getObjectIdReader() != null;
         final boolean squashDups = _checkDupSquash
                 && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
+        // [databind#6651]: earlier `null` is a duplicate too, but only need to
+        // check for that once one has been added
+        boolean nullAdded = false;
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(),
                     result);
@@ -565,11 +568,13 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
-                    // [databind#6651]: an earlier `null` value is a duplicate too
-                    final boolean dup = squashDups && result.containsKey(key);
+                    final boolean nullDup = nullAdded && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if ((oldValue != null) || dup) {
+                    if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
+                    }
+                    if (squashDups && (value == null)) {
+                        nullAdded = true;
                     }
                 }
             } catch (UnresolvedForwardReference reference) {
@@ -593,6 +598,9 @@ public class MapDeserializer
         boolean useObjectId = (_valueDeserializer.getObjectIdReader() != null);
         final boolean squashDups = _checkDupSquash
                 && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
+        // [databind#6651]: earlier `null` is a duplicate too, but only need to
+        // check for that once one has been added
+        boolean nullAdded = false;
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(), result);
         }
@@ -640,11 +648,13 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
-                    // [databind#6651]: an earlier `null` value is a duplicate too
-                    final boolean dup = squashDups && result.containsKey(key);
+                    final boolean nullDup = nullAdded && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if ((oldValue != null) || dup) {
+                    if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
+                    }
+                    if (squashDups && (value == null)) {
+                        nullAdded = true;
                     }
                 }
             } catch (UnresolvedForwardReference reference) {

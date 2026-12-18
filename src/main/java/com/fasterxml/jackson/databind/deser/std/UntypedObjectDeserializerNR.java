@@ -368,49 +368,6 @@ final class UntypedObjectDeserializerNR
         }
         return p.getDoubleValue();
     }
-    
-    // NOTE: copied from above (alas, no easy way to share/reuse)
-    // @since 2.12 (wrt [databind#2733]
-    protected Object _mapObjectWithDups(JsonParser p, DeserializationContext ctxt,
-            final Map<String, Object> result, String initialKey,
-            Object oldValue, Object newValue, String nextKey) throws IOException
-    {
-        final boolean squashDups = ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
-
-        if (squashDups) {
-            _squashDups(result, initialKey, oldValue, newValue);
-        }
-
-        while (nextKey != null) {
-            p.nextToken();
-            newValue = deserialize(p, ctxt);
-            // [databind#6651]: an earlier `null` value is a duplicate too
-            final boolean dup = squashDups && result.containsKey(nextKey);
-            oldValue = result.put(nextKey, newValue);
-            if (dup) {
-                _squashDups(result, nextKey, oldValue, newValue);
-            }
-            nextKey = p.nextFieldName();
-        }
-
-        return result;
-    }
-
-    // NOTE: copied from above (alas, no easy way to share/reuse)
-    @SuppressWarnings("unchecked")
-    private void _squashDups(final Map<String, Object> result, String key,
-            Object oldValue, Object newValue)
-    {
-        if (oldValue instanceof List<?>) {
-            ((List<Object>) oldValue).add(newValue);
-            result.put(key, oldValue);
-        } else {
-            ArrayList<Object> l = new ArrayList<>();
-            l.add(oldValue);
-            l.add(newValue);
-            result.put(key, l);
-        }
-    }
 
     /*
     /**********************************************************************
@@ -431,6 +388,9 @@ final class UntypedObjectDeserializerNR
 
         private Map<String, Object> _map;
         private List<Object> _list;
+
+        // Whether `null` has been added in `_map`: only tracked if squashing duplicates
+        private boolean _nullAdded;
 
         /*
         /******************************************************************
@@ -616,12 +576,15 @@ final class UntypedObjectDeserializerNR
             if (_map == null) {
                 _map = new LinkedHashMap<>();
                 _map.put(key, newValue);
+                _nullAdded = (newValue == null);
                 return;
             }
-            // [databind#6651]: an earlier `null` value is a duplicate too
-            final boolean dup = _map.containsKey(key);
+            // [databind#6651]: earlier `null` is a duplicate too, but only need to
+            // check for that once one has been added
+            final boolean nullDup = _nullAdded && _map.containsKey(key);
             Object old = _map.put(key, newValue);
-            if (dup) {
+            _nullAdded |= (newValue == null);
+            if ((old != null) || nullDup) {
                 // If value was already a List, append
                 if (old instanceof List<?>) {
                     ((List<Object>) old).add(newValue);

@@ -100,6 +100,9 @@ public class UntypedObjectWithDupsTest extends DatabindTestUtil
         // null in the middle of a run of duplicates
         assertEquals(a2q("{'a':[1,null,2],'b':null}"),
                 _readWriteDupDoc(mapper, a2q("{'a':1,'a':null,'a':2,'b':null}"), cls));
+        // `null` added before the first duplicate, merged after it
+        assertEquals(a2q("{'a':[null,3],'b':[1,2]}"),
+                _readWriteDupDoc(mapper, a2q("{'a':null,'b':1,'b':2,'a':3}"), cls));
         // a second duplicated key after the first one
         assertEquals(a2q("{'a':[1,2],'b':[null,3]}"),
                 _readWriteDupDoc(mapper, a2q("{'a':1,'a':2,'b':null,'b':3}"), cls));

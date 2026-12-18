@@ -295,20 +295,18 @@ public class NumberNodesTest extends NodeTestBase
         assertTrue(DoubleNode.valueOf(0x1p63).longValueOpt().isEmpty());
     }
 
-    // [databind#6632]
-    // NOTE: uses `asLong()`/`inLongRange()` since `longValue()`/`canConvertToLong()` do not
-    // work for `float`s outside `int` range, see [databind#6493]
+    // [databind#6632] (and [databind#6493] for `float`s outside `int` range)
     @Test
     public void floatToLongAtBounds()
     {
         final float maxValid = Math.nextDown(0x1p63f);
 
-        assertEquals(Long.MIN_VALUE, FloatNode.valueOf(-0x1p63f).asLong());
-        assertEquals((long) maxValid, FloatNode.valueOf(maxValid).asLong());
+        assertEquals(Long.MIN_VALUE, FloatNode.valueOf(-0x1p63f).longValue());
+        assertEquals((long) maxValid, FloatNode.valueOf(maxValid).longValue());
 
-        assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p63f)).inLongRange());
-        assertFalse(FloatNode.valueOf(0x1p63f).inLongRange());
-        assertTrue(FloatNode.valueOf(0x1p63f).asLongOpt().isEmpty());
+        assertFalse(FloatNode.valueOf(Math.nextDown(-0x1p63f)).canConvertToLong());
+        assertFalse(FloatNode.valueOf(0x1p63f).canConvertToLong());
+        assertTrue(FloatNode.valueOf(0x1p63f).longValueOpt().isEmpty());
     }
 
     // [databind#6632]

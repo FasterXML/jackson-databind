@@ -1192,7 +1192,7 @@ public class MapSerializer
         //   problem.
         // [databind#6653]: look for `null` key while copying entries, for all Map types
         //   (`_hasNullKey()` only checks `HashMap`s, to avoid `containsKey(null)`)
-        TreeMap<Object,Object> result = new TreeMap<Object,Object>();
+        TreeMap<Object,Object> result = new TreeMap<>();
         for (Map.Entry<?,?> entry : input.entrySet()) {
             Object key = entry.getKey();
             if (key == null) {

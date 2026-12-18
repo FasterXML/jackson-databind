@@ -742,6 +742,9 @@ Jake Wang (@jakezwang)
  * Fixed #6225: `ArrayStoreException` when a Builder-based typed array resolves
    a forward Object Id reference within the same array
   [3.2.4]
+ * Fixed #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.1.11]
 
 Fabian Lange (@CodingFabian)
  * Requested #3182: Support value deduplication for enumeration like values
@@ -980,3 +983,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
    values outside of `int` range
   [3.3.2]
+
+董艺宽 (@dongyikuan919)
+ * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.1.11]

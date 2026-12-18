@@ -17,6 +17,7 @@
 package tools.jackson.databind.ext.javatime.deser;
 
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.Temporal;
 
 import org.junit.jupiter.api.Test;
@@ -201,6 +202,83 @@ public class LocalTimeDeserTest extends DateTimeTestBase
     {
         assertThrows(InvalidFormatException.class,
                 () -> /*StrictWrapper w =*/ MAPPER.readValue("{\"value\":\"25:45\"}", StrictWrapper.class));
+    }
+
+    /*
+    /**********************************************************************
+    /* Tests for optimized parsing of default (ISO-8601) format
+    /**********************************************************************
+     */
+
+    // Optimized parsing must produce same results as `DateTimeFormatter.ISO_LOCAL_TIME`
+    @Test
+    public void defaultFormatMatchesIsoLocalTime() throws Exception
+    {
+        for (String str : new String[] {
+                "00:00", "23:59", "10:15",
+                "00:00:00", "23:59:59", "10:15:30",
+                "10:15:30.1", "10:15:30.12", "10:15:30.123", "10:15:30.1234",
+                "10:15:30.12345", "10:15:30.123456", "10:15:30.1234567",
+                "10:15:30.12345678", "10:15:30.123456789",
+                "10:15:30.000000001", "10:15:30.0", "10:15:30.000", "10:15:30.500",
+                "23:59:59.999999999",
+                // not handled by optimized parsing, but accepted by the formatter
+                "10:15:30."
+        }) {
+            assertEquals(LocalTime.parse(str, DateTimeFormatter.ISO_LOCAL_TIME),
+                    READER.readValue(q(str)), "Input: " + str);
+        }
+    }
+
+    @Test
+    public void defaultFormatArrayOfTimes() throws Exception
+    {
+        LocalTime[] exp = new LocalTime[1000];
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < exp.length; ++i) {
+            // spread over the day, with 0, 3, 6 and 9 digit fractions
+            long nanos = switch (i % 4) {
+                case 0 -> 0L;
+                case 1 -> (i * 7919L % 1_000) * 1_000_000L;
+                case 2 -> (i * 7919L % 1_000_000) * 1_000L;
+                default -> i * 104_729L % 1_000_000_000;
+            };
+            exp[i] = LocalTime.ofNanoOfDay((i * 86L) * 1_000_000_000L + nanos);
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append('"').append(exp[i]).append('"');
+        }
+        json.append(']');
+        assertArrayEquals(exp, MAPPER.readValue(json.toString(), LocalTime[].class));
+    }
+
+    // Input not handled by optimized parsing must still be rejected
+    @Test
+    public void defaultFormatInvalidTimes() throws Exception
+    {
+        for (String str : new String[] {
+                "24:00", "10:60", "10:15:60", "1:15", "10:5", "10-15", "10:15-30",
+                "10:15:3", "10:15:30,5", "10:15:30.1234567890",
+                "10:15:30.12x", "1x:15", "10:1x", "10:15:3x", "10:15:30Z", "abcde",
+                // non-ASCII digits
+                "\u0661\u0660:15"
+        }) {
+            try {
+                READER.readValue(q(str));
+                fail("Should not pass for input: " + str);
+            } catch (InvalidFormatException e) {
+                verifyException(e, "Cannot deserialize value of type `java.time.LocalTime`");
+            }
+        }
+    }
+
+    // Date-time value still accepted with default format
+    @Test
+    public void defaultFormatFromDateTime() throws Exception
+    {
+        assertEquals(LocalTime.of(10, 15, 30, 123_000_000),
+                READER.readValue(q("2000-01-01T10:15:30.123")));
     }
 
     private void expectSuccess(Object exp, String aposJson) throws Exception {

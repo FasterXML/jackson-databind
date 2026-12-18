@@ -81,6 +81,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6499: `@JsonSetter(contentNulls)` on `Map.Entry` property not applied to entry value,
   but propagates into nested container value
  (fix by @cowtowncoder, w/ Claude code)
+#6516: Optimize reading and writing of `java.time` values in default ISO-8601 format
+  (avoid `DateTimeFormatter`)
+ (contributed by @pjfanning, w/ Claude code)
 #6517: `@JsonFormat` on `@JsonValue` accessor ignored when accessor has explicit
   serializer (`@JsonSerialize(using=...)`)
  (reported by @jin-sungdae)
@@ -120,19 +123,50 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6555: Prefer more specific return type in `AnnotatedMethodCollector`
   (see [module-kotlin#1081])
  (fix by @barthollomew)
+#6558: `TreeTraversingParser` integer accessors (`getIntValue()`, `getLongValue()`,
+  `getBigIntegerValue()` etc) fail on fractional numbers instead of truncating
+  (NOTE: now truncates, like streaming parsers and Jackson 2.x)
+ (reported by @mihohren)
+ (fix by @jakezwang)
 #6643: Add `BeanPropertyWriter` accessors `getApplyView()`, `getNullSerializer()`
   and `getSuppressableValue()`
  (implemented by @cowtowncoder, w/ Claude code)
 #6646: Reduce stack frames for buffered polymorphic replay; add
   `DeserializationContext.deserializeWithParser()`
  (implemented by @cowtowncoder, w/ Claude code)
+#6650: `LocalDateTime` (and `LocalTime`, `OffsetTime`) array with a negative fraction
+  wraps to a large positive nanosecond value
+ (reported, fixed by @Marti2203)
+#6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when `offset + len`
+  exceeds the array
+ (reported, fixed by @Marti2203)
+#6677: `TokenBuffer`: `getLongValue()` fails for buffered floating-point values that
+  fit in `long` but round up to 2^63 as `double` (like `9223372036854775807.0`)
+  (see [core#1925])
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.2 (not yet released)
 
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
+#6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31 as an `int`
+  (and 2^63 as a `long`), silently saturating value
+ (reported by @dongyikuan919)
+ (fix by @jakezwang)
 #6644: Reduce stack frames per nesting level in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
 
 3.3.1 (13-Dec-2026)
 
@@ -827,10 +861,26 @@ Versions: 3.x (for earlier see VERSION-2.x)
 
 3.1.11 (not yet released)
 
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
+#6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31 as an `int`
+  (and 2^63 as a `long`), silently saturating value
+ (reported by @dongyikuan919)
+ (fix by @jakezwang)
 #6644: Reduce stack frames per nesting level in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
 
 3.1.10 (13-Dec-2026)
 

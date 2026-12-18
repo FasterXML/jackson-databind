@@ -396,9 +396,7 @@ public class ObjectArrayDeserializer
         throws IOException
     {
         // Can we do implicit coercion to a single-element array still?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (!canWrap) {
             // 2 exceptions with Strings:
             if (p.hasToken(JsonToken.VALUE_STRING)) {

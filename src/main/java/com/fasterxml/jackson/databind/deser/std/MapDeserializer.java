@@ -270,28 +270,10 @@ public class MapDeserializer
     public void resolve(DeserializationContext ctxt) throws JsonMappingException
     {
         // May need to resolve types for delegate- and/or property-based creators:
-        if (_valueInstantiator.canCreateUsingDelegate()) {
-            JavaType delegateType = _valueInstantiator.getDelegateType(ctxt.getConfig());
-            if (delegateType == null) {
-                ctxt.reportBadDefinition(_containerType, String.format(
-"Invalid delegate-creator definition for %s: value instantiator (%s) returned true for 'canCreateUsingDelegate()', but null for 'getDelegateType()'",
-                _containerType,
-                _valueInstantiator.getClass().getName()));
-            }
-            // Theoretically should be able to get CreatorProperty for delegate
-            // parameter to pass; but things get tricky because DelegateCreator
-            // may contain injectable values. So, for now, let's pass nothing.
-            _delegateDeserializer = findDeserializer(ctxt, delegateType, null);
-        } else if (_valueInstantiator.canCreateUsingArrayDelegate()) {
-            JavaType delegateType = _valueInstantiator.getArrayDelegateType(ctxt.getConfig());
-            if (delegateType == null) {
-                ctxt.reportBadDefinition(_containerType, String.format(
-"Invalid delegate-creator definition for %s: value instantiator (%s) returned true for 'canCreateUsingArrayDelegate()', but null for 'getArrayDelegateType()'",
-                    _containerType,
-                    _valueInstantiator.getClass().getName()));
-            }
-            _delegateDeserializer = findDeserializer(ctxt, delegateType, null);
-        }
+        // Theoretically should be able to get CreatorProperty for delegate
+        // parameter to pass; but things get tricky because DelegateCreator
+        // may contain injectable values. So, for now, let's pass nothing.
+        _delegateDeserializer = _findDelegateDeserializer(ctxt, _valueInstantiator, null);
         if (_valueInstantiator.canCreateFromObjectWith()) {
             SettableBeanProperty[] creatorProps = _valueInstantiator.getFromObjectArguments(ctxt.getConfig());
             _propertyBasedCreator = PropertyBasedCreator.construct(ctxt, _valueInstantiator, creatorProps,

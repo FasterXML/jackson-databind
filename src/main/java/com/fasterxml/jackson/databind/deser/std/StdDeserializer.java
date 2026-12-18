@@ -2393,6 +2393,23 @@ inputDesc, _coercedTypeDesc(targetType));
     }
 
     /**
+     * Helper method for checking whether a single (non-array) value may be accepted
+     * as an implicit single-element array: uses given override, if any, and
+     * {@link DeserializationFeature#ACCEPT_SINGLE_VALUE_AS_ARRAY} otherwise.
+     *
+     * @param override Specific override (usually from {@link JsonFormat}), if any;
+     *    {@code null} if none
+     *
+     * @since 2.24
+     */
+    protected boolean _canWrapSingle(DeserializationContext ctxt, Boolean override)
+    {
+        return (override == null)
+                ? ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+                : override;
+    }
+
+    /**
      * Method called to find {@link NullValueProvider} for a primary property, using
      * "value nulls" setting. If no provider found (not defined, or is "skip"),
      * will return `null`.

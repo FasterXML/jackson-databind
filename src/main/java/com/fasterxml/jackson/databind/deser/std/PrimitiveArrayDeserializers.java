@@ -213,9 +213,7 @@ public abstract class PrimitiveArrayDeserializers<T> extends StdDeserializer<T>
     @SuppressWarnings("unchecked")
     protected T handleNonArray(JsonParser p, DeserializationContext ctxt) throws IOException
     {
-        final boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        final boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         // 12-Mar-2025, tatu: as per [databind#4650] things get bit tricky with
         //   single-element wrapping of a String value
         // Let's still call _deserializeFromString() for empty strings no matter what,

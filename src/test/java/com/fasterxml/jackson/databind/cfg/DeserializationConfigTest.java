@@ -90,8 +90,8 @@ public class DeserializationConfigTest extends DatabindTestUtil
     }
 
     /* Test to verify that we don't overflow number of features; if we
-     * hit the limit, need to change implementation -- this test just
-     * gives low-water mark
+     * hit the limit, need to change implementation.
+     * NOTE: limit reached with 2.24 (no room for more features)
      */
     @Test
     public void testEnumIndexes()
@@ -101,7 +101,7 @@ public class DeserializationConfigTest extends DatabindTestUtil
         for (DeserializationFeature f : DeserializationFeature.values()) {
             max = Math.max(max, f.ordinal());
         }
-        if (max >= 31) { // 31 is actually ok; 32 not
+        if (max > 31) { // 31 (sign bit) is ok; 32 not
             fail("Max number of DeserializationFeature enums reached: "+max);
         }
     }

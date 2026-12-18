@@ -2213,3 +2213,11 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
    values outside of `int` range
   [2.24.0]
+
+@dpkass
+ * Requested #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [2.24.0]
+
+Kayokoi (@wozhenbang2004)
+ * Implemented #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [2.24.0]

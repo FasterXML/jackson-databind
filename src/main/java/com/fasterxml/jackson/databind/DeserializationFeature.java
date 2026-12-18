@@ -559,7 +559,29 @@ public enum DeserializationFeature implements ConfigFeature
      *
      * @since 2.1
      */
-    EAGER_DESERIALIZER_FETCH(true)
+    EAGER_DESERIALIZER_FETCH(true),
+
+    /**
+     * Feature that determines whether standard {@link java.util.Set} deserialization
+     * fails if the set declines to add a deserialized array element as a duplicate.
+     * The check uses the set's own comparison rules after content deserialization
+     * and null handling. When updating a set, its existing elements are included
+     * in the check. A single value accepted as an implicit array (see
+     * {@link #ACCEPT_SINGLE_VALUE_AS_ARRAY}) is checked the same way.
+     *<p>
+     * Note that custom {@link java.util.Set} types constructed using a delegating
+     * Creator that takes a {@link java.util.List} (or other non-{@code Set} type)
+     * are not checked: elements are then added by the Creator, not by the deserializer.
+     *<p>
+     * Feature can be overridden on per-property basis (or per-type, using config overrides
+     * for {@link java.util.Set} or {@link java.util.EnumSet}) with
+     * {@link com.fasterxml.jackson.annotation.JsonFormat.Feature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     *<p>
+     * Feature is disabled by default.
+     *
+     * @since 2.24
+     */
+    FAIL_ON_DUPLICATE_SET_ELEMENTS(false)
 
     ;
 

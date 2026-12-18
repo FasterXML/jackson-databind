@@ -56,6 +56,15 @@ public class EnumSetDeserializer
      */
     protected final Boolean _unwrapSingle;
 
+    /**
+     * Specific override for this instance (from property annotations, or per-type
+     * defaults) of {@link DeserializationFeature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     * If null, left to global defaults.
+     *
+     * @since 2.24
+     */
+    protected final Boolean _failOnDuplicates;
+
     /*
     /**********************************************************
     /* Life-cycle
@@ -78,6 +87,7 @@ public class EnumSetDeserializer
         }
         _enumDeserializer = (JsonDeserializer<Enum<?>>) deser;
         _unwrapSingle = null;
+        _failOnDuplicates = null;
         _nullProvider = null;
         _skipNullValues = false;
     }
@@ -95,15 +105,25 @@ public class EnumSetDeserializer
     /**
      * @since 2.10.1
      */
-    @SuppressWarnings("unchecked" )
     protected EnumSetDeserializer(EnumSetDeserializer base,
             JsonDeserializer<?> deser, NullValueProvider nuller, Boolean unwrapSingle) {
+        this(base, deser, nuller, unwrapSingle, base._failOnDuplicates);
+    }
+
+    /**
+     * @since 2.24
+     */
+    @SuppressWarnings("unchecked" )
+    protected EnumSetDeserializer(EnumSetDeserializer base,
+            JsonDeserializer<?> deser, NullValueProvider nuller, Boolean unwrapSingle,
+            Boolean failOnDuplicates) {
         super(base);
         _enumType = base._enumType;
         _enumDeserializer = (JsonDeserializer<Enum<?>>) deser;
         _nullProvider = nuller;
         _skipNullValues = NullsConstantProvider.isSkipper(nuller);
         _unwrapSingle = unwrapSingle;
+        _failOnDuplicates = failOnDuplicates;
     }
 
     public EnumSetDeserializer withDeserializer(JsonDeserializer<?> deser) {
@@ -124,6 +144,22 @@ public class EnumSetDeserializer
             return this;
         }
         return new EnumSetDeserializer(this, deser, nuller, unwrapSingle);
+    }
+
+    /**
+     * Variant that includes override for duplicate element handling: sub-classes
+     * need to override this method to support it (if not, the other
+     * {@code withResolved()} method is called and the override is ignored).
+     *
+     * @since 2.24
+     */
+    protected EnumSetDeserializer withResolved(JsonDeserializer<?> deser,
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
+    {
+        if (getClass() != EnumSetDeserializer.class) {
+            return withResolved(deser, nuller, unwrapSingle);
+        }
+        return new EnumSetDeserializer(this, deser, nuller, unwrapSingle, failOnDuplicates);
     }
 
     /*
@@ -175,8 +211,11 @@ public class EnumSetDeserializer
         // 07-May-2020, tatu: Is the argument `EnumSet.class` correct here?
         //    In a way seems like it should rather refer to value class... ?
         //    (as it's individual value of element type, not Container)...
-        final Boolean unwrapSingle = findFormatFeature(ctxt, property, EnumSet.class,
-                JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        final JsonFormat.Value format = findFormatOverrides(ctxt, property, EnumSet.class);
+        final Boolean unwrapSingle = (format == null) ? null
+                : format.getFeature(JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        final Boolean failOnDuplicates = (format == null) ? null
+                : format.getFeature(JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
         JsonDeserializer<?> deser = _enumDeserializer;
         // [databind#5870]: May have a content converter
         deser = findConvertingContentDeserializer(ctxt, property, deser);
@@ -186,7 +225,7 @@ public class EnumSetDeserializer
             deser = ctxt.handleSecondaryContextualization(deser, property, _enumType);
         }
         return withResolved(deser,
-                findContentNullProvider(ctxt, property, deser), unwrapSingle);
+                findContentNullProvider(ctxt, property, deser), unwrapSingle, failOnDuplicates);
     }
 
     /*
@@ -221,9 +260,13 @@ public class EnumSetDeserializer
     protected final EnumSet<?> _deserialize(JsonParser p, DeserializationContext ctxt,
             EnumSet result) throws IOException
     {
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
+        int index = -1;
         try {
             JsonToken t;
             while ((t = p.nextToken()) != JsonToken.END_ARRAY) {
+                ++index;
                 // What to do with nulls? Fail or ignore? Fail, for now (note: would fail if we
                 // passed it to EnumDeserializer, too, but in general nulls should never be passed
                 // to non-container deserializers)
@@ -247,10 +290,13 @@ public class EnumSetDeserializer
                         continue;
                     }
                 }
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, index);
+                }
             }
         } catch (Exception e) {
-            throw JsonMappingException.wrapWithPath(e, result, result.size());
+            throw JsonMappingException.wrapWithPath(e, result,
+                    failOnDuplicate ? index : result.size());
         }
         return result;
     }
@@ -283,13 +329,18 @@ public class EnumSetDeserializer
         if (p.hasToken(JsonToken.VALUE_NULL)) {
             return (EnumSet<?>) ctxt.handleUnexpectedToken(_enumType, p);
         }
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
         try {
             Enum<?> value = _enumDeserializer.deserialize(p, ctxt);
             if (value != null) {
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, 0);
+                }
             }
         } catch (Exception e) {
-            throw JsonMappingException.wrapWithPath(e, result, result.size());
+            throw JsonMappingException.wrapWithPath(e, result,
+                    failOnDuplicate ? 0 : result.size());
         }
         return result;
     }

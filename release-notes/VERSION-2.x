@@ -6,6 +6,10 @@ Project: jackson-databind
 
 2.24.0 (not yet released)
 
+#6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  (with per-property override `JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS`)
+ (requested by @dpkass)
+ (implemented by @wozhenbang2004)
 #6309: Serializing an Enum whose `toString()` returns `null` as a Map key fails
   with `WRITE_ENUMS_USING_TO_STRING`
  (reported, fixed by @Marti2203)

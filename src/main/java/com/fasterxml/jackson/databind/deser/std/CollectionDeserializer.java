@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.deser.*;
 import com.fasterxml.jackson.databind.deser.impl.ReadableObjectId.Referring;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.jsontype.TypeDeserializer;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.databind.util.ClassUtil;
@@ -56,6 +57,15 @@ public class CollectionDeserializer
      */
     protected final JsonDeserializer<Object> _delegateDeserializer;
 
+    /**
+     * Specific override for this instance (from property annotations, or per-type
+     * defaults) of {@link DeserializationFeature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     * If null, left to global defaults.
+     *
+     * @since 2.24
+     */
+    protected final Boolean _failOnDuplicates;
+
     // NOTE: no PropertyBasedCreator, as JSON Arrays have no properties
 
     /*
@@ -85,11 +95,26 @@ public class CollectionDeserializer
             ValueInstantiator valueInstantiator, JsonDeserializer<Object> delegateDeser,
             NullValueProvider nuller, Boolean unwrapSingle)
     {
+        this(collectionType, valueDeser, valueTypeDeser, valueInstantiator, delegateDeser,
+                nuller, unwrapSingle, null);
+    }
+
+    /**
+     * Constructor used when creating contextualized instances.
+     *
+     * @since 2.24
+     */
+    protected CollectionDeserializer(JavaType collectionType,
+            JsonDeserializer<Object> valueDeser, TypeDeserializer valueTypeDeser,
+            ValueInstantiator valueInstantiator, JsonDeserializer<Object> delegateDeser,
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
+    {
         super(collectionType, nuller, unwrapSingle);
         _valueDeserializer = valueDeser;
         _valueTypeDeserializer = valueTypeDeser;
         _valueInstantiator = valueInstantiator;
         _delegateDeserializer = delegateDeser;
+        _failOnDuplicates = failOnDuplicates;
     }
 
     /**
@@ -103,6 +128,7 @@ public class CollectionDeserializer
         _valueTypeDeserializer = src._valueTypeDeserializer;
         _valueInstantiator = src._valueInstantiator;
         _delegateDeserializer = src._delegateDeserializer;
+        _failOnDuplicates = src._failOnDuplicates;
     }
 
     /**
@@ -119,6 +145,30 @@ public class CollectionDeserializer
                 (JsonDeserializer<Object>) vd, vtd,
                 _valueInstantiator, (JsonDeserializer<Object>) dd,
                 nuller, unwrapSingle);
+    }
+
+    /**
+     * Fluent-factory method call to construct contextual instance, including
+     * override for duplicate {@link Set} element handling.
+     *<p>
+     * Sub-classes need to override this method to support {@code failOnDuplicates}
+     * override: if not, the other {@code withResolved()} method is called and the
+     * override is ignored.
+     *
+     * @since 2.24
+     */
+    @SuppressWarnings("unchecked")
+    protected CollectionDeserializer withResolved(JsonDeserializer<?> dd,
+            JsonDeserializer<?> vd, TypeDeserializer vtd,
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
+    {
+        if (getClass() != CollectionDeserializer.class) {
+            return withResolved(dd, vd, vtd, nuller, unwrapSingle);
+        }
+        return new CollectionDeserializer(_containerType,
+                (JsonDeserializer<Object>) vd, vtd,
+                _valueInstantiator, (JsonDeserializer<Object>) dd,
+                nuller, unwrapSingle, failOnDuplicates);
     }
 
     // Important: do NOT cache if polymorphic values
@@ -159,6 +209,10 @@ public class CollectionDeserializer
         //   comes down to "List vs Collection" I suppose... for now, pass Collection
         Boolean unwrapSingle = findFormatFeature(ctxt, property, Collection.class,
                 JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        // [databind#6177]: only relevant for Sets, hence `Set.class` for defaults (note:
+        //   value to update may be a Set even if declared type is not)
+        Boolean failOnDuplicates = findFormatFeature(ctxt, property, Set.class,
+                JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
         // also, often value deserializer is resolved here:
         JsonDeserializer<?> valueDeser = _valueDeserializer;
 
@@ -177,13 +231,14 @@ public class CollectionDeserializer
         }
         NullValueProvider nuller = findContentNullProvider(ctxt, property, valueDeser);
         if ((!Objects.equals(unwrapSingle, _unwrapSingle))
+                || (!Objects.equals(failOnDuplicates, _failOnDuplicates))
                 || (nuller != _nullProvider)
                 || (delegateDeser != _delegateDeserializer)
                 || (valueDeser != _valueDeserializer)
                 || (valueTypeDeser != _valueTypeDeserializer)
         ) {
             return withResolved(delegateDeser, valueDeser, valueTypeDeser,
-                    nuller, unwrapSingle);
+                    nuller, unwrapSingle, failOnDuplicates);
         }
         return this;
     }
@@ -330,8 +385,9 @@ public class CollectionDeserializer
         if (_valueDeserializer.getObjectIdReader() != null) {
             return _deserializeWithObjectId(p, ctxt, result);
         }
+        final boolean failOnDuplicate = _failOnDuplicateSetElements(ctxt, result, _failOnDuplicates);
         JsonToken t;
-        while ((t = p.nextToken()) != JsonToken.END_ARRAY) {
+        for (int index = 0; (t = p.nextToken()) != JsonToken.END_ARRAY; ++index) {
             try {
                 Object value;
                 if (t == JsonToken.VALUE_NULL) {
@@ -348,12 +404,14 @@ public class CollectionDeserializer
 
                     // _skipNullValues is checked by _tryToAddNull.
                     if (value == null) {
-                        _tryToAddNull(p, ctxt, result);
+                        _addNull(p, ctxt, result, failOnDuplicate, index);
                         continue;
                     }
                 }
 
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw _duplicateSetElement(p, result, index);
+                }
 
                 /* 17-Dec-2017, tatu: should not occur at this level...
             } catch (UnresolvedForwardReference reference) {
@@ -365,7 +423,8 @@ public class CollectionDeserializer
                 if (!wrap) {
                     ClassUtil.throwIfRTE(e);
                 }
-                throw JsonMappingException.wrapWithPath(e, result, result.size());
+                throw JsonMappingException.wrapWithPath(e, result,
+                        failOnDuplicate ? index : result.size());
             }
         }
         return result;
@@ -392,6 +451,7 @@ public class CollectionDeserializer
             return _wrapSingleWithObjectId(p, ctxt, result);
         }
 
+        final boolean failOnDuplicate = _failOnDuplicateSetElements(ctxt, result, _failOnDuplicates);
         Object value;
 
         try {
@@ -410,7 +470,7 @@ public class CollectionDeserializer
 
                 // _skipNullValues is checked by _tryToAddNull.
                 if (value == null) {
-                    _tryToAddNull(p, ctxt, result);
+                    _addNull(p, ctxt, result, failOnDuplicate, 0);
                     return result;
                 }
             }
@@ -419,9 +479,12 @@ public class CollectionDeserializer
             if (!wrap) {
                 ClassUtil.throwIfRTE(e);
             }
-            throw JsonMappingException.wrapWithPath(e, _containerType.getContentType().getRawClass(), result.size());
+            throw JsonMappingException.wrapWithPath(e, _containerType.getContentType().getRawClass(),
+                    failOnDuplicate ? 0 : result.size());
         }
-        result.add(value);
+        if (!result.add(value) && failOnDuplicate) {
+            throw JsonMappingException.wrapWithPath(_duplicateSetElement(p, result, 0), result, 0);
+        }
         return result;
     }
 
@@ -436,11 +499,12 @@ public class CollectionDeserializer
         // [databind#631]: Assign current value, to be accessible by custom serializers
         p.assignCurrentValue(result);
 
-        CollectionReferringAccumulator referringAccumulator =
-                new CollectionReferringAccumulator(_containerType.getContentType().getRawClass(), result);
+        final boolean failOnDuplicate = _failOnDuplicateSetElements(ctxt, result, _failOnDuplicates);
+        CollectionReferringAccumulator referringAccumulator = new CollectionReferringAccumulator(
+                _containerType.getContentType().getRawClass(), result, failOnDuplicate ? p : null);
 
         JsonToken t;
-        while ((t = p.nextToken()) != JsonToken.END_ARRAY) {
+        for (int index = 0; (t = p.nextToken()) != JsonToken.END_ARRAY; ++index) {
             try {
                 Object value;
 
@@ -459,16 +523,17 @@ public class CollectionDeserializer
                         continue;
                     }
                 }
-                referringAccumulator.add(value);
+                referringAccumulator.add(value, index);
             } catch (UnresolvedForwardReference reference) {
-                Referring ref = referringAccumulator.handleUnresolvedReference(reference);
+                Referring ref = referringAccumulator.handleUnresolvedReference(reference, index);
                 reference.getRoid().appendReferring(ref);
             } catch (Exception e) {
                 boolean wrap = (ctxt == null) || ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS);
                 if (!wrap) {
                     ClassUtil.throwIfRTE(e);
                 }
-                throw JsonMappingException.wrapWithPath(e, result, result.size());
+                throw JsonMappingException.wrapWithPath(e, result,
+                        failOnDuplicate ? index : result.size());
             }
         }
         return result;
@@ -480,8 +545,9 @@ public class CollectionDeserializer
             DeserializationContext ctxt, Collection<Object> result)
         throws IOException
     {
-        final CollectionReferringAccumulator referringAccumulator =
-                new CollectionReferringAccumulator(getContentType().getRawClass(), result);
+        final boolean failOnDuplicate = _failOnDuplicateSetElements(ctxt, result, _failOnDuplicates);
+        final CollectionReferringAccumulator referringAccumulator = new CollectionReferringAccumulator(
+                getContentType().getRawClass(), result, failOnDuplicate ? p : null);
 
         try {
             Object value;
@@ -497,19 +563,20 @@ public class CollectionDeserializer
             if (value == null) {
                 value = _nullProvider.getNullValue(ctxt);
                 if (value == null) {
-                    _tryToAddNull(p, ctxt, result);
+                    _addNull(p, ctxt, result, failOnDuplicate, 0);
                     return result;
                 }
             }
-            referringAccumulator.add(value);
+            referringAccumulator.add(value, 0);
         } catch (UnresolvedForwardReference reference) {
-            Referring ref = referringAccumulator.handleUnresolvedReference(reference);
+            Referring ref = referringAccumulator.handleUnresolvedReference(reference, 0);
             reference.getRoid().appendReferring(ref);
         } catch (Exception e) {
             if (!ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS)) {
                 ClassUtil.throwIfRTE(e);
             }
-            throw JsonMappingException.wrapWithPath(e, getContentType().getRawClass(), result.size());
+            throw JsonMappingException.wrapWithPath(e, getContentType().getRawClass(),
+                    failOnDuplicate ? 0 : result.size());
         }
         return result;
     }
@@ -539,6 +606,24 @@ public class CollectionDeserializer
     protected void _tryToAddNull(JsonParser p, DeserializationContext ctxt, Collection<?> set)
         throws IOException
     {
+        _tryToAddNull(p, ctxt, set, -1);
+    }
+
+    private void _addNull(JsonParser p, DeserializationContext ctxt, Collection<?> result,
+            boolean failOnDuplicate, int index)
+        throws IOException
+    {
+        if (failOnDuplicate) {
+            _tryToAddNull(p, ctxt, result, index);
+        } else { // must call this variant as sub-classes may override it
+            _tryToAddNull(p, ctxt, result);
+        }
+    }
+
+    private void _tryToAddNull(JsonParser p, DeserializationContext ctxt, Collection<?> set,
+            int duplicateCheckIndex)
+        throws IOException
+    {
         if (_skipNullValues) {
             return;
         }
@@ -546,13 +631,33 @@ public class CollectionDeserializer
         // Ideally we'd have better idea of where nulls are accepted, but first
         // let's just produce something better than NPE:
         try {
-            set.add(null);
+            if (!set.add(null) && duplicateCheckIndex >= 0) {
+                throw _duplicateSetElement(p, set, duplicateCheckIndex);
+            }
         } catch (NullPointerException e) {
             ctxt.handleUnexpectedToken(_valueType, JsonToken.VALUE_NULL, p,
                     "`java.util.Collection` of type %s does not accept `null` values",
                     ClassUtil.getTypeDescription(getValueType(ctxt)));
         }
-    }    
+    }
+
+    static boolean _failOnDuplicateSetElements(DeserializationContext ctxt, Collection<?> result,
+            Boolean override)
+    {
+        // Check setting first, to avoid type check for the common (disabled) case
+        final boolean enabled = (override == null)
+                ? ctxt.isEnabled(DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+                : override;
+        return enabled && (result instanceof Set<?>);
+    }
+
+    static MismatchedInputException _duplicateSetElement(JsonParser p, Collection<?> result,
+            int index) {
+        return MismatchedInputException.from(p, result.getClass(),
+                "Duplicate element for Set at array index " + index
+                + ": not allowed when `FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled (via `DeserializationFeature` or `JsonFormat.Feature`)");
+    }
+
     /**
      * Helper class for dealing with Object Id references for values contained in
      * collections being deserialized.
@@ -560,6 +665,7 @@ public class CollectionDeserializer
     public static class CollectionReferringAccumulator {
         private final Class<?> _elementType;
         private final Collection<Object> _result;
+        private final JsonParser _duplicateCheckParser;
 
         /**
          * Values read at or after the first still unresolved reference, in encounter
@@ -571,6 +677,9 @@ public class CollectionDeserializer
          * references resolve in reverse order (see [databind#6204]).
          */
         private final List<Object> _pending = new ArrayList<>();
+
+        // Original array indexes for _pending, needed only for duplicate errors.
+        private final List<Integer> _pendingIndexes;
 
         /**
          * Index of the first entry in {@link #_pending} not yet moved to the result.
@@ -586,23 +695,51 @@ public class CollectionDeserializer
         private final Map<Object, Deque<CollectionReferring>> _unresolvedById = new HashMap<>();
 
         public CollectionReferringAccumulator(Class<?> elementType, Collection<Object> result) {
-            _elementType = elementType;
-            _result = result;
+            this(elementType, result, null);
         }
 
+        private CollectionReferringAccumulator(Class<?> elementType, Collection<Object> result,
+                JsonParser duplicateCheckParser) {
+            _elementType = elementType;
+            _result = result;
+            _duplicateCheckParser = duplicateCheckParser;
+            _pendingIndexes = (duplicateCheckParser == null) ? null : new ArrayList<>();
+        }
+
+        // Never checks for duplicates (can not declare `IOException` without breaking callers)
         public void add(Object value)
         {
             if (_pendingStart == _pending.size()) {
                 _result.add(value);
             } else {
-                _pending.add(value);
+                _addPending(value, -1);
             }
         }
 
-        public Referring handleUnresolvedReference(UnresolvedForwardReference reference)
+        private void add(Object value, int index) throws IOException
+        {
+            if (_pendingStart == _pending.size()) {
+                _addToResult(value, index);
+            } else {
+                _addPending(value, index);
+            }
+        }
+
+        private void _addPending(Object value, int index) {
+            _pending.add(value);
+            if (_pendingIndexes != null) {
+                _pendingIndexes.add(index);
+            }
+        }
+
+        public Referring handleUnresolvedReference(UnresolvedForwardReference reference) {
+            return handleUnresolvedReference(reference, -1);
+        }
+
+        private Referring handleUnresolvedReference(UnresolvedForwardReference reference, int index)
         {
             CollectionReferring id = new CollectionReferring(this, reference, _elementType);
-            _pending.add(id);
+            _addPending(id, index);
             // Ids are usable as hash keys: `ObjectIdResolver`s already rely on that
             Deque<CollectionReferring> refs = _unresolvedById.get(reference.getUnresolvedId());
             if (refs == null) {
@@ -638,14 +775,25 @@ public class CollectionDeserializer
                     }
                     pending = pendingRef.resolvedValue();
                 }
-                _result.add(pending);
+                _addToResult(pending, (_pendingIndexes == null) ? -1 : _pendingIndexes.get(i));
                 _pending.set(i, null);
             }
             if (i == end) {
                 _pending.clear();
+                if (_pendingIndexes != null) {
+                    _pendingIndexes.clear();
+                }
                 _pendingStart = 0;
             } else {
                 _pendingStart = i;
+            }
+        }
+
+        private void _addToResult(Object value, int index) throws IOException {
+            if (!_result.add(value) && _duplicateCheckParser != null) {
+                // The message reports the source index, even if the path of the
+                // current input token is where the object id is resolved.
+                throw _duplicateSetElement(_duplicateCheckParser, _result, index);
             }
         }
     }

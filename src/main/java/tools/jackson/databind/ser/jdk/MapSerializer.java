@@ -1080,19 +1080,18 @@ public class MapSerializer
         //   check above should prevent this code from being called in that case)
         // [databind#153]: but, apparently, some custom Maps do manage hit this
         //   problem.
-        if (_hasNullKey(input)) {
-            TreeMap<Object,Object> result = new TreeMap<Object,Object>();
-            for (Map.Entry<?,?> entry : input.entrySet()) {
-                Object key = entry.getKey();
-                if (key == null) {
-                    _writeNullKeyedEntry(gen, ctxt, entry.getValue());
-                    continue;
-                }
-                result.put(key, entry.getValue());
+        // [databind#6653]: look for `null` key while copying entries, for all Map types
+        //   (`_hasNullKey()` only checks `HashMap`s, to avoid `containsKey(null)`)
+        TreeMap<Object,Object> result = new TreeMap<>();
+        for (Map.Entry<?,?> entry : input.entrySet()) {
+            Object key = entry.getKey();
+            if (key == null) {
+                _writeNullKeyedEntry(gen, ctxt, entry.getValue());
+                continue;
             }
-            return result;
+            result.put(key, entry.getValue());
         }
-        return new TreeMap<Object,Object>(input);
+        return result;
     }
 
     protected boolean _hasNullKey(Map<?,?> input) {

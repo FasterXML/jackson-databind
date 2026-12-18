@@ -2113,7 +2113,7 @@ inputDesc, _coercedTypeDesc(targetType));
      * @param override Specific override (usually from {@link JsonFormat}), if any;
      *    {@code null} if none
      *
-     * @since 3.4
+     * @since 3.1.11
      */
     protected boolean _canWrapSingle(DeserializationContext ctxt, Boolean override)
     {

@@ -146,7 +146,7 @@ public abstract class ContainerDeserializerBase<T>
      * @return Deserializer for the delegate type, if there is a delegating Creator;
      *    {@code null} if not
      *
-     * @since 3.4
+     * @since 3.1.11
      */
     protected ValueDeserializer<Object> _findDelegateDeserializer(DeserializationContext ctxt,
             ValueInstantiator instantiator, BeanProperty property)

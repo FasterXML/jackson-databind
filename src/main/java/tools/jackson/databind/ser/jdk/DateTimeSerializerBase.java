@@ -45,10 +45,19 @@ public abstract class DateTimeSerializerBase<T>
     protected final AtomicReference<DateFormat> _reusedCustomFormat;
 
     /**
-     * Reuse slot for the {@link StdDateFormat} variant with effective
-     * zero-offset configuration differing from {@link #_customFormat},
-     * as writers sharing a mapper may override
-     * {@link DateTimeFeature#WRITE_UTC_AS_OFFSET}.
+     * Variant of {@link #_customFormat} to use when
+     * {@link DateTimeFeature#WRITE_UTC_AS_OFFSET} is enabled; {@code null} if
+     * feature has no effect (not a {@link StdDateFormat}, or already configured
+     * to write zero offset as number).
+     *
+     * @since 3.4
+     */
+    private final DateFormat _utcOffsetFormat;
+
+    /**
+     * Like {@link #_reusedCustomFormat} but for {@link #_utcOffsetFormat}.
+     *
+     * @since 3.4
      */
     private final AtomicReference<DateFormat> _reusedUtcOffsetFormat;
 
@@ -59,8 +68,15 @@ public abstract class DateTimeSerializerBase<T>
         _useTimestamp = useTimestamp;
         _customFormat = customFormat;
         _reusedCustomFormat = (customFormat == null) ? null : new AtomicReference<DateFormat>();
-        _reusedUtcOffsetFormat = (customFormat instanceof StdDateFormat)
-                ? new AtomicReference<DateFormat>() : null;
+        DateFormat utcOffsetFormat = null;
+        if (customFormat instanceof StdDateFormat std) {
+            StdDateFormat std2 = std.withZeroOffsetAsZ(false);
+            if (std2 != std) {
+                utcOffsetFormat = std2;
+            }
+        }
+        _utcOffsetFormat = utcOffsetFormat;
+        _reusedUtcOffsetFormat = (utcOffsetFormat == null) ? null : new AtomicReference<DateFormat>();
     }
 
     public abstract DateTimeSerializerBase<T> withFormat(Boolean timestamp, DateFormat customFormat);
@@ -221,24 +237,18 @@ public abstract class DateTimeSerializerBase<T>
         //    clone(), which has some overhead but not drastic one.
 
         // [databind#6534]: Contextual serializers may be cached and shared by writers
-        // with differing DateTimeFeature settings; apply feature override per call,
-        // otherwise strictly respect configured `_customFormat`
-        DateFormat prototype = _customFormat;
-        AtomicReference<DateFormat> reusable = _reusedCustomFormat;
-        if (prototype instanceof StdDateFormat std
-                && provider.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET)) {
-            StdDateFormat effective = std.withZeroOffsetAsZ(false);
-            if (effective != std) {
-                prototype = effective;
-                reusable = _reusedUtcOffsetFormat;
-            }
-        }
+        // with differing DateTimeFeature settings; so select format per call
+        final boolean utcAsOffset = (_utcOffsetFormat != null)
+                && provider.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET);
+        final DateFormat baseFormat = utcAsOffset ? _utcOffsetFormat : _customFormat;
+        final AtomicReference<DateFormat> reused = utcAsOffset
+                ? _reusedUtcOffsetFormat : _reusedCustomFormat;
 
-        DateFormat f = reusable.getAndSet(null);
+        DateFormat f = reused.getAndSet(null);
         if (f == null) {
-            f = (prototype == _customFormat) ? (DateFormat) _customFormat.clone() : prototype;
+            f = (DateFormat) baseFormat.clone();
         }
         g.writeString(f.format(value));
-        reusable.compareAndSet(null, f);
+        reused.compareAndSet(null, f);
     }
 }

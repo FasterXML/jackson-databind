@@ -867,7 +867,7 @@ Martin Mirchev (@Marti2203)
   [3.3.2]
  * Reported, fixed #6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for
    a `null` key in a non-`HashMap` Map
-  [3.1.11]
+  [3.3.2]
  * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
   [3.3.2]
  * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale

@@ -459,6 +459,7 @@ public class CollectionDeserializer
             return _wrapSingleWithObjectId(p, ctxt, result);
         }
 
+        final boolean failOnDuplicate = _failOnDuplicateSetElements(ctxt, result);
         Object value;
 
         try {
@@ -477,7 +478,11 @@ public class CollectionDeserializer
 
                 // _skipNullValues is checked by _tryToAddNull.
                 if (value == null) {
-                    _tryToAddNull(p, ctxt, result);
+                    if (failOnDuplicate) {
+                        _tryToAddNull(p, ctxt, result, 0);
+                    } else {
+                        _tryToAddNull(p, ctxt, result);
+                    }
                     return result;
                 }
             }
@@ -488,9 +493,12 @@ public class CollectionDeserializer
             }
             // note: pass Object.class, not Object[].class, as we need element type for error info
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(_containerType.getContentType().getRawClass(), result.size()));
+                    new JacksonException.Reference(_containerType.getContentType().getRawClass(),
+                            failOnDuplicate ? 0 : result.size()));
         }
-        result.add(value);
+        if (!result.add(value) && failOnDuplicate) {
+            throw _duplicateSingleSetElement(p, result);
+        }
         return result;
     }
 
@@ -553,8 +561,9 @@ public class CollectionDeserializer
             DeserializationContext ctxt, Collection<Object> result)
         throws JacksonException
     {
-        final CollectionReferringAccumulator referringAccumulator =
-                new CollectionReferringAccumulator(getContentType().getRawClass(), result);
+        final boolean failOnDuplicate = _failOnDuplicateSetElements(ctxt, result);
+        final CollectionReferringAccumulator referringAccumulator = new CollectionReferringAccumulator(
+                getContentType().getRawClass(), result, failOnDuplicate ? p : null);
 
         try {
             Object value;
@@ -570,20 +579,24 @@ public class CollectionDeserializer
             if (value == null) {
                 value = _nullProvider.getNullValue(ctxt);
                 if (value == null) {
-                    _tryToAddNull(p, ctxt, result);
+                    if (failOnDuplicate) {
+                        _tryToAddNull(p, ctxt, result, 0);
+                    } else {
+                        _tryToAddNull(p, ctxt, result);
+                    }
                     return result;
                 }
             }
-            referringAccumulator.add(value);
+            referringAccumulator.add(value, 0);
         } catch (UnresolvedForwardReference reference) {
-            Referring ref = referringAccumulator.handleUnresolvedReference(reference);
+            Referring ref = referringAccumulator.handleUnresolvedReference(reference, 0);
             reference.getRoid().appendReferring(ref);
         } catch (Exception e) {
             if (!ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS)) {
                 ClassUtil.throwIfRTE(e);
             }
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(result, result.size()));
+                    new JacksonException.Reference(result, failOnDuplicate ? 0 : result.size()));
         }
         return result;
     }
@@ -641,7 +654,15 @@ public class CollectionDeserializer
             int index) {
         String message = (index < 0) ? "Duplicate element for Set"
                 : "Duplicate element for Set at array index " + index;
-        return MismatchedInputException.from(p, result.getClass(), message);
+        return MismatchedInputException.from(p, result.getClass(), message
+                + ": not allowed when `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled");
+    }
+
+    // For a single value handled as an implicit array, where caller does not add path
+    static MismatchedInputException _duplicateSingleSetElement(JsonParser p, Collection<?> result) {
+        MismatchedInputException e = _duplicateSetElement(p, result, 0);
+        e.prependPath(result, 0);
+        return e;
     }
 
     /**

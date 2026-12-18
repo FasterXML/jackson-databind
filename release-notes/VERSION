@@ -32,6 +32,7 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
  (requested by @dpkass)
+ (implemented by @wozhenbang2004)
 #6247: `ACCEPT_CASE_INSENSITIVE_PROPERTIES` not applied to `@JsonUnwrapped` properties
  (fix by @cowtowncoder, w/ Claude code)
 #6260: `@JsonView` on `@JsonAnySetter` not honored when deserializing

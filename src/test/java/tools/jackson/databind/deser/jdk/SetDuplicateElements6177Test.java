@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIdentityInfo;
+import com.fasterxml.jackson.annotation.JsonMerge;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
@@ -33,7 +34,8 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
 
     enum Color {
         @JsonAlias("rouge")
-        RED
+        RED,
+        BLUE
     }
 
     static class StringValues {
@@ -56,6 +58,24 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
     @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
     static class Item {
         public int id;
+    }
+
+    // All instances equal, regardless of id
+    @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
+    static class EqualItem {
+        public int id;
+
+        @Override
+        public boolean equals(Object o) { return o instanceof EqualItem; }
+
+        @Override
+        public int hashCode() { return 1; }
+    }
+
+    static class MergedReferences {
+        @JsonMerge
+        public Set<EqualItem> values = new HashSet<>(Set.of(new EqualItem()));
+        public EqualItem target;
     }
 
     static class References {
@@ -142,6 +162,54 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
                 "{\"values\":[1,{\"id\":2},2],\"target\":{\"id\":1}}", 2);
     }
 
+    @Test
+    void singleValueDuplicatesExistingElement() {
+        _assertSingleValueDuplicate(INT_SET, Set.of(1), "1", "2");
+        _assertSingleValueDuplicate(STRING_SET, Set.of("a"), "\"a\"", "\"b\"");
+        _assertSingleValueDuplicate(new TypeReference<EnumSet<Color>>() { },
+                EnumSet.of(Color.RED), "\"rouge\"", "\"BLUE\"");
+    }
+
+    @Test
+    void singleValueDuplicatesExistingNull() {
+        // Empty String coerced to `null` Integer
+        _assertSingleValueDuplicate(INT_SET, Collections.singleton(null), "\"\"", "1");
+    }
+
+    @Test
+    void singleValueWithObjectIdDuplicatesExistingElement() {
+        ObjectReader reader = STRICT_READER.forType(MergedReferences.class)
+                .with(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        _assertDuplicate(reader, """
+                {"values":{"id":1}}
+                """, 0);
+        // and via forward reference
+        String json = """
+                {"values":1,"target":{"id":1}}
+                """;
+        _assertDuplicateMessage(reader, json, 0);
+        MergedReferences result = reader.without(FEATURE).readValue(json);
+        assertEquals(1, result.values.size());
+    }
+
+    private <T> void _assertSingleValueDuplicate(TypeReference<? extends Set<T>> type,
+            Set<T> existing, String duplicate, String unique)
+    {
+        ObjectReader reader = STRICT_READER.forType(type)
+                .with(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        _assertDuplicate(reader.withValueToUpdate(_copy(existing)), duplicate, 0);
+
+        Set<T> updated = reader.withValueToUpdate(_copy(existing)).readValue(unique);
+        assertEquals(2, updated.size());
+        updated = reader.without(FEATURE).withValueToUpdate(_copy(existing)).readValue(duplicate);
+        assertEquals(existing, updated);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Set<T> _copy(Set<T> set) {
+        return (set instanceof EnumSet<?> enums) ? (Set<T>) enums.clone() : new HashSet<>(set);
+    }
+
     private MismatchedInputException _assertDuplicate(ObjectReader reader, String json, int index) {
         MismatchedInputException e = _assertDuplicateMessage(reader, json, index);
         assertEquals(index, e.getPath().get(e.getPath().size() - 1).getIndex());
@@ -151,7 +219,8 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
     private MismatchedInputException _assertDuplicateMessage(ObjectReader reader, String json, int index) {
         MismatchedInputException e = assertThrows(MismatchedInputException.class,
                 () -> reader.readValue(json));
-        verifyException(e, "Duplicate element for Set at array index " + index);
+        verifyException(e, "Duplicate element for Set at array index " + index
+                + ": not allowed when `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled");
         return e;
     }
 }

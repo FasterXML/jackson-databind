@@ -263,14 +263,17 @@ public class EnumSetDeserializer
         if (p.hasToken(JsonToken.VALUE_NULL)) {
             return (EnumSet<?>) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
+        final boolean failOnDuplicate = ctxt.isEnabled(DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
         try {
             Enum<?> value = _enumDeserializer.deserialize(p, ctxt);
             if (value != null) {
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, 0);
+                }
             }
         } catch (Exception e) {
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(result, result.size()));
+                    new JacksonException.Reference(result, failOnDuplicate ? 0 : result.size()));
         }
         return result;
     }

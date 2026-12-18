@@ -401,7 +401,9 @@ public final class StringCollectionDeserializer
             }
         }
 
-        result.add(value);
+        if (!result.add(value) && CollectionDeserializer._failOnDuplicateSetElements(ctxt, result)) {
+            throw CollectionDeserializer._duplicateSingleSetElement(p, result);
+        }
         return result;
     }
 

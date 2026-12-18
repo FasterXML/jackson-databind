@@ -294,9 +294,7 @@ public final class StringCollectionDeserializer
             Collection<String> result) throws IOException
     {
         // implicit arrays from single values?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (!canWrap) {
             if (p.hasToken(JsonToken.VALUE_STRING)) {
                 return _deserializeFromString(p, ctxt);

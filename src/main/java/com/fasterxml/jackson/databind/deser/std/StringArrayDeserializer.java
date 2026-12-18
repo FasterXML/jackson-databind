@@ -328,9 +328,7 @@ public final class StringArrayDeserializer
     private final String[] handleNonArray(JsonParser p, DeserializationContext ctxt) throws IOException
     {
         // implicit arrays from single values?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (canWrap) {
             String value;
             if (p.hasToken(JsonToken.VALUE_NULL)) {

@@ -169,7 +169,9 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
                 second = p.getIntValue();
                 if (p.nextToken() == JsonToken.VALUE_NUMBER_INT) {
                     partialSecond = p.getIntValue();
-                    if (partialSecond < 1_000 && !shouldReadTimestampsAsNanoseconds(ctxt)) {
+                    // [databind#6650]: only non-negative values are milliseconds (negative ones fail)
+                    if (partialSecond >= 0 && partialSecond < 1_000
+                            && !shouldReadTimestampsAsNanoseconds(ctxt)) {
                         partialSecond *= 1_000_000; // value is milliseconds, convert it to nanoseconds
                     }
                     p.nextToken();

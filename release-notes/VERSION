@@ -134,6 +134,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6646: Reduce stack frames for buffered polymorphic replay; add
   `DeserializationContext.deserializeWithParser()`
  (implemented by @cowtowncoder, w/ Claude code)
+#6650: `LocalDateTime` (and `LocalTime`, `OffsetTime`) array with a negative fraction
+  wraps to a large positive nanosecond value
+ (reported, fixed by @Marti2203)
 #6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when `offset + len`
   exceeds the array
  (reported, fixed by @Marti2203)
@@ -156,6 +159,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
@@ -868,6 +873,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle

@@ -883,6 +883,9 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [3.3.2]
+ * Reported, fixed #6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for
+   a `null` key in a non-`HashMap` Map
+  [3.3.2]
  * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
   [3.3.2]
  * Reported, fixed #6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when
@@ -1039,6 +1042,9 @@ Shivam Srivastav (@iam-ssrivastav)
  * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
    `["a","b"]`) since 3.1.0
   [3.3.1]
+ * Reported #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for `java.util.Date`
+   (and similar) with `@JsonFormat` `shape = STRING`, `locale` or `timezone`
+  [3.4.0]
  * Reported #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
   [3.4.0]
  * Reported #6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`,
@@ -1067,3 +1073,9 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
    as an `int`
   [3.3.2]
+
+@subingbo
+ * Contributed fix for #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for
+   `java.util.Date` (and similar) with `@JsonFormat` `shape = STRING`, `locale`
+   or `timezone`
+  [3.4.0]

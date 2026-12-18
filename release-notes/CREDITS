@@ -744,7 +744,7 @@ Jake Wang (@jakezwang)
   [3.2.4]
  * Fixed #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
    as an `int`
-  [3.1.11]
+  [3.3.2]
 
 Fabian Lange (@CodingFabian)
  * Requested #3182: Support value deduplication for enumeration like values
@@ -987,4 +987,4 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 董艺宽 (@dongyikuan919)
  * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
    as an `int`
-  [3.1.11]
+  [3.3.2]

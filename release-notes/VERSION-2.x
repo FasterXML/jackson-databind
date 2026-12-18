@@ -22,6 +22,10 @@ Project: jackson-databind
 #6463: `TypeFactory.constructSpecializedType()` throws `IndexOutOfBoundsException`
   for a raw nested type argument in the subtype's supertype
  (reported, fixed by @Marti2203)
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
 #6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
   fail with `StackOverflowError` for very deep pointers
  (fix by @pjfanning)
@@ -33,10 +37,22 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
 #6651: Merging duplicate properties into a `List` loses an earlier `null` value
  (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
+#6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key
+  in a non-`HashMap` Map
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
+#6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
+  `@JsonIncludeProperties` to `null`-keyed Map entry
+ (fix by @cowtowncoder, w/ Claude code)
 
 2.23.2 (not yet released)
 

@@ -65,7 +65,8 @@ public class FloatNode extends NumericNode
     @Override // since 2.12
     public boolean canConvertToExactIntegral() {
         return !Float.isNaN(_value) && !Float.isInfinite(_value)
-                && (_value == Math.round(_value));
+                // [databind#6493]: not `Math.round()`, result of which is limited to `int` range
+                && (_value == Math.rint(_value));
     }
 
     @Override

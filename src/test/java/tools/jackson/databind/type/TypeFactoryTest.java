@@ -532,16 +532,9 @@ public class TypeFactoryTest extends DatabindTestUtil
         JavaType sub = tf.constructSpecializedType(base, MultiMap3288.AsMap.class);
         assertEquals(MultiMap3288.AsMap.class, sub.getRawClass());
         assertEquals(String.class, sub.getKeyType().getRawClass());
-        assertEquals(Collection.class, sub.getContentType().getRawClass());
-        assertEquals(Long.class, sub.getContentType().getContentType().getRawClass());
-
-        // also for deeper nesting
-        base = tf.constructType(new TypeReference<Map<String, Collection<List<Long>>>>() { });
-        sub = tf.constructSpecializedType(base, MultiMap3288.AsListMap.class);
         assertEquals(base.getContentType(), sub.getContentType());
 
         // but type parameter bound by subtype itself is not replaced
-        base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
         sub = tf.constructSpecializedType(base, StringCollectionMap3288.class, true);
         assertEquals(String.class, sub.getContentType().getContentType().getRawClass());
 
@@ -549,6 +542,11 @@ public class TypeFactoryTest extends DatabindTestUtil
         // unbound type variables of enclosing class
         sub = tf.constructSpecializedType(base, ObjectCollectionMap3288.class, true);
         assertEquals(Object.class, sub.getContentType().getContentType().getRawClass());
+
+        // Refinement also works for deeper nesting
+        base = tf.constructType(new TypeReference<Map<String, Collection<List<Long>>>>() { });
+        sub = tf.constructSpecializedType(base, MultiMap3288.AsListMap.class);
+        assertEquals(base.getContentType(), sub.getContentType());
     }
 
     // [databind#3288]: same for local and anonymous classes, with type variables of
@@ -864,7 +862,9 @@ public class TypeFactoryTest extends DatabindTestUtil
     // [databind#3288]
 
     static class MultiMap3288<K, V> {
+        @SuppressWarnings("serial")
         class AsMap extends HashMap<K, Collection<V>> { }
+        @SuppressWarnings("serial")
         class AsListMap extends HashMap<K, Collection<List<V>>> { }
     }
 

@@ -555,14 +555,11 @@ public class TypeFactory
         }
         final Class<?> baseRaw = baseType.getRawClass();
         if (resolved.hasRawClass(baseRaw)) {
-            // note: order matters, latter check needed rarely (and is more costly)
+            // cheap check first: lookup of enclosing class/method is costlier
             return (_hasRefinedTypeParameters(baseType, resolved)
                     && _hasEnclosingTypeVariables(subclass)) ? baseType : null;
         }
-        if (!resolved.getRawClass().isAssignableFrom(baseRaw)) {
-            return null;
-        }
-        return baseType;
+        return resolved.getRawClass().isAssignableFrom(baseRaw) ? baseType : null;
     }
 
     // [databind#3288]: does given class have type variables of an enclosing class
@@ -599,22 +596,22 @@ public class TypeFactory
         return false;
     }
 
-    // [databind#3288]: type variables of an enclosing class (or method) are not bound
-    // when resolving a non-static inner class (like `Collection<V>` of a `Map` view),
-    // and get resolved as `Object`: this checks whether types of same class only differ
-    // by `baseType` having more specific type(s) for such parameters.
+    // [databind#3288]: are types (of same class) such that each differing type parameter
+    // of `resolved` is either `Object` or (recursively) less specific than that of
+    // `baseType`; and at least one differs?
+    // NOTE: cannot tell an unbound type variable from explicitly declared `Object`
     private boolean _hasRefinedTypeParameters(JavaType baseType, JavaType resolved)
     {
-        final List<JavaType> baseParams = baseType.getBindings().getTypeParameters();
-        final List<JavaType> resolvedParams = resolved.getBindings().getTypeParameters();
-        final int count = baseParams.size();
-        if (count != resolvedParams.size()) {
+        final TypeBindings baseBindings = baseType.getBindings();
+        final TypeBindings resolvedBindings = resolved.getBindings();
+        final int count = baseBindings.size();
+        if (count != resolvedBindings.size()) {
             return false;
         }
         boolean refined = false;
         for (int i = 0; i < count; ++i) {
-            final JavaType baseParam = baseParams.get(i);
-            final JavaType resolvedParam = resolvedParams.get(i);
+            final JavaType baseParam = baseBindings.getBoundType(i);
+            final JavaType resolvedParam = resolvedBindings.getBoundType(i);
             if (baseParam.equals(resolvedParam)) {
                 continue;
             }

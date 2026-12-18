@@ -503,6 +503,9 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [3.1.9]
+ * Reported, fixed #6648: `RawValue` with a `String` value writes nothing under polymorphic
+   typing
+  [3.1.11]
  * Reported, fixed #6652: Integral input uses the delegating creator even when
    a `long` creator exists
   [3.1.11]

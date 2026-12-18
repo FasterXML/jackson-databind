@@ -494,6 +494,10 @@ public enum DeserializationFeature implements ConfigFeature
      * Creator that takes a {@link java.util.List} (or other non-{@code Set} type)
      * are not checked: elements are then added by the Creator, not by the deserializer.
      *<p>
+     * Feature can be overridden on per-property basis (or per-type, using config overrides
+     * for {@link java.util.Set} or {@link java.util.EnumSet}) with
+     * {@link com.fasterxml.jackson.annotation.JsonFormat.Feature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     *<p>
      * Feature is disabled by default.
      *
      * @since 3.4

@@ -56,6 +56,15 @@ public final class StringCollectionDeserializer
      */
     protected transient final AnnotatedClass _classInfo;
 
+    /**
+     * Specific override for this instance (from property annotations, or per-type
+     * defaults) of {@link DeserializationFeature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     * If null, left to global defaults.
+     *
+     * @since 3.4
+     */
+    private final Boolean _failOnDuplicates;
+
     // NOTE: no PropertyBasedCreator, as JSON Arrays have no properties
 
     /*
@@ -69,7 +78,7 @@ public final class StringCollectionDeserializer
             ValueDeserializer<?> valueDeser, ValueInstantiator valueInstantiator,
             AnnotatedClass classInfo)
     {
-        this(collectionType, valueInstantiator, null, valueDeser, valueDeser, null, classInfo);
+        this(collectionType, valueInstantiator, null, valueDeser, valueDeser, null, null, classInfo);
     }
 
     // @since 3.1
@@ -77,12 +86,14 @@ public final class StringCollectionDeserializer
     protected StringCollectionDeserializer(JavaType collectionType,
             ValueInstantiator valueInstantiator, ValueDeserializer<?> delegateDeser,
             ValueDeserializer<?> valueDeser,
-            NullValueProvider nuller, Boolean unwrapSingle, AnnotatedClass classInfo)
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates,
+            AnnotatedClass classInfo)
     {
         super(collectionType, nuller, unwrapSingle);
         _valueDeserializer = (ValueDeserializer<String>) valueDeser;
         _valueInstantiator = valueInstantiator;
         _delegateDeserializer = (ValueDeserializer<Object>) delegateDeser;
+        _failOnDuplicates = failOnDuplicates;
         _classInfo = classInfo;
     }
 
@@ -102,14 +113,15 @@ public final class StringCollectionDeserializer
 
     protected StringCollectionDeserializer withResolved(ValueDeserializer<?> delegateDeser,
             ValueDeserializer<?> valueDeser,
-            NullValueProvider nuller, Boolean unwrapSingle)
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
     {
         if ((Objects.equals(_unwrapSingle, unwrapSingle)) && (_nullProvider == nuller)
+                && (Objects.equals(_failOnDuplicates, failOnDuplicates))
                 && (_valueDeserializer == valueDeser) && (_delegateDeserializer == delegateDeser)) {
             return this;
         }
         return new StringCollectionDeserializer(_containerType, _valueInstantiator,
-                delegateDeser, valueDeser, nuller, unwrapSingle, _classInfo);
+                delegateDeser, valueDeser, nuller, unwrapSingle, failOnDuplicates, _classInfo);
     }
 
     @Override
@@ -162,11 +174,15 @@ public final class StringCollectionDeserializer
         Boolean unwrapSingle = findFormatFeature(ctxt, property, Collection.class,
                 _classInfo,
                 JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        // [databind#6177]: only relevant for Sets, hence `Set.class` for defaults
+        Boolean failOnDuplicates = findFormatFeature(ctxt, property, Set.class,
+                _classInfo,
+                JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
         NullValueProvider nuller = findContentNullProvider(ctxt, property, valueDeser);
         if (isDefaultDeserializer(valueDeser)) {
             valueDeser = null;
         }
-        return withResolved(delegate, valueDeser, nuller, unwrapSingle);
+        return withResolved(delegate, valueDeser, nuller, unwrapSingle, failOnDuplicates);
     }
 
     /*
@@ -218,7 +234,8 @@ public final class StringCollectionDeserializer
         if (_valueDeserializer != null) {
             return deserializeUsingCustom(p, ctxt, result, _valueDeserializer);
         }
-        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result);
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
         int index = 0;
         try {
             for (;; ++index) {
@@ -283,7 +300,8 @@ public final class StringCollectionDeserializer
     private Collection<String> deserializeUsingCustom(JsonParser p, DeserializationContext ctxt,
             Collection<String> result, final ValueDeserializer<String> deser) throws JacksonException
     {
-        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result);
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
         int index = 0;
         try {
             for (;; ++index) {
@@ -401,8 +419,9 @@ public final class StringCollectionDeserializer
             }
         }
 
-        if (!result.add(value) && CollectionDeserializer._failOnDuplicateSetElements(ctxt, result)) {
-            throw CollectionDeserializer._duplicateSingleSetElement(p, result);
+        if (!result.add(value) && CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates)) {
+            throw CollectionDeserializer._duplicateSetElement(p, result, 0).prependPath(result, 0);
         }
         return result;
     }

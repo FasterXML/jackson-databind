@@ -1,10 +1,13 @@
 package tools.jackson.databind.deser.jdk;
 
 import java.util.*;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIdentityInfo;
 import com.fasterxml.jackson.annotation.JsonMerge;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -76,6 +79,44 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
         @JsonMerge
         public Set<EqualItem> values = new HashSet<>(Set.of(new EqualItem()));
         public EqualItem target;
+    }
+
+    static class Strict {
+        @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public Set<Integer> ints;
+        @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public Set<String> strings;
+        @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public EnumSet<Color> enums;
+        @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public Set<Item> items;
+        @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public List<Set<Integer>> nested;
+        @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public ArrayBlockingQueue<Integer> queue;
+        // Value to update is a Set, although declared type is not
+        @JsonMerge
+        @JsonFormat(with = { JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS,
+                JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY })
+        public Collection<Integer> merged = new HashSet<>(Set.of(1));
+
+        public Set<Integer> plain;
+    }
+
+    static class Lenient {
+        @JsonFormat(without = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public Set<Integer> ints;
+        @JsonFormat(without = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public Set<String> strings;
+        @JsonFormat(without = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public EnumSet<Color> enums;
+        @JsonFormat(without = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+        public Set<Item> items;
+    }
+
+    @JsonFormat(with = JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS)
+    static class StrictIntSet extends LinkedHashSet<Integer> {
+        private static final long serialVersionUID = 1L;
     }
 
     static class References {
@@ -164,16 +205,17 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
 
     @Test
     void singleValueDuplicatesExistingElement() {
-        _assertSingleValueDuplicate(INT_SET, Set.of(1), "1", "2");
-        _assertSingleValueDuplicate(STRING_SET, Set.of("a"), "\"a\"", "\"b\"");
+        _assertSingleValueDuplicate(INT_SET, () -> new HashSet<>(Set.of(1)), "1", "2");
+        _assertSingleValueDuplicate(STRING_SET, () -> new HashSet<>(Set.of("a")), "\"a\"", "\"b\"");
         _assertSingleValueDuplicate(new TypeReference<EnumSet<Color>>() { },
-                EnumSet.of(Color.RED), "\"rouge\"", "\"BLUE\"");
+                () -> EnumSet.of(Color.RED), "\"rouge\"", "\"BLUE\"");
     }
 
     @Test
     void singleValueDuplicatesExistingNull() {
         // Empty String coerced to `null` Integer
-        _assertSingleValueDuplicate(INT_SET, Collections.singleton(null), "\"\"", "1");
+        _assertSingleValueDuplicate(INT_SET, () -> new HashSet<>(Collections.singleton(null)),
+                "\"\"", "1");
     }
 
     @Test
@@ -192,22 +234,105 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
         assertEquals(1, result.values.size());
     }
 
+    // // // Per-property and per-type overrides
+
+    @Test
+    void propertyOverrideEnables() {
+        ObjectReader reader = MAPPER.readerFor(Strict.class);
+        _assertDuplicate(reader, """
+                {"ints":[1,1]}
+                """, 1);
+        _assertDuplicate(reader, """
+                {"strings":["a","a"]}
+                """, 1);
+        _assertDuplicate(reader, """
+                {"enums":["RED","rouge"]}
+                """, 1);
+        _assertDuplicate(reader, """
+                {"items":[{"id":1},1]}
+                """, 1);
+        // Other properties not affected
+        assertEquals(Set.of(1), reader.<Strict>readValue("""
+                {"plain":[1,1]}
+                """).plain);
+    }
+
+    @Test
+    void propertyOverrideDisables() {
+        Lenient result = STRICT_READER.forType(Lenient.class).readValue("""
+                {"ints":[1,1], "strings":["a","a"], "enums":["RED","rouge"], "items":[{"id":1},1]}
+                """);
+        assertEquals(Set.of(1), result.ints);
+        assertEquals(Set.of("a"), result.strings);
+        assertEquals(EnumSet.of(Color.RED), result.enums);
+        assertEquals(1, result.items.size());
+    }
+
+    @Test
+    void propertyOverrideWithNestedAndNonSets() {
+        ObjectReader reader = MAPPER.readerFor(Strict.class);
+        // Like other format features, applies to nested values too
+        _assertDuplicate(reader, """
+                {"nested":[[1],[2,2]]}
+                """, 1);
+        Strict result = reader.readValue("""
+                {"nested":[[1],[1]], "queue":[1,1]}
+                """);
+        assertEquals(List.of(Set.of(1), Set.of(1)), result.nested);
+        assertEquals(List.of(1, 1), new ArrayList<>(result.queue));
+    }
+
+    @Test
+    void propertyOverrideWhenMergingIntoSet() {
+        ObjectReader reader = MAPPER.readerFor(Strict.class);
+        _assertDuplicate(reader, """
+                {"merged":[2,1]}
+                """, 1);
+        _assertDuplicate(reader, """
+                {"merged":1}
+                """, 0);
+        assertEquals(Set.of(1, 2), reader.<Strict>readValue("""
+                {"merged":2}
+                """).merged);
+    }
+
+    @Test
+    void classAnnotationEnables() {
+        _assertDuplicate(MAPPER.readerFor(StrictIntSet.class), "[1,1]", 1);
+    }
+
+    @Test
+    void configOverrideForType() {
+        JsonFormat.Value strict = JsonFormat.Value.empty()
+                .withFeature(JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
+        ObjectMapper mapper = jsonMapperBuilder()
+                .withConfigOverride(Set.class, o -> o.setFormat(strict))
+                .withConfigOverride(EnumSet.class, o -> o.setFormat(strict))
+                .build();
+        _assertDuplicate(mapper.readerFor(INT_SET), "[1,1]", 1);
+        _assertDuplicate(mapper.readerFor(STRING_SET), """
+                ["a","a"]
+                """, 1);
+        _assertDuplicate(mapper.readerFor(new TypeReference<EnumSet<Color>>() { }), """
+                ["RED","rouge"]
+                """, 1);
+        // but property annotation has precedence
+        assertEquals(Set.of(1), mapper.readerFor(Lenient.class).<Lenient>readValue("""
+                {"ints":[1,1]}
+                """).ints);
+    }
+
     private <T> void _assertSingleValueDuplicate(TypeReference<? extends Set<T>> type,
-            Set<T> existing, String duplicate, String unique)
+            Supplier<? extends Set<T>> existing, String duplicate, String unique)
     {
         ObjectReader reader = STRICT_READER.forType(type)
                 .with(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
-        _assertDuplicate(reader.withValueToUpdate(_copy(existing)), duplicate, 0);
+        _assertDuplicate(reader.withValueToUpdate(existing.get()), duplicate, 0);
 
-        Set<T> updated = reader.withValueToUpdate(_copy(existing)).readValue(unique);
+        Set<T> updated = reader.withValueToUpdate(existing.get()).readValue(unique);
         assertEquals(2, updated.size());
-        updated = reader.without(FEATURE).withValueToUpdate(_copy(existing)).readValue(duplicate);
-        assertEquals(existing, updated);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> Set<T> _copy(Set<T> set) {
-        return (set instanceof EnumSet<?> enums) ? (Set<T>) enums.clone() : new HashSet<>(set);
+        updated = reader.without(FEATURE).withValueToUpdate(existing.get()).readValue(duplicate);
+        assertEquals(existing.get(), updated);
     }
 
     private MismatchedInputException _assertDuplicate(ObjectReader reader, String json, int index) {
@@ -220,7 +345,7 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
         MismatchedInputException e = assertThrows(MismatchedInputException.class,
                 () -> reader.readValue(json));
         verifyException(e, "Duplicate element for Set at array index " + index
-                + ": not allowed when `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled");
+                + ": not allowed when `FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled");
         return e;
     }
 }

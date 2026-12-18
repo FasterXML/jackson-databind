@@ -970,6 +970,8 @@ Kayokoi (@wozhenbang2004)
   [3.4.0]
  * Implemented #1591: Add `ObjectReader.convertValue(Object, ObjectWriter)`
   [3.4.0]
+ * Implemented #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [3.4.0]
 
 Okan Tiktas (@OKAN-SOFTWARE)
  * Fixed #6357: `BeanDeserializer` and `BuilderBasedDeserializer` silently stop on
@@ -1081,4 +1083,8 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Contributed fix for #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for
    `java.util.Date` (and similar) with `@JsonFormat` `shape = STRING`, `locale`
    or `timezone`
+  [3.4.0]
+
+@dpkass
+ * Requested #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
   [3.4.0]

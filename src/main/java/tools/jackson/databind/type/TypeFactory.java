@@ -528,13 +528,18 @@ public class TypeFactory
                 || (baseType.isReferenceType() != newType.isReferenceType())) {
             return newType;
         }
+        // [databind#3288]: type parameters may only be refined if subtype can have
+        // unbound type variables (from enclosing class or method)
+        final boolean refineParams = _hasEnclosingTypeVariables(newType.getRawClass());
         if (newType.isMapLikeType()) {
-            JavaType keyType = _refinedOrNull(baseType.getKeyType(), newType.getKeyType());
+            JavaType keyType = _refinedOrNull(baseType.getKeyType(), newType.getKeyType(),
+                    refineParams);
             if (keyType != null) {
                 newType = ((MapLikeType) newType).withKeyType(keyType);
             }
         }
-        JavaType contentType = _refinedOrNull(baseType.getContentType(), newType.getContentType());
+        JavaType contentType = _refinedOrNull(baseType.getContentType(), newType.getContentType(),
+                refineParams);
         if (contentType != null) {
             newType = newType.withContentType(contentType);
         }
@@ -542,21 +547,51 @@ public class TypeFactory
     }
 
     // Returns `baseType` if it is more specific than `resolved`: either a strict subtype,
-    // or (as per [databind#3288]) same class but with more specific type parameters;
-    // `null` otherwise
-    private JavaType _refinedOrNull(JavaType baseType, JavaType resolved)
+    // or (as per [databind#3288], if `refineParams`) same class but with more specific
+    // type parameters; `null` otherwise
+    private JavaType _refinedOrNull(JavaType baseType, JavaType resolved, boolean refineParams)
     {
         if ((baseType == null) || (resolved == null)) {
             return null;
         }
         final Class<?> baseRaw = baseType.getRawClass();
         if (resolved.hasRawClass(baseRaw)) {
-            return _hasRefinedTypeParameters(baseType, resolved) ? baseType : null;
+            return (refineParams && _hasRefinedTypeParameters(baseType, resolved))
+                    ? baseType : null;
         }
         if (!resolved.getRawClass().isAssignableFrom(baseRaw)) {
             return null;
         }
         return baseType;
+    }
+
+    // [databind#3288]: does given class have type variables of an enclosing class
+    // (if non-static inner class) or method (if local or anonymous class) in scope?
+    // Such variables are not bound when resolving the class, unlike its own.
+    private boolean _hasEnclosingTypeVariables(Class<?> cls)
+    {
+        while (!Modifier.isStatic(cls.getModifiers())) {
+            Executable enclosing = cls.getEnclosingMethod();
+            if (enclosing == null) {
+                enclosing = cls.getEnclosingConstructor();
+            }
+            if (enclosing != null) {
+                if (enclosing.getTypeParameters().length > 0) {
+                    return true;
+                }
+                if (Modifier.isStatic(enclosing.getModifiers())) {
+                    return false;
+                }
+            }
+            cls = cls.getEnclosingClass();
+            if (cls == null) {
+                return false;
+            }
+            if (cls.getTypeParameters().length > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // [databind#3288]: type variables of an enclosing class (or method) are not bound

@@ -544,6 +544,26 @@ public class TypeFactoryTest extends DatabindTestUtil
         base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
         sub = tf.constructSpecializedType(base, StringCollectionMap3288.class, true);
         assertEquals(String.class, sub.getContentType().getContentType().getRawClass());
+
+        // ... including one explicitly bound to `Object`, by subtype that cannot have
+        // unbound type variables of enclosing class
+        sub = tf.constructSpecializedType(base, ObjectCollectionMap3288.class, true);
+        assertEquals(Object.class, sub.getContentType().getContentType().getRawClass());
+    }
+
+    // [databind#3288]: same for local and anonymous classes, with type variables of
+    // enclosing method
+    @Test
+    public void specializedTypeRetainsContentForAnonymousClass()
+    {
+        TypeFactory tf = newTypeFactory();
+        JavaType base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
+        JavaType sub = tf.constructSpecializedType(base, anonymousMap3288().getClass());
+        assertEquals(Long.class, sub.getContentType().getContentType().getRawClass());
+    }
+
+    private static <K, V> Map<K, Collection<V>> anonymousMap3288() {
+        return new HashMap<K, Collection<V>>() { };
     }
 
     @Test
@@ -849,6 +869,8 @@ public class TypeFactoryTest extends DatabindTestUtil
     }
 
     static class StringCollectionMap3288 extends HashMap<String, Collection<String>> { }
+
+    static class ObjectCollectionMap3288 extends HashMap<String, Collection<Object>> { }
 
     // [databind#6463]
 

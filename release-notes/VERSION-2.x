@@ -37,6 +37,8 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
 #6652: Integral input uses the delegating creator even when a `long` creator exists
  (reported, fixed by @Marti2203)
 #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle

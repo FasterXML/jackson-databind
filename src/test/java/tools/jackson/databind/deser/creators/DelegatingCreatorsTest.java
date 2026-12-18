@@ -290,40 +290,60 @@ public class DelegatingCreatorsTest
     /**********************************************************
      */
 
+    // [databind#6652]
+    static class LongOrDelegate6652 {
+        final String how;
+
+        LongOrDelegate6652(String how) { this.how = how; }
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        static LongOrDelegate6652 fromDelegate(BigDecimal d) {
+            return new LongOrDelegate6652("delegate(" + d + ")");
+        }
+
+        @JsonCreator
+        static LongOrDelegate6652 fromLong(long l) {
+            return new LongOrDelegate6652("long(" + l + ")");
+        }
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
+    // [databind#6652]: `long` creator, not delegate, for `long` input (as with `int`)
     @Test
-    public void testBooleanDelegate() throws Exception
+    public void testLongCreatorOverDelegate6652() throws Exception
+    {
+        assertEquals("long(5000000000)",
+                MAPPER.readValue("5000000000", LongOrDelegate6652.class).how);
+        // and same for `int`-sized input: choice must not depend on magnitude
+        assertEquals("long(5)",
+                MAPPER.readValue("5", LongOrDelegate6652.class).how);
+        // non-integral input still goes via delegate
+        assertEquals("delegate(0.5)",
+                MAPPER.readValue("0.5", LongOrDelegate6652.class).how);
+    }
+
+    @Test
+    public void testScalarDelegates() throws Exception
     {
         // should obviously work with booleans...
         BooleanBean bb = MAPPER.readValue("true", BooleanBean.class);
         assertEquals(Boolean.TRUE, bb.value);
-
         // but also with value conversion from String
         bb = MAPPER.readValue(q("true"), BooleanBean.class);
         assertEquals(Boolean.TRUE, bb.value);
-    }
 
-    @Test
-    public void testIntegerDelegate() throws Exception
-    {
-        IntegerBean bb = MAPPER.readValue("-13", IntegerBean.class);
-        assertEquals(Integer.valueOf(-13), bb.value);
-
+        IntegerBean ib = MAPPER.readValue("-13", IntegerBean.class);
+        assertEquals(Integer.valueOf(-13), ib.value);
         // but also with value conversion from String (unless blocked)
-        bb = MAPPER.readValue(q("127"), IntegerBean.class);
-        assertEquals(Integer.valueOf(127), bb.value);
-    }
+        ib = MAPPER.readValue(q("127"), IntegerBean.class);
+        assertEquals(Integer.valueOf(127), ib.value);
 
-    @Test
-    public void testLongDelegate() throws Exception
-    {
-        LongBean bb = MAPPER.readValue("11", LongBean.class);
-        assertEquals(Long.valueOf(11L), bb.value);
-
+        LongBean lb = MAPPER.readValue("11", LongBean.class);
+        assertEquals(Long.valueOf(11L), lb.value);
         // but also with value conversion from String (unless blocked)
-        bb = MAPPER.readValue(q("-99"), LongBean.class);
-        assertEquals(Long.valueOf(-99L), bb.value);
+        lb = MAPPER.readValue(q("-99"), LongBean.class);
+        assertEquals(Long.valueOf(-99L), lb.value);
     }
 
     // should also work with delegate model (single non-annotated arg)
@@ -415,29 +435,14 @@ public class DelegatingCreatorsTest
 
     // [databind#4688]
     @Test
-    public void testNoFieldSingletonWithDelegatingCreator() throws Exception
+    public void testNoFieldSingletonWithCreators() throws Exception
     {
-        NoFieldSingletonWithDelegatingCreator deserialized = MAPPER.readValue("{}",
-                NoFieldSingletonWithDelegatingCreator.class);
-        assertSame(NoFieldSingletonWithDelegatingCreator.INSTANCE, deserialized);
-    }
-
-    // [databind#4688]
-    @Test
-    public void testNoFieldSingletonWithPropertiesCreator() throws Exception
-    {
-        NoFieldSingletonWithPropertiesCreator deserialized = MAPPER.readValue("{}",
-                NoFieldSingletonWithPropertiesCreator.class);
-        assertSame(NoFieldSingletonWithPropertiesCreator.INSTANCE, deserialized);
-    }
-
-    // [databind#4688]
-    @Test
-    public void testNoFieldSingletonWithDefaultCreator() throws Exception
-    {
-        NoFieldSingletonWithDefaultCreator deserialized = MAPPER.readValue("{}",
-                NoFieldSingletonWithDefaultCreator.class);
-        assertSame(NoFieldSingletonWithDefaultCreator.INSTANCE, deserialized);
+        assertSame(NoFieldSingletonWithDelegatingCreator.INSTANCE,
+                MAPPER.readValue("{}", NoFieldSingletonWithDelegatingCreator.class));
+        assertSame(NoFieldSingletonWithPropertiesCreator.INSTANCE,
+                MAPPER.readValue("{}", NoFieldSingletonWithPropertiesCreator.class));
+        assertSame(NoFieldSingletonWithDefaultCreator.INSTANCE,
+                MAPPER.readValue("{}", NoFieldSingletonWithDefaultCreator.class));
     }
 
     // [databind#1003]

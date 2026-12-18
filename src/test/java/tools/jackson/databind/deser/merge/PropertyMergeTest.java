@@ -130,7 +130,7 @@ public class PropertyMergeTest
     }
 
     @Test
-    public void testBeanMergingViaType() throws Exception
+    public void testBeanMergingViaTypeOrGlobal() throws Exception
     {
         // by default, no merging
         NonMergeConfig config = MAPPER.readValue(a2q("{'loc':{'a':3}}"), NonMergeConfig.class);
@@ -145,16 +145,12 @@ public class PropertyMergeTest
         config = mapper.readValue(a2q("{'loc':{'a':3}}"), NonMergeConfig.class);
         assertEquals(3, config.loc.a);
         assertEquals(2, config.loc.b); // original, merged
-    }
 
-    @Test
-    public void testBeanMergingViaGlobal() throws Exception
-    {
-        // but with type-overrides
-        ObjectMapper mapper = jsonMapperBuilder()
+        // or via global default
+        mapper = jsonMapperBuilder()
                 .defaultMergeable(true)
                 .build();
-        NonMergeConfig config = mapper.readValue(a2q("{'loc':{'a':3}}"), NonMergeConfig.class);
+        config = mapper.readValue(a2q("{'loc':{'a':3}}"), NonMergeConfig.class);
         assertEquals(3, config.loc.a);
         assertEquals(2, config.loc.b); // original, merged
 

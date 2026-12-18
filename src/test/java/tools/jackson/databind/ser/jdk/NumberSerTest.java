@@ -196,22 +196,14 @@ public class NumberSerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testShortArray() throws Exception
+    public void testIntegralArrays() throws Exception
     {
         assertEquals("[0,1]", MAPPER.writeValueAsString(new short[] { 0, 1 }));
         assertEquals("[2,3]", MAPPER.writeValueAsString(new Short[] { 2, 3 }));
-    }
 
-    @Test
-    public void testIntArray() throws Exception
-    {
         assertEquals("[0,-3]", MAPPER.writeValueAsString(new int[] { 0, -3 }));
         assertEquals("[13,9]", MAPPER.writeValueAsString(new Integer[] { 13, 9 }));
-    }
 
-    @Test
-    public void testLongArray() throws Exception
-    {
         assertEquals("[-123,42]", MAPPER.writeValueAsString(new long[] { -123, 42 }));
         assertEquals("[123,-999]", MAPPER.writeValueAsString(new Long[] { 123L, -999L }));
     }
@@ -314,7 +306,7 @@ public class NumberSerTest extends DatabindTestUtil
     }
 
     @Test
-    public void testBigDecimalAsString2519Typed() throws Exception
+    public void testBigDecimalAsString2519() throws Exception
     {
         Bean2519Typed foo = new Bean2519Typed();
         foo.values.add(new BigDecimal("2.34"));
@@ -324,35 +316,28 @@ public class NumberSerTest extends DatabindTestUtil
                 .build();
         String json = mapper.writeValueAsString(foo);
         assertEquals(a2q("{'values':['2.34']}"), json);
-    }
 
-    @Test
-    public void testBigDecimalAsString2519Untyped() throws Exception
-    {
-        Bean2519Untyped foo = new Bean2519Untyped();
-        foo.values.add(new BigDecimal("2.34"));
-        final ObjectMapper mapper = jsonMapperBuilder()
+        Bean2519Untyped foo2 = new Bean2519Untyped();
+        foo2.values.add(new BigDecimal("2.34"));
+        final ObjectMapper mapper2 = jsonMapperBuilder()
                 .withConfigOverride(BigDecimal.class,
                         o -> o.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
                 .build();
-        String json = mapper.writeValueAsString(foo);
-        assertEquals(a2q("{'values':['2.34']}"), json);
+        String json2 = mapper2.writeValueAsString(foo2);
+        assertEquals(a2q("{'values':['2.34']}"), json2);
     }
 
     @Test
-    public void testCustomSerializationBigDecimalAsString() throws Exception {
+    public void testCustomSerializationBigDecimal() throws Exception {
         SimpleModule module = new SimpleModule();
         module.addSerializer(BigDecimal.class, new BigDecimalAsStringSerializer());
         ObjectMapper mapper = jsonMapperBuilder().addModule(module).build();
         assertEquals(a2q("{'value':'2.0'}"), mapper.writeValueAsString(new BigDecimalHolder("2")));
-    }
 
-    @Test
-    public void testCustomSerializationBigDecimalAsNumber() throws Exception {
-        SimpleModule module = new SimpleModule();
-        module.addSerializer(BigDecimal.class, new BigDecimalAsNumberSerializer());
-        ObjectMapper mapper = jsonMapperBuilder().addModule(module).build();
-        assertEquals(a2q("{'value':2.0}"), mapper.writeValueAsString(new BigDecimalHolder("2")));
+        SimpleModule module2 = new SimpleModule();
+        module2.addSerializer(BigDecimal.class, new BigDecimalAsNumberSerializer());
+        ObjectMapper mapper2 = jsonMapperBuilder().addModule(module2).build();
+        assertEquals(a2q("{'value':2.0}"), mapper2.writeValueAsString(new BigDecimalHolder("2")));
     }
 
     /*
@@ -369,11 +354,7 @@ public class NumberSerTest extends DatabindTestUtil
         assertEquals(a2q("{'value':'-0.5'}"), MAPPER.writeValueAsString(new DoubleAsString()));
         assertEquals(a2q("{'value':'0.25'}"), MAPPER.writeValueAsString(new BigDecimalAsString()));
         assertEquals(a2q("{'value':'123456'}"), MAPPER.writeValueAsString(new BigIntegerAsString()));
-    }
 
-    @Test
-    public void testNumbersAsStringNonEmpty() throws Exception
-    {
         assertEquals(a2q("{'value':'3'}"), NON_EMPTY_MAPPER.writeValueAsString(new IntAsString()));
         assertEquals(a2q("{'value':'4'}"), NON_EMPTY_MAPPER.writeValueAsString(new LongAsString()));
         assertEquals(a2q("{'value':'-0.5'}"), NON_EMPTY_MAPPER.writeValueAsString(new DoubleAsString()));
@@ -417,21 +398,18 @@ public class NumberSerTest extends DatabindTestUtil
     }
 
     @Test
-    public void testConfigOverrideJdkNumber() throws Exception {
+    public void testConfigOverrideNumber() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder().withConfigOverride(BigDecimal.class,
                         c -> c.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
                 .build();
         String value = mapper.writeValueAsString(new BigDecimal("123.456"));
         assertEquals(a2q("'123.456'"), value);
-    }
 
-    @Test
-    public void testConfigOverrideNonJdkNumber() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder().withConfigOverride(MyBigDecimal.class,
+        ObjectMapper mapper2 = jsonMapperBuilder().withConfigOverride(MyBigDecimal.class,
                 c -> c.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
                 .build();
-        String value = mapper.writeValueAsString(new MyBigDecimal("123.456"));
-        assertEquals(a2q("'123.456'"), value);
+        String value2 = mapper2.writeValueAsString(new MyBigDecimal("123.456"));
+        assertEquals(a2q("'123.456'"), value2);
     }
 
     // default locale is en_US
@@ -446,83 +424,65 @@ public class NumberSerTest extends DatabindTestUtil
      */
 
     @Test
-    public void defaultFloatVectorSerialization() throws Exception {
+    public void floatVectorSerialization() throws Exception {
         String json = MAPPER.writeValueAsString(FLOAT_VECTOR);
         assertEquals(FLOAT_VECTOR_STR, json);
 
         float[] result = MAPPER.readValue(json, float[].class);
         assertArrayEquals(FLOAT_VECTOR, result);
-    }
 
-    @Test
-    public void asArrayFloatVectorSerialization() throws Exception {
         final String exp = a2q("{'vector':"+FLOAT_VECTOR_STR+"}");
-        String json = MAPPER.writeValueAsString(new BeanWithArrayFloatVector(FLOAT_VECTOR));
-        assertEquals(exp, json);
+        String json2 = MAPPER.writeValueAsString(new BeanWithArrayFloatVector(FLOAT_VECTOR));
+        assertEquals(exp, json2);
         // And annotation overrides default shape override
         assertEquals(exp,
                 BINARY_VECTOR_MAPPER.writeValueAsString(new BeanWithArrayFloatVector(FLOAT_VECTOR)));
 
-        BeanWithArrayFloatVector result = MAPPER.readValue(json, BeanWithArrayFloatVector.class);
-        assertArrayEquals(FLOAT_VECTOR, result.vector);
+        BeanWithArrayFloatVector result2 = MAPPER.readValue(json2, BeanWithArrayFloatVector.class);
+        assertArrayEquals(FLOAT_VECTOR, result2.vector);
+
+        String json3 = BINARY_VECTOR_MAPPER.writeValueAsString(FLOAT_VECTOR);
+        assertEquals(q(base64Encode(asBinary(FLOAT_VECTOR))), json3);
+
+        float[] result3 = BINARY_VECTOR_MAPPER.readValue(json3, float[].class);
+        assertArrayEquals(FLOAT_VECTOR, result3);
+
+        String json4 = MAPPER.writeValueAsString(new BeanWithBinaryFloatVector(FLOAT_VECTOR));
+        assertEquals(a2q("{'vector':'"+base64Encode(asBinary(FLOAT_VECTOR))+"'}"), json4);
+
+        BeanWithArrayFloatVector result4 = MAPPER.readValue(json4, BeanWithArrayFloatVector.class);
+        assertArrayEquals(FLOAT_VECTOR, result4.vector);
     }
 
     @Test
-    public void asBinaryFloatVectorSerializationRoot() throws Exception {
-        String json = BINARY_VECTOR_MAPPER.writeValueAsString(FLOAT_VECTOR);
-        assertEquals(q(base64Encode(asBinary(FLOAT_VECTOR))), json);
-
-        float[] result = BINARY_VECTOR_MAPPER.readValue(json, float[].class);
-        assertArrayEquals(FLOAT_VECTOR, result);
-    }
-
-    @Test
-    public void asBinaryFloatVectorSerializationPOJO() throws Exception {
-        String json = MAPPER.writeValueAsString(new BeanWithBinaryFloatVector(FLOAT_VECTOR));
-        assertEquals(a2q("{'vector':'"+base64Encode(asBinary(FLOAT_VECTOR))+"'}"), json);
-
-        BeanWithArrayFloatVector result = MAPPER.readValue(json, BeanWithArrayFloatVector.class);
-        assertArrayEquals(FLOAT_VECTOR, result.vector);
-    }
-
-    @Test
-    public void defaultDoubleVectorSerialization() throws Exception {
+    public void doubleVectorSerialization() throws Exception {
         String json = MAPPER.writeValueAsString(DOUBLE_VECTOR);
         assertEquals(DOUBLE_VECTOR_STR, json);
 
         double[] result = MAPPER.readValue(json, double[].class);
         assertArrayEquals(DOUBLE_VECTOR, result);
-    }
 
-    @Test
-    public void asArrayDoubleVectorSerialization() throws Exception {
         String exp = a2q("{'vector':"+DOUBLE_VECTOR_STR+"}");
-        String json = MAPPER.writeValueAsString(new BeanWithArrayDoubleVector(DOUBLE_VECTOR));
-        assertEquals(exp, json);
+        String json2 = MAPPER.writeValueAsString(new BeanWithArrayDoubleVector(DOUBLE_VECTOR));
+        assertEquals(exp, json2);
         // And annotation overrides default shape override
         assertEquals(exp,
                 BINARY_VECTOR_MAPPER.writeValueAsString(new BeanWithArrayDoubleVector(DOUBLE_VECTOR)));
 
-        BeanWithArrayDoubleVector result = MAPPER.readValue(json, BeanWithArrayDoubleVector.class);
-        assertArrayEquals(DOUBLE_VECTOR, result.vector);
-    }
+        BeanWithArrayDoubleVector result2 = MAPPER.readValue(json2, BeanWithArrayDoubleVector.class);
+        assertArrayEquals(DOUBLE_VECTOR, result2.vector);
 
-    @Test
-    public void asBinaryDoubleVectorSerializationRoot() throws Exception {
-        String json = BINARY_VECTOR_MAPPER.writeValueAsString(DOUBLE_VECTOR);
-        assertEquals(q(base64Encode(asBinary(DOUBLE_VECTOR))), json);
+        String json3 = BINARY_VECTOR_MAPPER.writeValueAsString(DOUBLE_VECTOR);
+        assertEquals(q(base64Encode(asBinary(DOUBLE_VECTOR))), json3);
 
-        double[] result = BINARY_VECTOR_MAPPER.readValue(json, double[].class);
-        assertArrayEquals(DOUBLE_VECTOR, result);
-    }
+        double[] result3 = BINARY_VECTOR_MAPPER.readValue(json3, double[].class);
+        assertArrayEquals(DOUBLE_VECTOR, result3);
 
-    @Test
-    public void asBinaryDoubleVectorSerializationPOJO() throws Exception {
-        String json = MAPPER.writeValueAsString(new BeanWithBinaryDoubleVector(DOUBLE_VECTOR));
-        assertEquals(a2q("{'vector':'"+base64Encode(asBinary(DOUBLE_VECTOR))+"'}"), json);
+        String json4 = MAPPER.writeValueAsString(new BeanWithBinaryDoubleVector(DOUBLE_VECTOR));
+        assertEquals(a2q("{'vector':'"+base64Encode(asBinary(DOUBLE_VECTOR))+"'}"), json4);
 
-        BeanWithBinaryDoubleVector result = MAPPER.readValue(json, BeanWithBinaryDoubleVector.class);
-        assertArrayEquals(DOUBLE_VECTOR, result.vector);
+        BeanWithBinaryDoubleVector result4 = MAPPER.readValue(json4, BeanWithBinaryDoubleVector.class);
+        assertArrayEquals(DOUBLE_VECTOR, result4.vector);
     }
 
     private static byte[] asBinary(float[] vector) {

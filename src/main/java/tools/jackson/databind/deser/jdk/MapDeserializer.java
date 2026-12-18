@@ -539,6 +539,9 @@ public class MapDeserializer
 
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = _valueDeserializer.getObjectIdReader(ctxt) != null;
+        // [databind#6651]: earlier `null` is a duplicate too, but only need to
+        // check for that once one has been added
+        boolean nullAdded = false;
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(),
                     result);
@@ -587,9 +590,14 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
+                    final boolean nullDup = nullAdded && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if (oldValue != null) {
+                    if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
+                    }
+                    if (value == null) {
+                        nullAdded = _checkDupSquash
+                                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
                     }
                 }
             } catch (UnresolvedForwardReference reference) {
@@ -626,6 +634,9 @@ public class MapDeserializer
 
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = (_valueDeserializer.getObjectIdReader(ctxt) != null);
+        // [databind#6651]: earlier `null` is a duplicate too, but only need to
+        // check for that once one has been added
+        boolean nullAdded = false;
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(), result);
         }
@@ -659,9 +670,14 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
+                    final boolean nullDup = nullAdded && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if (oldValue != null) {
+                    if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
+                    }
+                    if (value == null) {
+                        nullAdded = _checkDupSquash
+                                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
                     }
                 }
             } catch (UnresolvedForwardReference reference) {

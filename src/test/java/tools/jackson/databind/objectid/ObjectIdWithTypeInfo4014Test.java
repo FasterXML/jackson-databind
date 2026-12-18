@@ -1,6 +1,7 @@
 package tools.jackson.databind.objectid;
 
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -332,87 +333,37 @@ public class ObjectIdWithTypeInfo4014Test extends DatabindTestUtil
     /**********************************************************
      */
 
-    // [databind#5872]: ObjectId with interface base type (no builder)
+    // [databind#5872]: ObjectId with interface/class base type, with/without builder
     @Test
-    public void testObjectIdWithInterfaceBaseType5872() throws Exception
+    public void testObjectIdWithPolymorphicList5872() throws Exception
     {
-        String json = a2q("{'list':["
-                + "{'@type':'Derived','@id':'id1','a':'foo'},"
-                + "'id1'"
-                + "]}");
-        Container5872 container = MAPPER.readValue(json, Container5872.class);
-        assertNotNull(container);
-        assertNotNull(container.list);
-        assertEquals(2, container.list.size());
-
-        Base5872 first = container.list.get(0);
-        assertEquals(Derived5872.class, first.getClass());
-        assertEquals("foo", ((Derived5872) first).a);
-
-        Base5872 second = container.list.get(1);
-        assertSame(first, second);
+        _verify5872("Derived", Container5872.class, c -> c.list,
+                Derived5872.class, d -> d.a);
+        _verify5872("DerivedFromClass", ContainerWithClass5872.class, c -> c.list,
+                DerivedFromClass5872.class, d -> d.a);
+        _verify5872("DerivedWithBuilder", ContainerInterfaceWithBuilder5872.class, c -> c.list,
+                DerivedWithBuilder5872.class, d -> d.a);
+        _verify5872("DerivedClassBuilder", ContainerClassWithBuilder5872.class, c -> c.list,
+                DerivedClassWithBuilder5872.class, d -> d.a);
     }
 
-    // [databind#5872]: ObjectId with class base type (no builder)
-    @Test
-    public void testObjectIdWithClassBaseType5872() throws Exception
+    private <C, D> void _verify5872(String typeId, Class<C> containerType,
+            Function<C, List<?>> listAccessor, Class<D> expType, Function<D, String> aAccessor)
+        throws Exception
     {
         String json = a2q("{'list':["
-                + "{'@type':'DerivedFromClass','@id':'id1','a':'foo'},"
+                + "{'@type':'"+typeId+"','@id':'id1','a':'foo'},"
                 + "'id1'"
                 + "]}");
-        ContainerWithClass5872 container = MAPPER.readValue(json, ContainerWithClass5872.class);
-        assertNotNull(container);
-        assertNotNull(container.list);
-        assertEquals(2, container.list.size());
+        C container = MAPPER.readValue(json, containerType);
+        assertNotNull(container, typeId);
+        List<?> list = listAccessor.apply(container);
+        assertNotNull(list, typeId);
+        assertEquals(2, list.size(), typeId);
 
-        BaseClass5872 first = container.list.get(0);
-        assertEquals(DerivedFromClass5872.class, first.getClass());
-        assertEquals("foo", ((DerivedFromClass5872) first).a);
-
-        BaseClass5872 second = container.list.get(1);
-        assertSame(first, second);
-    }
-
-    // [databind#5872]: ObjectId with interface base type + builder
-    @Test
-    public void testObjectIdWithInterfaceAndBuilder5872() throws Exception
-    {
-        String json = a2q("{'list':["
-                + "{'@type':'DerivedWithBuilder','@id':'id1','a':'foo'},"
-                + "'id1'"
-                + "]}");
-        ContainerInterfaceWithBuilder5872 container = MAPPER.readValue(json, ContainerInterfaceWithBuilder5872.class);
-        assertNotNull(container);
-        assertNotNull(container.list);
-        assertEquals(2, container.list.size());
-
-        BaseWithBuilder5872 first = container.list.get(0);
-        assertEquals(DerivedWithBuilder5872.class, first.getClass());
-        assertEquals("foo", ((DerivedWithBuilder5872) first).a);
-
-        BaseWithBuilder5872 second = container.list.get(1);
-        assertSame(first, second);
-    }
-
-    // [databind#5872]: ObjectId with class base type + builder
-    @Test
-    public void testObjectIdWithClassAndBuilder5872() throws Exception
-    {
-        String json = a2q("{'list':["
-                + "{'@type':'DerivedClassBuilder','@id':'id1','a':'foo'},"
-                + "'id1'"
-                + "]}");
-        ContainerClassWithBuilder5872 container = MAPPER.readValue(json, ContainerClassWithBuilder5872.class);
-        assertNotNull(container);
-        assertNotNull(container.list);
-        assertEquals(2, container.list.size());
-
-        BaseClassWithBuilder5872 first = container.list.get(0);
-        assertEquals(DerivedClassWithBuilder5872.class, first.getClass());
-        assertEquals("foo", ((DerivedClassWithBuilder5872) first).a);
-
-        BaseClassWithBuilder5872 second = container.list.get(1);
-        assertSame(first, second);
+        Object first = list.get(0);
+        assertEquals(expType, first.getClass(), typeId);
+        assertEquals("foo", aAccessor.apply(expType.cast(first)), typeId);
+        assertSame(first, list.get(1), typeId);
     }
 }

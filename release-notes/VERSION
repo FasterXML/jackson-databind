@@ -10,6 +10,12 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #1591: Add `ObjectReader.convertValue(Object, ObjectWriter)`
  (requested by @apjoseph)
  (implemented by @wozhenbang2004)
+#3288: Inner classes that get their generic information from an outer class
+  lose type information
+  (NOTE: partial fix -- only for nested content types of `Collection`s, `Map`s
+  and reference types)
+ (reported by @jackwickham)
+ (fix by @cowtowncoder, w/ Claude code)
 #5742: `@JsonSetter(contentNulls)` (and Config Override "content nulls") propagates
   into nested containers (like `List<List<String>>`)
   (NOTE: setting now only applies to immediate content of the property value;
@@ -26,6 +32,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
  (requested by @dpkass)
+#6247: `ACCEPT_CASE_INSENSITIVE_PROPERTIES` not applied to `@JsonUnwrapped` properties
+ (fix by @cowtowncoder, w/ Claude code)
+#6260: `@JsonView` on `@JsonAnySetter` not honored when deserializing
+ (fix by @pjfanning, w/ Claude code)
 #6264: `@JsonIgnoreProperties` / `@JsonIncludeProperties` not honored on
   `@JsonAnySetter` properties
  (reported, fixed by @aysha-afrah26)
@@ -79,8 +89,109 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6499: `@JsonSetter(contentNulls)` on `Map.Entry` property not applied to entry value,
   but propagates into nested container value
  (fix by @cowtowncoder, w/ Claude code)
+#6516: Optimize reading and writing of `java.time` values in default ISO-8601 format
+  (avoid `DateTimeFormatter`)
+ (contributed by @pjfanning, w/ Claude code)
+#6517: `@JsonFormat` on `@JsonValue` accessor ignored when accessor has explicit
+  serializer (`@JsonSerialize(using=...)`)
+ (reported by @jin-sungdae)
+ (fix by @cowtowncoder, w/ Claude code)
+#6519: `@JsonValue` value serializer no longer sees enclosing property (regression
+  in 3.3.0, e.g. `@JsonSerialize(contentUsing)` ignored)
+ (fix by @cowtowncoder, w/ Claude code)
+#6520: `SequenceWriter.close()` skips closing its owned generator if
+  `writeEndArray()` fails
+ (reported by @AlwaysPS)
+ (fix by @iam-ssrivastav)
+#6526: Decode `UUID` values directly from parser text buffer (avoid intermediate `String`)
+ (contributed by @pjfanning)
+#6527: Optimize `StdDateFormat` (`java.util.Date`, `Calendar`) reading and writing
+  of common ISO-8601 forms
+ (contributed by @pjfanning, w/ Claude code)
+#6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for `java.util.Date`, `Calendar`
+  and `java.sql.Date` with `@JsonFormat` (or Config Override) `shape = STRING`,
+  `locale` or `timezone`
+  (NOTE: also, feature no longer replaces custom sub-classes of `StdDateFormat`
+  with plain `StdDateFormat`)
+ (reported by @mihohren)
+ (fix by @subingbo)
+#6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
+  (NOTE: sub-classes of `JsonValueSerializer` must override new method
+  `withCyclicValueType()` if used for cyclic types)
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
+#6540: Make `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public (was private)
+ (fix by @cowtowncoder)
+#6541: Add `PolymorphicTypeValidator.isKnownSafeType()` and
+  `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`
+ (implemented by @cowtowncoder, w/ Claude code)
+#6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`, `cause`, etc.)
+  on duplicate "message"
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
+#6544: `BasicPolymorphicTypeValidator` with any `allowIf...()` rule is not JDK serializable
+ (fix by @cowtowncoder, w/ Claude code)
+#6553: Add `MapperBuilder.propertyNameLocale()` for configuring `Locale` used for
+  case folding of property names (`ACCEPT_CASE_INSENSITIVE_PROPERTIES`), default `Locale.ROOT`
+  (NOTE: default (value) `Locale` no longer used for property names)
+ (implemented by @cowtowncoder, w/ Claude code)
+#6555: Prefer more specific return type in `AnnotatedMethodCollector`
+  (see [module-kotlin#1081])
+ (fix by @barthollomew)
+#6558: `TreeTraversingParser` integer accessors (`getIntValue()`, `getLongValue()`,
+  `getBigIntegerValue()` etc) fail on fractional numbers instead of truncating
+  (NOTE: now truncates, like streaming parsers and Jackson 2.x)
+ (reported by @mihohren)
+ (fix by @jakezwang)
+#6643: Add `BeanPropertyWriter` accessors `getApplyView()`, `getNullSerializer()`
+  and `getSuppressableValue()`
+ (implemented by @cowtowncoder, w/ Claude code)
+#6646: Reduce stack frames for buffered polymorphic replay; add
+  `DeserializationContext.deserializeWithParser()`
+ (implemented by @cowtowncoder, w/ Claude code)
+#6650: `LocalDateTime` (and `LocalTime`, `OffsetTime`) array with a negative fraction
+  wraps to a large positive nanosecond value
+ (reported, fixed by @Marti2203)
+#6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when `offset + len`
+  exceeds the array
+ (reported, fixed by @Marti2203)
+#6677: `TokenBuffer`: `getLongValue()` fails for buffered floating-point values that
+  fit in `long` but round up to 2^63 as `double` (like `9223372036854775807.0`)
+  (see [core#1925])
+ (fix by @cowtowncoder, w/ Claude code)
 
-3.3.1 (not yet released)
+3.3.2 (not yet released)
+
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
+#6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31 as an `int`
+  (and 2^63 as a `long`), silently saturating value
+ (reported by @dongyikuan919)
+ (fix by @jakezwang)
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
+#6651: Merging duplicate properties into a `List` loses an earlier `null` value
+ (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key
+  in a non-`HashMap` Map
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
+#6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
+  `@JsonIncludeProperties` to `null`-keyed Map entry
+ (fix by @cowtowncoder, w/ Claude code)
+
+3.3.1 (13-Dec-2026)
 
 #6309: NPE serializing an Enum whose `toString()` returns `null` (3.x regression from 2.x)
  (reported by @Marti2203)
@@ -105,13 +216,34 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6463: `TypeFactory.constructSpecializedType()` throws `IndexOutOfBoundsException`
   for a raw nested type argument in the subtype's supertype
  (reported, fixed by @Marti2203)
+#6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
+  [CVE-2026-142546]
+ (fix by @cowtowncoder, w/ Claude code)
+#6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`
+ (reported by @Mengxi-Xu)
+ (fix by Tiefang H)
 #6490: `@JsonAnySetter` on a method creates and adapts a new `MethodHandle` per call
   (`AnnotatedMethod.callOnWith`)
  (reported, fixed by Francesco N)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)
   [GHSA-268j-6pjg-73vh]
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
+ (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
+#6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
+  fail with `StackOverflowError` for very deep pointers
+ (fix by @pjfanning)
+#6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` -> `["a","b"]`)
+  since 3.1.0
+ (reported by @mihohren)
+ (fix by @pjfanning)
+#6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed:
+  silently ignores value or fails with misleading exception
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
+#6563: Polymorphic deduction must not accept type ids from input
+  [CVE-2026-150521]
+ (fix by @abdessattar23)
 
 3.3.0 (07-Nov-2026)
 
@@ -750,15 +882,67 @@ Versions: 3.x (for earlier see VERSION-2.x)
 - Remove project-specific Android SDK compatibility level, use shared;
   no change level itself (stillAndroid SDK 34)
 
-3.1.10 (not yet released)
+3.1.11 (not yet released)
 
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
+#6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31 as an `int`
+  (and 2^63 as a `long`), silently saturating value
+ (reported by @dongyikuan919)
+ (fix by @jakezwang)
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
+#6651: Merging duplicate properties into a `List` loses an earlier `null` value
+ (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key
+  in a non-`HashMap` Map
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
+#6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
+  `@JsonIncludeProperties` to `null`-keyed Map entry
+ (fix by @cowtowncoder, w/ Claude code)
+
+3.1.10 (13-Dec-2026)
+
+#6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
+  [CVE-2026-142546]
+ (fix by @cowtowncoder, w/ Claude code)
+#6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`
+ (reported by @Mengxi-Xu)
+ (fix by Tiefang H)
 #6490: `@JsonAnySetter` on a method creates and adapts a new `MethodHandle` per call
   (`AnnotatedMethod.callOnWith`)
  (reported, fixed by Francesco N)
 #6496: Polymorphic type validation should use resolved content types if possible (not raw)
   [GHSA-268j-6pjg-73vh]
   NOTE: also avoids quadratic time wrt nesting depth of type ids in `StdValueInstantiator`
+ (reported by @Mengxi-Xu)
  (fix by @cowtowncoder, w/ Claude code)
+#6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
+  fail with `StackOverflowError` for very deep pointers
+ (fix by @pjfanning)
+#6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` -> `["a","b"]`)
+  since 3.1.0
+ (reported by @mihohren)
+ (fix by @pjfanning)
+#6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed:
+  silently ignores value or fails with misleading exception
+ (reported by @mihohren)
+ (fix by @cowtowncoder, w/ Claude code)
+#6563: Polymorphic deduction must not accept type ids from input
+  [CVE-2026-150521]
+ (fix by @abdessattar23)
 
 3.1.9 (24-Nov-2026)
 

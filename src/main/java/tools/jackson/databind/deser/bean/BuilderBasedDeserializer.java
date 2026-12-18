@@ -532,6 +532,9 @@ public class BuilderBasedDeserializer
             }
             // "any" property?
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
                 continue;
             }
@@ -756,7 +759,7 @@ public class BuilderBasedDeserializer
             // 29-Dec-2025: [databind#650] We can avoid buffering and passing to any props
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable,
             //    so that @JsonIgnore on outer getter doesn't block unwrapped inner property
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
@@ -770,6 +773,9 @@ public class BuilderBasedDeserializer
             // how about any setter?
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, bean, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             try {
@@ -832,7 +838,7 @@ public class BuilderBasedDeserializer
             final String propName = p.currentName();
             p.nextToken();
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
@@ -845,6 +851,9 @@ public class BuilderBasedDeserializer
             // how about any setter?
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, builder, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             _anySetter.deserializeAndSet(p, ctxt, builder, propName);
@@ -924,7 +933,7 @@ public class BuilderBasedDeserializer
             //    inner property. Must match `deserializeWithUnwrapped()`, which this
             //    method delegates to once the Creator is complete -- otherwise the
             //    result would depend on JSON property order.
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
@@ -937,6 +946,9 @@ public class BuilderBasedDeserializer
             // how about any setter?
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, null, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
@@ -1022,6 +1034,9 @@ public class BuilderBasedDeserializer
             }
             // if not, the usual fallback handling:
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 try {
                     _anySetter.deserializeAndSet(p, ctxt, bean, propName);
                 } catch (Exception e) {

@@ -1,5 +1,7 @@
 package tools.jackson.databind.jsontype.vld;
 
+import java.util.function.Function;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -122,7 +124,7 @@ public class ValidatePolymSubTypeTest extends DatabindTestUtil
             .build();
 
     private final ObjectMapper MAPPER_DEF_TYPING_CLASS_CHECK = jsonMapperBuilder()
-            .activateDefaultTyping(new SimpleNameBasedValidator())
+            .activateDefaultTyping(new SimpleClassBasedValidator())
             .build();
 
     // // // Mappers without Default Typing (explicit annotation needed)
@@ -137,224 +139,66 @@ public class ValidatePolymSubTypeTest extends DatabindTestUtil
 
     /*
     /**********************************************************************
-    /* Test methods: default typing
+    /* Test methods
     /**********************************************************************
      */
 
-    // // With Name check
-
+    // Default typing, with Name and Class check
     @Test
-    public void testWithDefaultTypingNameAccept() throws Exception
+    public void testWithDefaultTyping() throws Exception
     {
-        final BaseValue inputValue = new GoodValue();
-        DefTypeWrapper result = _roundTripDefault(MAPPER_DEF_TYPING_NAME_CHECK, inputValue);
-        assertEquals(inputValue, result.value);
+        _verifyValidation("DefTyping/Name", MAPPER_DEF_TYPING_NAME_CHECK,
+                DefTypeWrapper::new, DefTypeWrapper.class, w -> w.value);
+        _verifyValidation("DefTyping/Class", MAPPER_DEF_TYPING_CLASS_CHECK,
+                DefTypeWrapper::new, DefTypeWrapper.class, w -> w.value);
     }
 
+    // Annotated typing, full class; with Name and Class check
     @Test
-    public void testWithDefaultTypingNameDenyExplicit() throws Exception
+    public void testWithAnnotation() throws Exception
     {
-        _verifyBadDefaultValue(MAPPER_DEF_TYPING_NAME_CHECK);
+        _verifyValidation("Annotated/Name", MAPPER_EXPLICIT_NAME_CHECK,
+                AnnotatedWrapper::new, AnnotatedWrapper.class, w -> w.value);
+        _verifyValidation("Annotated/Class", MAPPER_EXPLICIT_CLASS_CHECK,
+                AnnotatedWrapper::new, AnnotatedWrapper.class, w -> w.value);
     }
 
+    // Annotated typing, minimal class name; with Name and Class check
     @Test
-    public void testWithDefaultTypingNameDenyDefault() throws Exception
+    public void testWithAnnotationMinClass() throws Exception
     {
-        _verifyMehDefaultValue(MAPPER_DEF_TYPING_NAME_CHECK);
-    }
-
-    // // With Class check
-
-    @Test
-    public void testWithDefaultTypingClassAccept() throws Exception
-    {
-        final BaseValue inputValue = new GoodValue();
-        DefTypeWrapper result = _roundTripDefault(MAPPER_DEF_TYPING_CLASS_CHECK, inputValue);
-        assertEquals(inputValue, result.value);
-    }
-
-    @Test
-    public void testWithDefaultTypingClassDenyExplicit() throws Exception
-    {
-        _verifyBadDefaultValue(MAPPER_DEF_TYPING_CLASS_CHECK);
-    }
-
-    @Test
-    public void testWithDefaultTypingClassDenyDefault() throws Exception
-    {
-        _verifyMehDefaultValue(MAPPER_DEF_TYPING_CLASS_CHECK);
+        _verifyValidation("AnnotatedMin/Name", MAPPER_EXPLICIT_NAME_CHECK,
+                AnnotatedMinimalWrapper::new, AnnotatedMinimalWrapper.class, w -> w.value);
+        _verifyValidation("AnnotatedMin/Class", MAPPER_EXPLICIT_CLASS_CHECK,
+                AnnotatedMinimalWrapper::new, AnnotatedMinimalWrapper.class, w -> w.value);
     }
 
     /*
     /**********************************************************************
-    /* Test methods, annotated typing, full class
+    /* Helper methods
     /**********************************************************************
      */
 
-    // // With Name
-
-    @Test
-    public void testWithAnnotationNameAccept() throws Exception
+    // Verifies that "good" value round-trips, and both explicitly denied ("bad")
+    // and not explicitly allowed ("meh") values are rejected
+    private <W> void _verifyValidation(String desc, ObjectMapper mapper,
+            Function<BaseValue, W> wrapperFactory, Class<W> wrapperType,
+            Function<W, BaseValue> valueAccessor) throws Exception
     {
+        // ok case: round-trip
         final BaseValue inputValue = new GoodValue();
-        AnnotatedWrapper result = _roundTripAnnotated(MAPPER_EXPLICIT_NAME_CHECK, inputValue);
-        assertEquals(inputValue, result.value);
-    }
+        String json = mapper.writeValueAsString(wrapperFactory.apply(inputValue));
+        assertEquals(inputValue, valueAccessor.apply(mapper.readValue(json, wrapperType)), desc);
 
-    @Test
-    public void testWithAnnotationNameDenyExplicit() throws Exception
-    {
-        _verifyBadAnnotatedValue(MAPPER_EXPLICIT_NAME_CHECK);
-    }
-
-    @Test
-    public void testWithAnnotationNameDenyDefault() throws Exception
-    {
-        _verifyMehAnnotatedValue(MAPPER_EXPLICIT_NAME_CHECK);
-    }
-
-    // // With Class
-
-    @Test
-    public void testWithAnnotationClassAccept() throws Exception
-    {
-        final BaseValue inputValue = new GoodValue();
-        AnnotatedWrapper result = _roundTripAnnotated(MAPPER_EXPLICIT_CLASS_CHECK, inputValue);
-        assertEquals(inputValue, result.value);
-    }
-
-    @Test
-    public void testWithAnnotationClassDenyExplicit() throws Exception
-    {
-        _verifyBadAnnotatedValue(MAPPER_EXPLICIT_CLASS_CHECK);
-    }
-
-    @Test
-    public void testWithAnnotationClassDenyDefault() throws Exception
-    {
-        _verifyMehAnnotatedValue(MAPPER_EXPLICIT_CLASS_CHECK);
-    }
-
-    /*
-    /**********************************************************************
-    /* Test methods, annotated typing, minimal class name
-    /**********************************************************************
-     */
-
-    // // With Name
-
-    @Test
-    public void testWithAnnotationMinClassNameAccept() throws Exception
-    {
-        final BaseValue inputValue = new GoodValue();
-        AnnotatedMinimalWrapper result = _roundTripAnnotatedMinimal(MAPPER_EXPLICIT_NAME_CHECK, inputValue);
-        assertEquals(inputValue, result.value);
-    }
-
-    @Test
-    public void testWithAnnotationMinClassNameDenyExplicit() throws Exception
-    {
-        _verifyBadAnnotatedMinValue(MAPPER_EXPLICIT_NAME_CHECK);
-    }
-
-    @Test
-    public void testWithAnnotationMinClassNameDenyDefault() throws Exception
-    {
-        _verifyMehAnnotatedMinValue(MAPPER_EXPLICIT_NAME_CHECK);
-    }
-
-    // // With Class
-
-    @Test
-    public void testWithAnnotationMinClassClassAccept() throws Exception
-    {
-        final BaseValue inputValue = new GoodValue();
-        AnnotatedMinimalWrapper result = _roundTripAnnotatedMinimal(MAPPER_EXPLICIT_CLASS_CHECK, inputValue);
-        assertEquals(inputValue, result.value);
-    }
-
-    @Test
-    public void testWithAnnotationMinClassClassDenyExplicit() throws Exception
-    {
-        _verifyBadAnnotatedMinValue(MAPPER_EXPLICIT_CLASS_CHECK);
-    }
-
-    @Test
-    public void testWithAnnotationMinClassClassDenyDefault() throws Exception
-    {
-        _verifyMehAnnotatedMinValue(MAPPER_EXPLICIT_CLASS_CHECK);
-    }
-
-    /*
-    /**********************************************************************
-    /* Helper methods, round-trip (ok case)
-    /**********************************************************************
-     */
-
-    private DefTypeWrapper _roundTripDefault(ObjectMapper mapper, BaseValue input) throws Exception {
-        final String json = mapper.writeValueAsString(new DefTypeWrapper(input));
-        return mapper.readValue(json, DefTypeWrapper.class);
-    }
-
-    private AnnotatedWrapper _roundTripAnnotated(ObjectMapper mapper, BaseValue input) throws Exception {
-        final String json = mapper.writeValueAsString(new AnnotatedWrapper(input));
-        return mapper.readValue(json, AnnotatedWrapper.class);
-    }
-
-    private AnnotatedMinimalWrapper _roundTripAnnotatedMinimal(ObjectMapper mapper, BaseValue input) throws Exception {
-        final String json = mapper.writeValueAsString(new AnnotatedMinimalWrapper(input));
-        return mapper.readValue(json, AnnotatedMinimalWrapper.class);
-    }
-
-    /*
-    /**********************************************************************
-    /* Helper methods, failing deser verification
-    /**********************************************************************
-     */
-
-    private void _verifyBadDefaultValue(ObjectMapper mapper) throws Exception {
-        final String json = mapper.writeValueAsString(new DefTypeWrapper(new BadValue()));
-        _verifyBadValue(mapper, json, DefTypeWrapper.class);
-    }
-
-    private void _verifyMehDefaultValue(ObjectMapper mapper) throws Exception {
-        final String json = mapper.writeValueAsString(new DefTypeWrapper(new MehValue()));
-        _verifyMehValue(mapper, json, DefTypeWrapper.class);
-    }
-
-    private void _verifyBadAnnotatedValue(ObjectMapper mapper) throws Exception {
-        final String json = mapper.writeValueAsString(new AnnotatedWrapper(new BadValue()));
-        _verifyBadValue(mapper, json, AnnotatedWrapper.class);
-    }
-
-    private void _verifyMehAnnotatedValue(ObjectMapper mapper) throws Exception {
-        final String json = mapper.writeValueAsString(new AnnotatedWrapper(new MehValue()));
-        _verifyMehValue(mapper, json, AnnotatedWrapper.class);
-    }
-
-    private void _verifyBadAnnotatedMinValue(ObjectMapper mapper) throws Exception {
-        final String json = mapper.writeValueAsString(new AnnotatedMinimalWrapper(new BadValue()));
-        _verifyBadValue(mapper, json, AnnotatedMinimalWrapper.class);
-    }
-
-    private void _verifyMehAnnotatedMinValue(ObjectMapper mapper) throws Exception {
-        final String json = mapper.writeValueAsString(new AnnotatedMinimalWrapper(new MehValue()));
-        _verifyMehValue(mapper, json, AnnotatedMinimalWrapper.class);
-    }
-
-    private void _verifyBadValue(ObjectMapper mapper, String json, Class<?> type) throws Exception {
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json, type));
-        verifyException(e, "Could not resolve type id");
-        verifyException(e, "`PolymorphicTypeValidator`");
-        verifyException(e, "denied resolution");
-    }
-
-    private void _verifyMehValue(ObjectMapper mapper, String json, Class<?> type) throws Exception {
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json, type));
-        verifyException(e, "Could not resolve type id");
-        verifyException(e, "`PolymorphicTypeValidator`");
-        verifyException(e, "denied resolution");
+        // failing cases: explicitly denied, denied by default
+        for (BaseValue badValue : new BaseValue[] { new BadValue(), new MehValue() }) {
+            final String badJson = mapper.writeValueAsString(wrapperFactory.apply(badValue));
+            InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                    () -> mapper.readValue(badJson, wrapperType),
+                    desc+", "+badValue.getClass().getSimpleName());
+            verifyException(e, "Could not resolve type id");
+            verifyException(e, "`PolymorphicTypeValidator`");
+            verifyException(e, "denied resolution");
+        }
     }
 }

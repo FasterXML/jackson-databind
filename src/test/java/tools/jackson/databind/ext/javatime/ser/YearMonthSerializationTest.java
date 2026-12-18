@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 import tools.jackson.databind.ext.javatime.MockObjectConfiguration;
@@ -52,126 +53,59 @@ public class YearMonthSerializationTest
     private final ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerializationAsTimestamp01() throws Exception
+    public void testSerializationAsTimestampAndString() throws Exception
     {
+        final ObjectWriter tsW = MAPPER.writer().with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        final ObjectWriter strW = MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+
         YearMonth yearMonth = YearMonth.of(1986, Month.JANUARY);
-        String value = MAPPER.writer()
-        		.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(yearMonth);
+        assertEquals("[1986,1]", tsW.writeValueAsString(yearMonth));
+        assertEquals(q(yearMonth.toString()), strW.writeValueAsString(yearMonth));
 
-        assertNotNull(value);
-        assertEquals("[1986,1]", value);
+        yearMonth = YearMonth.of(2013, Month.AUGUST);
+        assertEquals("[2013,8]", tsW.writeValueAsString(yearMonth));
+        assertEquals(q(yearMonth.toString()), strW.writeValueAsString(yearMonth));
     }
 
     @Test
-    public void testSerializationAsTmestamp02() throws Exception
+    public void testDeserializationAsTimestampAndString() throws Exception
     {
-        YearMonth yearMonth = YearMonth.of(2013, Month.AUGUST);
-        String value = MAPPER.writer()
-        		.with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(yearMonth);
-
-        assertNotNull(value);
-        assertEquals("[2013,8]", value);
+        assertEquals(YearMonth.of(1986, Month.JANUARY), MAPPER.readValue("[1986,1]", YearMonth.class));
+        assertEquals(YearMonth.of(2013, Month.AUGUST), MAPPER.readValue("[2013,8]", YearMonth.class));
+        for (YearMonth yearMonth : new YearMonth[] {
+                YearMonth.of(1986, Month.JANUARY), YearMonth.of(2013, Month.AUGUST) }) {
+            assertEquals(yearMonth, MAPPER.readValue(q(yearMonth.toString()), YearMonth.class));
+        }
     }
 
     @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(1986, Month.JANUARY);
-        String value = MAPPER.writer()
-        		.without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(yearMonth);
-
-        assertNotNull(value);
-        assertEquals('"' + yearMonth.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(2013, Month.AUGUST);
-        String value = MAPPER.writer()
-        		.without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-        		.writeValueAsString(yearMonth);
-        assertEquals('"' + yearMonth.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo01() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
         YearMonth yearMonth = YearMonth.of(2005, Month.NOVEMBER);
+        final String json = "[\"" + YearMonth.class.getName() + "\",\"" + yearMonth.toString() + "\"]";
         ObjectMapper mapper = newMapperBuilder()
         		.configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
                .addMixIn(Temporal.class, MockObjectConfiguration.class)
         		.build();
-        String value = mapper.writeValueAsString(yearMonth);
-        assertEquals("[\"" + YearMonth.class.getName() + "\",\"" + yearMonth.toString() + "\"]", value);
-    }
+        assertEquals(json, mapper.writeValueAsString(yearMonth));
 
-    @Test
-    public void testDeserializationAsTimestamp01() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(1986, Month.JANUARY);
-        YearMonth value = MAPPER.readValue("[1986,1]", YearMonth.class);
-        assertEquals(yearMonth, value);
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp02() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(2013, Month.AUGUST);
-        YearMonth value = MAPPER.readValue("[2013,8]", YearMonth.class);
-        assertEquals(yearMonth, value);
-    }
-
-    @Test
-    public void testDeserializationAsString01() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(1986, Month.JANUARY);
-        YearMonth value = MAPPER.readValue('"' + yearMonth.toString() + '"', YearMonth.class);
-
-        assertNotNull(value);
-        assertEquals(yearMonth, value);
-    }
-
-    @Test
-    public void testDeserializationAsString02() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(2013, Month.AUGUST);
-        YearMonth value = this.MAPPER.readValue('"' + yearMonth.toString() + '"', YearMonth.class);
-        assertEquals(yearMonth, value);
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo01() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(2005, Month.NOVEMBER);
-
-        ObjectMapper mapper = newMapperBuilder()
+        // and deserialization
+        mapper = newMapperBuilder()
         		.addMixIn(Temporal.class, MockObjectConfiguration.class)
         		.build();
-        Temporal value = mapper.readValue("[\"" + YearMonth.class.getName() + "\",\"" + yearMonth.toString() + "\"]", Temporal.class);
+        Temporal value = mapper.readValue(json, Temporal.class);
         assertInstanceOf(YearMonth.class, value, "The value should be a YearMonth.");
         assertEquals(yearMonth, value);
     }
 
     @Test
-    public void testSerializationWithPattern01() throws Exception
+    public void testSerializationWithPattern() throws Exception
     {
         YearMonth yearMonth = YearMonth.of(2013, Month.AUGUST);
-        SimpleAggregate simpleAggregate = new SimpleAggregate(yearMonth);
-        String value = MAPPER.writeValueAsString(simpleAggregate);
-        assertEquals("{\"yearMonth\":\"1308\"}", value);
-    }
+        String json = MAPPER.writeValueAsString(new SimpleAggregate(yearMonth));
+        assertEquals("{\"yearMonth\":\"1308\"}", json);
 
-    @Test
-    public void testDeserializationWithPattern01() throws Exception
-    {
-        YearMonth yearMonth = YearMonth.of(2013, Month.AUGUST);
-        SimpleAggregate simpleAggregate = new SimpleAggregate(yearMonth);
-
-        SimpleAggregate value = MAPPER.readValue("{\"yearMonth\":\"1308\"}", SimpleAggregate.class);
-        assertEquals(simpleAggregate.yearMonth, value.yearMonth);
+        SimpleAggregate value = MAPPER.readValue(json, SimpleAggregate.class);
+        assertEquals(yearMonth, value.yearMonth);
     }
 }

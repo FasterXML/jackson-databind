@@ -17,6 +17,7 @@ import tools.jackson.databind.type.LogicalType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static tools.jackson.databind.convert.CoercionTestUtil.coercionDefaultsMapper;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 /**
@@ -32,25 +33,17 @@ public class CoerceEmptyArrayTest
     private final ObjectReader READER_WITH_ARRAYS = DEFAULT_READER
             .with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT);
 
-    private final ObjectMapper MAPPER_TO_EMPTY = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-                cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsEmpty))
-            .build();
+    private final ObjectMapper MAPPER_TO_EMPTY = coercionDefaultsMapper(
+            CoercionInputShape.EmptyArray, CoercionAction.AsEmpty);
 
-    private final ObjectMapper MAPPER_TRY_CONVERT = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-                cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.TryConvert))
-            .build();
+    private final ObjectMapper MAPPER_TRY_CONVERT = coercionDefaultsMapper(
+            CoercionInputShape.EmptyArray, CoercionAction.TryConvert);
 
-    private final ObjectMapper MAPPER_TO_NULL = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-            cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsNull))
-        .build();
+    private final ObjectMapper MAPPER_TO_NULL = coercionDefaultsMapper(
+            CoercionInputShape.EmptyArray, CoercionAction.AsNull);
 
-    private final ObjectMapper MAPPER_TO_FAIL = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-            cfg.setCoercion(CoercionInputShape.EmptyArray, CoercionAction.Fail))
-        .build();
+    private final ObjectMapper MAPPER_TO_FAIL = coercionDefaultsMapper(
+            CoercionInputShape.EmptyArray, CoercionAction.Fail);
 
     static class Bean {
         public String a = "foo";

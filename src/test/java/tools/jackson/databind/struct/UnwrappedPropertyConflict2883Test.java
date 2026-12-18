@@ -131,7 +131,7 @@ public class UnwrappedPropertyConflict2883Test extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testUnwrappedConflictDetected() throws Exception {
+    public void testConflictDetected() throws Exception {
         InvalidDefinitionException ex = assertThrows(
                 InvalidDefinitionException.class,
                 () -> MAPPER.writeValueAsString(new OuterConflict()));
@@ -141,73 +141,63 @@ public class UnwrappedPropertyConflict2883Test extends DatabindTestUtil
         verifyException(ex, "InnerC");
         // [databind#6028]: ...as well as the type that declares the unwrapped mapping
         verifyException(ex, "OuterConflict");
-    }
 
-    @Test
-    public void testUnwrappedNoConflictWithPrefix() throws Exception {
-        String json = MAPPER.writeValueAsString(new OuterNoConflict());
-        // Outer's own `b` stays as "b"; unwrapped InnerC's `b` becomes "c_b"
-        assertEquals("{\"b\":{\"ba\":3},\"c_b\":{\"da\":4}}", json);
-    }
-
-    @Test
-    public void testTwoUnwrappedConflictDetected() throws Exception {
-        InvalidDefinitionException ex = assertThrows(
+        InvalidDefinitionException ex2 = assertThrows(
                 InvalidDefinitionException.class,
                 () -> MAPPER.writeValueAsString(new TwoUnwrappedConflict()));
-        verifyException(ex, "unwrapped property");
-        verifyException(ex, "'id'");
-    }
+        verifyException(ex2, "unwrapped property");
+        verifyException(ex2, "'id'");
 
-    @Test
-    public void testUnwrappedNoConflictDifferentNames() throws Exception {
-        String json = MAPPER.writeValueAsString(new OuterNoConflict2());
-        assertTrue(json.contains("\"name\":\"test\""));
-        assertTrue(json.contains("\"x\":1"));
-        assertTrue(json.contains("\"y\":2"));
-    }
-
-    // Conflict arises via `@JsonProperty` rename on the inner type; check must
-    // use post-rename name (the one actually emitted), not the Java field name.
-    @Test
-    public void testConflictViaJsonPropertyRename() throws Exception {
-        InvalidDefinitionException ex = assertThrows(
+        // Conflict arises via `@JsonProperty` rename on the inner type; check must
+        // use post-rename name (the one actually emitted), not the Java field name.
+        InvalidDefinitionException ex3 = assertThrows(
                 InvalidDefinitionException.class,
                 () -> MAPPER.writeValueAsString(new OuterRenameConflict()));
-        verifyException(ex, "unwrapped property");
-        verifyException(ex, "'id'");
-    }
+        verifyException(ex3, "unwrapped property");
+        verifyException(ex3, "'id'");
 
-    // Conflict arises via PropertyNamingStrategy (both outer.fooBar and
-    // unwrapped inner.fooBar become "foo_bar"); check must use post-transform name.
-    @Test
-    public void testConflictViaNamingStrategy() throws Exception {
+        // Conflict arises via PropertyNamingStrategy (both outer.fooBar and
+        // unwrapped inner.fooBar become "foo_bar"); check must use post-transform name.
         ObjectMapper mapper = jsonMapperBuilder()
                 .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
                 .build();
-        InvalidDefinitionException ex = assertThrows(
+        InvalidDefinitionException ex4 = assertThrows(
                 InvalidDefinitionException.class,
                 () -> mapper.writeValueAsString(new OuterNamingStrategyConflict()));
-        verifyException(ex, "unwrapped property");
-        verifyException(ex, "'foo_bar'");
+        verifyException(ex4, "unwrapped property");
+        verifyException(ex4, "'foo_bar'");
     }
 
-    // Nested unwrapping without conflicts flattens all levels; documents that
-    // the check traverses through each unwrapped serializer's final property names.
     @Test
-    public void testNestedUnwrappedNoConflict() throws Exception {
-        String json = MAPPER.writeValueAsString(new Level1());
-        assertEquals("{\"a\":\"a\",\"b\":\"b\",\"c\":\"c\"}", json);
-    }
+    public void testNoConflict() throws Exception {
+        String json = MAPPER.writeValueAsString(new OuterNoConflict());
+        // Outer's own `b` stays as "b"; unwrapped InnerC's `b` becomes "c_b"
+        assertEquals("{\"b\":{\"ba\":3},\"c_b\":{\"da\":4}}", json);
 
-    // Conflict-detection must tolerate self-referential @JsonUnwrapped without
-    // infinite recursion. Serialization of such a value is nonsensical (would
-    // infinite-loop), but building/resolving the serializer must not hang.
-    // We give self=null here so we never actually try to serialize the cycle.
-    @Test
-    public void testSelfReferentialUnwrapDoesNotHang() throws Exception {
-        String json = MAPPER.writeValueAsString(new SelfUnwrapped());
-        assertTrue(json.contains("\"id\":1"));
+        String json2 = MAPPER.writeValueAsString(new OuterNoConflict2());
+        assertTrue(json2.contains("\"name\":\"test\""));
+        assertTrue(json2.contains("\"x\":1"));
+        assertTrue(json2.contains("\"y\":2"));
+
+        // Nested unwrapping without conflicts flattens all levels; documents that
+        // the check traverses through each unwrapped serializer's final property names.
+        String json3 = MAPPER.writeValueAsString(new Level1());
+        assertEquals("{\"a\":\"a\",\"b\":\"b\",\"c\":\"c\"}", json3);
+
+        // Conflict-detection must tolerate self-referential @JsonUnwrapped without
+        // infinite recursion. Serialization of such a value is nonsensical (would
+        // infinite-loop), but building/resolving the serializer must not hang.
+        // We give self=null here so we never actually try to serialize the cycle.
+        String json4 = MAPPER.writeValueAsString(new SelfUnwrapped());
+        assertTrue(json4.contains("\"id\":1"));
+
+        String json5 = MAPPER.writeValueAsString(new OuterConflictResolvedByIgnore());
+        assertEquals("{\"id\":0,\"other\":7}", json5);
+
+        String json6 = MAPPER.writeValueAsString(new OuterWithPhantomCollision());
+        assertTrue(json6.contains("\"l3\":\"outer\""), json6);
+        assertTrue(json6.contains("\"b\":\"b\""), json6);
+        assertTrue(json6.contains("\"c\":\"c\""), json6);
     }
 
     // Inner field that would otherwise clash with outer is ignored via @JsonIgnore,
@@ -225,12 +215,6 @@ public class UnwrappedPropertyConflict2883Test extends DatabindTestUtil
         public int other = 7;
     }
 
-    @Test
-    public void testNoConflictWhenUnwrappedPropertyIsIgnored() throws Exception {
-        String json = MAPPER.writeValueAsString(new OuterConflictResolvedByIgnore());
-        assertEquals("{\"id\":0,\"other\":7}", json);
-    }
-
     // Regular "l3" at outer coexists with inner Level2 that has @JsonUnwrapped
     // Level3 (field named `l3`). The inner Level2's own `l3` name is not
     // emitted (it's unwrapped away), so this is NOT a real conflict.
@@ -242,11 +226,4 @@ public class UnwrappedPropertyConflict2883Test extends DatabindTestUtil
         public Level2 inner = new Level2();
     }
 
-    @Test
-    public void testNoFalseConflictWithNestedUnwrappedFieldName() throws Exception {
-        String json = MAPPER.writeValueAsString(new OuterWithPhantomCollision());
-        assertTrue(json.contains("\"l3\":\"outer\""), json);
-        assertTrue(json.contains("\"b\":\"b\""), json);
-        assertTrue(json.contains("\"c\":\"c\""), json);
-    }
 }

@@ -48,7 +48,7 @@ public class TypedArrayDeserTest
      */
 
     @Test
-    public void testIntList() throws Exception
+    public void testTypedLists() throws Exception
     {
         ObjectMapper m = newJsonMapper();
         // uses WRAPPER_OBJECT inclusion
@@ -60,43 +60,28 @@ public class TypedArrayDeserTest
         assertEquals(Integer.valueOf(4), result.get(0));
         assertEquals(Integer.valueOf(5), result.get(1));
         assertEquals(Integer.valueOf(6), result.get(2));
-    }
 
-    /**
-     * Similar to above, but this time let's request adding type info
-     * as property. That would not work (since there's no JSON Object to
-     * add property in), so it will basically be same as using WRAPPER_ARRAY
-     */
-    @Test
-    public void testBooleanListAsProp() throws Exception
-    {
-        ObjectMapper m = newJsonMapper();
-        // tries to use PROPERTY inclusion; but for ARRAYS (and scalars) will become ARRAY_WRAPPER
-        String JSON = "[\""+TypedListAsProp.class.getName()+"\",[true, false]]";
-        JavaType type = defaultTypeFactory().constructCollectionType(TypedListAsProp.class, Boolean.class);
-        TypedListAsProp<Object> result = m.readValue(JSON, type);
-        assertNotNull(result);
-        assertEquals(2, result.size());
-        assertEquals(Boolean.TRUE, result.get(0));
-        assertEquals(Boolean.FALSE, result.get(1));
-    }
+        // Similar to above, but this time let's request adding type info
+        // as property. That would not work (since there's no JSON Object to
+        // add property in), so it will basically be same as using WRAPPER_ARRAY
+        JSON = "[\""+TypedListAsProp.class.getName()+"\",[true, false]]";
+        type = defaultTypeFactory().constructCollectionType(TypedListAsProp.class, Boolean.class);
+        TypedListAsProp<Object> propResult = m.readValue(JSON, type);
+        assertNotNull(propResult);
+        assertEquals(2, propResult.size());
+        assertEquals(Boolean.TRUE, propResult.get(0));
+        assertEquals(Boolean.FALSE, propResult.get(1));
 
-    @Test
-    public void testLongListAsWrapper() throws Exception
-    {
-        ObjectMapper m = newJsonMapper();
         // uses OBJECT_ARRAY, works just fine
-
-        String JSON = "{\""+TypedListAsWrapper.class.getName()+"\":[1, 3]}";
-        JavaType type = defaultTypeFactory().constructCollectionType(TypedListAsWrapper.class, Long.class);
-        TypedListAsWrapper<Object> result = m.readValue(JSON, type);
-        assertNotNull(result);
-        assertEquals(2, result.size());
-
-        assertEquals(Long.class, result.get(0).getClass());
-        assertEquals(Long.valueOf(1), result.get(0));
-        assertEquals(Long.class, result.get(1).getClass());
-        assertEquals(Long.valueOf(3), result.get(1));
+        JSON = "{\""+TypedListAsWrapper.class.getName()+"\":[1, 3]}";
+        type = defaultTypeFactory().constructCollectionType(TypedListAsWrapper.class, Long.class);
+        TypedListAsWrapper<Object> longResult = m.readValue(JSON, type);
+        assertNotNull(longResult);
+        assertEquals(2, longResult.size());
+        assertEquals(Long.class, longResult.get(0).getClass());
+        assertEquals(Long.valueOf(1), longResult.get(0));
+        assertEquals(Long.class, longResult.get(1).getClass());
+        assertEquals(Long.valueOf(3), longResult.get(1));
     }
 
     /*

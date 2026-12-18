@@ -562,9 +562,13 @@ public abstract class BaseJsonNode
             JsonNode toReplace)
     {
         if (!_withXxxMayReplace(toReplace, overwriteMode)) {
+            // [databind#6515]: Array elements are not properties
+            final String location = isArray()
+                    ? ("array element #" + currentPtr.getMatchingIndex())
+                    : ("property \"" + currentPtr.getMatchingProperty() + "\"");
             _reportWrongNodeType(
-"Cannot replace `JsonNode` of type %s for property \"%s\" in JSON Pointer \"%s\" (mode `OverwriteMode.%s`)",
-                ClassUtil.nameOf(toReplace.getClass()), currentPtr.getMatchingProperty(),
+"Cannot replace `JsonNode` of type %s for %s in JSON Pointer \"%s\" (mode `OverwriteMode.%s`)",
+                ClassUtil.nameOf(toReplace.getClass()), location,
                 origPtr, overwriteMode);
         }
     }

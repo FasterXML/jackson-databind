@@ -88,30 +88,23 @@ public class ReadValuesLeakTest extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void inputStreamClosedOnInitFailure() throws Exception
+    public void inputClosedOnInitFailure() throws Exception
     {
         CloseTrackingInputStream in = new CloseTrackingInputStream(INVALID_JSON);
         assertThrows(JacksonException.class,
                 () -> MAPPER.readerFor(Object.class).readValues(in));
         assertTrue(in.closed, "InputStream should have been closed by failed readValues()");
-    }
 
-    @Test
-    public void readerClosedOnInitFailure() throws Exception
-    {
         CloseTrackingReader r = new CloseTrackingReader(INVALID_JSON);
         assertThrows(JacksonException.class,
                 () -> MAPPER.readerFor(Object.class).readValues(r));
         assertTrue(r.closed, "Reader should have been closed by failed readValues()");
-    }
 
-    @Test
-    public void inputStreamClosedOnDeserializerFailure() throws Exception
-    {
-        CloseTrackingInputStream in = new CloseTrackingInputStream(VALID_JSON);
+        // and for deserializer (not parser) construction failure
+        CloseTrackingInputStream in2 = new CloseTrackingInputStream(VALID_JSON);
         assertThrows(InvalidDefinitionException.class,
-                () -> MAPPER.readerFor(ConflictingCreators.class).readValues(in));
-        assertTrue(in.closed, "InputStream should have been closed by failed readValues()");
+                () -> MAPPER.readerFor(ConflictingCreators.class).readValues(in2));
+        assertTrue(in2.closed, "InputStream should have been closed by failed readValues()");
     }
 
     // Failure to close must not mask the primary failure

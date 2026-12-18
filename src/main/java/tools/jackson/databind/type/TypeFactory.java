@@ -528,18 +528,16 @@ public class TypeFactory
                 || (baseType.isReferenceType() != newType.isReferenceType())) {
             return newType;
         }
-        // [databind#3288]: type parameters may only be refined if subtype can have
-        // unbound type variables (from enclosing class or method)
-        final boolean refineParams = _hasEnclosingTypeVariables(newType.getRawClass());
+        final Class<?> subclass = newType.getRawClass();
         if (newType.isMapLikeType()) {
             JavaType keyType = _refinedOrNull(baseType.getKeyType(), newType.getKeyType(),
-                    refineParams);
+                    subclass);
             if (keyType != null) {
                 newType = ((MapLikeType) newType).withKeyType(keyType);
             }
         }
         JavaType contentType = _refinedOrNull(baseType.getContentType(), newType.getContentType(),
-                refineParams);
+                subclass);
         if (contentType != null) {
             newType = newType.withContentType(contentType);
         }
@@ -547,17 +545,19 @@ public class TypeFactory
     }
 
     // Returns `baseType` if it is more specific than `resolved`: either a strict subtype,
-    // or (as per [databind#3288], if `refineParams`) same class but with more specific
-    // type parameters; `null` otherwise
-    private JavaType _refinedOrNull(JavaType baseType, JavaType resolved, boolean refineParams)
+    // or (as per [databind#3288]) same class but with more specific type parameters, if
+    // `subclass` can have unbound type variables (from enclosing class or method);
+    // `null` otherwise
+    private JavaType _refinedOrNull(JavaType baseType, JavaType resolved, Class<?> subclass)
     {
         if ((baseType == null) || (resolved == null)) {
             return null;
         }
         final Class<?> baseRaw = baseType.getRawClass();
         if (resolved.hasRawClass(baseRaw)) {
-            return (refineParams && _hasRefinedTypeParameters(baseType, resolved))
-                    ? baseType : null;
+            // note: order matters, latter check needed rarely (and is more costly)
+            return (_hasRefinedTypeParameters(baseType, resolved)
+                    && _hasEnclosingTypeVariables(subclass)) ? baseType : null;
         }
         if (!resolved.getRawClass().isAssignableFrom(baseRaw)) {
             return null;
@@ -570,26 +570,31 @@ public class TypeFactory
     // Such variables are not bound when resolving the class, unlike its own.
     private boolean _hasEnclosingTypeVariables(Class<?> cls)
     {
-        while (!Modifier.isStatic(cls.getModifiers())) {
-            Executable enclosing = cls.getEnclosingMethod();
-            if (enclosing == null) {
-                enclosing = cls.getEnclosingConstructor();
-            }
-            if (enclosing != null) {
-                if (enclosing.getTypeParameters().length > 0) {
-                    return true;
+        try {
+            while (!Modifier.isStatic(cls.getModifiers())) {
+                Executable enclosing = cls.getEnclosingMethod();
+                if (enclosing == null) {
+                    enclosing = cls.getEnclosingConstructor();
                 }
-                if (Modifier.isStatic(enclosing.getModifiers())) {
+                if (enclosing != null) {
+                    if (enclosing.getTypeParameters().length > 0) {
+                        return true;
+                    }
+                    if (Modifier.isStatic(enclosing.getModifiers())) {
+                        return false;
+                    }
+                }
+                cls = cls.getEnclosingClass();
+                if (cls == null) {
                     return false;
                 }
+                if (cls.getTypeParameters().length > 0) {
+                    return true;
+                }
             }
-            cls = cls.getEnclosingClass();
-            if (cls == null) {
-                return false;
-            }
-            if (cls.getTypeParameters().length > 0) {
-                return true;
-            }
+        } catch (LinkageError | TypeNotPresentException e) {
+            // Enclosing method/class lookup may fail on types not available at
+            // runtime: if so, no refinement (same as before [databind#3288])
         }
         return false;
     }

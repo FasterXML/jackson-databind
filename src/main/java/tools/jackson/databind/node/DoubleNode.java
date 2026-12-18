@@ -199,7 +199,9 @@ public class DoubleNode
 
     @Override
     public boolean inLongRange() {
-        return !isNaN() && (_value >= Long.MIN_VALUE) && (_value <= Long.MAX_VALUE);
+        // `Long.MAX_VALUE` would round up to next power of two, so use exclusive bound.
+        // NaN fails both comparisons.
+        return (_value >= -0x1p63) && (_value < 0x1p63);
     }
 
     /*

@@ -375,4 +375,30 @@ public class ClassUtilTest extends DatabindTestUtil
         assertEquals("[null]", ClassUtil.apostrophed(null));
         assertEquals("''", ClassUtil.apostrophed(""));
     }
+
+    // [databind#6654]: cause chain with a cycle must not loop forever
+    @Test
+    public void testGetRootCauseWithCycle()
+    {
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            RuntimeException a = new RuntimeException("a");
+            RuntimeException b = new RuntimeException("b", a);
+            a.initCause(b);
+            Throwable root = ClassUtil.getRootCause(b);
+            assertTrue(root == a || root == b);
+
+            // cycle not including the starting exception
+            RuntimeException c = new RuntimeException("c");
+            RuntimeException d = new RuntimeException("d", c);
+            RuntimeException top = new RuntimeException("top", d);
+            c.initCause(d);
+            root = ClassUtil.getRootCause(top);
+            assertTrue(root == c || root == d);
+        });
+        // no cycle: last in chain
+        RuntimeException x = new RuntimeException("x");
+        assertSame(x, ClassUtil.getRootCause(new RuntimeException("y",
+                new RuntimeException("z", x))));
+        assertSame(x, ClassUtil.getRootCause(x));
+    }
 }

@@ -9,7 +9,38 @@ Versions: 3.x (for earlier see VERSION-2.x)
 
 No changes since 3.1
 
-3.1.10 (not yet released)
+3.1.11 (not yet released)
+
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
+#6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31 as an `int`
+  (and 2^63 as a `long`), silently saturating value
+ (reported by @dongyikuan919)
+ (fix by @jakezwang)
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6645: Reduce stack frames for polymorphic Creator-based beans in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
+#6651: Merging duplicate properties into a `List` loses an earlier `null` value
+ (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key
+  in a non-`HashMap` Map
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
+#6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
+  `@JsonIncludeProperties` to `null`-keyed Map entry
+ (fix by @cowtowncoder, w/ Claude code)
+
+3.1.10 (13-Dec-2026)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
   [CVE-2026-142546]

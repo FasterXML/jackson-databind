@@ -199,7 +199,29 @@ public class BeanDeserializer
             }
             return deserializeFromObject(p, ctxt);
         }
-        return _deserializeOther(p, ctxt, p.currentToken());
+        // Polymorphic handling (like `As.PROPERTY`) hands over at PROPERTY_NAME (or END_OBJECT):
+        // dispatch directly instead of via `_deserializeOther()`, to use one stack frame
+        // less per nesting level
+        final JsonToken t = p.currentToken();
+        if (t == JsonToken.PROPERTY_NAME || t == JsonToken.END_OBJECT) {
+            if (_vanillaProcessing) {
+                return _vanillaDeserialize(p, ctxt, t);
+            }
+            if (_objectIdReader != null) {
+                return deserializeWithObjectId(p, ctxt);
+            }
+            // Properties-based Creator with nothing else needing special handling:
+            // `deserializeFromObject()` and `deserializeFromObjectUsingNonDefault()`
+            // would end up here, so call directly, to use two stack frames less
+            // per nesting level
+            if (_nonStandardCreation && (_propertyBasedCreator != null)
+                    && (_unwrappedPropertyHandler == null) && (_externalTypeIdHandler == null)
+                    && (_delegateDeserializer(p) == null)) {
+                return _deserializeUsingPropertyBased(p, ctxt);
+            }
+            return deserializeFromObject(p, ctxt);
+        }
+        return _deserializeOther(p, ctxt, t);
     }
 
     protected final Object _deserializeOther(JsonParser p, DeserializationContext ctxt,
@@ -731,8 +753,16 @@ public class BeanDeserializer
                 // Last creator property to set?
                 // [databind#4690] cannot quit early as optimization any more
                 // if (buffer.assignParameter(creatorProp, value)) { ... build ... }
-                buffer.assignParameter(creatorProp,
-                        _deserializeWithErrorWrapping(p, ctxt, creatorProp));
+
+                // Same as `_deserializeWithErrorWrapping()` but inlined, to use one stack frame
+                // less per nesting level
+                Object value;
+                try {
+                    value = creatorProp.deserialize(p, ctxt);
+                } catch (Exception e) {
+                    throw wrapAndThrow(e, _beanType.getRawClass(), creatorProp.getName(), ctxt);
+                }
+                buffer.assignParameter(creatorProp, value);
                 continue;
             }
 

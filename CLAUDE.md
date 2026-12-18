@@ -201,7 +201,9 @@ This ensures known-failing tests don't break the build, while automatically dete
 Active 3.x lines (three roles):
 - `3.x` - **Development branch** (a.k.a. mainline / integration branch): ongoing work toward the next minor (3.4.0-SNAPSHOT). Exactly one.
 - `3.3` - **Latest release branch**: the latest released minor (3.3.x), the line users are steered toward. Exactly one per major.
-- `3.2`, `3.1` - **Maintenance branches**: older released minors still getting fixes. Zero or more.
+- `3.1` - **Maintenance branches**: older released minors still getting fixes. Zero or more.
+
+`3.2` is **closed to releases**: there will be no more 3.2.x versions, so do not add release notes for it. Fixes are still merged through it, from `3.1` to `3.3`.
 
 `3.0` is **closed**: it gets no PRs and no merges.
 

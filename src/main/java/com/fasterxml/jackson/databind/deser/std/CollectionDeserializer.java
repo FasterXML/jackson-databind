@@ -668,6 +668,8 @@ public class CollectionDeserializer
     public static class CollectionReferringAccumulator {
         private final Class<?> _elementType;
         private final Collection<Object> _result;
+
+        // If not null, fail on duplicates; also used for location in exception
         private final JsonParser _duplicateCheckParser;
 
         /**

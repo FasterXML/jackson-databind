@@ -73,6 +73,14 @@ public class UnwrappedPropertyHandler
     protected final NameTransformer _outerTransformer;
 
     /**
+     * Whether enclosing bean has an "any setter": only if so do names that unwrapped
+     * any-setters do not accept need to be told apart (see {@link #_anySetterTransformers}).
+     *
+     * @since 3.4
+     */
+    protected final boolean _enclosingHasAnySetter;
+
+    /**
      * Lower-cased names of unwrapped properties whose deserializers match names
      * case-insensitively (see
      * {@link tools.jackson.databind.MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}
@@ -106,7 +114,7 @@ public class UnwrappedPropertyHandler
         this(creatorProps, props, unwrappedPropertyNames, acceptsAllUnwrapped,
                 // no case-insensitive names, so Locale is not used: just a placeholder
                 Collections.emptySet(), Locale.ROOT,
-                Collections.emptyList(), NameTransformer.NOP);
+                Collections.emptyList(), NameTransformer.NOP, false);
     }
 
     /**
@@ -117,7 +125,8 @@ public class UnwrappedPropertyHandler
             Set<String> unwrappedPropertyNames,
             boolean acceptsAllUnwrapped,
             Set<String> caseInsensitivePropertyNames, Locale caseInsensitiveLocale,
-            List<NameTransformer> anySetterTransformers, NameTransformer outerTransformer) {
+            List<NameTransformer> anySetterTransformers, NameTransformer outerTransformer,
+            boolean enclosingHasAnySetter) {
         _creatorProperties = creatorProps;
         _properties = props;
         _unwrappedPropertyNames = unwrappedPropertyNames;
@@ -126,6 +135,7 @@ public class UnwrappedPropertyHandler
         _caseInsensitiveLocale = caseInsensitiveLocale;
         _anySetterTransformers = anySetterTransformers;
         _outerTransformer = outerTransformer;
+        _enclosingHasAnySetter = enclosingHasAnySetter;
     }
 
     /**
@@ -135,7 +145,7 @@ public class UnwrappedPropertyHandler
      *
      * @since 3.1
      *
-     * @deprecated Since 3.4 use {@link #initializeUnwrappedPropertyNames(DeserializationContext)}
+     * @deprecated Since 3.4 use {@link #initializeUnwrappedPropertyNames(DeserializationContext, boolean)}
      */
     @Deprecated // since 3.4
     public UnwrappedPropertyHandler initializeUnwrappedPropertyNames() {
@@ -147,10 +157,14 @@ public class UnwrappedPropertyHandler
     /**
      * Creates a new UnwrappedPropertyHandler with initialized unwrapped property names cache.
      *
+     * @param enclosingHasAnySetter Whether enclosing bean has an "any setter"
+     *
      * @since 3.4
      */
-    public UnwrappedPropertyHandler initializeUnwrappedPropertyNames(DeserializationContext ctxt) {
-        return _withCollectedNames(ctxt, _creatorProperties, _properties, _outerTransformer);
+    public UnwrappedPropertyHandler initializeUnwrappedPropertyNames(DeserializationContext ctxt,
+            boolean enclosingHasAnySetter) {
+        return _withCollectedNames(ctxt, _creatorProperties, _properties, _outerTransformer,
+                enclosingHasAnySetter);
     }
 
     /**
@@ -171,7 +185,8 @@ public class UnwrappedPropertyHandler
         List<SettableBeanProperty> renamedProps = renameProperties(ctxt, _properties, transformer);
 
         return _withCollectedNames(ctxt, renamedCreatorProps, renamedProps,
-                NameTransformer.chainedTransformer(transformer, _outerTransformer));
+                NameTransformer.chainedTransformer(transformer, _outerTransformer),
+                _enclosingHasAnySetter);
     }
 
     /**
@@ -182,7 +197,7 @@ public class UnwrappedPropertyHandler
      */
     private static UnwrappedPropertyHandler _withCollectedNames(DeserializationContext ctxt,
             List<SettableBeanProperty> creatorProps, List<SettableBeanProperty> props,
-            NameTransformer outerTransformer)
+            NameTransformer outerTransformer, boolean enclosingHasAnySetter)
     {
         Set<String> names = new HashSet<>();
         Set<String> ciNames = new HashSet<>();
@@ -202,7 +217,12 @@ public class UnwrappedPropertyHandler
             final ValueDeserializer<Object> deser = prop.getValueDeserializer();
             final String typeIdName = _typeIdPropertyName(prop);
             if (prop.collectValuePropertyNamesTo(names)) {
-                NameTransformer xform = _anySetterTransformer(ctxt, prop, outerTransformer);
+                // Unwrapped value may also expect names we do not know of (like ones for
+                // polymorphic subtypes), so be selective only if enclosing any-setter needs
+                // the rest; otherwise unwrapped any-setter can just skip what is not for it
+                NameTransformer xform = enclosingHasAnySetter
+                        ? _anySetterTransformer(ctxt, prop, outerTransformer)
+                        : NameTransformer.NOP;
                 if (xform == NameTransformer.NOP) {
                     acceptsAll = true;
                 } else {
@@ -221,7 +241,8 @@ public class UnwrappedPropertyHandler
             }
         }
         return new UnwrappedPropertyHandler(creatorProps, props, names,
-                acceptsAll, ciNames, nameLocale, anySetterTransformers, outerTransformer);
+                acceptsAll, ciNames, nameLocale, anySetterTransformers, outerTransformer,
+                enclosingHasAnySetter);
     }
 
     /**

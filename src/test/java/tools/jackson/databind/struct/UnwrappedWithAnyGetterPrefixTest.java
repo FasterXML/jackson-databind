@@ -1,6 +1,8 @@
 package tools.jackson.databind.struct;
 
 import java.io.StringWriter;
+import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +16,7 @@ import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.core.util.JsonGeneratorDelegate;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -28,6 +31,7 @@ import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
 import tools.jackson.databind.ser.std.SimpleFilterProvider;
 import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
+import tools.jackson.databind.util.StdConverter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -1082,9 +1086,9 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         assertNotNull(result.mid.inner);
     }
 
-    static class AliasOuter {
+    static class OuterWithoutAnySetter<T> {
         @JsonUnwrapped(prefix = "a-")
-        public AliasAnyBean inner;
+        public T inner;
     }
 
     // Aliases do not get prefix, so they need to be routed to the unwrapped bean
@@ -1102,8 +1106,227 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         assertEquals(Map.of("zz", 3), result.outerExtra);
 
         // and must not be considered unknown either
-        AliasOuter result2 = mapper.readValue("""
-                {"nick":"Ace"}""", AliasOuter.class);
+        OuterWithoutAnySetter<AliasAnyBean> result2 = mapper.readValue("""
+                {"nick":"Ace"}""", new TypeReference<>() { });
         assertEquals("Ace", result2.inner.nickname);
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: names without prefix that unwrapped bean still expects
+    /**********************************************************************
+     */
+
+    private final ObjectMapper STRICT_MAPPER = jsonMapperBuilder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes(@JsonSubTypes.Type(value = Fish.class, name = "fish"))
+    static class Swimmer {
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+    }
+
+    static class Fish extends Swimmer {
+        public int fins;
+    }
+
+    // Prefix is not (yet) applied to subtypes: need to get properties without it
+    @Test
+    public void polymorphicSubtypeProperties() throws Exception
+    {
+        final String json = """
+                {"kind":"fish","fins":2}""";
+        OuterWithoutAnySetter<Swimmer> result = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals(2, ((Fish) result.inner).fins);
+
+        OuterWithOwnAnySetter<Swimmer> result2 = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals(2, ((Fish) result2.inner).fins);
+    }
+
+    static class AliasMid extends AnyBean {
+        @JsonUnwrapped(prefix = "b-")
+        public AliasAnyBean nested;
+    }
+
+    @Test
+    public void aliasOfNestedBeanWithAnySetter() throws Exception
+    {
+        final String json = """
+                {"nick":"Ace","a-b-age":64}""";
+        OuterWithoutAnySetter<AliasMid> result = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals("Ace", result.inner.nested.nickname);
+        assertEquals(Map.of("age", 64), result.inner.nested.extra);
+
+        OuterWithOwnAnySetter<AliasMid> result2 = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals("Ace", result2.inner.nested.nickname);
+    }
+
+    @SuppressWarnings("serial")
+    static class MessageException extends RuntimeException {
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        public MessageException(String msg) { super(msg); }
+    }
+
+    @Test
+    public void messageOfThrowableWithAnySetter() throws Exception
+    {
+        final String json = """
+                {"message":"boom","a-age":64}""";
+        OuterWithoutAnySetter<MessageException> result = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals("boom", result.inner.getMessage());
+        assertEquals(Map.of("age", 64), result.inner.extra);
+
+        OuterWithOwnAnySetter<MessageException> result2 = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals("boom", result2.inner.getMessage());
+    }
+
+    static class ExternalIdAnyBean extends AnyBean {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXTERNAL_PROPERTY,
+                property = "petType")
+        @JsonSubTypes(@JsonSubTypes.Type(value = Dog.class, name = "dog"))
+        public Object pet;
+    }
+
+    @Test
+    public void externalTypeIdWithAnySetter() throws Exception
+    {
+        final String json = """
+                {"petType":"dog","pet":{"name":"rex"},"a-age":64}""";
+        OuterWithoutAnySetter<ExternalIdAnyBean> result = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals(Dog.class, result.inner.pet.getClass());
+        assertEquals(Map.of("age", 64), result.inner.extra);
+
+        OuterWithOwnAnySetter<ExternalIdAnyBean> result2 = STRICT_MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals(Dog.class, result2.inner.pet.getClass());
+    }
+
+    static class AnyBeanConverter extends StdConverter<AnyBean, AnyBean> {
+        @Override
+        public AnyBean convert(AnyBean value) { return value; }
+    }
+
+    static class ConvertingOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        @JsonDeserialize(converter = AnyBeanConverter.class)
+        public AnyBean inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetterWithConverter() throws Exception
+    {
+        ConvertingOuterWithOwnAnySetter result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", ConvertingOuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    @JsonIgnoreProperties("secret")
+    static class IgnoringAnyBean extends AnyBean {
+        public int id;
+
+        @JsonIgnore
+        public int hidden;
+    }
+
+    @JsonIncludeProperties({ "id", "ok" })
+    static class IncludingAnyBean extends AnyBean {
+        public int id;
+    }
+
+    // Names to ignore/include are without prefix, same as keys
+    @Test
+    public void ignoredNamesNotPassedToPrefixedAnySetter() throws Exception
+    {
+        OuterWithoutAnySetter<IgnoringAnyBean> result = MAPPER.readValue("""
+                {"a-id":1,"a-secret":2,"a-hidden":3,"a-ok":4}""", new TypeReference<>() { });
+        assertEquals(1, result.inner.id);
+        assertEquals(Map.of("ok", 4), result.inner.extra);
+
+        OuterWithoutAnySetter<IncludingAnyBean> result2 = MAPPER.readValue("""
+                {"a-id":1,"a-secret":2,"a-ok":4}""", new TypeReference<>() { });
+        assertEquals(1, result2.inner.id);
+        assertEquals(Map.of("ok", 4), result2.inner.extra);
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: other any-getter handling
+    /**********************************************************************
+     */
+
+    @JsonPropertyOrder({ "name", "mid" })
+    record RecursiveOuter(String name, RecursiveMid mid, @JsonAnyGetter Map<String, Object> extra) { }
+
+    record RecursiveMid(@JsonUnwrapped(prefix = "a-") RecursiveOuter outer) { }
+
+    // Any-getter may get renamed before it is resolved, depending on which type
+    // is serialized first
+    @Test
+    public void recursiveTypesWithPrefixedAnyGetter() throws Exception
+    {
+        RecursiveMid mid = new RecursiveMid(new RecursiveOuter("in", null, Map.of("k", 1)));
+        RecursiveOuter outer = new RecursiveOuter("out", mid, Map.of("z", 2));
+        final String midJson = """
+                {"a-name":"in","a-mid":null,"a-k":1}""";
+        final String outerJson = """
+                {"name":"out","mid":{"a-name":"in","a-mid":null,"a-k":1},"z":2}""";
+
+        ObjectMapper mapper = newJsonMapper();
+        assertEquals(outerJson, mapper.writeValueAsString(outer));
+        assertEquals(midJson, mapper.writeValueAsString(mid));
+
+        mapper = newJsonMapper();
+        assertEquals(midJson, mapper.writeValueAsString(mid));
+        assertEquals(outerJson, mapper.writeValueAsString(outer));
+    }
+
+    @JsonFilter("nodeFilter")
+    static class FilteredMapAnyBean extends AnyBean { }
+
+    static class FilteredMapAnyOuter extends PrefixedOuter<FilteredMapAnyBean> {
+        FilteredMapAnyOuter() { super(new FilteredMapAnyBean()); }
+    }
+
+    // Formats that cannot omit properties (like CSV) need to get name with prefix
+    @Test
+    public void omittedEntriesUsePrefix() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("nodeFilter", SimpleBeanPropertyFilter.serializeAllExcept("secret")))
+                .build();
+
+        FilteredMapAnyOuter input = new FilteredMapAnyOuter();
+        input.inner.setExtra("secret", "x");
+        assertEquals(List.of("a-secret"), _omittedNames(mapper, input));
+
+        FilteredNodeAnyOuter nodeInput = new FilteredNodeAnyOuter();
+        nodeInput.inner.node = mapper.createObjectNode().put("secret", "x");
+        assertEquals(List.of("a-secret"), _omittedNames(mapper, nodeInput));
+    }
+
+    private List<String> _omittedNames(ObjectMapper mapper, Object value) throws Exception
+    {
+        final List<String> omitted = new ArrayList<>();
+        try (JsonGenerator g = new JsonGeneratorDelegate(mapper.createGenerator(new StringWriter()), false) {
+            @Override
+            public boolean canOmitProperties() { return false; }
+
+            @Override
+            public JsonGenerator writeOmittedProperty(String name) {
+                omitted.add(name);
+                return this;
+            }
+        }) {
+            mapper.writeValue(g, value);
+        }
+        return omitted;
     }
 }

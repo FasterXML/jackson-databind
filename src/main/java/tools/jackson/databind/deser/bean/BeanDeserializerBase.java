@@ -142,12 +142,12 @@ public abstract class BeanDeserializerBase
      * track of recognized but ignorable properties: these will
      * be skipped without errors or warnings.
      */
-    protected final Set<String> _ignorableProps;
+    protected Set<String> _ignorableProps;
 
     /**
      * Keep track of the properties that need to be specifically included.
      */
-    protected final Set<String> _includableProps;
+    protected Set<String> _includableProps;
 
     /**
      * Flag that can be set to ignore and skip unknown properties.
@@ -709,7 +709,8 @@ public abstract class BeanDeserializerBase
         if (unwrapped != null) { // we consider this non-standard, to offline handling
             _nonStandardCreation = true;
             // [databind#650]: Initialize unwrapped property names for hasUnwrappedProperty()
-            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt);
+            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt,
+                    _anySetter != null);
         } else {
             _unwrappedPropertyHandler = null;
         }
@@ -1156,14 +1157,31 @@ ClassUtil.getTypeDescription(ct));
     /**
      * Helper method called on newly constructed "unwrapping" instance, to make its
      * any-setter (if any) handle names with prefix/suffix of given transformer.
+     * This includes names to ignore/include, which are checked before calling any-setter.
      *
      * @since 3.4
      */
     protected BeanDeserializerBase unwrapAnySetter(NameTransformer transformer) {
-        if (_anySetter != null) {
+        if ((_anySetter != null) && (transformer != NameTransformer.NOP)) {
             _anySetter = _anySetter.unwrapped(transformer);
+            _ignorableProps = _transformNames(_ignorableProps, transformer);
+            _includableProps = _transformNames(_includableProps, transformer);
         }
         return this;
+    }
+
+    /**
+     * @since 3.4
+     */
+    private static Set<String> _transformNames(Set<String> names, NameTransformer transformer) {
+        if (names == null) {
+            return null;
+        }
+        Set<String> result = new HashSet<>();
+        for (String name : names) {
+            result.add(transformer.transform(name));
+        }
+        return result;
     }
 
     /**

@@ -1,5 +1,7 @@
 package tools.jackson.databind.ser;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonApplyView;
@@ -56,6 +58,14 @@ public class AnyGetterWriter extends BeanPropertyWriter
      * @since 3.4
      */
     protected final NameTransformer _nameTransformer;
+
+    /**
+     * Renamed copies created before this instance was resolved (possible with recursive
+     * types), to be resolved along with it; {@code null} once resolved.
+     *
+     * @since 3.4
+     */
+    private List<AnyGetterWriter> _unresolvedCopies = new ArrayList<>();
 
     /**
      * @since 2.19
@@ -121,7 +131,13 @@ public class AnyGetterWriter extends BeanPropertyWriter
      */
     @Override
     public BeanPropertyWriter rename(NameTransformer transformer) {
-        return new AnyGetterWriter(this, transformer);
+        AnyGetterWriter copy = new AnyGetterWriter(this, transformer);
+        if (_unresolvedCopies == null) {
+            copy._unresolvedCopies = null;
+        } else {
+            _unresolvedCopies.add(copy);
+        }
+        return copy;
     }
 
     @Override
@@ -134,6 +150,13 @@ public class AnyGetterWriter extends BeanPropertyWriter
     @SuppressWarnings("unchecked")
     public void resolve(SerializationContext ctxt)
     {
+        final List<AnyGetterWriter> copies = _unresolvedCopies;
+        if (copies != null) {
+            _unresolvedCopies = null;
+            for (AnyGetterWriter copy : copies) {
+                copy.resolve(ctxt);
+            }
+        }
         // [databind#3604]: _anySerializer may be null for ObjectNode/JsonNode any-getters
         if (_anySerializer == null) {
             return;

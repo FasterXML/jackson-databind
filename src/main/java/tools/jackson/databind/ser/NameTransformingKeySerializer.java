@@ -35,6 +35,14 @@ public class NameTransformingKeySerializer extends ValueSerializer<Object>
         _transformer = Objects.requireNonNull(transformer);
     }
 
+    /**
+     * Method for applying transformer to a name that is not written as key: used for
+     * entries that are filtered out.
+     */
+    public String transformName(String name) {
+        return _transformer.transform(name);
+    }
+
     @Override
     public void serialize(Object key, JsonGenerator gen, SerializationContext ctxt)
         throws JacksonException

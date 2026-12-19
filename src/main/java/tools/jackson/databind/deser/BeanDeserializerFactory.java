@@ -895,26 +895,17 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
     protected void addInjectables(DeserializationContext ctxt,
             BeanDescription.Supplier beanDescRef, BeanDeserializerBuilder builder)
     {
-        Map<Object, AnnotatedMember> raw = beanDescRef.get().findInjectables();
-        if (raw != null) {
-            final AnnotationIntrospector introspector = ctxt.getAnnotationIntrospector();
+        // [databind#6695]: use property definitions, to get logical property name
+        for (BeanPropertyDefinition propDef : beanDescRef.get().findInjectableProperties()) {
+            final JacksonInject.Value injection = propDef.findInjectionDefinition();
+            final AnnotatedMember m = propDef.findInjectionMember();
+            // For Methods need type of the (single) parameter, not return type
+            final JavaType type = (m instanceof AnnotatedMethod am)
+                    ? am.getParameterType(0) : m.getType();
 
-            for (Map.Entry<Object, AnnotatedMember> entry : raw.entrySet()) {
-                AnnotatedMember m = entry.getValue();
-                final JacksonInject.Value injectableValue = introspector.findInjectableValue(ctxt.getConfig(), m);
-                final Boolean optional, useInput;
-
-                if (injectableValue == null) {
-                    optional = useInput = null;
-                } else {
-                    optional = injectableValue.getOptional();
-                    useInput = injectableValue.getUseInput();
-                }
-
-                builder.addInjectable(PropertyName.construct(m.getName()),
-                        m.getType(),
-                        beanDescRef.getClassAnnotations(), m, entry.getKey(), optional, useInput);
-            }
+            builder.addInjectable(propDef.getFullName(), type,
+                    beanDescRef.getClassAnnotations(), m, injection.getId(),
+                    injection.getOptional(), injection.getUseInput());
         }
     }
 

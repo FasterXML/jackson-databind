@@ -94,80 +94,28 @@ public class BasicPTVTest extends DatabindTestUtil
     // First: test simple Base-type-as-class allowing
     @Test
     public void testAllowByBaseClass() throws Exception {
-        final PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+        final String json2 = _verifyBaseTypeCheck("BaseClass", BasicPolymorphicTypeValidator.builder()
                 .allowIfBaseType(BaseValue.class)
-                .build();
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
-                .build();
-
-        // First, test accepted case
-        final String json = mapper.writeValueAsString(BaseValueWrapper.withA(42));
-        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
-        assertEquals(42, w.value.x);
-
-        // then non-accepted
-        final String json2 = mapper.writeValueAsString(new NumberWrapper(Byte.valueOf((byte) 4)));
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json2, NumberWrapper.class));
-        verifyException(e, "Could not resolve type id 'java.lang.Byte'");
-        verifyException(e, "as a subtype of");
+                .build());
 
         // and then yet again accepted one with different config
-        ObjectMapper mapper2 = jsonMapperBuilder()
-                .activateDefaultTyping(BasicPolymorphicTypeValidator.builder()
+        ObjectMapper mapper2 = _mapper(BasicPolymorphicTypeValidator.builder()
                         .allowIfBaseType(Number.class)
-                        .build(), DefaultTyping.NON_FINAL)
-                .build();
+                        .build());
         NumberWrapper nw = mapper2.readValue(json2, NumberWrapper.class);
         assertNotNull(nw);
         assertEquals(Byte.valueOf((byte) 4), nw.value);
     }
 
-    // Then subtype-prefix
+    // Then base type prefix, pattern
     @Test
-    public void testAllowByBaseClassPrefix() throws Exception {
-        final PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+    public void testAllowByBaseClassPrefixAndPattern() throws Exception {
+        _verifyBaseTypeCheck("BaseClassPrefix", BasicPolymorphicTypeValidator.builder()
                 .allowIfBaseType("tools.jackson.")
-                .build();
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
-                .build();
-
-        // First, test accepted case
-        final String json = mapper.writeValueAsString(BaseValueWrapper.withA(42));
-        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
-        assertEquals(42, w.value.x);
-
-        // then non-accepted
-        final String json2 = mapper.writeValueAsString(new NumberWrapper(Byte.valueOf((byte) 4)));
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json2, NumberWrapper.class));
-        verifyException(e, "Could not resolve type id 'java.lang.Byte'");
-        verifyException(e, "as a subtype of");
-    }
-
-    // Then subtype-pattern
-    @Test
-    public void testAllowByBaseClassPattern() throws Exception {
-        final PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+                .build());
+        _verifyBaseTypeCheck("BaseClassPattern", BasicPolymorphicTypeValidator.builder()
                 .allowIfBaseType(Pattern.compile("\\w+\\.jackson\\..+"))
-                .build();
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
-                .build();
-
-        // First, test accepted case
-        final String json = mapper.writeValueAsString(BaseValueWrapper.withA(42));
-        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
-        assertEquals(42, w.value.x);
-
-        // then non-accepted
-        final String json2 = mapper.writeValueAsString(new NumberWrapper(Byte.valueOf((byte) 4)));
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json2, NumberWrapper.class));
-        verifyException(e, "Could not resolve type id 'java.lang.Byte'");
-        verifyException(e, "as a subtype of");
+                .build());
     }
 
     // And finally, block by specific direct-match base type
@@ -197,68 +145,15 @@ public class BasicPTVTest extends DatabindTestUtil
 
     @Test
     public void testAllowBySubClass() throws Exception {
-        final PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+        _verifySubTypeCheck("SubClass", BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType(ValueB.class)
-                .build();
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
-                .build();
-
-        // First, test accepted case
-        final String json = mapper.writeValueAsString(BaseValueWrapper.withB(42));
-        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
-        assertEquals(42, w.value.x);
-
-        // then non-accepted
-        final String json2 = mapper.writeValueAsString(BaseValueWrapper.withA(43));
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json2, BaseValueWrapper.class));
-        verifyException(e, "Could not resolve type id 'tools.jackson.");
-        verifyException(e, "as a subtype of");
-    }
-
-    @Test
-    public void testAllowBySubClassPrefix() throws Exception {
-        final PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+                .build());
+        _verifySubTypeCheck("SubClassPrefix", BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType(ValueB.class.getName())
-                .build();
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
-                .build();
-
-        // First, test accepted case
-        final String json = mapper.writeValueAsString(BaseValueWrapper.withB(42));
-        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
-        assertEquals(42, w.value.x);
-
-        // then non-accepted
-        final String json2 = mapper.writeValueAsString(BaseValueWrapper.withA(43));
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json2, BaseValueWrapper.class));
-        verifyException(e, "Could not resolve type id 'tools.jackson.");
-        verifyException(e, "as a subtype of");
-    }
-
-    @Test
-    public void testAllowBySubClassPattern() throws Exception {
-        final PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+                .build());
+        _verifySubTypeCheck("SubClassPattern", BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType(Pattern.compile(Pattern.quote(ValueB.class.getName())))
-                .build();
-        ObjectMapper mapper = jsonMapperBuilder()
-                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
-                .build();
-
-        // First, test accepted case
-        final String json = mapper.writeValueAsString(BaseValueWrapper.withB(42));
-        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
-        assertEquals(42, w.value.x);
-
-        // then non-accepted
-        final String json2 = mapper.writeValueAsString(BaseValueWrapper.withA(43));
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> mapper.readValue(json2, BaseValueWrapper.class));
-        verifyException(e, "Could not resolve type id 'tools.jackson.");
-        verifyException(e, "as a subtype of");
+                .build());
     }
 
     // [databind#2539]
@@ -366,5 +261,53 @@ public class BasicPTVTest extends DatabindTestUtil
         String json = defaultingMapper.writeValueAsString(new ObjectWrapper(node));
         ObjectWrapper result = defaultingMapper.readValue(json, ObjectWrapper.class);
         assertEquals(node, result.value);
+    }
+
+    /*
+    /**********************************************************************
+    /* Helper methods
+    /**********************************************************************
+     */
+
+    private ObjectMapper _mapper(PolymorphicTypeValidator ptv) {
+        return jsonMapperBuilder()
+                .activateDefaultTyping(ptv, DefaultTyping.NON_FINAL)
+                .build();
+    }
+
+    // Verifies that `BaseValue` subtype is accepted, but `Byte` (as `Number`) not;
+    // returns JSON for non-accepted case
+    private String _verifyBaseTypeCheck(String desc, PolymorphicTypeValidator ptv) throws Exception {
+        ObjectMapper mapper = _mapper(ptv);
+
+        // First, test accepted case
+        final String json = mapper.writeValueAsString(BaseValueWrapper.withA(42));
+        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
+        assertEquals(42, w.value.x, desc);
+
+        // then non-accepted
+        final String json2 = mapper.writeValueAsString(new NumberWrapper(Byte.valueOf((byte) 4)));
+        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                () -> mapper.readValue(json2, NumberWrapper.class), desc);
+        verifyException(e, "Could not resolve type id 'java.lang.Byte'");
+        verifyException(e, "as a subtype of");
+        return json2;
+    }
+
+    // Verifies that `ValueB` is accepted, but `ValueA` not
+    private void _verifySubTypeCheck(String desc, PolymorphicTypeValidator ptv) throws Exception {
+        ObjectMapper mapper = _mapper(ptv);
+
+        // First, test accepted case
+        final String json = mapper.writeValueAsString(BaseValueWrapper.withB(42));
+        BaseValueWrapper w = mapper.readValue(json, BaseValueWrapper.class);
+        assertEquals(42, w.value.x, desc);
+
+        // then non-accepted
+        final String json2 = mapper.writeValueAsString(BaseValueWrapper.withA(43));
+        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                () -> mapper.readValue(json2, BaseValueWrapper.class), desc);
+        verifyException(e, "Could not resolve type id 'tools.jackson.");
+        verifyException(e, "as a subtype of");
     }
 }

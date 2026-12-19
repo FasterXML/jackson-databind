@@ -130,12 +130,6 @@ class JsonValueInclusion5380Test extends DatabindTestUtil
     }
 
     @Test
-    void plainStringProperty() throws Exception {
-        assertEquals("""
-                {"stringValue":""}""", MAPPER.writeValueAsString(new StringPojo("")));
-    }
-
-    @Test
     void jsonValueUsesValueTypeOverride() throws Exception {
         assertEquals("""
                 {"jsonValuePojo":""}""",
@@ -146,13 +140,13 @@ class JsonValueInclusion5380Test extends DatabindTestUtil
         // nulls still suppressed, as per NON_NULL
         assertEquals("{}", MAPPER.writeValueAsString(new WrapperPojo(null)));
         assertEquals("{}", MAPPER.writeValueAsString(new WrapperPojo(new JsonValuePojo(null))));
-    }
 
-    @Test
-    void jsonValueNonFinalUsesValueTypeOverride() throws Exception {
         assertEquals("""
                 {"value":""}""",
                 MAPPER.writeValueAsString(new NonFinalWrapper(new NonFinalValue(""))));
+
+        assertEquals("""
+                {"stringValue":""}""", MAPPER.writeValueAsString(new StringPojo("")));
     }
 
     // Without override for value type, global NON_EMPTY applies
@@ -164,16 +158,24 @@ class JsonValueInclusion5380Test extends DatabindTestUtil
 
     // Explicit annotation on property has precedence over value type override
     @Test
-    void propertyAnnotationHasPrecedence() throws Exception {
+    void annotationPrecedence() throws Exception {
         assertEquals("{}",
                 MAPPER.writeValueAsString(new AnnotatedWrapper(new JsonValuePojo(""))));
-    }
 
-    // As does annotation on the `@JsonValue` accessor
-    @Test
-    void accessorAnnotationHasPrecedence() throws Exception {
+        // As does annotation on the `@JsonValue` accessor
         assertEquals("{}", MAPPER.writeValueAsString(
                 new AccessorAnnotatedWrapper(new AccessorAnnotatedValue(""))));
+
+        // ... but annotation on enclosing property has precedence over accessor annotation
+        assertEquals("{}", MAPPER.writeValueAsString(
+                new AnnotatedAccessorAlwaysWrapper(new AccessorAlwaysValue(""))));
+
+        // Explicit property annotation must also win for nested `@JsonValue`
+        assertEquals("{}", MAPPER.writeValueAsString(
+                new NestedWrapper(new OuterValue(new JsonValuePojo("")))));
+        assertEquals("""
+                {"value":"x"}""", MAPPER.writeValueAsString(
+                new NestedWrapper(new OuterValue(new JsonValuePojo("x")))));
     }
 
     // Accessor annotation that does not exclude empty values is used as well;
@@ -188,26 +190,9 @@ class JsonValueInclusion5380Test extends DatabindTestUtil
                 new AccessorAlwaysWrapper(new AccessorAlwaysValue(""))));
     }
 
-    // ... but annotation on enclosing property has precedence over accessor annotation
-    @Test
-    void propertyAnnotationBeatsAccessorAnnotation() throws Exception {
-        assertEquals("{}", MAPPER.writeValueAsString(
-                new AnnotatedAccessorAlwaysWrapper(new AccessorAlwaysValue(""))));
-    }
-
-    // Explicit property annotation must also win for nested `@JsonValue`
-    @Test
-    void nestedJsonValueHonorsPropertyAnnotation() throws Exception {
-        assertEquals("{}", MAPPER.writeValueAsString(
-                new NestedWrapper(new OuterValue(new JsonValuePojo("")))));
-        assertEquals("""
-                {"value":"x"}""", MAPPER.writeValueAsString(
-                new NestedWrapper(new OuterValue(new JsonValuePojo("x")))));
-    }
-
     // As does override for declared property type
     @Test
-    void declaredTypeOverrideHasPrecedence() throws Exception {
+    void declaredTypeOverridesHavePrecedence() throws Exception {
         ObjectMapper mapper = mapperBuilder()
                 .withConfigOverride(String.class, o -> o.setIncludeAsProperty(
                         JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, null)))
@@ -215,19 +200,16 @@ class JsonValueInclusion5380Test extends DatabindTestUtil
                         JsonInclude.Value.construct(JsonInclude.Include.NON_EMPTY, null)))
                 .build();
         assertEquals("{}", mapper.writeValueAsString(new WrapperPojo(new JsonValuePojo(""))));
-    }
 
-    // Override "include" (not just "include as property") for declared type is
-    // also used for property inclusion, so it too has precedence
-    @Test
-    void declaredTypeIncludeOverrideHasPrecedence() throws Exception {
-        ObjectMapper mapper = mapperBuilder()
+        // Override "include" (not just "include as property") for declared type is
+        // also used for property inclusion, so it too has precedence
+        ObjectMapper mapper2 = mapperBuilder()
                 .withConfigOverride(String.class, o -> o.setIncludeAsProperty(
                         JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, null)))
                 .withConfigOverride(JsonValuePojo.class, o -> o.setInclude(
                         JsonInclude.Value.construct(JsonInclude.Include.NON_EMPTY, null)))
                 .build();
-        assertEquals("{}", mapper.writeValueAsString(new WrapperPojo(new JsonValuePojo(""))));
+        assertEquals("{}", mapper2.writeValueAsString(new WrapperPojo(new JsonValuePojo(""))));
     }
 
     // Global NON_DEFAULT falls back to "empty" check for POJO-valued property

@@ -135,22 +135,15 @@ class ImmutableBuilderWithUnwrappedTest extends DatabindTestUtil
 
     @Test
     void creatorBuilderRetainsBothUnwrappedValues() throws Exception {
-        CreatorValue result = MAPPER.readValue(
+        assertValues(MAPPER.readValue(
                 """
                 {"id":7,"left.x":1,"right.x":2}
-                """, CreatorValue.class);
-
-        assertValues(result);
-    }
-
-    @Test
-    void creatorBuilderRetainsBufferedUnwrappedValues() throws Exception {
-        CreatorValue result = MAPPER.readValue(
+                """, CreatorValue.class));
+        // and with buffered unwrapped values
+        assertValues(MAPPER.readValue(
                 """
                 {"left.x":1,"right.x":2,"id":7}
-                """, CreatorValue.class);
-
-        assertValues(result);
+                """, CreatorValue.class));
     }
 
     @Test

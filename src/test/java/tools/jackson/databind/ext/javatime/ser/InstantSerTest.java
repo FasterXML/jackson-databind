@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 import tools.jackson.databind.ext.javatime.MockObjectConfiguration;
@@ -39,139 +40,67 @@ public class InstantSerTest extends DateTimeTestBase
     private final ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerializationAsTimestamp01Nanoseconds() throws Exception
+    public void testSerializationAsTimestamp() throws Exception
     {
+        final ObjectWriter nanos = MAPPER.writer()
+                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        final ObjectWriter millis = MAPPER.writer()
+                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
+
         Instant date = Instant.ofEpochSecond(0L);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
+        assertEquals(NO_NANOSECS_SER, nanos.writeValueAsString(date));
+        assertEquals("0", millis.writeValueAsString(date));
 
-        assertNotNull(value);
-        assertEquals(NO_NANOSECS_SER, value);
+        date = Instant.ofEpochSecond(123456789L, 183917322);
+        assertEquals("123456789.183917322", nanos.writeValueAsString(date));
+        assertEquals("123456789183", millis.writeValueAsString(date));
+
+        date = Instant.now();
+        assertEquals(DecimalUtils.toDecimal(date.getEpochSecond(), date.getNano()),
+                nanos.writeValueAsString(date));
+        assertEquals(Long.toString(date.toEpochMilli()), millis.writeValueAsString(date));
     }
 
     @Test
-    public void testSerializationAsTimestamp01Milliseconds() throws Exception
+    public void testSerializationAsString() throws Exception
     {
-        Instant date = Instant.ofEpochSecond(0L);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("0", value);
+        final ObjectWriter w = MAPPER.writer()
+                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        for (Instant date : new Instant[] {
+                Instant.ofEpochSecond(0L),
+                Instant.ofEpochSecond(123456789L, 183917322),
+                Instant.now() }) {
+            assertEquals(q(FORMATTER.format(date)), w.writeValueAsString(date));
+        }
     }
 
     @Test
-    public void testSerializationAsTimestamp02Nanoseconds() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
-        Instant date = Instant.ofEpochSecond(123456789L, 183917322);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("123456789.183917322", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp02Milliseconds() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 183917322);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("123456789183", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Nanoseconds() throws Exception
-    {
-        Instant date = Instant.now();
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals(DecimalUtils.toDecimal(date.getEpochSecond(), date.getNano()), value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Milliseconds() throws Exception
-    {
-        Instant date = Instant.now();
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals(Long.toString(date.toEpochMilli()), value);
-    }
-
-    @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(0L);
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"' + FORMATTER.format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 183917322);
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"' + FORMATTER.format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString03() throws Exception
-    {
-        Instant date = Instant.now();
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"' + FORMATTER.format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo01() throws Exception
-    {
+        final String prefix = "[\"" + Instant.class.getName() + "\",";
         Instant date = Instant.ofEpochSecond(123456789L, 183917322);
         ObjectMapper m = newMapperBuilder()
             .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
             .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, true)
             .addMixIn(Temporal.class, MockObjectConfiguration.class)
             .build();
-        String value = m.writeValueAsString(date);
-        assertEquals("[\"" + Instant.class.getName() + "\",123456789.183917322]", value);
-    }
+        assertEquals(prefix + "123456789.183917322]", m.writeValueAsString(date));
 
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 183917322);
-        ObjectMapper m = newMapperBuilder()
+        m = newMapperBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
                 .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, false)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        String value = m.writeValueAsString(date);
-        assertEquals("[\"" + Instant.class.getName() + "\",123456789183]", value);
-    }
+        assertEquals(prefix + "123456789183]", m.writeValueAsString(date));
 
-    @Test
-    public void testSerializationWithTypeInfo03() throws Exception
-    {
-        Instant date = Instant.now();
-        ObjectMapper m = newMapperBuilder()
+        date = Instant.now();
+        m = newMapperBuilder()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        String value = m.writeValueAsString(date);
-        assertEquals("[\"" + Instant.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]", value);
+        assertEquals(prefix + "\"" + FORMATTER.format(date) + "\"]", m.writeValueAsString(date));
     }
 
     static class Pojo1 {

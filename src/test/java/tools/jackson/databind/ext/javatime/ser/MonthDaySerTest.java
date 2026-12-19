@@ -62,54 +62,38 @@ public class MonthDaySerTest
     }
 
     @Test
-    public void testSerialization01() throws Exception
+    public void testSerialization() throws Exception
     {
         assertEquals("\"--01-17\"",
                 MAPPER.writeValueAsString(MonthDay.of(Month.JANUARY, 17)));
-    }
-
-    @Test
-    public void testSerialization02() throws Exception
-    {
         assertEquals("\"--08-21\"",
                 MAPPER.writeValueAsString(MonthDay.of(Month.AUGUST, 21)));
     }
 
     @Test
-    public void testSerializationWithTypeInfo01() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
         final ObjectMapper mapper = mapperBuilder()
                 .addMixIn(TemporalAccessor.class, MockObjectConfiguration.class)
                 .build();
-        MonthDay monthDay = MonthDay.of(Month.NOVEMBER, 5);
-        String value = mapper.writeValueAsString(monthDay);
+        String value = mapper.writeValueAsString(MonthDay.of(Month.NOVEMBER, 5));
         assertEquals("[\"" + MonthDay.class.getName() + "\",\"--11-05\"]", value);
     }
 
-    // ShapeInt Test
     @Test
-    public void testSerializationWithShapeInt() throws Exception
+    public void testSerializationWithFormat() throws Exception
     {
         // One with shape
-        String json = MAPPER.writeValueAsString(new ShapeIntWrapper(MonthDay.of(Month.MARCH, 17)));
-        assertEquals("{\"value\":[3,17]}", json);
-
+        assertEquals("{\"value\":[3,17]}",
+                MAPPER.writeValueAsString(new ShapeIntWrapper(MonthDay.of(Month.MARCH, 17))));
         // One without shape
-        json = MAPPER.writeValueAsString(new NoShapeIntWrapper(MonthDay.of(Month.MARCH, 17)));
-        assertEquals("{\"value\":\"--03-17\"}", json);
-    }
-
-    @Test
-    public void testSerializationWithFrLocale() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new FrBean(MonthDay.of(Month.MARCH, 17)));
-        assertEquals("{\"value\":\"mars-17\"}", json);
-    }
-
-    @Test
-    public void testSerializationWithShapeArray() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new ShapeArrayBean(MonthDay.of(Month.DECEMBER, 31)));
-        assertEquals("{\"value\":[12,31]}", json);
+        assertEquals("{\"value\":\"--03-17\"}",
+                MAPPER.writeValueAsString(new NoShapeIntWrapper(MonthDay.of(Month.MARCH, 17))));
+        // Shape.ARRAY
+        assertEquals("{\"value\":[12,31]}",
+                MAPPER.writeValueAsString(new ShapeArrayBean(MonthDay.of(Month.DECEMBER, 31))));
+        // Pattern with French locale
+        assertEquals("{\"value\":\"mars-17\"}",
+                MAPPER.writeValueAsString(new FrBean(MonthDay.of(Month.MARCH, 17))));
     }
 }

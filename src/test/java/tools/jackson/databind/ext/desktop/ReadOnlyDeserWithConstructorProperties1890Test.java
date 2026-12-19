@@ -72,33 +72,26 @@ public class ReadOnlyDeserWithConstructorProperties1890Test
 
     // [databind#1890]
     @Test
-    void testDeserializeAnnotationsOneField() throws Exception {
+    void deserializeWithAnnotations() throws Exception {
         PersonAnnotations person = MAPPER.readerFor(PersonAnnotations.class)
                 .readValue("{\"testEnum\":\"abc\"}");
         // cannot remain as is, so becomes `null`
-        assertEquals(null, person.getTestEnum());
+        assertNull(person.getTestEnum());
         assertNull(person.name);
-    }
 
-    @Test
-    void testDeserializeAnnotationsTwoFields() throws Exception {
-        PersonAnnotations person = MAPPER.readerFor(PersonAnnotations.class)
+        person = MAPPER.readerFor(PersonAnnotations.class)
                 .readValue("{\"testEnum\":\"xyz\",\"name\":\"changyong\"}");
-        // cannot remain as is, so becomes `null`
-        assertEquals(null, person.getTestEnum());
+        assertNull(person.getTestEnum());
         assertEquals("changyong", person.name);
     }
 
     @Test
-    void testDeserializeOneField() throws Exception {
+    void deserializeWithoutAnnotations() throws Exception {
         Person person = MAPPER.readValue("{\"testEnum\":\"\"}", Person.class);
         assertEquals(TestEnum.DEFAULT, person.getTestEnum());
         assertNull(person.name);
-    }
 
-    @Test
-    void testDeserializeTwoFields() throws Exception {
-        Person person = MAPPER.readValue("{\"testEnum\":\"\",\"name\":\"changyong\"}",
+        person = MAPPER.readValue("{\"testEnum\":\"\",\"name\":\"changyong\"}",
                 Person.class);
         assertEquals(TestEnum.DEFAULT, person.getTestEnum());
         assertEquals("changyong", person.name);

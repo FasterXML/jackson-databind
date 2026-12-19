@@ -165,8 +165,8 @@ public abstract class BasicSerializerFactory
                         }
                         // need to pass both type of key Object (on which accessor called), and actual
                         // value type that `JsonType`-annotated accessor returns (or contains, in case of field)
-                        ser = JsonValueSerializer.construct(config, keyType, acc.getType(),
-                                false, null, delegate, acc);
+                        ser = JsonValueSerializer.constructForKey(config, keyType, acc.getType(),
+                                delegate, acc);
                     } else {
                         ser = JDKKeySerializers.getFallbackKeySerializer(config, keyType.getRawClass(),
                                 beanDesc.getClassInfo());

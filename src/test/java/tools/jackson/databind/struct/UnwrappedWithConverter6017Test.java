@@ -64,10 +64,7 @@ public class UnwrappedWithConverter6017Test extends DatabindTestUtil
         assertEquals("""
                 {"x":2,"y":3,"name":"test"}""",
                 MAPPER.writeValueAsString(new Outer()));
-    }
 
-    @Test
-    public void testUnwrappedPrefixedWithConverter() throws Exception {
         assertEquals("""
                 {"p_x":2,"p_y":3,"name":"test"}""",
                 MAPPER.writeValueAsString(new OuterPrefixed()));

@@ -68,96 +68,44 @@ public class LocalDateTimeSerTest
             .build();
 
     @Test
-    public void testSerializationAsTimestamp01() throws Exception
+    public void testSerializationAsTimestamp() throws Exception
     {
-        LocalDateTime time = LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43);
         assertEquals("[1986,1,17,15,43]",
-                MAPPER.writeValueAsString(time));
-    }
+                MAPPER.writeValueAsString(LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43)));
+        assertEquals("[2013,8,21,9,22,57]",
+                MAPPER.writeValueAsString(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57)));
 
-    @Test
-    public void testSerializationAsTimestamp02() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57);
-        String value = MAPPER.writeValueAsString(time);
-
-        assertEquals("[2013,8,21,9,22,57]", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Nanosecond() throws Exception
-    {
+        // Nanosecond vs millisecond precision
         LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57);
-
-        String value = MAPPER.writer()
+        assertEquals("[2013,8,21,9,22,0,57]", MAPPER.writer()
                 .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[2013,8,21,9,22,0,57]", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Millisecond() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57);
-        String value = MAPPER.writer()
+                .writeValueAsString(time));
+        assertEquals("[2013,8,21,9,22,0,0]", MAPPER.writer()
                 .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[2013,8,21,9,22,0,0]", value);
-    }
+                .writeValueAsString(time));
 
-    @Test
-    public void testSerializationAsTimestamp04Nanosecond() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-
-        String value = MAPPER.writer()
+        assertEquals("[2005,11,5,22,31,5,829837]", MAPPER.writer()
                 .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[2005,11,5,22,31,5,829837]", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp04Millisecond() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 422829837);
-        String value = MAPPER.writer()
+                .writeValueAsString(LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837)));
+        assertEquals("[2005,11,5,22,31,5,422]", MAPPER.writer()
                 .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(time);
-        assertEquals("[2005,11,5,22,31,5,422]", value);
+                .writeValueAsString(LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 422829837)));
     }
 
     @Test
-    public void testSerializationAsString01() throws Exception
+    public void testSerializationAsString() throws Exception
     {
-        LocalDateTime time = LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43, 05);
         final ObjectMapper m = newMapperBuilder()
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
             .build();
-        assertEquals("\"1986-01-17T15:43:05\"", m.writeValueAsString(time));
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57);
-
-        final ObjectMapper m = newMapperBuilder()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
-        String value = m.writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString03() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        final ObjectMapper m = newMapperBuilder()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
-        String value = m.writeValueAsString(time);
-        assertEquals('"' + time.toString() + '"', value);
+        assertEquals(q("1986-01-17T15:43:05"),
+                m.writeValueAsString(LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43, 05)));
+        for (LocalDateTime time : new LocalDateTime[] {
+                LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57),
+                LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837) }) {
+            assertEquals(q(time.toString()), m.writeValueAsString(time));
+        }
     }
 
     @Test
@@ -174,42 +122,30 @@ public class LocalDateTimeSerTest
     }
 
     @Test
-    public void testSerializationWithTypeInfo01() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-
-        final ObjectMapper m = newMapperBuilder()
+        final String prefix = "[\"" + LocalDateTime.class.getName() + "\",";
+        ObjectMapper m = newMapperBuilder()
             .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
             .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, true)
             .addMixIn(Temporal.class, MockObjectConfiguration.class)
             .build();
-        String value = m.writeValueAsString(time);
-        assertEquals("[\"" + LocalDateTime.class.getName() + "\",[2005,11,5,22,31,5,829837]]", value);
-    }
+        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
+        assertEquals(prefix + "[2005,11,5,22,31,5,829837]]", m.writeValueAsString(time));
 
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
-        final ObjectMapper m = newMapperBuilder()
+        m = newMapperBuilder()
+                .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
+                .addMixIn(Temporal.class, MockObjectConfiguration.class)
+                .build();
+        assertEquals(prefix + "\"" + time.toString() + "\"]", m.writeValueAsString(time));
+
+        m = newMapperBuilder()
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, true)
                 .configure(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, false)
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 422829837);
-        String value = m.writeValueAsString(time);
-        assertEquals("[\"" + LocalDateTime.class.getName() + "\",[2005,11,5,22,31,5,422]]", value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo03() throws Exception
-    {
-        final ObjectMapper m = newMapperBuilder()
-                .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        String value = m.writeValueAsString(time);
-        assertEquals("[\"" + LocalDateTime.class.getName() + "\",\"" + time.toString() + "\"]", value);
+        time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 422829837);
+        assertEquals(prefix + "[2005,11,5,22,31,5,422]]", m.writeValueAsString(time));
     }
 
     // [databind#6151]: default format provided by a sub-class must not be replaced

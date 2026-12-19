@@ -288,7 +288,11 @@ public abstract class TypeDeserializerBase
         throws JacksonException
     {
         ValueDeserializer<Object> deser = _findDeserializer(ctxt, typeId);
-        return ctxt.withParser(p, () -> deser.deserialize(p, ctxt));
+        // No need to swap if `p` is already the active parser
+        if (ctxt.getParser() == p) {
+            return deser.deserialize(p, ctxt);
+        }
+        return ctxt.deserializeWithParser(deser, p);
     }
 
     /**

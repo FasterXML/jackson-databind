@@ -198,7 +198,7 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
         }
     }
 
-    // // // For testNullStringPropertyId [databind#1150]
+    // // // For testNullObjectId [databind#1150]
 
     @JsonIdentityInfo(generator=ObjectIdGenerators.PropertyGenerator.class, property="id")
     static class IdentifiableStringId
@@ -357,11 +357,16 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
     private final static String EXP_SIMPLE_INT_CLASS = "{\"id\":1,\"value\":13,\"next\":1}";
 
     @Test
-    public void testSimpleDeserializationClass() throws Exception
+    public void testSimpleDeserialization() throws Exception
     {
         Identifiable result = MAPPER.readValue(EXP_SIMPLE_INT_CLASS, Identifiable.class);
         assertEquals(13, result.value);
         assertSame(result, result.next);
+
+        // then via property
+        IdWrapper wrapper = MAPPER.readValue(EXP_SIMPLE_INT_PROP, IdWrapper.class);
+        assertEquals(7, wrapper.node.value);
+        assertSame(wrapper.node, wrapper.node.next.node);
     }
 
     // Should be ok NOT to have Object id, as well
@@ -407,14 +412,6 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
     // Bit more complex, due to extra wrapping etc:
     private final static String EXP_SIMPLE_INT_PROP = "{\"node\":{\"@id\":1,\"value\":7,\"next\":{\"node\":1}}}";
 
-    @Test
-    public void testSimpleDeserializationProperty() throws Exception
-    {
-        IdWrapper result = MAPPER.readValue(EXP_SIMPLE_INT_PROP, IdWrapper.class);
-        assertEquals(7, result.node.value);
-        assertSame(result.node, result.node.next.node);
-    }
-
     // Another test to ensure ordering is not required (i.e. can do front references)
     @Test
     public void testSimpleDeserWithForwardRefs() throws Exception
@@ -443,7 +440,7 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
     }
 
     @Test
-    public void testForwardReferenceInCollection() throws Exception
+    public void testForwardReferenceInCollectionAndMap() throws Exception
     {
         String json = "{\"employees\":["
                       + "{\"id\":1,\"name\":\"First\",\"manager\":null,\"reports\":[2]},"
@@ -454,20 +451,17 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
         Employee firstEmployee = company.employees.get(0);
         Employee secondEmployee = company.employees.get(1);
         assertEmployees(firstEmployee, secondEmployee);
-    }
 
-    @Test
-    public void testForwardReferenceInMap() throws Exception
-    {
-        String json = "{\"employees\":{"
+        // and with Map
+        json = "{\"employees\":{"
                       + "\"1\":{\"id\":1,\"name\":\"First\",\"manager\":null,\"reports\":[2]},"
                       + "\"2\": 2,"
                       + "\"3\":{\"id\":2,\"name\":\"Second\",\"manager\":1,\"reports\":[]}"
                       + "}}";
-        MappedCompany company = MAPPER.readValue(json, MappedCompany.class);
-        assertEquals(3, company.employees.size());
-        Employee firstEmployee = company.employees.get(1);
-        Employee secondEmployee = company.employees.get(3);
+        MappedCompany mapped = MAPPER.readValue(json, MappedCompany.class);
+        assertEquals(3, mapped.employees.size());
+        firstEmployee = mapped.employees.get(1);
+        secondEmployee = mapped.employees.get(3);
         assertEmployees(firstEmployee, secondEmployee);
     }
 
@@ -520,7 +514,7 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
     }
 
     @Test
-    public void testKeepCollectionOrdering() throws Exception
+    public void testKeepCollectionAndMapOrdering() throws Exception
     {
         String json = "{\"employees\":[2,1,"
                 + "{\"id\":1,\"name\":\"First\",\"manager\":null,\"reports\":[2]},"
@@ -533,23 +527,20 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
         assertSame(firstEmployee, company.employees.get(2));
         assertSame(secondEmployee, company.employees.get(3));
         assertEmployees(firstEmployee, secondEmployee);
-    }
 
-    @Test
-    public void testKeepMapOrdering() throws Exception
-    {
-        String json = "{\"employees\":{"
+        // and with Map
+        json = "{\"employees\":{"
                       + "\"1\":2, \"2\":1,"
                       + "\"3\":{\"id\":1,\"name\":\"First\",\"manager\":null,\"reports\":[2]},"
                       + "\"4\":{\"id\":2,\"name\":\"Second\",\"manager\":1,\"reports\":[]}"
                       + "}}";
-        MappedCompany company = MAPPER.readValue(json, MappedCompany.class);
-        assertEquals(4, company.employees.size());
-        Employee firstEmployee = company.employees.get(2);
-        Employee secondEmployee = company.employees.get(1);
+        MappedCompany mapped = MAPPER.readValue(json, MappedCompany.class);
+        assertEquals(4, mapped.employees.size());
+        firstEmployee = mapped.employees.get(2);
+        secondEmployee = mapped.employees.get(1);
         assertEmployees(firstEmployee, secondEmployee);
         // Deser must keep object ordering.
-        Iterator<Entry<Integer,Employee>> iterator = company.employees.entrySet().iterator();
+        Iterator<Entry<Integer,Employee>> iterator = mapped.employees.entrySet().iterator();
         assertSame(secondEmployee, iterator.next().getValue());
         assertSame(firstEmployee, iterator.next().getValue());
         assertSame(firstEmployee, iterator.next().getValue());
@@ -565,23 +556,20 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
     private final static String EXP_CUSTOM_VIA_CLASS = "{\"customId\":123,\"value\":-900,\"next\":123}";
 
     @Test
-    public void testCustomDeserializationClass() throws Exception
+    public void testCustomDeserialization() throws Exception
     {
         IdentifiableCustom result = MAPPER.readValue(EXP_CUSTOM_VIA_CLASS, IdentifiableCustom.class);
         assertEquals(-900, result.value);
         assertSame(result, result.next);
+
+        // then via property
+        IdWrapperExt wrapper = MAPPER.readValue(EXP_CUSTOM_VIA_PROP, IdWrapperExt.class);
+        assertEquals(99, wrapper.node.value);
+        assertSame(wrapper.node, wrapper.node.next.node);
+        assertEquals(3, wrapper.node.customId);
     }
 
     private final static String EXP_CUSTOM_VIA_PROP = "{\"node\":{\"customId\":3,\"value\":99,\"next\":{\"node\":3}}}";
-
-    @Test
-    public void testCustomDeserializationProperty() throws Exception
-    {
-        IdWrapperExt result = MAPPER.readValue(EXP_CUSTOM_VIA_PROP, IdWrapperExt.class);
-        assertEquals(99, result.node.value);
-        assertSame(result.node, result.node.next.node);
-        assertEquals(3, result.node.customId);
-    }
 
     /*
     /**********************************************************
@@ -622,16 +610,12 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
                 a2q("{'value':3, 'next':null, 'id':null}"), Identifiable.class);
         assertNotNull(value);
         assertEquals(3, value.value);
-    }
 
-    // [databind#1150]
-    @Test
-    public void testNullStringPropertyId() throws Exception
-    {
-        IdentifiableStringId value = MAPPER.readValue(
+        // [databind#1150]: and with String id
+        IdentifiableStringId value2 = MAPPER.readValue(
                 a2q("{'value':3, 'next':null, 'id':null}"), IdentifiableStringId.class);
-        assertNotNull(value);
-        assertEquals(3, value.value);
+        assertNotNull(value2);
+        assertEquals(3, value2.value);
     }
 
     /*
@@ -878,39 +862,26 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
      */
 
     @Test
-    public void testObjectMapperFailsOnUnresolvedObjectIds5542() throws Exception {
-        String json = a2q("{'node':{'@id':1,'value':7,'next':{'node':2}}}");
+    public void testFailsOnUnresolvedObjectIds5542() throws Exception {
+        final String json = a2q("{'node':{'@id':1,'value':7,'next':{'node':2}}}");
 
-        try {
-            MAPPER.readValue(json, ReaderWrapper5542.class);
-            fail("Should have thrown UnresolvedForwardReference");
-        } catch (UnresolvedForwardReference e) {
-            verifyException(e, "Unresolved forward reference");
-        }
-    }
+        // via ObjectMapper
+        UnresolvedForwardReference e = assertThrows(UnresolvedForwardReference.class,
+                () -> MAPPER.readValue(json, ReaderWrapper5542.class));
+        verifyException(e, "Unresolved forward reference");
 
-    @Test
-    public void testObjectReaderFailsOnUnresolvedObjectIds5542() throws Exception {
-        String json = a2q("{'node':{'@id':1,'value':7,'next':{'node':2}}}");
-
+        // and via ObjectReader
         ObjectReader reader = MAPPER.readerFor(ReaderWrapper5542.class);
         try (JsonParser p = MAPPER.createParser(json)) {
-            reader.readValue(p);
-            fail("Should have thrown UnresolvedForwardReference");
-        } catch (UnresolvedForwardReference e) {
+            e = assertThrows(UnresolvedForwardReference.class, () -> reader.readValue(p));
             verifyException(e, "Unresolved forward reference");
         }
-    }
 
-    @Test
-    public void testObjectReaderWithDisabledFeature5542() throws Exception {
-        String json = a2q("{'node':{'@id':1,'value':7,'next':{'node':2}}}");
-
-        ObjectReader reader = MAPPER.readerFor(ReaderWrapper5542.class)
-                .without(DeserializationFeature.FAIL_ON_UNRESOLVED_OBJECT_IDS);
-
+        // but not if feature disabled
         try (JsonParser p = MAPPER.createParser(json)) {
-            ReaderWrapper5542 wrapper = reader.readValue(p);
+            ReaderWrapper5542 wrapper = reader
+                    .without(DeserializationFeature.FAIL_ON_UNRESOLVED_OBJECT_IDS)
+                    .readValue(p);
             assertNotNull(wrapper);
             assertNotNull(wrapper.node);
             assertNull(wrapper.node.next.node);
@@ -936,24 +907,16 @@ public class ObjectIdDeserializationTest extends DatabindTestUtil
     /**********************************************************
      */
 
-    // [databind#2955]: default behavior should throw on unresolved scalar Object Id
+    // [databind#2955]: default behavior should throw on unresolved scalar Object Id;
+    // with feature disabled, should become null
     @Test
-    public void testUnresolvedScalarObjectIdFails2955() throws Exception {
+    public void testUnresolvedScalarObjectId2955() throws Exception {
         // Node with id=1 references node with id=999 which doesn't exist
-        String json = a2q("{'id':1,'name':'a','ref':{'id':2,'name':'b','ref':999}}");
+        final String json = a2q("{'id':1,'name':'a','ref':{'id':2,'name':'b','ref':999}}");
 
-        try {
-            MAPPER.readValue(json, Node2955.class);
-            fail("Should have thrown UnresolvedForwardReference");
-        } catch (UnresolvedForwardReference e) {
-            verifyException(e, "Object id");
-        }
-    }
-
-    // [databind#2955]: with feature disabled, unresolved scalar Object Id should become null
-    @Test
-    public void testUnresolvedScalarObjectIdAsNull2955() throws Exception {
-        String json = a2q("{'id':1,'name':'a','ref':{'id':2,'name':'b','ref':999}}");
+        UnresolvedForwardReference e = assertThrows(UnresolvedForwardReference.class,
+                () -> MAPPER.readValue(json, Node2955.class));
+        verifyException(e, "Object id");
 
         Node2955 result = DISABLED_MAPPER.readValue(json, Node2955.class);
         assertNotNull(result);

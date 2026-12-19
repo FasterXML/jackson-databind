@@ -227,10 +227,13 @@ public class JDKTypeSerializationTest
     }
 
     @Test
-    public void testCurrency() throws IOException
+    public void testCurrencyAndCharset() throws IOException
     {
         Currency usd = Currency.getInstance("USD");
         assertEquals(q("USD"), MAPPER.writeValueAsString(usd));
+
+        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(StandardCharsets.UTF_8));
+        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(Charset.forName("UTF-8")));
     }
 
     @SuppressWarnings("deprecation")
@@ -390,12 +393,8 @@ public class JDKTypeSerializationTest
                 MAPPER.writeValueAsString(InetSocketAddress.createUnresolved("google.com", 6667)));
         assertEquals(q("[2001:db8:85a3:8d3:1319:8a2e:370:7348]:443"),
                 MAPPER.writeValueAsString(new InetSocketAddress("2001:db8:85a3:8d3:1319:8a2e:370:7348", 443)));
-    }
 
-    // [databind#6185]: unresolved IPv6 literal must be bracketed like resolved one
-    @Test
-    public void testInetSocketAddressIPv6Unresolved() throws IOException
-    {
+        // [databind#6185]: unresolved IPv6 literal must be bracketed like resolved one
         assertEquals(q("[2001:db8::1]:443"),
                 MAPPER.writeValueAsString(InetSocketAddress.createUnresolved("2001:db8::1", 443)));
         // if host name is stored with brackets, must not bracket twice
@@ -417,13 +416,6 @@ public class JDKTypeSerializationTest
         assertEquals(q("int"), MAPPER.writeValueAsString(Integer.TYPE));
         assertEquals(q("boolean"), MAPPER.writeValueAsString(Boolean.TYPE));
         assertEquals(q("void"), MAPPER.writeValueAsString(Void.TYPE));
-    }
-
-    @Test
-    public void testCharset() throws IOException
-    {
-        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(StandardCharsets.UTF_8));
-        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(Charset.forName("UTF-8")));
     }
 
     // NOTE: Does NOT really belong here as it is about serialization...
@@ -449,6 +441,7 @@ public class JDKTypeSerializationTest
     public void testByteBuffer() throws IOException
     {
         final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
+        final String exp345 = MAPPER.writeValueAsString(new byte[] { 3, 4, 5 });
         String exp = MAPPER.writeValueAsString(INPUT_BYTES);
         ByteBuffer bbuf = ByteBuffer.wrap(INPUT_BYTES);
         assertEquals(exp, MAPPER.writeValueAsString(bbuf));
@@ -458,58 +451,32 @@ public class JDKTypeSerializationTest
         bbuf2.put(INPUT_BYTES);
         bbuf2.flip();
         assertEquals(exp, MAPPER.writeValueAsString(bbuf2));
-    }
 
-    // [databind#1662]: Sliced ByteBuffers
-    @Test
-    public void testSlicedByteBuffer() throws IOException
-    {
-        final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
-        ByteBuffer bbuf = ByteBuffer.wrap(INPUT_BYTES);
-
+        // [databind#1662]: Sliced ByteBuffers
+        bbuf = ByteBuffer.wrap(INPUT_BYTES);
         bbuf.position(2);
         ByteBuffer slicedBuf = bbuf.slice();
-
-        assertEquals(MAPPER.writeValueAsString(new byte[] { 3, 4, 5 }),
-                MAPPER.writeValueAsString(slicedBuf));
-
+        assertEquals(exp345, MAPPER.writeValueAsString(slicedBuf));
         // but how about offset within?
         slicedBuf.position(1);
         assertEquals(MAPPER.writeValueAsString(new byte[] { 4, 5 }),
                 MAPPER.writeValueAsString(slicedBuf));
-    }
 
-    // [databind#2602]: Need to consider position()
-    @Test
-    public void testDuplicatedByteBufferWithCustomPosition() throws IOException
-    {
-        final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
-
-        String exp = MAPPER.writeValueAsString(new byte[] { 3, 4, 5 });
-        ByteBuffer bbuf = ByteBuffer.wrap(INPUT_BYTES);
+        // [databind#2602]: Need to consider position()
+        bbuf = ByteBuffer.wrap(INPUT_BYTES);
         bbuf.position(2);
-        ByteBuffer duplicated = bbuf.duplicate();
-        assertEquals(exp, MAPPER.writeValueAsString(duplicated));
-
+        assertEquals(exp345, MAPPER.writeValueAsString(bbuf.duplicate()));
         // also check differently constructed bytebuffer (noting that
         // offset given is the _position_ to use, NOT array offset
-        exp = MAPPER.writeValueAsString(new byte[] { 2, 3, 4 });
         bbuf = ByteBuffer.wrap(INPUT_BYTES, 1, 3);
-        assertEquals(exp, MAPPER.writeValueAsString(bbuf.duplicate()));
-    }
+        assertEquals(MAPPER.writeValueAsString(new byte[] { 2, 3, 4 }),
+                MAPPER.writeValueAsString(bbuf.duplicate()));
 
-    // [databind#4164]: No rewinding for direct buffer
-    @Test
-    public void testDuplicatedByteBufferWithCustomPositionDirect() throws IOException
-    {
-        final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
-
-        String exp = MAPPER.writeValueAsString(new byte[] { 3, 4, 5 });
-        ByteBuffer bbuf = ByteBuffer.allocateDirect(INPUT_BYTES.length);
-        bbuf.put(INPUT_BYTES);
-        bbuf.position(2);
-        ByteBuffer duplicated = bbuf.duplicate();
-        assertEquals(exp, MAPPER.writeValueAsString(duplicated));
+        // [databind#4164]: No rewinding for direct buffer
+        bbuf2 = ByteBuffer.allocateDirect(INPUT_BYTES.length);
+        bbuf2.put(INPUT_BYTES);
+        bbuf2.position(2);
+        assertEquals(exp345, MAPPER.writeValueAsString(bbuf2.duplicate()));
     }
 
     // [databind#2197]
@@ -733,49 +700,25 @@ public class JDKTypeSerializationTest
 
     // [databind#5323]: problem via JsonGenerator
     @Test
-    public void testSerialization5323Mapper1() throws Exception
+    public void testSerialization5323() throws Exception
     {
         StringWriter sw = new StringWriter();
         _write5323(MAPPER.createGenerator(sw));
         _assert5323(sw.toString());
-    }
-
-    @Test
-    public void testSerialization5323Mapper2() throws Exception
-    {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         _write5323(MAPPER.createGenerator(b));
         _assert5323(b.toString(StandardCharsets.UTF_8));
-    }
-
-    @Test
-    public void testSerialization5323Mapper2b() throws Exception
-    {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b = new ByteArrayOutputStream();
         _write5323(MAPPER.createGenerator(b, JsonEncoding.UTF8));
         _assert5323(b.toString(StandardCharsets.UTF_8));
-    }
 
-    @Test
-    public void testSerialization5323ObjectWriter1() throws Exception
-    {
-        StringWriter sw = new StringWriter();
+        sw = new StringWriter();
         _write5323(WRITER.createGenerator(sw));
         _assert5323(sw.toString());
-    }
-
-    @Test
-    public void testSerialization5323ObjectWriter2() throws Exception
-    {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b = new ByteArrayOutputStream();
         _write5323(WRITER.createGenerator(b));
         _assert5323(b.toString(StandardCharsets.UTF_8));
-    }
-
-    @Test
-    public void testSerialization5323ObjectWriter2b() throws Exception
-    {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b = new ByteArrayOutputStream();
         _write5323(WRITER.createGenerator(b, JsonEncoding.UTF8));
         _assert5323(b.toString(StandardCharsets.UTF_8));
     }
@@ -783,28 +726,16 @@ public class JDKTypeSerializationTest
     // // // Tests from AtomicTypeSerializationTest
 
     @Test
-    public void testAtomicBoolean() throws Exception
+    public void testAtomicTypes() throws Exception
     {
         assertEquals("true", MAPPER.writeValueAsString(new AtomicBoolean(true)));
         assertEquals("false", MAPPER.writeValueAsString(new AtomicBoolean(false)));
-    }
 
-    @Test
-    public void testAtomicInteger() throws Exception
-    {
         assertEquals("1", MAPPER.writeValueAsString(new AtomicInteger(1)));
         assertEquals("-9", MAPPER.writeValueAsString(new AtomicInteger(-9)));
-    }
 
-    @Test
-    public void testAtomicLong() throws Exception
-    {
         assertEquals("0", MAPPER.writeValueAsString(new AtomicLong(0)));
-    }
 
-    @Test
-    public void testAtomicReference() throws Exception
-    {
         String[] strs = new String[] { "abc" };
         assertEquals("[\"abc\"]", MAPPER.writeValueAsString(new AtomicReference<String[]>(strs)));
     }
@@ -840,22 +771,18 @@ public class JDKTypeSerializationTest
 
     // [databind#1673]
     @Test
-    public void testPolymorphicReferenceSimple() throws Exception
+    public void testPolymorphicReference() throws Exception
     {
         final String EXPECTED = "{\"type\":\"Foo\",\"foo\":42}";
         String json = MAPPER.writeValueAsString(new ContainerA());
         assertEquals("{\"strategy\":" + EXPECTED + "}", json);
-    }
 
-    // [databind#1673]
-    @Test
-    public void testPolymorphicReferenceListOf() throws Exception
-    {
-        final String EXPECTED = "{\"type\":\"Foo\",\"foo\":42}";
+        // [databind#1673]
+        final String EXPECTED2 = "{\"type\":\"Foo\",\"foo\":42}";
         // Reproduction of issue seen with scala.Option and java8 Optional types:
         // https://github.com/FasterXML/jackson-module-scala/issues/346#issuecomment-336483326
-        String json = MAPPER.writeValueAsString(new ContainerB());
-        assertEquals("{\"strategy\":[" + EXPECTED + "]}", json);
+        String json2 = MAPPER.writeValueAsString(new ContainerB());
+        assertEquals("{\"strategy\":[" + EXPECTED2 + "]}", json2);
     }
 
     // [databind#2565]: problems with JsonUnwrapped, non-unwrappable type

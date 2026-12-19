@@ -33,19 +33,10 @@ public class WriteZoneIdTest extends DateTimeTestBase
     private static ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerialization01() throws Exception
+    public void testSerialization() throws Exception
     {
-        ZoneId id = ZoneId.of("America/Chicago");
-        String value = MAPPER.writeValueAsString(id);
-        assertEquals("\"America/Chicago\"", value);
-    }
-
-    @Test
-    public void testSerialization02() throws Exception
-    {
-        ZoneId id = ZoneId.of("America/Anchorage");
-        String value = MAPPER.writeValueAsString(id);
-        assertEquals("\"America/Anchorage\"", value);
+        assertEquals(q("America/Chicago"), MAPPER.writeValueAsString(ZoneId.of("America/Chicago")));
+        assertEquals(q("America/Anchorage"), MAPPER.writeValueAsString(ZoneId.of("America/Anchorage")));
     }
 
     @Test

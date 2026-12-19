@@ -2,6 +2,8 @@ package tools.jackson.databind.json;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonView;
+
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.core.json.*;
@@ -34,101 +36,70 @@ public class JsonMapperBuilderTest extends DatabindTestUtil
         assertFalse(mapper.isEnabled(EnumFeature.READ_ENUMS_USING_TO_STRING));
         assertTrue(mapper.isEnabled(MapperFeature.USE_GETTERS_AS_SETTERS));
         assertTrue(mapper.isEnabled(MapperFeature.ALLOW_FINAL_FIELDS_AS_MUTATORS));
+        // [databind#6484]
+        assertTrue(mapper.isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION));
         assertFalse(mapper.isEnabled(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY));
         // [databind#6011]
         assertFalse(mapper.isEnabled(MapperFeature.FIX_FIELD_NAME_UPPER_CASE_PREFIX));
     }
 
-    // Test 1: Builder with stream read features
     @Test
-    public void testBuilderWithStreamReadFeatures() {
+    public void testBuilderWithFeatures() {
         JsonMapper mapper = JsonMapper.builder()
+            // stream read features
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .disable(StreamReadFeature.AUTO_CLOSE_SOURCE)
             .configure(StreamReadFeature.IGNORE_UNDEFINED, true)
-            .build();
-
-        assertNotNull(mapper);
-        assertTrue(mapper.isEnabled(StreamReadFeature.STRICT_DUPLICATE_DETECTION));
-        assertFalse(mapper.isEnabled(StreamReadFeature.AUTO_CLOSE_SOURCE));
-        assertTrue(mapper.isEnabled(StreamReadFeature.IGNORE_UNDEFINED));
-    }
-
-    @Test
-    public void testBuilderWithStreamWriteFeatures() {
-        JsonMapper mapper = JsonMapper.builder()
+            // stream write features
             .enable(StreamWriteFeature.STRICT_DUPLICATE_DETECTION)
             .disable(StreamWriteFeature.AUTO_CLOSE_TARGET)
             .configure(StreamWriteFeature.IGNORE_UNKNOWN, true)
-            .build();
-
-        assertNotNull(mapper);
-        assertTrue(mapper.isEnabled(StreamWriteFeature.STRICT_DUPLICATE_DETECTION));
-        assertFalse(mapper.isEnabled(StreamWriteFeature.AUTO_CLOSE_TARGET));
-        assertTrue(mapper.isEnabled(StreamWriteFeature.IGNORE_UNKNOWN));
-    }
-
-    @Test
-    public void testBuilderWithJsonReadFeatures() {
-        JsonMapper mapper = JsonMapper.builder()
+            // JSON read features
             .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS)
             .disable(JsonReadFeature.ALLOW_MISSING_VALUES)
             .configure(JsonReadFeature.ALLOW_TRAILING_COMMA, false)
             .configure(JsonReadFeature.ALLOW_SINGLE_QUOTES, true)
-            .build();
-
-        assertNotNull(mapper);
-        assertTrue(mapper.isEnabled(JsonReadFeature.ALLOW_JAVA_COMMENTS));
-        assertFalse(mapper.isEnabled(JsonReadFeature.ALLOW_MISSING_VALUES));
-        assertFalse(mapper.isEnabled(JsonReadFeature.ALLOW_TRAILING_COMMA));
-        assertTrue(mapper.isEnabled(JsonReadFeature.ALLOW_SINGLE_QUOTES));
-    }
-
-    @Test
-    public void testBuilderWithJsonWriteFeatures() {
-        JsonMapper mapper = JsonMapper.builder()
-                .enable(JsonWriteFeature.ESCAPE_NON_ASCII)
-                .disable(JsonWriteFeature.QUOTE_PROPERTY_NAMES)
-                .configure(JsonWriteFeature.ESCAPE_FORWARD_SLASHES, false)
-                .configure(JsonWriteFeature.WRITE_HEX_UPPER_CASE, true)
-                .build();
-
-            assertNotNull(mapper);
-            assertTrue(mapper.isEnabled(JsonWriteFeature.ESCAPE_NON_ASCII));
-            assertFalse(mapper.isEnabled(JsonWriteFeature.QUOTE_PROPERTY_NAMES));
-            assertFalse(mapper.isEnabled(JsonWriteFeature.ESCAPE_FORWARD_SLASHES));
-            assertTrue(mapper.isEnabled(JsonWriteFeature.WRITE_HEX_UPPER_CASE));
-    }
-
-    // Test 2: Builder with mapper features
-    @Test
-    public void testBuilderWithMapperFeatures() {
-        JsonMapper mapper = JsonMapper.builder()
+            // JSON write features
+            .enable(JsonWriteFeature.ESCAPE_NON_ASCII)
+            .disable(JsonWriteFeature.QUOTE_PROPERTY_NAMES)
+            .configure(JsonWriteFeature.ESCAPE_FORWARD_SLASHES, false)
+            .configure(JsonWriteFeature.WRITE_HEX_UPPER_CASE, true)
+            // mapper features
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .disable(MapperFeature.USE_GETTERS_AS_SETTERS)
-            .build();
-
-        assertNotNull(mapper);
-        assertTrue(mapper.isEnabled(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY));
-        assertFalse(mapper.isEnabled(MapperFeature.USE_GETTERS_AS_SETTERS));
-    }
-
-    // Test 3: Builder with multiple feature configurations
-    @Test
-    public void testBuilderWithMultipleFeatures() {
-        JsonMapper mapper = JsonMapper.builder()
+            // ser/deser features
             .enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(SerializationFeature.INDENT_OUTPUT)
             .build();
 
-        assertNotNull(mapper);
+        assertTrue(mapper.isEnabled(StreamReadFeature.STRICT_DUPLICATE_DETECTION));
+        assertFalse(mapper.isEnabled(StreamReadFeature.AUTO_CLOSE_SOURCE));
+        assertTrue(mapper.isEnabled(StreamReadFeature.IGNORE_UNDEFINED));
+
+        assertTrue(mapper.isEnabled(StreamWriteFeature.STRICT_DUPLICATE_DETECTION));
+        assertFalse(mapper.isEnabled(StreamWriteFeature.AUTO_CLOSE_TARGET));
+        assertTrue(mapper.isEnabled(StreamWriteFeature.IGNORE_UNKNOWN));
+
+        assertTrue(mapper.isEnabled(JsonReadFeature.ALLOW_JAVA_COMMENTS));
+        assertFalse(mapper.isEnabled(JsonReadFeature.ALLOW_MISSING_VALUES));
+        assertFalse(mapper.isEnabled(JsonReadFeature.ALLOW_TRAILING_COMMA));
+        assertTrue(mapper.isEnabled(JsonReadFeature.ALLOW_SINGLE_QUOTES));
+
+        assertTrue(mapper.isEnabled(JsonWriteFeature.ESCAPE_NON_ASCII));
+        assertFalse(mapper.isEnabled(JsonWriteFeature.QUOTE_PROPERTY_NAMES));
+        assertFalse(mapper.isEnabled(JsonWriteFeature.ESCAPE_FORWARD_SLASHES));
+        assertTrue(mapper.isEnabled(JsonWriteFeature.WRITE_HEX_UPPER_CASE));
+
+        assertTrue(mapper.isEnabled(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY));
+        assertFalse(mapper.isEnabled(MapperFeature.USE_GETTERS_AS_SETTERS));
+
         assertTrue(mapper.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
         assertFalse(mapper.isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES));
         assertTrue(mapper.isEnabled(SerializationFeature.INDENT_OUTPUT));
     }
 
-    // Test 4: Builder configuration inheritance
+    // Builder configuration inheritance
     @Test
     public void testBuilderConfigurationChaining() {
         JsonMapper.Builder builder = JsonMapper.builder();
@@ -140,7 +111,7 @@ public class JsonMapperBuilderTest extends DatabindTestUtil
         assertFalse(mapper.isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES));
     }
 
-    // Test 5: Builder creates independent mappers
+    // Builder creates independent mappers
     @Test
     public void testBuilderCreatesIndependentMappers() {
         JsonMapper.Builder builder = JsonMapper.builder();
@@ -153,5 +124,47 @@ public class JsonMapperBuilderTest extends DatabindTestUtil
         // But should have same configuration
         assertEquals(mapper1.isEnabled(SerializationFeature.INDENT_OUTPUT),
                      mapper2.isEnabled(SerializationFeature.INDENT_OUTPUT));
+    }
+
+    // [databind#6484]: DEFAULT_VIEW_INCLUSION enabled by Jackson 2 compatibility
+    //   builders, disabled by default
+    @Test
+    void defaultViewInclusionByBuilder() throws Exception {
+        _assertViewBehavior(JsonMapper.builder().configureForJackson2().build(), true);
+        _assertViewBehavior(JsonMapper.builderWithJackson2Defaults().build(), true);
+        _assertViewBehavior(JsonMapper.builder().build(), false);
+
+        // but explicit disabling overrides compatibility builders
+        _assertViewBehavior(JsonMapper.builder().configureForJackson2()
+                .disable(MapperFeature.DEFAULT_VIEW_INCLUSION).build(), false);
+        _assertViewBehavior(JsonMapper.builderWithJackson2Defaults()
+                .disable(MapperFeature.DEFAULT_VIEW_INCLUSION).build(), false);
+    }
+
+    private void _assertViewBehavior(ObjectMapper mapper, boolean includeUnannotated)
+            throws Exception {
+        String expected = includeUnannotated
+                ? """
+                  {"annotated":1,"unannotated":2}"""
+                : """
+                  {"annotated":1}""";
+        assertEquals(expected, mapper.writerWithView(PublicView.class)
+                .writeValueAsString(new ViewBean()));
+
+        ViewBean bean = mapper.readerFor(ViewBean.class).withView(PublicView.class)
+                .readValue("""
+                        {"annotated":3,"unannotated":4}
+                        """);
+        assertEquals(3, bean.annotated);
+        assertEquals(includeUnannotated ? 4 : 2, bean.unannotated);
+    }
+
+    public static class PublicView { }
+
+    public static class ViewBean {
+        @JsonView(PublicView.class)
+        public int annotated = 1;
+
+        public int unannotated = 2;
     }
 }

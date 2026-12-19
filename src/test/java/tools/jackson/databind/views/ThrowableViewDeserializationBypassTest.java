@@ -64,7 +64,7 @@ public class ThrowableViewDeserializationBypassTest extends DatabindTestUtil
 
     // Under the Public view the Internal-only property must not be set from input
     @Test
-    public void throwableHonorsViewOnDeserialize() throws Exception {
+    public void throwableWithAndWithoutView() throws Exception {
         ViewException ex = MAPPER.readerWithView(Public.class)
                 .forType(ViewException.class)
                 .readValue("{\"pub\":\"visible\",\"sec\":\"leaked\"}");
@@ -72,16 +72,13 @@ public class ThrowableViewDeserializationBypassTest extends DatabindTestUtil
         assertEquals("visible", ex.pub);
         assertNull(ex.sec,
                 "view-hidden 'sec' should stay null under the Public view but was: " + ex.sec);
-    }
 
-    // Control: with no active view every property is set as before
-    @Test
-    public void throwableWithoutViewSetsAll() throws Exception {
-        ViewException ex = MAPPER.readerFor(ViewException.class)
+        // Control: with no active view every property is set as before
+        ViewException ex2 = MAPPER.readerFor(ViewException.class)
                 .readValue("{\"pub\":\"visible\",\"sec\":\"kept\"}");
 
-        assertEquals("visible", ex.pub);
-        assertEquals("kept", ex.sec);
+        assertEquals("visible", ex2.pub);
+        assertEquals("kept", ex2.sec);
     }
 
     // [databind#6174]: view filtering must not affect the standard `Throwable` properties;

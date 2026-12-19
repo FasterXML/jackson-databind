@@ -176,31 +176,21 @@ public class IncludePropsForSerTest extends DatabindTestUtil
     }
 
     @Test
-    public void testIncludeViaOnlyProps() throws Exception
+    public void testIncludeViaProps() throws Exception
     {
         assertEquals("{\"value\":{\"y\":2}}",
                 MAPPER.writeValueAsString(new WrapperWithPropInclude()));
-    }
 
-    // Also: should be fine even if nominal type is `java.lang.Object`
-    @Test
-    public void testIncludeViaPropForUntyped() throws Exception
-    {
+        // Also: should be fine even if nominal type is `java.lang.Object`
         assertEquals("{\"value\":{\"x\":1}}",
                 MAPPER.writeValueAsString(new WrapperWithPropIncludeUntyped()));
-    }
 
-    @Test
-    public void testIncludeWithMapProperty() throws Exception
-    {
         assertEquals("{\"value\":{\"a\":1}}", MAPPER.writeValueAsString(new MapWrapper()));
-    }
 
-    @Test
-    public void testIncludeViaPropsAndClass() throws Exception
-    {
         assertEquals("{\"value\":{\"x\":1}}",
                 MAPPER.writeValueAsString(new WrapperWithPropInclude2()));
+
+        assertEquals("{\"value\":{\"x\":1}}", MAPPER.writeValueAsString(new WrapperWithPropIgnore()));
     }
 
     // for [databind#1060]
@@ -217,12 +207,6 @@ public class IncludePropsForSerTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(new IncludeForListValuesXYZ()));
     }
 
-    @Test
-    public void testIgnoreWithInclude() throws Exception
-    {
-        assertEquals("{\"value\":{\"x\":1}}", MAPPER.writeValueAsString(new WrapperWithPropIgnore()));
-    }
-
     // [databind#3083]
     @Test
     public void testIncludePropertiesOrder() throws Exception
@@ -230,23 +214,16 @@ public class IncludePropsForSerTest extends DatabindTestUtil
         // Order should follow @JsonIncludeProperties value array: c, a, b
         assertEquals(a2q("{'c':3,'a':1,'b':2}"),
                 MAPPER.writeValueAsString(new IncludeWithOrder()));
-    }
 
-    // [databind#3083]
-    @Test
-    public void testJsonPropertyOrderTakesPrecedence() throws Exception
-    {
+        // [databind#3083]
         // @JsonPropertyOrder should win over @JsonIncludeProperties order: b, a, c
         assertEquals(a2q("{'b':2,'a':1,'c':3}"),
                 MAPPER.writeValueAsString(new IncludeWithOrderAndPropertyOrder()));
-    }
 
-    // [databind#3083]
-    @Test
-    public void testIncludePropertiesOrderFalse() throws Exception
-    {
+        // [databind#3083]
         // order=FALSE should NOT impose ordering from value(); default order used
         assertEquals(a2q("{'a':1,'b':2,'c':3}"),
                 MAPPER.writeValueAsString(new IncludeWithOrderFalse()));
     }
+
 }

@@ -73,31 +73,17 @@ public class EnumDeserMixin2787Test
         = mapperWithMixIn(Enum2787.class, EnumMixin2787.class);
 
     @Test
-    public void testEnumDeserSuccess() throws Exception {
-        assertEquals(Enum2787.ITEM_B,
-                MAPPER_ENUM_MIXIN.readValue(q("B_MIXIN_PROP"), Enum2787.class));
-    }
-
-    @Test
-    public void testEnumMixinRoundTripSerDeser() throws Exception {
-        // ser -> deser
-        // from
-        String result = MAPPER_ENUM_MIXIN.writeValueAsString(Enum2787.ITEM_B);
-        assertEquals(q("B_MIXIN_PROP"), result);
-        // to
-        Enum2787 result2 = MAPPER_ENUM_MIXIN.readValue(result, Enum2787.class);
-        assertEquals(Enum2787.ITEM_B, result2);
-    }
-
-    @Test
-    public void testEnumMixinRoundTripDeserSer() throws Exception {
+    public void testEnumMixinRoundTrip() throws Exception {
         // deser -> ser
-        // from
         Enum2787 result = MAPPER_ENUM_MIXIN.readValue(q("B_MIXIN_PROP"), Enum2787.class);
         assertEquals(Enum2787.ITEM_B, result);
-        // to
         String value = MAPPER_ENUM_MIXIN.writeValueAsString(result);
         assertEquals(q("B_MIXIN_PROP"), value);
+
+        // ser -> deser
+        String json = MAPPER_ENUM_MIXIN.writeValueAsString(Enum2787.ITEM_B);
+        assertEquals(q("B_MIXIN_PROP"), json);
+        assertEquals(Enum2787.ITEM_B, MAPPER_ENUM_MIXIN.readValue(json, Enum2787.class));
     }
 
     @Test
@@ -125,15 +111,13 @@ public class EnumDeserMixin2787Test
 
     @Test
     public void testEnumDeserMixinFail() throws Exception {
-        // fail for Bean property name
-        InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> MAPPER_ENUM_MIXIN.readValue(q("tax10"), Enum2787.class));
-        verifyException(e, "tax10", "not one of the values accepted for Enum class");
-
-        // fail for Bean's JsonProperty because overridden
-        InvalidFormatException e2 = assertThrows(InvalidFormatException.class,
-                () -> MAPPER_ENUM_MIXIN.readValue(q("B_ORIGIN_PROP"), Enum2787.class));
-        verifyException(e2, "B_ORIGIN_PROP", "not one of the values accepted for Enum class");
+        // fail for Bean property name; for Bean's JsonProperty because overridden;
+        // for mix-in value for target class; and for unknown value
+        for (String value : new String[] { "tax10", "B_ORIGIN_PROP", "tax30", "should-not-exist" }) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER_ENUM_MIXIN.readValue(q(value), Enum2787.class));
+            verifyException(e, " String \""+value+"\": not one of the values accepted for Enum class:");
+        }
     }
 
     @Test
@@ -141,20 +125,6 @@ public class EnumDeserMixin2787Test
         EnumMixin2787 result = MAPPER_ENUM_MIXIN.readValue(q("ITEM_MIXIN"), EnumMixin2787.class);
 
         assertEquals(EnumMixin2787.ITEM_MIXIN, result);
-    }
-
-    @Test
-    public void testMixInValueForTargetClass() throws Exception {
-        InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> MAPPER_ENUM_MIXIN.readValue(q("tax30"), Enum2787.class));
-        verifyException(e, " String \"tax30\": not one of the values accepted for Enum class:");
-    }
-
-    @Test
-    public void testMixinOnEnumValuesThrowWhenUnknown() throws Exception {
-        InvalidFormatException e = assertThrows(InvalidFormatException.class,
-                () -> MAPPER_ENUM_MIXIN.readValue(q("should-not-exist"), Enum2787.class));
-        verifyException(e, "should-not-exist", "not one of the values accepted for Enum class");
     }
 
     @Test

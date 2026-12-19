@@ -1,5 +1,7 @@
 package tools.jackson.databind.misc;
 
+import java.util.function.Function;
+
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.*;
@@ -94,69 +96,15 @@ public class IPhoneStyleProperty5152Test
             .build();
 
     @Test
-    public void testIPhoneStyleProperty() throws Exception {
-        // Test with iPhone style property
-        String json = "{\"iPhone\":\"iPhone 15\"}";
-        IPhoneBean result = MAPPER.readValue(json, IPhoneBean.class);
-        assertNotNull(result);
-        assertEquals("iPhone 15", result.getIPhone());
-
-        // Test serialization
-        String serialized = MAPPER.writeValueAsString(result);
-        assertEquals("{\"iPhone\":\"iPhone 15\"}", serialized);
-    }
-
-    @Test
-    public void testRegularPojoProperty() throws Exception {
-        // Test with regular POJO property
-        String json = "{\"phoneNumber\":\"123-456-7890\"}";
-        RegularBean result = MAPPER.readValue(json, RegularBean.class);
-        assertNotNull(result);
-        assertEquals("123-456-7890", result.getPhoneNumber());
-
-        // Test serialization
-        String serialized = MAPPER.writeValueAsString(result);
-        assertEquals("{\"phoneNumber\":\"123-456-7890\"}", serialized);
-    }
-
-    // [databind#2835]: "dLogHeader" property
-    @Test
-    public void testDLogHeaderStyleProperty() throws Exception {
-        // Test with DLogHeader style property
-        String json = "{\"DLogHeader\":\"Debug Log Header\"}";
-        DLogHeaderBean result = MAPPER.readValue(json, DLogHeaderBean.class);
-        assertNotNull(result);
-        assertEquals("Debug Log Header", result.getDLogHeader());
-
-        // Test serialization
-        String serialized = MAPPER.writeValueAsString(result);
-        assertEquals("{\"DLogHeader\":\"Debug Log Header\"}", serialized);
-    }
-
-    @Test
-    public void testKBSBroadCastingStyleProperty() throws Exception {
-        // Test with KBSBroadCasting style property
-        String json = "{\"KBSBroadCasting\":\"Korean Broadcasting System\"}";
-        KBSBroadCastingBean result = MAPPER.readValue(json, KBSBroadCastingBean.class);
-        assertNotNull(result);
-        assertEquals("Korean Broadcasting System", result.getKBSBroadCasting());
-
-        // Test serialization
-        String serialized = MAPPER.writeValueAsString(result);
-        assertEquals("{\"KBSBroadCasting\":\"Korean Broadcasting System\"}", serialized);
-    }
-
-    @Test
-    public void testPhoneStyleProperty() throws Exception {
-        // Test with Phone style property
-        String json = "{\"Phone\":\"iPhone 15\"}";
-        PhoneBean result = MAPPER.readValue(json, PhoneBean.class);
-        assertNotNull(result);
-        assertEquals("iPhone 15", result.getPhone());
-
-        // Test serialization
-        String serialized = MAPPER.writeValueAsString(result);
-        assertEquals("{\"Phone\":\"iPhone 15\"}", serialized);
+    public void testUpperCasePrefixProperties() throws Exception {
+        _verifyRoundTrip("iPhone", "iPhone 15", IPhoneBean.class, IPhoneBean::getIPhone);
+        // regular POJO property
+        _verifyRoundTrip("phoneNumber", "123-456-7890", RegularBean.class, RegularBean::getPhoneNumber);
+        // [databind#2835]: "dLogHeader" property
+        _verifyRoundTrip("DLogHeader", "Debug Log Header", DLogHeaderBean.class, DLogHeaderBean::getDLogHeader);
+        _verifyRoundTrip("KBSBroadCasting", "Korean Broadcasting System",
+                KBSBroadCastingBean.class, KBSBroadCastingBean::getKBSBroadCasting);
+        _verifyRoundTrip("Phone", "iPhone 15", PhoneBean.class, PhoneBean::getPhone);
     }
 
     // [databind#2696]
@@ -164,5 +112,15 @@ public class IPhoneStyleProperty5152Test
     public void testOAuthProperty() throws Exception {
         assertEquals(a2q("{'oAuthToken':'123'}"),
                 MAPPER.writeValueAsString(new OAuthTokenBean("123")));
+    }
+
+    private <T> void _verifyRoundTrip(String name, String value, Class<T> type,
+            Function<T, String> getter) throws Exception
+    {
+        final String json = "{\""+name+"\":\""+value+"\"}";
+        T result = MAPPER.readValue(json, type);
+        assertNotNull(result, name);
+        assertEquals(value, getter.apply(result), name);
+        assertEquals(json, MAPPER.writeValueAsString(result), name);
     }
 }

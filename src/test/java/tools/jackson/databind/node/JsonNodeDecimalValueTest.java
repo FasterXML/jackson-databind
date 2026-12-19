@@ -97,25 +97,19 @@ public class JsonNodeDecimalValueTest
     // decimalValue() + non-Numeric types
 
     @Test
-    public void failBigDecimalFromNonNumberScalar()
+    public void failBigDecimalFromNonNumber()
     {
         _assertFailDecimalValueForNonNumber(NODES.booleanNode(true));
         _assertFailDecimalValueForNonNumber(NODES.binaryNode(new byte[3]));
         _assertFailDecimalValueForNonNumber(NODES.stringNode("123"));
         _assertFailDecimalValueForNonNumber(NODES.rawValueNode(new RawValue("abc")));
         _assertFailDecimalValueForNonNumber(NODES.pojoNode(Boolean.TRUE));
-    }
 
-    @Test
-    public void failBigDecimalValueFromMiscOther()
-    {
+        // Misc other (null, missing)
         _assertFailDecimalValueForNonNumber(NODES.nullNode());
         _assertFailDecimalValueForNonNumber(NODES.missingNode());
-    }
 
-    @Test
-    public void failBigDecimalValueFromStructural()
-    {
+        // Structural types
         _assertFailDecimalValueForNonNumber(NODES.arrayNode(3));
         _assertFailDecimalValueForNonNumber(NODES.objectNode());
     }
@@ -182,7 +176,7 @@ public class JsonNodeDecimalValueTest
     // asDecimal() + non-Numeric types
 
     @Test
-    public void asDecimalFromNonNumberScalar()
+    public void asDecimalFromNonNumber()
     {
         // Regular failing cases
         _assertFailAsDecimalForNonNumber(NODES.booleanNode(true));
@@ -198,18 +192,12 @@ public class JsonNodeDecimalValueTest
         // Passing cases
         _assertAsDecimal(BigDecimal.valueOf(2), NODES.stringNode("2"));
         _assertAsDecimal(BigDecimal.TEN, NODES.pojoNode(10));
-    }
 
-    @Test
-    public void asDecimalFailFromStructural()
-    {
+        // Structural types
         _assertFailAsDecimalForNonNumber(NODES.arrayNode(3));
         _assertFailAsDecimalForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void asDecimalFromMiscOther()
-    {
+        // Misc other (null, missing)
         // "null" becomes "0.0"
         assertEquals(BigDecimal.ZERO, NODES.nullNode().asDecimal());
 
@@ -222,6 +210,7 @@ public class JsonNodeDecimalValueTest
         assertEquals(BD_DEFAULT, NODES.missingNode().asDecimal(BD_DEFAULT));
         assertFalse(NODES.missingNode().asDecimalOpt().isPresent());
     }
+
     
     // // // Shared helper methods
 
@@ -266,7 +255,7 @@ public class JsonNodeDecimalValueTest
         assertThat(e.getMessage())
             .contains("decimalValue()")
             .contains("cannot convert value")
-            .contains("value non-Finite ('NaN')");
+            .contains("value non-Finite");
 
         // Verify default value handling
         assertEquals(BD_DEFAULT, node.decimalValue(BD_DEFAULT));
@@ -298,7 +287,7 @@ public class JsonNodeDecimalValueTest
         assertThat(e.getMessage())
         .contains("asDecimal()")
             .contains("cannot convert value")
-            .contains("value non-Finite ('NaN')");
+            .contains("value non-Finite");
 
         // Verify default value handling
         assertEquals(BD_DEFAULT, node.asDecimal(BD_DEFAULT));

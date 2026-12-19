@@ -96,7 +96,7 @@ public class ViewsWithCreatorDeserTest extends DatabindTestUtil
 
     // [databind#1172]
     @Test
-    public void testWithJsonCreator() throws Exception
+    public void testWithAndWithoutJsonCreator() throws Exception
     {
         ObjectReader reader = MAPPER.readerFor(ObjWithCreator.class).withView(View1.class);
 
@@ -104,20 +104,16 @@ public class ViewsWithCreatorDeserTest extends DatabindTestUtil
         String json = MAPPER.writeValueAsString(new ObjWithCreator("a", "b", "c"));
         // then back
         assertEquals("a-b-null", reader.readValue(json).toString());
-    }
 
-    // [databind#1172]
-    @Test
-    public void testWithoutJsonCreator() throws Exception
-    {
-        ObjectReader reader = MAPPER.readerFor(ObjWithoutCreator.class)
+        // [databind#1172]
+        ObjectReader reader2 = MAPPER.readerFor(ObjWithoutCreator.class)
             .without(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)
             .withView(View1.class);
 
         // serialize first,
-        String json = MAPPER.writeValueAsString(new ObjWithoutCreator("a", "b", "c"));
+        String json2 = MAPPER.writeValueAsString(new ObjWithoutCreator("a", "b", "c"));
         // then back
-        assertEquals("a-b-null", reader.readValue(json).toString());
+        assertEquals("a-b-null", reader2.readValue(json2).toString());
     }
 
     /*
@@ -221,7 +217,7 @@ public class ViewsWithCreatorDeserTest extends DatabindTestUtil
     private static final String ENUM_JSON = a2q("{'a':'1','b':'2'}");
 
     @Test
-    public void testEnumCreatorParamWithView() throws Exception
+    public void testEnumCreatorParamViews() throws Exception
     {
         for (ObjectMapper mapper : new ObjectMapper[] { MAPPER, NO_DEFAULT_INCLUSION_MAPPER }) {
             assertEquals(ParamViewEnum.A_ONLY, mapper.readerWithView(View1.class)
@@ -231,20 +227,12 @@ public class ViewsWithCreatorDeserTest extends DatabindTestUtil
             // and without active view, all parameters included
             assertEquals(ParamViewEnum.BOTH, mapper.readValue(ENUM_JSON, ParamViewEnum.class));
         }
-    }
 
-    @Test
-    public void testEnumCreatorParamWithTypeView() throws Exception
-    {
         assertEquals(TypeViewEnum.A_ONLY, MAPPER.readerWithView(View1.class)
                 .forType(TypeViewEnum.class).readValue(ENUM_JSON));
         assertEquals(TypeViewEnum.B_ONLY, MAPPER.readerWithView(View2.class)
                 .forType(TypeViewEnum.class).readValue(ENUM_JSON));
-    }
 
-    @Test
-    public void testEnumCreatorParamWithoutView() throws Exception
-    {
         // By default un-annotated parameters are included regardless of active view
         assertEquals(NoViewEnum.BOTH, MAPPER.readerWithView(View1.class)
                 .forType(NoViewEnum.class).readValue(ENUM_JSON));
@@ -254,22 +242,14 @@ public class ViewsWithCreatorDeserTest extends DatabindTestUtil
                 .forType(NoViewEnum.class).readValue(ENUM_JSON));
         // and without active view, all included
         assertEquals(NoViewEnum.BOTH, NO_DEFAULT_INCLUSION_MAPPER.readValue(ENUM_JSON, NoViewEnum.class));
-    }
 
-    @Test
-    public void testEnumCreatorParamWithSuperView() throws Exception
-    {
         // "b" has view `View`, which is visible in sub-views `View1` and `View2`;
         // "a" has `View1` so is not visible in `View2`
         assertEquals(SuperViewEnum.BOTH, MAPPER.readerWithView(View1.class)
                 .forType(SuperViewEnum.class).readValue(ENUM_JSON));
         assertEquals(SuperViewEnum.B_ONLY, MAPPER.readerWithView(View2.class)
                 .forType(SuperViewEnum.class).readValue(ENUM_JSON));
-    }
 
-    @Test
-    public void testEnumCreatorParamViewViaMixIn() throws Exception
-    {
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
                 .addMixIn(MixInViewEnum.class, MixInViewEnumMixIn.class)
@@ -368,18 +348,14 @@ public class ViewsWithCreatorDeserTest extends DatabindTestUtil
     }
 
     @Test
-    public void testMapCreatorParamWithView() throws Exception
+    public void testMapCreatorParamsWithView() throws Exception
     {
         assertEquals(1, MAPPER.readerWithView(View1.class)
                 .forType(ViewMap.class).<ViewMap>readValue(ENUM_JSON).seen);
         assertEquals(2, MAPPER.readerWithView(View2.class)
                 .forType(ViewMap.class).<ViewMap>readValue(ENUM_JSON).seen);
         assertEquals(3, MAPPER.readValue(ENUM_JSON, ViewMap.class).seen);
-    }
 
-    @Test
-    public void testEnumMapCreatorParamWithView() throws Exception
-    {
         assertEquals(1, MAPPER.readerWithView(View1.class)
                 .forType(ViewEnumMap.class).<ViewEnumMap>readValue(ENUM_JSON).seen);
         assertEquals(2, MAPPER.readerWithView(View2.class)

@@ -113,120 +113,56 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleIOException() throws Exception
+    public void basicMessageHandling() throws Exception
     {
-        IOException result = MAPPER.readValue(
-                a2q("{'message':'test error'}"), IOException.class);
-        assertNotNull(result);
-        assertEquals("test error", result.getMessage());
-    }
+        assertEquals("test error", MAPPER.readValue(
+                a2q("{'message':'test error'}"), IOException.class).getMessage());
 
-    @Test
-    public void testIOExceptionRoundTrip() throws Exception
-    {
         IOException orig = new IOException("round-trip test");
-        String json = MAPPER.writeValueAsString(orig);
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertEquals(orig.getMessage(), result.getMessage());
-    }
+        assertEquals(orig.getMessage(),
+                MAPPER.readValue(MAPPER.writeValueAsString(orig), IOException.class).getMessage());
 
-    @Test
-    public void testDefaultCtorException() throws Exception
-    {
-        DefaultCtorException result = MAPPER.readValue(
-                a2q("{}"), DefaultCtorException.class);
-        assertNotNull(result);
-    }
+        assertNull(MAPPER.readValue(a2q("{'message':null}"), IOException.class).getMessage());
 
-    @Test
-    public void testDefaultCtorExceptionWithMessage() throws Exception
-    {
-        // When there's no String constructor, message is ignored (or skipped)
-        DefaultCtorException result = MAPPER.readValue(
-                a2q("{'message':'ignored'}"), DefaultCtorException.class);
-        assertNotNull(result);
-        // No string constructor, so message won't be set
-        assertNull(result.getMessage());
-    }
-
-    @Test
-    public void testDualCtorWithMessage() throws Exception
-    {
-        DualCtorException result = MAPPER.readValue(
-                a2q("{'message':'dual ctor test'}"), DualCtorException.class);
-        assertNotNull(result);
-        assertEquals("dual ctor test", result.getMessage());
-    }
-
-    @Test
-    public void testDualCtorWithoutMessage() throws Exception
-    {
-        DualCtorException result = MAPPER.readValue(
-                a2q("{}"), DualCtorException.class);
-        assertNotNull(result);
-        assertNull(result.getMessage());
-    }
-
-    @Test
-    public void testNullMessage() throws Exception
-    {
-        IOException result = MAPPER.readValue(
-                a2q("{'message':null}"), IOException.class);
-        assertNotNull(result);
-        assertNull(result.getMessage());
-    }
-
-    // [databind#1842]
-    @Test
-    public void testNullAsMessageAndLocalizedMessage() throws Exception
-    {
+        // [databind#1842]
         Exception exc = MAPPER.readValue(a2q(
                 "{'message':null, 'localizedMessage':null }"
         ), IOException.class);
-        assertNotNull(exc);
         assertNull(exc.getMessage());
         assertNull(exc.getLocalizedMessage());
-    }
 
-    @Test
-    public void testWithNullMessageNonNullInclusion() throws Exception
-    {
         final ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
                 .build();
         String json = mapper.writeValueAsString(new IOException((String) null));
-        IOException result = mapper.readValue(json, IOException.class);
-        assertNotNull(result);
-        assertNull(result.getMessage());
-    }
+        assertNull(mapper.readValue(json, IOException.class).getMessage());
 
-    @Test
-    public void testNoArgsException() throws Exception
-    {
-        MyNoArgException exc = MAPPER.readValue("{}", MyNoArgException.class);
-        assertNotNull(exc);
-    }
+        // try simulating JDK 7 behavior
+        assertNotNull(MAPPER.readValue("{\"suppressed\":[]}", IOException.class));
 
-    // try simulating JDK 7 behavior
-    @Test
-    public void testJDK7SuppressionProperty() throws Exception
-    {
-        Exception exc = MAPPER.readValue("{\"suppressed\":[]}", IOException.class);
-        assertNotNull(exc);
-    }
-
-    // mostly to help with XML module (and perhaps CSV)
-    @Test
-    public void testLineNumberAsString() throws Exception
-    {
-        Exception exc = MAPPER.readValue(a2q(
+        // mostly to help with XML module (and perhaps CSV)
+        assertNotNull(MAPPER.readValue(a2q(
                 """
                 {'message':'Test',
                 'stackTrace': \
                 [ { 'lineNumber':'50' } ] }
                 """
-        ), IOException.class);
-        assertNotNull(exc);
+        ), IOException.class));
+    }
+
+    @Test
+    public void constructorVariants() throws Exception
+    {
+        assertNotNull(MAPPER.readValue(a2q("{}"), DefaultCtorException.class));
+        // When there's no String constructor, message is ignored (or skipped)
+        assertNull(MAPPER.readValue(a2q("{'message':'ignored'}"), DefaultCtorException.class)
+                .getMessage());
+
+        assertEquals("dual ctor test", MAPPER.readValue(
+                a2q("{'message':'dual ctor test'}"), DualCtorException.class).getMessage());
+        assertNull(MAPPER.readValue(a2q("{}"), DualCtorException.class).getMessage());
+
+        assertNotNull(MAPPER.readValue("{}", MyNoArgException.class));
     }
 
     /*
@@ -236,64 +172,57 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testCauseDeserialization() throws Exception
+    public void causeDeserialization() throws Exception
     {
-        String json = a2q("{'message':'outer','cause':{'message':'inner'}}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
+        IOException result = MAPPER.readValue(
+                a2q("{'message':'outer','cause':{'message':'inner'}}"), IOException.class);
         assertEquals("outer", result.getMessage());
-        assertNotNull(result.getCause());
         assertEquals("inner", result.getCause().getMessage());
-    }
 
-    @Test
-    public void testCauseDeserializationRoundTrip() throws Exception
-    {
         final IOException exp = new IOException("the outer exception", new Throwable("the cause"));
-
-        final String value = MAPPER.writeValueAsString(exp);
-        final IOException act = MAPPER.readValue(value, IOException.class);
-
+        final IOException act = MAPPER.readValue(MAPPER.writeValueAsString(exp), IOException.class);
         assertNotNull(act.getCause());
         assertEquals(exp.getCause().getMessage(), act.getCause().getMessage());
         _assertEquality(exp.getCause().getStackTrace(), act.getCause().getStackTrace());
-    }
 
-    @Test
-    public void testNullCauseDeserialization() throws Exception
-    {
         // [databind#4248]: null cause should not blow up
-        String json = a2q("{'message':'test','cause':null}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
+        result = MAPPER.readValue(a2q("{'message':'test','cause':null}"), IOException.class);
         assertEquals("test", result.getMessage());
     }
 
     @Test
-    public void testSuppressedDeserialization() throws Exception
+    public void suppressedDeserialization() throws Exception
     {
-        String json = a2q("{'message':'main','suppressed':[{'message':'suppressed1'},{'message':'suppressed2'}]}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
+        IOException result = MAPPER.readValue(
+                a2q("{'message':'main','suppressed':[{'message':'suppressed1'},{'message':'suppressed2'}]}"),
+                IOException.class);
         assertEquals("main", result.getMessage());
         assertEquals(2, result.getSuppressed().length);
         assertEquals("suppressed1", result.getSuppressed()[0].getMessage());
         assertEquals("suppressed2", result.getSuppressed()[1].getMessage());
-    }
 
-    @Test
-    public void testSuppressedGenericThrowableDeserialization() throws Exception
-    {
         final IOException exp = new IOException("the outer exception");
         exp.addSuppressed(new Throwable("the suppressed exception"));
-
-        final String value = MAPPER.writeValueAsString(exp);
-        final IOException act = MAPPER.readValue(value, IOException.class);
-
-        assertNotNull(act.getSuppressed());
+        final IOException act = MAPPER.readValue(MAPPER.writeValueAsString(exp), IOException.class);
         assertEquals(1, act.getSuppressed().length);
         assertEquals(exp.getSuppressed()[0].getMessage(), act.getSuppressed()[0].getMessage());
         _assertEquality(exp.getSuppressed()[0].getStackTrace(), act.getSuppressed()[0].getStackTrace());
+
+        IOException orig = new IOException("the outer");
+        orig.addSuppressed(new RuntimeException("supp1"));
+        orig.addSuppressed(new IllegalArgumentException("supp2"));
+        result = MAPPER.readValue(MAPPER.writeValueAsString(orig), IOException.class);
+        assertEquals(orig.getMessage(), result.getMessage());
+        assertEquals(2, result.getSuppressed().length);
+
+        // null, empty; and (found by OSS-Fuzz:
+        // https://bugs.chromium.org/p/oss-fuzz/issues/detail?id=65042)
+        // null entries in suppressed array should be skipped
+        for (String suppressed : new String[] { "null", "[]", "[null]" }) {
+            result = MAPPER.readValue(a2q("{'message':'test','suppressed':"+suppressed+"}"),
+                    IOException.class);
+            assertEquals(0, result.getSuppressed().length, suppressed);
+        }
     }
 
     @Test
@@ -319,50 +248,6 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
         assertEquals(IllegalArgumentException.class, act.getSuppressed()[0].getClass());
         assertEquals(exp.getSuppressed()[0].getMessage(), act.getSuppressed()[0].getMessage());
         _assertEquality(exp.getSuppressed()[0].getStackTrace(), act.getSuppressed()[0].getStackTrace());
-    }
-
-    @Test
-    public void testNullSuppressedArray() throws Exception
-    {
-        String json = a2q("{'message':'test','suppressed':null}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
-        assertEquals(0, result.getSuppressed().length);
-    }
-
-    // Found by OSS-Fuzz: https://bugs.chromium.org/p/oss-fuzz/issues/detail?id=65042
-    @Test
-    public void testSuppressedWithNullEntries() throws Exception
-    {
-        String json = a2q("{'message':'test','suppressed':[null]}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
-        // null entries in suppressed array should be skipped
-        assertEquals(0, result.getSuppressed().length);
-    }
-
-    @Test
-    public void testSuppressedRoundTrip() throws Exception
-    {
-        IOException orig = new IOException("the outer");
-        orig.addSuppressed(new RuntimeException("supp1"));
-        orig.addSuppressed(new IllegalArgumentException("supp2"));
-
-        String json = MAPPER.writeValueAsString(orig);
-        IOException result = MAPPER.readValue(json, IOException.class);
-
-        assertNotNull(result);
-        assertEquals(orig.getMessage(), result.getMessage());
-        assertEquals(2, result.getSuppressed().length);
-    }
-
-    @Test
-    public void testEmptySuppressedArray() throws Exception
-    {
-        String json = a2q("{'message':'test','suppressed':[]}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
-        assertEquals(0, result.getSuppressed().length);
     }
 
     /*
@@ -406,23 +291,15 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testAnySetterException() throws Exception
+    public void anySetterException() throws Exception
     {
         // [databind#4316]: any setter should work after message is resolved
-        String json = a2q("{'message':'any test','extraField':'extraVal'}");
-        AnySetterException result = MAPPER.readValue(json, AnySetterException.class);
-        assertNotNull(result);
+        AnySetterException result = MAPPER.readValue(
+                a2q("{'message':'any test','extraField':'extraVal'}"), AnySetterException.class);
         assertEquals("any test", result.getMessage());
-        assertTrue(result.extra.containsKey("extraField"));
         assertEquals("extraVal", result.extra.get("extraField"));
-    }
 
-    @Test
-    public void testAnySetterWithoutMessage() throws Exception
-    {
-        String json = a2q("{'unknownProp':'val'}");
-        AnySetterException result = MAPPER.readValue(json, AnySetterException.class);
-        assertNotNull(result);
+        result = MAPPER.readValue(a2q("{'unknownProp':'val'}"), AnySetterException.class);
         assertNull(result.getMessage());
         assertTrue(result.extra.containsKey("unknownProp"));
     }
@@ -518,44 +395,29 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testNullStackTrace() throws Exception
+    public void stackTraceDeserialization() throws Exception
     {
-        // stackTrace with null should not blow up (setStackTrace(null) throws NPE)
-        String json = a2q("{'message':'test','stackTrace':null}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
-        assertEquals("test", result.getMessage());
-        // Default stack trace should be preserved
-        assertNotNull(result.getStackTrace());
-    }
+        // stackTrace with null (before or after message) should not blow up
+        // (setStackTrace(null) throws NPE)
+        for (String json : new String[] {
+                "{'message':'test','stackTrace':null}",
+                "{'stackTrace':null,'message':'test'}"
+        }) {
+            IOException result = MAPPER.readValue(a2q(json), IOException.class);
+            assertEquals("test", result.getMessage());
+            // Default stack trace should be preserved
+            assertNotNull(result.getStackTrace(), json);
+        }
 
-    @Test
-    public void testStackTraceDeserialization() throws Exception
-    {
-        String json = a2q("{'message':'test','stackTrace':[" +
+        IOException result = MAPPER.readValue(a2q("{'message':'test','stackTrace':[" +
                 "{'className':'com.example.Test','methodName':'testMethod'," +
-                "'fileName':'Test.java','lineNumber':42}]}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
+                "'fileName':'Test.java','lineNumber':42}]}"), IOException.class);
         assertEquals("test", result.getMessage());
-        assertNotNull(result.getStackTrace());
         assertEquals(1, result.getStackTrace().length);
         assertEquals("com.example.Test", result.getStackTrace()[0].getClassName());
         assertEquals("testMethod", result.getStackTrace()[0].getMethodName());
         assertEquals("Test.java", result.getStackTrace()[0].getFileName());
         assertEquals(42, result.getStackTrace()[0].getLineNumber());
-    }
-
-    @Test
-    public void testNullStackTraceBeforeMessage() throws Exception
-    {
-        // stackTrace with null before message should not blow up
-        String json = a2q("{'stackTrace':null,'message':'test'}");
-        IOException result = MAPPER.readValue(json, IOException.class);
-        assertNotNull(result);
-        assertEquals("test", result.getMessage());
-        // Default stack trace should be preserved
-        assertNotNull(result.getStackTrace());
     }
 
     /*
@@ -565,45 +427,24 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSingleValueArrayDeserialization() throws Exception
+    public void singleValueArrayDeserialization() throws Exception
     {
         final ObjectMapper mapper = jsonMapperBuilder()
                 .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .build();
-        final IOException exp;
-        try {
-            throw new IOException("testing");
-        } catch (IOException internal) {
-            exp = internal;
-        }
+        final IOException exp = new IOException("testing");
         final String value = "[" + mapper.writeValueAsString(exp) + "]";
 
         final IOException cloned = mapper.readValue(value, IOException.class);
         assertEquals(exp.getMessage(), cloned.getMessage());
-
         _assertEquality(exp.getStackTrace(), cloned.getStackTrace());
-    }
 
-    @Test
-    public void testSingleValueArrayDeserializationException() throws Exception {
-        final ObjectMapper mapper = jsonMapperBuilder()
-                .disable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .build();
-
-        final IOException exp;
-        try {
-            throw new IOException("testing");
-        } catch (IOException internal) {
-            exp = internal;
-        }
-        final String value = "[" + mapper.writeValueAsString(exp) + "]";
-
-        try {
-            mapper.readValue(value, IOException.class);
-            fail("Exception not thrown when attempting to deserialize an IOException wrapped in a single value array with UNWRAP_SINGLE_VALUE_ARRAYS disabled");
-        } catch (MismatchedInputException exp2) {
-            verifyException(exp2, "from Array value (token `JsonToken.START_ARRAY`)");
-        }
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper.readerFor(IOException.class)
+                    .without(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                    .readValue(value),
+                "Exception not thrown when attempting to deserialize an IOException wrapped in a single value array with UNWRAP_SINGLE_VALUE_ARRAYS disabled");
+        verifyException(e, "from Array value (token `JsonToken.START_ARRAY`)");
     }
 
     /*
@@ -613,18 +454,12 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
      */
 
     @Test
-    public void testRoundtripWithoutNamingStrategy() throws Exception
+    public void roundtripWithAndWithoutNamingStrategy() throws Exception
     {
         _testRoundtripWith(MAPPER);
-    }
-
-    @Test
-    public void testRoundtripWithNamingStrategy() throws Exception
-    {
-        final ObjectMapper renamingMapper = JsonMapper.builder()
+        _testRoundtripWith(JsonMapper.builder()
                 .propertyNamingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE)
-                .build();
-        _testRoundtripWith(renamingMapper);
+                .build());
     }
 
     private void _testRoundtripWith(ObjectMapper mapper) throws Exception
@@ -682,28 +517,17 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
     @SuppressWarnings("serial")
     static class CustomCheckedException4071 extends Exception { }
 
-    // [databind#4071]: Ignore "message" for custom exceptions with only default constructor
+    // [databind#4071]: Ignore "message" for custom exceptions with only default constructor;
+    // also verify deserialization as base Throwable type
     @Test
-    public void testCustomExceptionDefaultCtorRoundTrip() throws Exception
+    public void customExceptionDefaultCtorRoundTrip() throws Exception
     {
-        assertNotNull(MAPPER.readValue(
-                MAPPER.writeValueAsString(new CustomThrowable4071()), CustomThrowable4071.class));
-        assertNotNull(MAPPER.readValue(
-                MAPPER.writeValueAsString(new CustomRuntimeException4071()), CustomRuntimeException4071.class));
-        assertNotNull(MAPPER.readValue(
-                MAPPER.writeValueAsString(new CustomCheckedException4071()), CustomCheckedException4071.class));
-    }
-
-    // [databind#4071]: also verify deserialization as base Throwable type
-    @Test
-    public void testCustomExceptionDeserAsThrowable() throws Exception
-    {
-        assertNotNull(MAPPER.readValue(
-                MAPPER.writeValueAsString(new CustomRuntimeException4071()), Throwable.class));
-        assertNotNull(MAPPER.readValue(
-                MAPPER.writeValueAsString(new CustomCheckedException4071()), Throwable.class));
-        assertNotNull(MAPPER.readValue(
-                MAPPER.writeValueAsString(new CustomThrowable4071()), Throwable.class));
+        for (Throwable t : new Throwable[] { new CustomThrowable4071(),
+                new CustomRuntimeException4071(), new CustomCheckedException4071() }) {
+            String json = MAPPER.writeValueAsString(t);
+            assertNotNull(MAPPER.readValue(json, t.getClass()));
+            assertNotNull(MAPPER.readValue(json, Throwable.class));
+        }
     }
 
     /*
@@ -738,6 +562,28 @@ public class ThrowableDeserializerTest extends DatabindTestUtil
 
         assertEquals(input.getMessage(), deserialized.getMessage());
         assertEquals(input.getCause().getMessage(), deserialized.getCause().getMessage());
+    }
+
+    /*
+    /**********************************************************
+    /* Tests for duplicate "message" [databind#6542]
+    /**********************************************************
+     */
+
+    // [databind#6542]: properties before "message" must not be lost on duplicate
+    // "message" (exact or case-insensitive match)
+    @Test
+    public void duplicateMessageKeepsEarlierProperties() throws Exception
+    {
+        for (String dupName : new String[] { "message", "MESSAGE" }) {
+            Throwable t = MAPPER.readValue("""
+                    {"stackTrace":[],"cause":{"message":"root"},"message":"first","%s":"second"}
+                    """.formatted(dupName), Throwable.class);
+            assertEquals("second", t.getMessage());
+            assertEquals(0, t.getStackTrace().length);
+            assertNotNull(t.getCause());
+            assertEquals("root", t.getCause().getMessage());
+        }
     }
 
     /*

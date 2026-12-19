@@ -2,7 +2,6 @@ package tools.jackson.databind.ext.javatime.deser;
 
 import java.time.*;
 import java.time.temporal.Temporal;
-import java.util.Map;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,6 @@ import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.exc.InvalidFormatException;
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -38,7 +36,6 @@ public class LocalDateDeserTest extends DateTimeTestBase
         .build()
         .readerFor(LocalDate.class);
 
-    private final TypeReference<Map<String, LocalDate>> MAP_TYPE_REF = new TypeReference<Map<String, LocalDate>>() { };
 
     final static class Wrapper {
         @JsonFormat(pattern="yyyy_MM_dd'T'HH:mmZ",
@@ -91,17 +88,10 @@ public class LocalDateDeserTest extends DateTimeTestBase
      */
     
     @Test
-    public void testDeserializationAsTimestamp01()
+    public void testDeserializationAsTimestamp()
     {
-        assertEquals(LocalDate.of(1986, Month.JANUARY, 17),
-                READER.readValue("[1986,1,17]"));
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp02()
-    {
-        assertEquals(LocalDate.of(2013, Month.AUGUST, 21),
-                READER.readValue("[2013,8,21]"));
+        assertEquals(LocalDate.of(1986, Month.JANUARY, 17), READER.readValue("[1986,1,17]"));
+        assertEquals(LocalDate.of(2013, Month.AUGUST, 21), READER.readValue("[2013,8,21]"));
     }
 
     /*
@@ -130,28 +120,14 @@ public class LocalDateDeserTest extends DateTimeTestBase
     }
 
     @Test
-    public void testLenientDeserializationAsString01() throws Exception
+    public void testLenientDeserializationAsString() throws Exception
     {
-        Instant instant = Instant.now();
-        LocalDate value = READER.readValue(q(instant.toString()));
-        assertEquals(LocalDateTime.ofInstant(instant, ZoneOffset.UTC).toLocalDate(), value);
-    }
-
-    @Test
-    public void testLenientDeserializationAsString02() throws Exception
-    {
-        ObjectReader reader = READER.with(TimeZone.getTimeZone(Z_BUDAPEST));
-        Instant instant = Instant.now();
-        LocalDate value = reader.readValue(q(instant.toString()));
-        assertEquals(LocalDateTime.ofInstant(instant, ZoneOffset.UTC).toLocalDate(), value);
-    }
-
-    @Test
-    public void testLenientDeserializationAsString03() throws Exception
-    {
-        Instant instant = Instant.now();
-        LocalDate value = READER_USING_TIME_ZONE.readValue(q(instant.toString()));
-        assertEquals(LocalDateTime.ofInstant(instant, ZoneOffset.UTC).toLocalDate(), value);
+        for (ObjectReader r : new ObjectReader[] { READER,
+                READER.with(TimeZone.getTimeZone(Z_BUDAPEST)), READER_USING_TIME_ZONE }) {
+            Instant instant = Instant.now();
+            LocalDate value = r.readValue(q(instant.toString()));
+            assertEquals(LocalDateTime.ofInstant(instant, ZoneOffset.UTC).toLocalDate(), value);
+        }
     }
 
     @ParameterizedTest
@@ -169,24 +145,11 @@ public class LocalDateDeserTest extends DateTimeTestBase
     }
 
     @Test
-    public void testBadDeserializationAsString01()
+    public void testBadDeserializationAsString()
     {
-        try {
-            READER.readValue(q("notalocaldate"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type");
-            verifyException(e, "from String \"");
-        }
-    }
-
-    @Test
-    public void testBadDeserializationAsString02()
-    {
-        try {
-            READER.readValue(q("2015-06-19TShouldNotParse"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
+        for (String input : new String[] { "notalocaldate", "2015-06-19TShouldNotParse" }) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> READER.readValue(q(input)), input);
             verifyException(e, "Cannot deserialize value of type");
             verifyException(e, "from String \"");
         }
@@ -266,50 +229,10 @@ public class LocalDateDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString()
+    public void testDeserializeNullAndEmptyString() throws Exception
     {
-
-        String key = "date";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String dateValAsNullStr = null;
-        String dateValAsEmptyStr = "";
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, dateValAsNullStr));
-        Map<String, LocalDate> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        LocalDate actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, dateValAsEmptyStr));
-        Map<String, LocalDate> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        LocalDate actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(actualDateFromNullStr, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    // ( expected =  MismatchedInputException.class)
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "date";
-        final ObjectMapper mapper = mapperBuilder()
-                .withConfigOverride(LocalDate.class,
-                        c -> c.setFormat(JsonFormat.Value.forLeniency(false))
-                )
-                .build();
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-        final String dateValAsNullStr = null;
-
-        // even with strict, null value should be deserialized without throwing an exception
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, dateValAsNullStr));
-        Map<String, LocalDate> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String dateValAsEmptyStr = "";
-        // TODO: nothing stops us from writing an empty string, maybe there should be a check there too?
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap("date", dateValAsEmptyStr));
-        // with strict, deserializing an empty string is not permitted
-        assertThrows(MismatchedInputException.class, () -> objectReader.readValue(valueFromEmptyStr));
+        verifyLenientNullAndEmptyString(LocalDate.class);
+        verifyStrictNullAndEmptyString(LocalDate.class);
     }
 
     /*
@@ -319,40 +242,24 @@ public class LocalDateDeserTest extends DateTimeTestBase
      */
     
     @Test
-    public void testDeserializationAsArrayDisabled()
+    public void testDeserializationAsArray()
     {
-        try {
-            READER.readValue("[\"2000-01-01\"]");
-            fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Unexpected token (VALUE_STRING) within Array");
-        }
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled()
-    {
-        // works even without the feature enabled
+        // disabled by default
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue("[\"2000-01-01\"]"));
+        verifyException(e, "Unexpected token (VALUE_STRING) within Array");
+        // empty array works even without the feature enabled
         assertNull(READER.readValue("[]"));
-    }
 
-    @Test
-    public void testDeserializationAsArrayEnabled()
-    {
+        // but may be enabled
         LocalDate actual = READER
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .readValue("[\"2000-01-01\"]");
         assertEquals(LocalDate.of(2000, 1, 1), actual);
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled()
-    {
-        LocalDate value = READER
+        assertNull(READER
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS,
                         DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-                .readValue("[]");
-        assertNull(value);
+                .readValue("[]"));
     }
 
     /*
@@ -380,79 +287,33 @@ public class LocalDateDeserTest extends DateTimeTestBase
     @Test
     public void testStrictWithCustomFormat()
     {
-        try {
-            /*StrictWrapperWithFormat w =*/ MAPPER.readValue(
-                    "{\"value\":\"2019-11-31\"}",
-                    StrictWrapperWithFormat.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
+        // 25-Mar-2021, tatu: Really bad exception message we got for invalid format...
+        //   but it is what it is
+        for (String value : new String[] { "2019-11-31", "2019-11-30" }) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(a2q("{'value':'"+value+"'}"), StrictWrapperWithFormat.class),
+                    value);
             verifyException(e, "Cannot deserialize value of type `java.time.LocalDate` from String");
-            verifyException(e, "\"2019-11-31\"");
+            verifyException(e, "\""+value+"\"");
         }
-    }
 
-    @Test
-    public void testStrictCustomFormatForInvalidFormat() throws Exception
-    {
-        try {
-            /*StrictWrapperWithFormat w = */ MAPPER.readValue(
-                "{\"value\":\"2019-11-30\"}",
-                StrictWrapperWithFormat.class);
-            fail("Should not pass");
-        } catch (InvalidFormatException e) {
-            // 25-Mar-2021, tatu: Really bad exception message we got... but
-            //   it is what it is
-            verifyException(e, "Cannot deserialize value of type `java.time.LocalDate` from String");
-            verifyException(e, "\"2019-11-30\"");
+        // with year-of-era
+        for (String value : new String[] { "2019-11-30", "2019-11-31 AD" }) {
+            assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(a2q("{'value':'"+value+"'}"), StrictWrapperWithYearOfEra.class),
+                    value);
         }
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidFormatWithEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class, () -> {
-            /*StrictWrapperWithYearOfEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-30\"}", StrictWrapperWithYearOfEra.class);
-        });
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidDateWithEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class, () -> {
-            /*StrictWrapperWithYearOfEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-31 AD\"}", StrictWrapperWithYearOfEra.class);
-        });
-    }
-
-    @Test
-    public void testStrictCustomFormatForValidDateWithEra() throws Exception
-    {
         StrictWrapperWithYearOfEra w = MAPPER.readValue("{\"value\":\"2019-11-30 AD\"}", StrictWrapperWithYearOfEra.class);
+        assertEquals(LocalDate.of(2019, 11, 30), w.value);
 
-        assertEquals(w.value, LocalDate.of(2019, 11, 30));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidFormatWithoutEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class, () -> {
-            /*StrictWrapperWithYearWithoutEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-30 AD\"}", StrictWrapperWithYearWithoutEra.class);
-        });
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidDateWithoutEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class, () -> {
-            /*StrictWrapperWithYearWithoutEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-31\"}", StrictWrapperWithYearWithoutEra.class);
-        });
-    }
-
-    @Test
-    public void testStrictCustomFormatForValidDateWithoutEra() throws Exception
-    {
-        StrictWrapperWithYearWithoutEra w = MAPPER.readValue("{\"value\":\"2019-11-30\"}", StrictWrapperWithYearWithoutEra.class);
-
-        assertEquals(w.value, LocalDate.of(2019, 11, 30));
+        // with year, without era
+        for (String value : new String[] { "2019-11-30 AD", "2019-11-31" }) {
+            assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(a2q("{'value':'"+value+"'}"), StrictWrapperWithYearWithoutEra.class),
+                    value);
+        }
+        StrictWrapperWithYearWithoutEra w2 = MAPPER.readValue("{\"value\":\"2019-11-30\"}", StrictWrapperWithYearWithoutEra.class);
+        assertEquals(LocalDate.of(2019, 11, 30), w2.value);
     }
 
     /*
@@ -497,31 +358,24 @@ public class LocalDateDeserTest extends DateTimeTestBase
     @Test
     public void testDeserializationCaseInsensitiveDisabled()
     {
-        final ObjectMapper mapper = mapperBuilder()
+        ObjectReader reader = mapperBuilder()
                 .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_VALUES, false)
                 .withConfigOverride(LocalDate.class, o -> o.setFormat(
                         JsonFormat.Value.forPattern("dd-MMM-yyyy")))
-                .build();
-        ObjectReader reader = mapper.readerFor(LocalDate.class);
+                .build()
+                .readerFor(LocalDate.class);
         expectSuccess(reader, LocalDate.of(2000, Month.JANUARY, 1), q("01-Jan-2000"));
-    }
-    
-    @Test
-    public void testDeserializationCaseInsensitiveDisabled_InvalidDate()
-    {
-        final ObjectMapper mapper = mapperBuilder()
+
+        // and with invalid date
+        final ObjectReader reader2 = mapperBuilder()
                 .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_VALUES, false)
                 .withConfigOverride(LocalDate.class, o -> JsonFormat.Value.forPattern("dd-MMM-yyyy"))
-                .build();
-        ObjectReader reader = mapper.readerFor(LocalDate.class);
-        String[] jsons = new String[] { q("01-JAN-2000"), q("01-jan-2000")};
-        for(String json : jsons) {
-            try {
-                reader.readValue(a2q(json));
-                fail("expected DateTimeParseException");
-            } catch (MismatchedInputException e) {
-                verifyException(e, "Cannot deserialize value of type `java.time.LocalDate` from String ");
-            }
+                .build()
+                .readerFor(LocalDate.class);
+        for (String json : new String[] { q("01-JAN-2000"), q("01-jan-2000")}) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> reader2.readValue(a2q(json)), json);
+            verifyException(e, "Cannot deserialize value of type `java.time.LocalDate` from String ");
         }
     }
 
@@ -544,7 +398,7 @@ public class LocalDateDeserTest extends DateTimeTestBase
     }
 
     @Test
-    public void testStrictDeserializeFromNumberInt()
+    public void testStrictDeserializeFromNumberIntOrString()
     {
         ObjectMapper mapper = newMapperBuilder()
                 .withConfigOverride(LocalDate.class,
@@ -552,24 +406,11 @@ public class LocalDateDeserTest extends DateTimeTestBase
                 .build();
 
         ShapeWrapper w = mapper.readValue("{\"date\":123}", ShapeWrapper.class);
-        LocalDate localDate = w.date;
+        assertEquals(LocalDate.of(1970, Month.MAY, 4), w.date);
 
-        assertEquals(LocalDate.of(1970, Month.MAY, 4), localDate);
-    }
-
-    @Test
-    public void testStrictDeserializeFromString()
-    {
-        ObjectMapper mapper = newMapperBuilder()
-                .withConfigOverride(LocalDate.class,
-                        o -> o.setFormat(JsonFormat.Value.forLeniency(false)))
-                .build();
-        try {
-            mapper.readValue("{\"value\":123}", Wrapper.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize instance of `java.time.LocalDate`");
-        }
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper.readValue("{\"value\":123}", Wrapper.class));
+        verifyException(e, "Cannot deserialize instance of `java.time.LocalDate`");
     }
 
     @Test
@@ -601,28 +442,22 @@ public class LocalDateDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testDeserializeFromIntegerWithCoercionActionFail() {
+    public void testDeserializeWithCoercionActionFail() {
         ObjectMapper mapper = newMapperBuilder()
                 .withCoercionConfig(LocalDate.class, cfg ->
                     cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
                 ).build();
         MismatchedInputException exception = assertThrows(MismatchedInputException.class,
                 () -> mapper.readValue("123", LocalDate.class));
+        verifyException(exception, "Cannot coerce Integer value (123) to `java.time.LocalDate`");
 
-        assertTrue(exception.getMessage().contains("Cannot coerce Integer value (123) to `java.time.LocalDate`"));
-    }
-
-    @Test
-    public void testDeserializeFromEmptyStringWithCoercionActionFail() {
-        ObjectMapper mapper = newMapperBuilder()
+        ObjectMapper mapper2 = newMapperBuilder()
                 .withCoercionConfig(LocalDate.class, cfg ->
                     cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail)
                 ).build();
-
-        MismatchedInputException exception = assertThrows(MismatchedInputException.class,
-                () -> mapper.readValue(a2q("{'value':''}"), Wrapper.class));
-
-        assertTrue(exception.getMessage().contains("Cannot coerce empty String (\"\") to `java.time.LocalDate`"));
+        exception = assertThrows(MismatchedInputException.class,
+                () -> mapper2.readValue(a2q("{'value':''}"), Wrapper.class));
+        verifyException(exception, "Cannot coerce empty String (\"\") to `java.time.LocalDate`");
     }
 
     /*

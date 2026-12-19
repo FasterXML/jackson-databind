@@ -115,42 +115,25 @@ public class EnumFormatShapeTest
     // Tests for JsonFormat.shape
 
     @Test
-    public void testEnumAsObjectValid() throws Exception {
+    public void testEnumShapes() throws Exception {
         assertEquals("{\"value\":\"a1\"}", MAPPER.writeValueAsString(PoNUM.A));
-    }
-
-    @Test
-    public void testEnumAsIndexViaAnnotations() throws Exception {
         assertEquals("{\"text\":0}", MAPPER.writeValueAsString(new PoNUMContainer()));
-    }
-
-    // As of 2.5, use of Shape.ARRAY is legal alias for "write as number"
-    @Test
-    public void testEnumAsObjectBroken() throws Exception
-    {
+        // As of 2.5, use of Shape.ARRAY is legal alias for "write as number"
         assertEquals("0", MAPPER.writeValueAsString(PoAsArray.A));
     }
 
     // [databind#572]
     @Test
-    public void testOverrideEnumAsString() throws Exception {
+    public void testOverrideEnumShape() throws Exception {
         assertEquals("{\"value\":\"B\"}", MAPPER.writeValueAsString(new PoOverrideAsString()));
-    }
-
-    @Test
-    public void testOverrideEnumAsNumber() throws Exception {
         assertEquals("{\"value\":1}", MAPPER.writeValueAsString(new PoOverrideAsNumber()));
     }
 
     // for [databind#1543]
     @Test
-    public void testEnumValueAsNumber() throws Exception {
+    public void testEnumAsNumber() throws Exception {
         assertEquals(String.valueOf(Color.GREEN.ordinal()),
                 MAPPER.writeValueAsString(Color.GREEN));
-    }
-
-    @Test
-    public void testEnumPropertyAsNumber() throws Exception {
         assertEquals(a2q("{'color':%s}").formatted(Color.GREEN.ordinal()),
                 MAPPER.writeValueAsString(new ColorWrapper(Color.GREEN)));
     }

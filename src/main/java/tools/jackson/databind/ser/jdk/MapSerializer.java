@@ -1038,7 +1038,7 @@ public class MapSerializer
             v2.keyFormat(_keySerializer, _keyType);
             ValueSerializer<?> valueSer = _valueSerializer;
             if (valueSer == null) {
-                valueSer = _findAndAddDynamic(visitor.getContext(), _valueType);
+                valueSer = _findCachedOrAddDynamic(visitor.getContext(), _valueType, _valueType.getRawClass());
             }
             v2.valueFormat(valueSer, _valueType);
         }
@@ -1081,79 +1081,33 @@ public class MapSerializer
         //   check above should prevent this code from being called in that case)
         // [databind#153]: but, apparently, some custom Maps do manage hit this
         //   problem.
-        if (_hasNullKey(input)) {
-            TreeMap<Object,Object> result = new TreeMap<Object,Object>();
-            for (Map.Entry<?,?> entry : input.entrySet()) {
-                Object key = entry.getKey();
-                if (key == null) {
-                    _writeNullKeyedEntry(gen, ctxt, entry.getValue());
-                    continue;
-                }
-                result.put(key, entry.getValue());
-            }
-            return result;
-        }
-        return new TreeMap<Object,Object>(input);
-    }
-
-    protected boolean _hasNullKey(Map<?,?> input) {
-        // 19-Feb-2017, tatu: As per [databind#1513] there are many cases where `null`
-        //   keys are not allowed, and even attempt to check for presence can cause
-        //   problems. Without resorting to external sorting (and internal API change),
-        //   or custom sortable Map implementation (more code) we can try black- or
-        //   white-listing (that is; either skip known problem cases; or only apply for
-        //   known good cases).
-        //   While my first instinct was to do black-listing (remove Hashtable and ConcurrentHashMap),
-        //   all in all it is probably better to just white list `HashMap` (and its sub-classes).
-
-        return (input instanceof HashMap) && input.containsKey(null);
-    }
-
-    protected void _writeNullKeyedEntry(JsonGenerator g, SerializationContext ctxt,
-            Object value) throws JacksonException
-    {
-        ValueSerializer<Object> keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
-        ValueSerializer<Object> valueSer;
-        if (value == null) {
-            if (_suppressNulls) {
-                return;
-            }
-            valueSer = ctxt.getDefaultNullValueSerializer();
-        } else {
-            valueSer = _valueSerializer;
-            if (valueSer == null) {
-                valueSer = _findSerializer(ctxt, value);
-            }
-            if (_suppressableValue == MARKER_FOR_EMPTY) {
-                if (valueSer.isEmpty(ctxt, value)) {
-                    return;
-                }
-            } else if ((_suppressableValue != null)
-                && (_suppressableValue.equals(value))) {
-                return;
+        // [databind#6653]: look for `null` key while copying entries, for all Map types
+        TreeMap<Object, Object> sorted = new TreeMap<>();
+        boolean hasNullKey = false;
+        Object nullKeyedValue = null;
+        for (Map.Entry<?,?> entry : input.entrySet()) {
+            Object key = entry.getKey();
+            if (key == null) {
+                hasNullKey = true;
+                nullKeyedValue = entry.getValue();
+            } else {
+                sorted.put(key, entry.getValue());
             }
         }
-
-        try {
-            keySerializer.serialize(null, g, ctxt);
-            valueSer.serialize(value, g, ctxt);
-        } catch (Exception e) {
-            wrapAndThrow(ctxt, e, value, "");
+        if (!hasNullKey) {
+            return sorted;
         }
+        // [databind#6682]: Must not write `null`-keyed entry from here: needs to go through
+        //   regular handling (filtering, inclusion, type ids). So retain it, as the first entry
+        Map<Object, Object> result = new LinkedHashMap<>();
+        result.put(null, nullKeyedValue);
+        result.putAll(sorted);
+        return result;
     }
 
     private final ValueSerializer<Object> _findSerializer(SerializationContext ctxt,
             Object value)
     {
-        final Class<?> cc = value.getClass();
-        ValueSerializer<Object> valueSer = _dynamicValueSerializers.serializerFor(cc);
-        if (valueSer != null) {
-            return valueSer;
-        }
-        if (_valueType.hasGenericTypes()) {
-            return _findAndAddDynamic(ctxt,
-                    ctxt.constructSpecializedType(_valueType, cc));
-        }
-        return _findAndAddDynamic(ctxt, cc);
+        return _findCachedOrAddDynamic(ctxt, _valueType, value.getClass());
     }
 }

@@ -1074,6 +1074,10 @@ João Guerra (joca-bt@github)
  * Reported #3924: Incorrect target type when disabling coercion, trying to deserialize
     String from Array/Object
   (2.16.0)
+ * Reported, fixed #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected
+   with constructor-backed properties (nor with Builders, `@JsonUnwrapped`,
+   external type ids or `Shape.ARRAY`)
+  [2.23.0]
 
 Ryan Bohn (bohnman@github)
   * Reported #2475: `StringCollectionSerializer` calls `JsonGenerator.setCurrentValue(value)`,
@@ -1923,7 +1927,7 @@ Omkhar Arasaratnam (@omkhar)
  * Reported #5951: Improve `InetSocketAddress` deserialization
   (2.18.8)
  * Contributed fix for #5967: Renamed `@JsonIgnore`d setters can deserialize via private fields
-  (2.21.4)
+  (2.18.12)
  * Contributed fix for #5969: `@JsonView` by-passed for some "setterless" creator properties
   (2.18.8)
  * Contributed fix for #5971: `@JsonView` by-passed for unwrapped creator parameters
@@ -2121,3 +2125,91 @@ Sergey Lappo (@sergeylappo)
 Sanha (@kimsanhaa)
  * Fixed #6240: `@JsonValue` ignored on getter also annotated with `@JsonKey`
   [2.23.0]
+
+Martin Mirchev (@Marti2203)
+ * Reported, fixed #6295: `@JsonInclude(NON_DEFAULT)` omits a changed array property
+   when the default array contains `null`
+  [2.23.0]
+ * Reported, fixed #6296: Duplicate properties merged under the wrong key in non-vanilla
+   `UntypedObjectDeserializer`
+  [2.23.0]
+ * Reported, fixed #6300: NPE when a `DeserializationProblemHandler` returns `null`
+   for primitive values (including primitive array elements)
+  [2.23.0]
+ * Reported, fixed #6305: `InetSocketAddress` deserialization ignores text after the closing
+   bracket of an IPv6 address
+  [2.23.0]
+ * Reported, fixed #6306: NPE serializing `@JsonIdentityReference(alwaysAsId = true)`
+   to an object whose id is `null`
+  [2.23.0]
+ * Reported, fixed #6338: `readerForUpdating()` ignores `@JsonSetter(nulls = Nulls.SKIP)`
+   for creator properties: existing value is overwritten with `null`
+  [2.23.0]
+ * Reported, fixed #6339: Enum aliases from an appended `AnnotationIntrospector` are
+   discarded: `JacksonAnnotationIntrospector.findEnumAliases()` overwrites every slot
+  [2.23.0]
+ * Reported, fixed #6309: Serializing an Enum whose `toString()` returns `null` as a Map key
+   fails with `WRITE_ENUMS_USING_TO_STRING`
+  [2.24.0]
+ * Reported #6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
+  [2.24.0]
+ * Reported, fixed #6443: JDK deserialization of a `JsonNode` with a negative length prefix
+   throws `NegativeArraySizeException` instead of an `IOException`
+  [2.24.0]
+ * Reported, fixed #6461: `ReferenceTypeDeserializer` NPE when updating with a value
+   deserializer whose `supportsUpdate()` returns `null` (the default)
+  [2.24.0]
+ * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
+   `IndexOutOfBoundsException` for a raw nested type argument
+  [2.24.0]
+ * Reported, fixed #6648: `RawValue` with a `String` value writes nothing under polymorphic
+   typing
+  [2.24.0]
+ * Reported, fixed #6651: Merging duplicate properties into a `List` loses an earlier
+   `null` value
+  [2.24.0]
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
+   a `long` creator exists
+  [2.24.0]
+ * Reported, fixed #6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for
+   a `null` key in a non-`HashMap` Map
+  [2.24.0]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [2.24.0]
+ * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
+  [2.24.0]
+
+DongNyoung Lee (@Dongnyoung)
+ * Contributed fix for #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected
+   with constructor-backed properties (backport to 2.x)
+  [2.23.0]
+
+Anna Breeva (@ab310013)
+ * Reported #6315: Map key deserializers should apply same type checks as bean
+   deserializers
+  (2.18.13)
+
+@bugada
+ * Reported #6210: `@JsonAlias` ignored on Enum values if `@JsonValue` is present
+  [2.23.0]
+
+Mohammed Abdessetar Elyagoubi (@abdessattar23)
+ * Reported #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to
+   legacy `ObjectMapper.enableDefaultTyping()`
+  (2.18.13)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  (2.18.13)
+
+@nu11Po1nter1
+ * Fixed #6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
+  [2.24.0]
+
+@Mengxi-Xu
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  (2.18.13)
+
+@sagarrsharmaa
+ * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
+   values outside of `int` range
+  [2.24.0]

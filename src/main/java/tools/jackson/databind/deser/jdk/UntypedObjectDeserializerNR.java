@@ -557,11 +557,11 @@ final class UntypedObjectDeserializerNR
         private void _putValueHandleDups(String key, Object newValue) {
             if (_map == null) {
                 _map = new LinkedHashMap<>();
-                _map.put(key, newValue);
-                return;
             }
+            final int oldSize = _map.size();
             Object old = _map.put(key, newValue);
-            if (old != null) {
+            // [databind#6651]: check size, not old value, as that may be `null`
+            if (_map.size() == oldSize) {
                 // If value was already a List, append
                 if (old instanceof List<?>) {
                     ((List<Object>) old).add(newValue);

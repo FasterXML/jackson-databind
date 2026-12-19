@@ -647,6 +647,45 @@ public class BeanPropertyWriter
         return _includeInViews;
     }
 
+    /**
+     * Accessor for the view made active while serializing the value of this
+     * property (see {@link JsonApplyView}), if any.
+     *
+     * @return View to apply; {@code JsonApplyView.NONE.class} to clear the active
+     *    view; or {@code null} if the active view is left as is
+     *
+     * @since 3.4
+     */
+    public Class<?> getApplyView() {
+        return _applyView;
+    }
+
+    /**
+     * Accessor for the serializer used for writing out {@code null} values,
+     * if any. Note that the default one is only assigned when the bean serializer
+     * is resolved (after {@link ValueSerializerModifier#changeProperties}).
+     *
+     * @return Serializer for {@code null} values, if assigned; {@code null} if not
+     *
+     * @since 3.4
+     */
+    public ValueSerializer<Object> getNullSerializer() {
+        return _nullSerializer;
+    }
+
+    /**
+     * Accessor for the value whose occurrence suppresses writing of this property
+     * (default-value suppression), if any.
+     *
+     * @return Value to suppress; {@link #MARKER_FOR_EMPTY} if "empty" values are
+     *    suppressed; or {@code null} if there is no such value
+     *
+     * @since 3.4
+     */
+    public Object getSuppressableValue() {
+        return _suppressableValue;
+    }
+
     /*
     /***********************************************************
     /* PropertyWriter methods (serialization)
@@ -820,8 +859,16 @@ public class BeanPropertyWriter
         }
     }
 
-    // @since 3.2
-    private void _serialize(Object value, JsonGenerator g, SerializationContext ctxt,
+    /**
+     * Helper method that writes the property value with this writer's type serializer
+     * (if any): the part of serialization that runs under the {@code @JsonApplyView}
+     * override. {@code protected} so that sub-classes that override
+     * {@link #serializeAsProperty} (like {@code UnwrappingBeanPropertyWriter}) can
+     * apply the same override.
+     *
+     * @since 3.2 ({@code protected} since 3.4)
+     */
+    protected void _serialize(Object value, JsonGenerator g, SerializationContext ctxt,
             ValueSerializer<Object> ser) {
         if (_typeSerializer == null) {
             ser.serialize(value, g, ctxt);

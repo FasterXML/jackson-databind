@@ -129,30 +129,30 @@ public class CoercePojosTest
         // First, coerce to null
         mapper = jsonMapperBuilder()
                 .withCoercionConfigDefaults(h -> {
-                    h.setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsNull)
+                    h.setCoercion(shape, CoercionAction.AsNull)
                         .setAcceptBlankAsEmpty(allowEmpty);
                 })
                 .build();
-        assertNull(_verifyFromEmptyPass(mapper, JSON_EMPTY));
+        assertNull(_verifyFromEmptyPass(mapper, json));
 
         // Then coerce as empty
         mapper = jsonMapperBuilder()
                 .withCoercionConfigDefaults(h -> {
-                    h.setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty)
+                    h.setCoercion(shape, CoercionAction.AsEmpty)
                         .setAcceptBlankAsEmpty(allowEmpty);
                 })
             .build();
-        Bean b = _verifyFromEmptyPass(mapper, JSON_EMPTY);
+        Bean b = _verifyFromEmptyPass(mapper, json);
         assertNotNull(b);
 
         // and finally, "try convert", which aliases to 'null'
         mapper = jsonMapperBuilder()
                 .withCoercionConfigDefaults(h -> {
-                    h.setCoercion(CoercionInputShape.EmptyString, CoercionAction.TryConvert)
+                    h.setCoercion(shape, CoercionAction.TryConvert)
                         .setAcceptBlankAsEmpty(allowEmpty);
                 })
             .build();
-        assertNull(_verifyFromEmptyPass(mapper, JSON_EMPTY));
+        assertNull(_verifyFromEmptyPass(mapper, json));
     }
 
     private void _testPOJOFromEmptyLogicalTypeConfig(final CoercionInputShape shape, final String json,

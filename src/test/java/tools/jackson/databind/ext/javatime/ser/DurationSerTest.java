@@ -43,138 +43,69 @@ public class DurationSerTest extends DateTimeTestBase
     }
 
     @Test
-    public void testSerializationAsTimestampNanoseconds01() throws Exception
-    {
-        Duration duration = Duration.ofSeconds(60L, 0);
-        String value = WRITER
-                .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(duration);
-        assertEquals("60"+NO_NANOSECS_SUFFIX, value);
-    }
-
-    @Test
-    public void testSerializationAsTimestampNanoseconds02() throws Exception
-    {
-        Duration duration = Duration.ofSeconds(13498L, 8374);
-        String value = WRITER
-                .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(duration);
-        assertEquals("13498.000008374", value);
-    }
-
-    // [modules-java8#165]
-    @Test
-    public void testSerializationAsTimestampNanoseconds03() throws Exception
+    public void testSerializationAsTimestampNanoseconds() throws Exception
     {
         ObjectWriter w = WRITER
                 .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
                 .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals("60"+NO_NANOSECS_SUFFIX, w.writeValueAsString(Duration.ofSeconds(60L, 0)));
+        assertEquals("13498.000008374", w.writeValueAsString(Duration.ofSeconds(13498L, 8374)));
 
+        // [modules-java8#165]
         // 20-Oct-2020, tatu: Very weird, but "use nanoseconds" actually results
         //   in unit being seconds, with fractions (with nanosec precision)
-        String value = w.writeValueAsString(Duration.ofMillis(1L));
-        assertEquals("0.001000000", value);
-
-        value = w.writeValueAsString(Duration.ofMillis(-1L));
-        assertEquals("-0.001000000", value);
+        assertEquals("0.001000000", w.writeValueAsString(Duration.ofMillis(1L)));
+        assertEquals("-0.001000000", w.writeValueAsString(Duration.ofMillis(-1L)));
     }
-    
+
     @Test
-    public void testSerializationAsTimestampMilliseconds01() throws Exception
+    public void testSerializationAsTimestampMilliseconds() throws Exception
     {
         final ObjectWriter w = WRITER
                 .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
                 .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        String value = w.writeValueAsString(Duration.ofSeconds(45L, 0));
-        assertEquals("45000", value);
-
+        assertEquals("45000", w.writeValueAsString(Duration.ofSeconds(45L, 0)));
         // and with negative value too
-        value = w.writeValueAsString(Duration.ofSeconds(-32L, 0));
-        assertEquals("-32000", value);
+        assertEquals("-32000", w.writeValueAsString(Duration.ofSeconds(-32L, 0)));
+        assertEquals("13498000", w.writeValueAsString(Duration.ofSeconds(13498L, 8374)));
+        assertEquals("13498837", w.writeValueAsString(Duration.ofSeconds(13498L, 837481723)));
     }
 
     @Test
-    public void testSerializationAsTimestampMilliseconds02() throws Exception
+    public void testSerializationAsString() throws Exception
     {
-        String value = WRITER
-                .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(Duration.ofSeconds(13498L, 8374));
-        assertEquals("13498000", value);
+        ObjectWriter w = WRITER.without(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS);
+        for (Duration duration : new Duration[] { Duration.ofSeconds(60L, 0), Duration.ofSeconds(13498L, 8374) }) {
+            assertEquals(q(duration.toString()), w.writeValueAsString(duration));
+        }
     }
 
     @Test
-    public void testSerializationAsTimestampMilliseconds03() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
-        Duration duration = Duration.ofSeconds(13498L, 837481723);
-        String value = WRITER
-                .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(duration);
-        assertEquals("13498837", value);
-    }
-
-    @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        Duration duration = Duration.ofSeconds(60L, 0);
-        String value = WRITER
-                .without(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .writeValueAsString(duration);
-        assertEquals(q(duration.toString()), value);
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        Duration duration = Duration.ofSeconds(13498L, 8374);
-        String value = WRITER
-                .without(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .writeValueAsString(duration);
-        assertEquals(q(duration.toString()), value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo01() throws Exception
-    {
+        final String prefix = "[\"" + Duration.class.getName() + "\",";
         ObjectMapper mapper = newMapperBuilder()
                 .addMixIn(TemporalAmount.class, MockObjectConfiguration.class)
                 .enable(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
                 .enable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .build();
-        Duration duration = Duration.ofSeconds(13498L, 8374);
-        String value = mapper.writeValueAsString(duration);
+        assertEquals(prefix + "13498.000008374]",
+                mapper.writeValueAsString(Duration.ofSeconds(13498L, 8374)));
 
-        assertEquals("[\"" + Duration.class.getName() + "\",13498.000008374]", value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
-        ObjectMapper mapper = newMapperBuilder()
+        mapper = newMapperBuilder()
                 .addMixIn(TemporalAmount.class, MockObjectConfiguration.class)
                 .enable(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
                 .disable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .build();
-        Duration duration = Duration.ofSeconds(13498L, 837481723);
-        String value = mapper.writeValueAsString(duration);
+        assertEquals(prefix + "13498837]",
+                mapper.writeValueAsString(Duration.ofSeconds(13498L, 837481723)));
 
-        assertEquals("[\"" + Duration.class.getName() + "\",13498837]", value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo03() throws Exception
-    {
-        ObjectMapper mapper = newMapperBuilder()
+        mapper = newMapperBuilder()
                 .addMixIn(TemporalAmount.class, MockObjectConfiguration.class)
                 .disable(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
                 .build();
         Duration duration = Duration.ofSeconds(13498L, 8374);
-        String value = mapper.writeValueAsString(duration);
-
-        assertEquals("[\"" + Duration.class.getName() + "\",\"" + duration.toString() + "\"]", value);
+        assertEquals(prefix + "\"" + duration.toString() + "\"]", mapper.writeValueAsString(duration));
     }
 
     /*
@@ -184,108 +115,30 @@ public class DurationSerTest extends DateTimeTestBase
      */
 
     @Test
-    public void shouldSerializeInNanos_whenSetAsPattern() throws Exception
+    public void shouldSerializeInUnit_whenSetAsPattern() throws Exception
     {
-        ObjectMapper mapper = _mapperForPatternOverride("NANOS");
-        assertEquals("3600000000000", mapper.writeValueAsString(Duration.ofHours(1)));
-    }
-
-    @Test
-    public void shouldSerializeInMicros_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("MICROS");
-        assertEquals("1000", mapper.writeValueAsString(Duration.ofMillis(1)));
-    }
-
-    @Test
-    public void shouldSerializeInMicrosDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("MICROS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofNanos(1500)));
-    }
-
-    @Test
-    public void shouldSerializeInMillis_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("MILLIS");
-        assertEquals("1000", mapper.writeValueAsString(Duration.ofSeconds(1)));
-    }
-
-    @Test
-    public void shouldSerializeInMillisDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("MILLIS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofNanos(1500000)));
-    }
-
-    @Test
-    public void shouldSerializeInSeconds_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("SECONDS");
-        assertEquals("60", mapper.writeValueAsString(Duration.ofMinutes(1)));
-    }
-
-    @Test
-    public void shouldSerializeInSecondsDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("SECONDS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofMillis(1500)));
-    }
-
-    @Test
-    public void shouldSerializeInMinutes_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("MINUTES");
-        assertEquals("60", mapper.writeValueAsString(Duration.ofHours(1)));
-    }
-
-    @Test
-    public void shouldSerializeInMinutesDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("MINUTES");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofSeconds(90)));
-    }
-
-    @Test
-    public void shouldSerializeInHours_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("HOURS");
-        assertEquals("24", mapper.writeValueAsString(Duration.ofDays(1)));
-    }
-
-    @Test
-    public void shouldSerializeInHoursDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("HOURS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofMinutes(90)));
-    }
-
-    @Test
-    public void shouldSerializeInHalfDays_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("HALF_DAYS");
-        assertEquals("2", mapper.writeValueAsString(Duration.ofDays(1)));
-    }
-
-    @Test
-    public void shouldSerializeInHalfDaysDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("DAYS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofHours(30)));
-    }
-
-    @Test
-    public void shouldSerializeInDays_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("DAYS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofDays(1)));
-    }
-
-    @Test
-    public void shouldSerializeInDaysDiscardingFractions_whenSetAsPattern() throws Exception
-    {
-        ObjectMapper mapper = _mapperForPatternOverride("DAYS");
-        assertEquals("1", mapper.writeValueAsString(Duration.ofHours(36)));
+        // (pattern, value, expected); including discarding of fractions
+        Object[][] cases = {
+                { "NANOS", Duration.ofHours(1), "3600000000000" },
+                { "MICROS", Duration.ofMillis(1), "1000" },
+                { "MICROS", Duration.ofNanos(1500), "1" },
+                { "MILLIS", Duration.ofSeconds(1), "1000" },
+                { "MILLIS", Duration.ofNanos(1500000), "1" },
+                { "SECONDS", Duration.ofMinutes(1), "60" },
+                { "SECONDS", Duration.ofMillis(1500), "1" },
+                { "MINUTES", Duration.ofHours(1), "60" },
+                { "MINUTES", Duration.ofSeconds(90), "1" },
+                { "HOURS", Duration.ofDays(1), "24" },
+                { "HOURS", Duration.ofMinutes(90), "1" },
+                { "HALF_DAYS", Duration.ofDays(1), "2" },
+                { "DAYS", Duration.ofHours(30), "1" },
+                { "DAYS", Duration.ofDays(1), "1" },
+                { "DAYS", Duration.ofHours(36), "1" },
+        };
+        for (Object[] c : cases) {
+            ObjectMapper mapper = _mapperForPatternOverride((String) c[0]);
+            assertEquals(c[2], mapper.writeValueAsString(c[1]), c[0] + " / " + c[1]);
+        }
     }
 
     protected ObjectMapper _mapperForPatternOverride(String pattern) {
@@ -298,24 +151,13 @@ public class DurationSerTest extends DateTimeTestBase
         return mapper;
     }
 
-    // [datetime#224]
+    // [datetime#224], [datetime#282]
     @Test
-    public void testDurationFormatOverrideMinutes() throws Exception
+    public void testDurationFormatOverride() throws Exception
     {
-        assertEquals(a2q("{'mins':120}"),
-                WRITER
-                    .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                    .writeValueAsString(new MyDto224(Duration.ofHours(2))));
-    }
-
-    // [datetime#282]
-    @Test
-    public void testDurationFormatOverrideSeconds() throws Exception
-    {
-        final Duration maxDuration = Duration.ofSeconds(Long.MIN_VALUE);
+        ObjectWriter w = WRITER.with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS);
+        assertEquals(a2q("{'mins':120}"), w.writeValueAsString(new MyDto224(Duration.ofHours(2))));
         assertEquals(a2q("{'duration':"+Long.MIN_VALUE+"}"),
-                WRITER
-                    .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                    .writeValueAsString(new Bean282(maxDuration)));
+                w.writeValueAsString(new Bean282(Duration.ofSeconds(Long.MIN_VALUE))));
     }
 }

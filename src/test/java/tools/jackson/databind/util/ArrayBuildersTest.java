@@ -84,6 +84,16 @@ public class ArrayBuildersTest extends DatabindTestUtil
         assertFalse(comp.equals(new int[] { 3, 4 }));
         assertFalse(comp.equals(new int[] { 3, 5, 4 }));
         assertFalse(comp.equals(new int[] { 3, 4, 5, 6 }));
+
+        // [databind#6295]
+        Object comp2 = ArrayBuilders.getArrayComparator(new String[] { null });
+        assertTrue(comp2.equals(new String[] { null }));
+        assertFalse(comp2.equals(new String[] { "x" }));
+
+        comp2 = ArrayBuilders.getArrayComparator(new String[] { "a", null });
+        assertTrue(comp2.equals(new String[] { "a", null }));
+        assertFalse(comp2.equals(new String[] { "a", "x" }));
+        assertFalse(comp2.equals(new String[] { null, null }));
     }
 
     @Test

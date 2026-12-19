@@ -99,8 +99,14 @@ public abstract class BeanDeserializerBase
     protected boolean _nonStandardCreation;
 
     /**
-     * Flag that indicates that no "special features" whatsoever
-     * are enabled, so the simplest processing is possible.
+     * Flag that indicates that no "special features" other than possible
+     * JSON View handling are enabled, so the simplest processing is
+     * possible when no view is active.
+     * Subclasses may clear this flag to disable vanilla processing.
+     *<p>
+     * NOTE: since 3.3 this flag does not take JSON Views into account
+     * ([databind#6219]): callers need to use {@link #_useVanillaProcessing}
+     * instead of checking the flag directly, to honor the active view.
      */
     protected boolean _vanillaProcessing;
 
@@ -288,9 +294,10 @@ public abstract class BeanDeserializerBase
         _serializationShape = beanDescRef.findExpectedFormat(_beanType.getRawClass()).getShape();
 
         _needViewProcesing = hasViews;
+        // [databind#6219]: view processing only needed if a view is active,
+        // which is checked per-call
         _vanillaProcessing = !_nonStandardCreation
                 && (_injectables == null)
-                && !_needViewProcesing
                 // also, may need to reorder stuff if we expect Object Id:
                 && (_objectIdReader == null)
                 ;
@@ -702,7 +709,7 @@ public abstract class BeanDeserializerBase
         if (unwrapped != null) { // we consider this non-standard, to offline handling
             _nonStandardCreation = true;
             // [databind#650]: Initialize unwrapped property names for hasUnwrappedProperty()
-            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames();
+            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt);
         } else {
             _unwrappedPropertyHandler = null;
         }
@@ -795,7 +802,6 @@ public abstract class BeanDeserializerBase
     protected PropertyMetadata _getSetterInfo(DeserializationContext ctxt,
             AnnotatedMember accessor, JavaType type)
     {
-        final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final DeserializationConfig config = ctxt.getConfig();
 
         PropertyMetadata metadata = PropertyMetadata.STD_OPTIONAL;
@@ -806,12 +812,11 @@ public abstract class BeanDeserializerBase
         // NOTE: compared to `POJOPropertyBuilder`, we only have access to creator
         // parameter, not other accessors, so code bit simpler
         // Ok, first: does property itself have something to say?
-        if (intr != null) {
-            JsonSetter.Value setterInfo = intr.findSetterInfo(config, accessor);
-            if (setterInfo != null) {
-                valueNulls = setterInfo.nonDefaultValueNulls();
-                contentNulls = setterInfo.nonDefaultContentNulls();
-            }
+        JsonSetter.Value propSetterInfo = ctxt.getAnnotationIntrospector()
+                .findSetterInfo(config, accessor);
+        if (propSetterInfo != null) {
+            valueNulls = propSetterInfo.nonDefaultValueNulls();
+            contentNulls = propSetterInfo.nonDefaultContentNulls();
         }
         // If not, config override?
         if (needMerge || (valueNulls == null) || (contentNulls == null)) {
@@ -852,17 +857,15 @@ public abstract class BeanDeserializerBase
     protected ValueDeserializer<Object> _findConvertingDeserializer(DeserializationContext ctxt,
             SettableBeanProperty prop)
     {
-        final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-        if (intr != null) {
-            Object convDef = intr.findDeserializationConverter(ctxt.getConfig(), prop.getMember());
-            if (convDef != null) {
-                Converter<Object,Object> conv = ctxt.converterInstance(prop.getMember(), convDef);
-                JavaType delegateType = conv.getInputType(ctxt.getTypeFactory());
-                // 25-Mar-2017, tatu: should not yet contextualize
+        Object convDef = ctxt.getAnnotationIntrospector()
+                .findDeserializationConverter(ctxt.getConfig(), prop.getMember());
+        if (convDef != null) {
+            Converter<Object,Object> conv = ctxt.converterInstance(prop.getMember(), convDef);
+            JavaType delegateType = conv.getInputType(ctxt.getTypeFactory());
+            // 25-Mar-2017, tatu: should not yet contextualize
 //                ValueDeserializer<?> deser = ctxt.findContextualValueDeserializer(delegateType, prop);
-                ValueDeserializer<?> deser = ctxt.findNonContextualValueDeserializer(delegateType);
-                return new StdConvertingDeserializer<Object>(conv, delegateType, deser);
-            }
+            ValueDeserializer<?> deser = ctxt.findNonContextualValueDeserializer(delegateType);
+            return new StdConvertingDeserializer<Object>(conv, delegateType, deser);
         }
         return null;
     }
@@ -908,7 +911,7 @@ public abstract class BeanDeserializerBase
         // First: may have an override for Object Id:
         final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final DeserializationConfig config = ctxt.getConfig();
-        final AnnotatedMember accessor = _neitherNull(property, intr) ? property.getMember() : null;
+        final AnnotatedMember accessor = (property == null) ? null : property.getMember();
         if (accessor != null) {
             ObjectIdInfo objectIdInfo = intr.findObjectIdInfo(config, accessor);
             if (objectIdInfo != null) { // some code duplication here as well (from BeanDeserializerFactory)
@@ -1330,9 +1333,42 @@ ClassUtil.getTypeDescription(ct));
         return _needViewProcesing;
     }
 
+    /**
+     * Whether the vanilla fast path may be used for this call.
+     * View processing is required only when a view is actually active,
+     * so the fast path is also valid for beans with views if no view is active.
+     * See [databind#6219].
+     *
+     * @since 3.3
+     */
+    protected final boolean _useVanillaProcessing(DeserializationContext ctxt) {
+        return _vanillaProcessing
+                && (!_needViewProcesing || (ctxt.getActiveView() == null));
+    }
+
     @Override
     public boolean hasAnySetter() {
         return _anySetter != null;
+    }
+
+    @Override // @since 3.4
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
+        // Same names as with `collectAllPropertyNamesTo()`, but only ones that are
+        // matched case-insensitively
+        if (_beanProperties.isCaseInsensitive()) {
+            final Locale locale = _beanProperties.getLocale();
+            Set<String> ownNames = new HashSet<>();
+            for (SettableBeanProperty prop : _beanProperties) {
+                ownNames.add(prop.getName());
+            }
+            _beanProperties.collectAliasNames(ownNames);
+            for (String name : ownNames) {
+                names.add(name.toLowerCase(locale));
+            }
+        }
+        if (_unwrappedPropertyHandler != null) {
+            _unwrappedPropertyHandler.collectCaseInsensitivePropertyNamesTo(names);
+        }
     }
 
     /**
@@ -1739,7 +1775,9 @@ ClassUtil.getTypeDescription(ct));
         NumberType nt = p.getNumberType();
         if (nt == NumberType.INT) {
             if (delegateDeser != null) {
-                if (!_valueInstantiator.canCreateFromInt()) {
+                // [databind#6652]: `createFromInt()` can use `long` creator too
+                if (!_valueInstantiator.canCreateFromInt()
+                        && !_valueInstantiator.canCreateFromLong()) {
                     Object bean = _valueInstantiator.createUsingDelegate(ctxt,
                             delegateDeser.deserialize(p, ctxt));
                     if (_injectables != null) {
@@ -1752,7 +1790,7 @@ ClassUtil.getTypeDescription(ct));
         }
         if (nt == NumberType.LONG) {
             if (delegateDeser != null) {
-                if (!_valueInstantiator.canCreateFromInt()) {
+                if (!_valueInstantiator.canCreateFromLong()) {
                     Object bean = _valueInstantiator.createUsingDelegate(ctxt,
                             delegateDeser.deserialize(p, ctxt));
                     if (_injectables != null) {
@@ -2007,6 +2045,9 @@ ClassUtil.getTypeDescription(ct));
         if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
             handleIgnoredProperty(p, ctxt, beanOrBuilder, propName);
         } else if (_anySetter != null) {
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                return;
+            }
             try {
                // should we consider return type of any setter?
                 _anySetter.deserializeAndSet(p, ctxt, beanOrBuilder, propName);
@@ -2017,6 +2058,53 @@ ClassUtil.getTypeDescription(ct));
             // Unknown: let's call handler method
             handleUnknownProperty(p, ctxt, beanOrBuilder, propName);
         }
+    }
+
+    /**
+     * Helper method called before passing a property value to "any setter":
+     * if the any-setter is not visible in the active view (if any), value is
+     * skipped (or, if {@link DeserializationFeature#FAIL_ON_UNEXPECTED_VIEW_PROPERTIES}
+     * is enabled, an exception is thrown), same as with regular properties.
+     *
+     * @return {@code true} if value was skipped; {@code false} if it is to be
+     *    passed to any-setter
+     *
+     * @since 3.4
+     */
+    protected boolean _skipIfAnySetterNotInView(JsonParser p, DeserializationContext ctxt,
+            String propName)
+        throws JacksonException
+    {
+        if (_needViewProcesing) {
+            final Class<?> activeView = ctxt.getActiveView();
+            if ((activeView != null) && !_anySetter.visibleInView(activeView)) {
+                handlePropertyNotInView(p, ctxt, propName, activeView);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Method called when a property value is encountered for a property
+     * (or "any setter") not visible in the active view: value is skipped,
+     * unless {@link DeserializationFeature#FAIL_ON_UNEXPECTED_VIEW_PROPERTIES}
+     * is enabled, in which case an exception is thrown.
+     *
+     * @since 3.4
+     */
+    protected void handlePropertyNotInView(JsonParser p, DeserializationContext ctxt,
+            String propName, Class<?> activeView)
+        throws JacksonException
+    {
+        // [databind#437]: fields in other views to be considered as unknown properties
+        if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)) {
+            ctxt.reportInputMismatch(handledType(),
+                    String.format("Input mismatch while deserializing %s. Property '%s' is not part of current active view '%s'" +
+                            " (disable 'DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES' to allow)",
+                            ClassUtil.nameOf(handledType()), propName, activeView.getName()));
+        }
+        p.skipChildren();
     }
 
     /**
@@ -2133,6 +2221,21 @@ ClassUtil.getTypeDescription(ct));
         return subDeser;
     }
 
+    // [databind#6357]: content is an Object, so generic "cannot deserialize from
+    // Number value" style message would be misleading. End-of-input has its own message.
+    final Object _reportUnexpectedWithinObject(JsonParser p, DeserializationContext ctxt)
+        throws JacksonException
+    {
+        final JavaType type = getValueType(ctxt);
+        final JsonToken t = p.currentToken();
+        if (t == null) {
+            return ctxt.handleUnexpectedToken(type, p);
+        }
+        return ctxt.handleUnexpectedToken(type, t, p,
+                "Unexpected token (`JsonToken.%s`) within Object value of type %s: expected property name or `JsonToken.END_OBJECT`",
+                t, ClassUtil.getTypeDescription(type));
+    }
+
     /**
      * Helper method for handling unexpected views.
      * <p>
@@ -2147,14 +2250,40 @@ ClassUtil.getTypeDescription(ct));
             SettableBeanProperty property, Class<?> activeView)
         throws JacksonException
     {
-        if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)) {
-            ctxt.reportInputMismatch(handledType(),
-                    "Input mismatch while deserializing %s. Property '%s' is not part of current active view '%s'" +
-                            " (disable 'DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES' to allow)",
-                    ClassUtil.nameOf(handledType()), property.getName(), activeView.getName());
-        }
+        handlePropertyNotInView(p, ctxt, property.getName(), activeView);
+    }
 
-        p.skipChildren();
+    /**
+     * Helper method for POJO-as-Array deserializers that advances to the next token,
+     * failing on end-of-input.
+     *
+     * @return True if the next token is {@code END_ARRAY}; false for any other token
+     *
+     * @since 3.3
+     */
+    protected final boolean _nextIsEndArray(JsonParser p, DeserializationContext ctxt)
+        throws JacksonException
+    {
+        final JsonToken t = p.nextToken();
+        // [databind#6394]: must not keep looping on end-of-input
+        if (t == null) {
+            ctxt.reportInputMismatch(this, "Unexpected end-of-input in array");
+        }
+        return t == JsonToken.END_ARRAY;
+    }
+
+    /**
+     * Helper method for POJO-as-Array deserializers that skips the current value, and any
+     * values after it, up to the closing {@code END_ARRAY}.
+     *
+     * @since 3.3
+     */
+    protected final void _skipToEndArray(JsonParser p, DeserializationContext ctxt)
+        throws JacksonException
+    {
+        do {
+            p.skipChildren();
+        } while (!_nextIsEndArray(p, ctxt));
     }
 
     /*
@@ -2162,6 +2291,19 @@ ClassUtil.getTypeDescription(ct));
     /* Helper methods for error reporting
     /**********************************************************************
      */
+
+    /**
+     * Helper method for determining name to report for a property whose value
+     * could not be deserialized: name as found in input, if known; otherwise
+     * logical name of the property. Input name may be unknown since not all
+     * parsers expose it when positioned at a {@code START_OBJECT} or
+     * {@code START_ARRAY} value (Avro backend being one example).
+     *
+     * @since 3.3
+     */
+    protected final String _failedPropertyName(String inputName, SettableBeanProperty prop) {
+        return (inputName == null) ? prop.getName() : inputName;
+    }
 
     /**
      * Method that will modify caught exception (passed in as argument)

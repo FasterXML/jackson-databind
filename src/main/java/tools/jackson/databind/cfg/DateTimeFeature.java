@@ -336,7 +336,10 @@ public enum DateTimeFeature implements DatatypeFeature
      * For Java 8 ({@code java.time.*}) and Joda date/time types, formatting is
      * controlled by {@code DateTimeFormatter} configuration and this feature
      * has no effect.
-     * Custom {@link java.text.DateFormat} instances are also not modified.
+     * Custom {@link java.text.DateFormat} instances are also not modified; this includes
+     * sub-classes of {@link tools.jackson.databind.util.StdDateFormat} unless they override
+     * {@link tools.jackson.databind.util.StdDateFormat#withZeroOffsetAsZ(boolean)}
+     * to return instance of the same sub-class.
      *<p>
      * NOTE: when enabled, this feature overrides any {@code StdDateFormat}
      * configuration set via

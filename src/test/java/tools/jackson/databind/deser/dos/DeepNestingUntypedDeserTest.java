@@ -6,12 +6,12 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.StreamReadConstraints;
-import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+
+import static tools.jackson.databind.deser.dos.DeepNestingTestUtil.*;
 
 // For [databind#2816] / [databind#3473]
 public class DeepNestingUntypedDeserTest
@@ -23,16 +23,12 @@ public class DeepNestingUntypedDeserTest
     //   1 million (!) nesting levels, but to keep tests fast use 100k
     private final static int TOO_DEEP_NESTING = StreamReadConstraints.DEFAULT_MAX_DEPTH * 100;
 
-    private final JsonFactory jsonFactory = JsonFactory.builder()
-            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(Integer.MAX_VALUE).build())
-            .build();
-    private final ObjectMapper MAPPER = JsonMapper.builder(jsonFactory).build();
-
+    private final ObjectMapper MAPPER = unconstrainedReadMapper();
 
     @Test
-    public void testFormerlyTooDeepUntypedWithArray() throws Exception
+    public void testFormerlyTooDeepUntyped() throws Exception
     {
-        final String doc = _nestedDoc(TOO_DEEP_NESTING, "[ ", "] ");
+        final String doc = nestedArrayDoc(TOO_DEEP_NESTING);
         Object ob = MAPPER.readValue(doc, Object.class);
         assertInstanceOf(List.class, ob);
 
@@ -41,30 +37,8 @@ public class DeepNestingUntypedDeserTest
                 .with(DeserializationFeature.USE_JAVA_ARRAY_FOR_JSON_ARRAY)
                 .readValue(doc);
         assertInstanceOf(Object[].class, ob);
-    }
 
-    @Test
-    public void testFormerlyTooDeepUntypedWithObject() throws Exception
-    {
-        final String doc = "{"+_nestedDoc(TOO_DEEP_NESTING, "\"x\":{", "} ") + "}";
-        Object ob = MAPPER.readValue(doc, Object.class);
+        ob = MAPPER.readValue(nestedObjectDoc(TOO_DEEP_NESTING), Object.class);
         assertInstanceOf(Map.class, ob);
-    }
-
-    private String _nestedDoc(int nesting, String open, String close) {
-        StringBuilder sb = new StringBuilder(nesting * (open.length() + close.length()));
-        for (int i = 0; i < nesting; ++i) {
-            sb.append(open);
-            if ((i & 31) == 0) {
-                sb.append("\n");
-            }
-        }
-        for (int i = 0; i < nesting; ++i) {
-            sb.append(close);
-            if ((i & 31) == 0) {
-                sb.append("\n");
-            }
-        }
-        return sb.toString();
     }
 }

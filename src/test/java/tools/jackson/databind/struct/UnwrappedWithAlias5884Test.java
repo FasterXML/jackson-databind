@@ -39,16 +39,13 @@ public class UnwrappedWithAlias5884Test extends DatabindTestUtil
         assertNotNull(person.job);
         assertEquals("engineer", person.job.jobName);
         assertEquals("NYC", person.job.jobAddress);
+
+        String json2 = a2q("{'person':{'n':'Alice','jobName':'engineer','jobAddress':'NYC'}}");
+        Person person2 = MAPPER.readValue(json2, Person.class);
+        assertEquals("Alice", person2.name);
+        assertNotNull(person2.job);
+        assertEquals("engineer", person2.job.jobName);
+        assertEquals("NYC", person2.job.jobAddress);
     }
 
-    @Test
-    public void testUnwrappedWithAliasUsed() throws Exception
-    {
-        String json = a2q("{'person':{'n':'Alice','jobName':'engineer','jobAddress':'NYC'}}");
-        Person person = MAPPER.readValue(json, Person.class);
-        assertEquals("Alice", person.name);
-        assertNotNull(person.job);
-        assertEquals("engineer", person.job.jobName);
-        assertEquals("NYC", person.job.jobAddress);
-    }
 }

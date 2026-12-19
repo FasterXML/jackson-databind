@@ -59,7 +59,7 @@ public class ViewsWithSchemaTest extends DatabindTestUtil
     private final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void testSchemaWithViews() throws Exception
+    public void testSchemaWithAndWithoutViews() throws Exception
     {
         ListingVisitor v = new ListingVisitor();
         MAPPER.writerWithView(ViewBC.class)
@@ -70,13 +70,9 @@ public class ViewsWithSchemaTest extends DatabindTestUtil
         MAPPER.writerWithView(ViewAB.class)
             .acceptJsonFormatVisitor(POJO.class, v);
         assertEquals(Arrays.asList("a", "b"), v.names);
-    }
 
-    @Test
-    public void testSchemaWithoutViews() throws Exception
-    {
-        ListingVisitor v = new ListingVisitor();
-        MAPPER.acceptJsonFormatVisitor(POJO.class, v);
-        assertEquals(Arrays.asList("a", "b", "c"), v.names);
+        ListingVisitor v2 = new ListingVisitor();
+        MAPPER.acceptJsonFormatVisitor(POJO.class, v2);
+        assertEquals(Arrays.asList("a", "b", "c"), v2.names);
     }
 }

@@ -13,6 +13,7 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
@@ -124,23 +125,15 @@ public class CustomMapKeyDeserializationTest
 
     // [databind#4444]: annotation-based key deserializer should not be overwritten by mapper-level one
     @Test
-    public void testAnnotationKeyDeserWithoutMapperOverride4444() throws Exception {
+    public void annotationKeyDeserWithAndWithoutMapperOverride4444() throws Exception {
         TypeReference<Map<Key4444, String>> typeRef = new TypeReference<Map<Key4444, String>>() {};
         Map<Key4444, String> result = MAPPER.readValue("{\"foo\":null}", typeRef);
-
         assertEquals("foo-class", result.keySet().stream().findFirst().get().value);
-    }
 
-    // [databind#4444]
-    @Test
-    public void testAnnotationKeyDeserWithMapperOverride4444() throws Exception {
         SimpleModule sm = new SimpleModule();
         sm.addKeyDeserializer(Key4444.class, new Key4444ForMapper());
-
         ObjectMapper mapper = jsonMapperBuilder().addModule(sm).build();
-        TypeReference<Map<Key4444, String>> typeRef = new TypeReference<Map<Key4444, String>>() {};
-        Map<Key4444, String> result = mapper.readValue("{\"foo\":null}", typeRef);
-
+        result = mapper.readValue("{\"foo\":null}", typeRef);
         assertEquals("foo-class", result.keySet().stream().findFirst().get().value);
     }
 
@@ -204,5 +197,25 @@ public class CustomMapKeyDeserializationTest
             assertEquals(JsonToken.VALUE_STRING, parser.currentToken());
             assertEquals("notAColor", parser.getString());
         }
+    }
+
+    // Custom key deserializer for `Object.class` returning non-String key should
+    // fail with a meaningful exception (not `ClassCastException`)
+    @Test
+    public void testCustomKeyDeserializerWithNonStringKey() throws Exception
+    {
+        SimpleModule module = new SimpleModule();
+        module.addKeyDeserializer(Object.class, new KeyDeserializer() {
+            @Override
+            public Object deserializeKey(String key, DeserializationContext ctxt) {
+                return Integer.valueOf(key.length());
+            }
+        });
+        ObjectMapper mapper = JsonMapper.builder().addModule(module).build();
+
+        InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
+                () -> mapper.readValue("{\"a\":{\"b\":1}}", Object.class));
+        assertTrue(e.getMessage().contains("returned key of type `java.lang.Integer`"),
+                "Unexpected message: "+e.getMessage());
     }
 }

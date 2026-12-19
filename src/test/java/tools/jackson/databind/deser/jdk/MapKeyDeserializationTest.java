@@ -180,70 +180,23 @@ public class MapKeyDeserializationTest
     final private ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testBooleanMapKeyDeserialization() throws Exception
+    public void wrapperMapKeys() throws Exception
     {
-        TypeReference<MapWrapper<Boolean, String>> type = new TypeReference<MapWrapper<Boolean, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'true':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Boolean.TRUE, result.map.entrySet().iterator().next().getKey());
-
-        result = MAPPER.readValue(a2q("{'map':{'false':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Boolean.FALSE, result.map.entrySet().iterator().next().getKey());
+        assertEquals(Boolean.TRUE, _singleKey("true", new TypeReference<MapWrapper<Boolean, String>>() { }));
+        assertEquals(Boolean.FALSE, _singleKey("false", new TypeReference<MapWrapper<Boolean, String>>() { }));
+        assertEquals(Byte.valueOf((byte) 13), _singleKey("13", new TypeReference<MapWrapper<Byte, String>>() { }));
+        assertEquals(Short.valueOf((short) 13), _singleKey("13", new TypeReference<MapWrapper<Short, String>>() { }));
+        assertEquals(Integer.valueOf(-3), _singleKey("-3", new TypeReference<MapWrapper<Integer, String>>() { }));
+        assertEquals(Long.valueOf(42), _singleKey("42", new TypeReference<MapWrapper<Long, String>>() { }));
+        assertEquals(Float.valueOf(3.5f), _singleKey("3.5", new TypeReference<MapWrapper<Float, String>>() { }));
+        assertEquals(Double.valueOf(0.25), _singleKey("0.25", new TypeReference<MapWrapper<Double, String>>() { }));
     }
 
-    @Test
-    public void testByteMapKeyDeserialization() throws Exception
+    private Object _singleKey(String key, TypeReference<? extends MapWrapper<?,?>> type) throws Exception
     {
-        TypeReference<MapWrapper<Byte, String>> type = new TypeReference<MapWrapper<Byte, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'13':'foobar'}}"), type);
+        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'"+key+"':'foobar'}}"), type);
         assertEquals(1, result.map.size());
-        assertEquals(Byte.valueOf((byte) 13), result.map.entrySet().iterator().next().getKey());
-    }
-
-    @Test
-    public void testShortMapKeyDeserialization() throws Exception
-    {
-        TypeReference<MapWrapper<Short, String>> type = new TypeReference<MapWrapper<Short, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'13':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Short.valueOf((short) 13), result.map.entrySet().iterator().next().getKey());
-    }
-
-    @Test
-    public void testIntegerMapKeyDeserialization() throws Exception
-    {
-        TypeReference<MapWrapper<Integer, String>> type = new TypeReference<MapWrapper<Integer, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'-3':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Integer.valueOf(-3), result.map.entrySet().iterator().next().getKey());
-    }
-
-    @Test
-    public void testLongMapKeyDeserialization() throws Exception
-    {
-        TypeReference<MapWrapper<Long, String>> type = new TypeReference<MapWrapper<Long, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'42':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Long.valueOf(42), result.map.entrySet().iterator().next().getKey());
-    }
-
-    @Test
-    public void testFloatMapKeyDeserialization() throws Exception
-    {
-        TypeReference<MapWrapper<Float, String>> type = new TypeReference<MapWrapper<Float, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'3.5':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Float.valueOf(3.5f), result.map.entrySet().iterator().next().getKey());
-    }
-
-    @Test
-    public void testDoubleMapKeyDeserialization() throws Exception
-    {
-        TypeReference<MapWrapper<Double, String>> type = new TypeReference<MapWrapper<Double, String>>() { };
-        MapWrapper<?,?> result = MAPPER.readValue(a2q("{'map':{'0.25':'foobar'}}"), type);
-        assertEquals(1, result.map.size());
-        assertEquals(Double.valueOf(0.25), result.map.entrySet().iterator().next().getKey());
+        return result.map.entrySet().iterator().next().getKey();
     }
 
     /*
@@ -296,58 +249,38 @@ public class MapKeyDeserializationTest
 
     // [databind#2158]
     @Test
-    public void testDeserializeInvalidKey() throws Exception
-    {
-        try {
-            MAPPER.readValue("{ \"\": 0 }", MAP_TYPE_2158);
-            fail("Should no pass");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "Value must be nonempty");
-        }
-    }
-
-    // [databind#2158]
-    @Test
-    public void testNormalizeKey() throws Exception
+    public void normalizeOrFailKey2158() throws Exception
     {
         assertEquals(Collections.singletonMap(DummyDto2158.fromValue("foo"), 0),
                 MAPPER.readValue("{ \"FOO\": 0 }", MAP_TYPE_2158));
+
+        InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                () -> MAPPER.readValue("{ \"\": 0 }", MAP_TYPE_2158));
+        verifyException(e, "Value must be nonempty");
     }
 
     // [databind#3143]
     @Test
-    public void testKeyWithCtorAndCreator3143() throws Exception
+    public void keyWithCreators3143() throws Exception
     {
         // Use Constructor if annotated:
         Map<Key3143Ctor,Integer> map = MAPPER.readValue("{\"bar\":3}",
                 new TypeReference<Map<Key3143Ctor,Integer>>() {} );
         assertEquals(1, map.size());
         assertEquals("bar", map.keySet().iterator().next().value);
-    }
 
-    // [databind#3143]
-    @Test
-    public void testKeyWith2Creators3143() throws Exception
-    {
         // Select explicitly annotated factory method
-        Map<Key3143Factories,Integer> map = MAPPER.readValue("{\"Foo\":3}",
+        Map<Key3143Factories,Integer> map2 = MAPPER.readValue("{\"Foo\":3}",
                 new TypeReference<Map<Key3143Factories,Integer>>() {} );
-        assertEquals(1, map.size());
-        assertEquals("foo", map.keySet().iterator().next().value);
-    }
+        assertEquals(1, map2.size());
+        assertEquals("foo", map2.keySet().iterator().next().value);
 
-    // [databind#3143]
-    @Test
-    public void testKeyWithCreatorConflicts3143() throws Exception
-    {
-        try {
-            MAPPER.readValue("{\"Foo\":3}",
-                new TypeReference<Map<Key3143FactoriesFail,Integer>>() {} );
-            fail("Should not pass");
-        } catch (InvalidDefinitionException e) {
-            verifyException(e, "Multiple");
-            verifyException(e, "Creator factory methods");
-        }
+        // But fail on conflicting ones
+        InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
+                () -> MAPPER.readValue("{\"Foo\":3}",
+                    new TypeReference<Map<Key3143FactoriesFail,Integer>>() {} ));
+        verifyException(e, "Multiple");
+        verifyException(e, "Creator factory methods");
     }
 
     // [databind#3947]

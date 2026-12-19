@@ -143,28 +143,7 @@ public class VisibilityForSerializationTest
 
     // [databind#5727]
     @Test
-    public void testVisibilityCheckerHashCode() {
-        VisibilityChecker defaultInstance = VisibilityChecker.defaultInstance();
-        VisibilityChecker allPublic = VisibilityChecker.allPublicInstance();
-
-        // Same content should produce same hashCode
-        VisibilityChecker another = new VisibilityChecker(
-                Visibility.PUBLIC_ONLY,
-                Visibility.PUBLIC_ONLY,
-                Visibility.PUBLIC_ONLY,
-                Visibility.PUBLIC_ONLY,
-                Visibility.PUBLIC_ONLY,
-                Visibility.PUBLIC_ONLY
-        );
-        assertEquals(allPublic.hashCode(), another.hashCode());
-
-        // Different content should (generally) produce different hashCode
-        assertNotEquals(defaultInstance.hashCode(), allPublic.hashCode());
-    }
-
-    // [databind#5727]
-    @Test
-    public void testVisibilityCheckerEquals() {
+    public void testVisibilityCheckerEqualsAndHashCode() {
         VisibilityChecker defaultInstance = VisibilityChecker.defaultInstance();
         VisibilityChecker allPublic = VisibilityChecker.allPublicInstance();
 
@@ -181,6 +160,11 @@ public class VisibilityForSerializationTest
                 Visibility.PUBLIC_ONLY
         );
         assertEquals(allPublic, another);
+        // Same content should produce same hashCode
+        assertEquals(allPublic.hashCode(), another.hashCode());
+        // Different content should (generally) produce different hashCode
+        assertNotEquals(defaultInstance.hashCode(), allPublic.hashCode());
+
         // Same, mostly
         assertEquals(allPublic, allPublic.withFieldVisibility(Visibility.DEFAULT));
         assertEquals(allPublic, allPublic.withGetterVisibility(Visibility.DEFAULT));
@@ -198,6 +182,14 @@ public class VisibilityForSerializationTest
 
         // Not equal to non-VisibilityChecker
         assertNotEquals(defaultInstance, "not a VisibilityChecker");
+
+        // With all set to `Visibility.DEFAULT`, same as defaultInstance
+        VisibilityChecker vc = new VisibilityChecker(Visibility.DEFAULT);
+        assertEquals(VisibilityChecker.defaultInstance(), vc);
+        assertEquals(VisibilityChecker.defaultInstance(),
+                vc.with(Visibility.DEFAULT));
+        // with NONE, returns checker as-is
+        assertEquals(vc, vc.withVisibility(PropertyAccessor.NONE, Visibility.ANY));
     }
 
     @Test
@@ -215,19 +207,6 @@ public class VisibilityForSerializationTest
         List<BeanPropertyDefinition> props = desc.findProperties();
         assertEquals(1, props.size(),
                 "Should find 1 property; properties = "+props);
-    }
-
-    @Test
-    public void testVisibilityCheckerMisc() {
-        VisibilityChecker vc = new VisibilityChecker(Visibility.DEFAULT);
-        assertEquals(VisibilityChecker.defaultInstance(), vc);
-
-        // With all set to `Visibility.DEFAULT`, same as defaultInstance
-        assertEquals(VisibilityChecker.defaultInstance(),
-                vc.with(Visibility.DEFAULT));
-
-        // with NONE, returns checker as-is
-        assertEquals(vc, vc.withVisibility(PropertyAccessor.NONE, Visibility.ANY));
     }
 
     @SuppressWarnings("deprecation")

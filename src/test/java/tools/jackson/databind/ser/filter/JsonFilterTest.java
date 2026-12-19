@@ -10,6 +10,8 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.TokenStreamContext;
 import tools.jackson.databind.*;
 import tools.jackson.databind.exc.InvalidDefinitionException;
+import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
+import tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor;
 import tools.jackson.databind.ser.FilterProvider;
 import tools.jackson.databind.ser.PropertyWriter;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
@@ -148,27 +150,19 @@ public class JsonFilterTest extends DatabindTestUtil
     }
 
     @Test
-    public void testIncludeAllFilter() throws Exception
+    public void testSimpleFilters() throws Exception
     {
         FilterProvider prov = new SimpleFilterProvider().addFilter("RootFilter",
                 SimpleBeanPropertyFilter.serializeAll());
         assertEquals("{\"a\":\"a\",\"b\":\"b\"}", MAPPER.writer(prov).writeValueAsString(new Bean()));
-    }
 
-    @Test
-    public void testExcludeAllFilter() throws Exception
-    {
-        FilterProvider prov = new SimpleFilterProvider().addFilter("RootFilter",
+        FilterProvider prov2 = new SimpleFilterProvider().addFilter("RootFilter",
             SimpleBeanPropertyFilter.filterOutAll());
-        assertEquals("{}", MAPPER.writer(prov).writeValueAsString(new Bean()));
-    }
+        assertEquals("{}", MAPPER.writer(prov2).writeValueAsString(new Bean()));
 
-    @Test
-    public void testSimpleExclusionFilter() throws Exception
-    {
-        FilterProvider prov = new SimpleFilterProvider().addFilter("RootFilter",
+        FilterProvider prov3 = new SimpleFilterProvider().addFilter("RootFilter",
                 SimpleBeanPropertyFilter.serializeAllExcept("a"));
-        assertEquals("{\"b\":\"b\"}", MAPPER.writer(prov).writeValueAsString(new Bean()));
+        assertEquals("{\"b\":\"b\"}", MAPPER.writer(prov3).writeValueAsString(new Bean()));
     }
 
     @Test
@@ -188,6 +182,28 @@ public class JsonFilterTest extends DatabindTestUtil
                 .filterProvider(fp)
                 .build();
         assertEquals("{\"a\":\"a\",\"b\":\"b\"}", mapper.writeValueAsString(new Bean()));
+    }
+
+    // Schema generation should handle missing (allowed) filter same as serialization
+    @Test
+    void missingFilterWithSchema() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .filterProvider(new SimpleFilterProvider().setFailOnUnknownId(false))
+                .build();
+        final List<String> names = new ArrayList<>();
+        mapper.acceptJsonFormatVisitor(Bean.class, new JsonFormatVisitorWrapper.Base() {
+            @Override
+            public JsonObjectFormatVisitor expectObjectFormat(JavaType type) {
+                return new JsonObjectFormatVisitor.Base(getContext()) {
+                    @Override
+                    public void optionalProperty(BeanProperty prop) {
+                        names.add(prop.getName());
+                    }
+                };
+            }
+        });
+        assertEquals(List.of("a", "b"), names);
     }
 
     @Test
@@ -277,16 +293,13 @@ public class JsonFilterTest extends DatabindTestUtil
         AnyBeanB beanB = new AnyBeanB("1a", "2b");
 
         assertEquals("{}", MAPPER.writer(prov).writeValueAsString(beanB));
-    }
 
-    @Test
-    public void testAddFilterLastOneRemainsFlip() throws Exception {
-        FilterProvider prov = new SimpleFilterProvider()
+        FilterProvider prov2 = new SimpleFilterProvider()
                 .addFilter("filterB", SimpleBeanPropertyFilter.filterOutAllExcept("a"))
                 .addFilter("filterB", SimpleBeanPropertyFilter.serializeAll());
-        AnyBeanB beanB = new AnyBeanB("1a", "2b");
+        AnyBeanB beanB2 = new AnyBeanB("1a", "2b");
 
-        String jsonString = MAPPER.writer(prov).writeValueAsString(beanB);
+        String jsonString = MAPPER.writer(prov2).writeValueAsString(beanB2);
         Map<?,?> actualMap = MAPPER.readValue(jsonString, Map.class);
         Map<String, Object> expectedMap = new LinkedHashMap<>();
         expectedMap.put("a", "1a");
@@ -311,7 +324,7 @@ public class JsonFilterTest extends DatabindTestUtil
     }
 
     @Test
-    public void testAddingNullFilter2ThrowsException() throws Exception {
+    public void testAddingNullFilterThrowsException() throws Exception {
         FilterProvider prov = new SimpleFilterProvider()
                 .addFilter("filterB", null);
         ObjectWriter writer = MAPPER.writer(prov);
@@ -323,17 +336,14 @@ public class JsonFilterTest extends DatabindTestUtil
         } catch (DatabindException e) {
             verifyException(e, "No filter configured with id 'filterB'");
         }
-    }
 
-    @Test
-    public void testAddingNullFilterIdThrowsException() throws Exception {
-        FilterProvider prov = new SimpleFilterProvider()
+        FilterProvider prov2 = new SimpleFilterProvider()
                 .addFilter(null, SimpleBeanPropertyFilter.serializeAll());
-        ObjectWriter writer = MAPPER.writer(prov);
-        AnyBeanB beanD = new AnyBeanB("1a", "2b");
+        ObjectWriter writer2 = MAPPER.writer(prov2);
+        AnyBeanB beanD2 = new AnyBeanB("1a", "2b");
 
         try {
-            writer.writeValueAsString(beanD);
+            writer2.writeValueAsString(beanD2);
             fail("Should not have passed");
         } catch (DatabindException e) {
             verifyException(e, "No filter configured with id 'filterB'");

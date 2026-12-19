@@ -11,10 +11,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is **jackson-databind**, the general-purpose data-binding functionality and tree-model for Jackson Data Processor. It builds on the Streaming API (jackson-core) and uses jackson-annotations for configuration. This is the 3.x branch (Jackson 3.0+) which requires JDK 17+ and uses the `tools.jackson` package namespace (2.x used `com.fasterxml.jackson`).
+This is **jackson-databind**, the general-purpose data-binding functionality and tree-model for Jackson Data Processor. It builds on the Streaming API (jackson-core) and uses jackson-annotations for configuration. This file covers the Jackson 3 branches (`3.1` through `3.x`), which require JDK 17+ and use the `tools.jackson` package namespace (2.x used `com.fasterxml.jackson`).
 
 **Key characteristics:**
-- ~790 test files with comprehensive test coverage
+- Comprehensive test coverage
 - Thread-safe mapper instances (as of Jackson 3.0)
 - Maven-based build system with Maven wrapper (`./mvnw`)
 - Supports multiple JDK versions (17, 21, 25) with special test profiles
@@ -199,24 +199,39 @@ This ensures known-failing tests don't break the build, while automatically dete
 ## Branch Strategy
 
 Active 3.x lines (three roles):
-- `3.x` - **Development branch** (a.k.a. mainline / integration branch): ongoing work toward the next minor (3.3.0-SNAPSHOT). Exactly one.
-- `3.2` - **Latest release branch**: the latest released minor (3.2.x), the line users are steered toward. Exactly one per major.
-- `3.1`, `3.0` - **Maintenance branches**: older released minors still getting fixes. Zero or more.
+- `3.x` - **Development branch** (a.k.a. mainline / integration branch): ongoing work toward the next minor (3.4.0-SNAPSHOT). Exactly one.
+- `3.3` - **Latest release branch**: the latest released minor (3.3.x), the line users are steered toward. Exactly one per major.
+- `3.1` - **Maintenance branches**: older released minors still getting fixes. Zero or more.
 
-The asymmetry: one development branch, one latest-release branch, and zero-or-more maintenance branches behind it. As releases progress a branch ages down — when 3.3 ships, `3.2` becomes a maintenance branch and `3.3` becomes the latest release branch.
+`3.2` is **closed to releases**: there will be no more 3.2.x versions, so do not add release notes for it. Fixes are still merged through it, from `3.1` to `3.3`.
 
-Fixes are **merged forward**: they land on the oldest affected released line and are merged up one step at a time toward `3.x` (e.g. `Merge branch '3.1' into 3.2`, then `Merge branch '3.2' into 3.x`).
+`3.0` is **closed**: it gets no PRs and no merges.
+
+The asymmetry: one development branch, one latest-release branch, and zero-or-more maintenance branches behind it. As releases progress a branch ages down — when 3.4 ships, `3.3` becomes a maintenance branch and `3.4` becomes the latest release branch.
+
+Fixes are **merged forward**: they land on the oldest affected line that the backport policy below allows and are merged up one step at a time toward `3.x` (e.g. `Merge branch '3.1' into 3.2`, then `Merge branch '3.2' into 3.3`, then `Merge branch '3.3' into 3.x`).
 
 **Long-Term Support (LTS)** is an orthogonal designation, *not* reflected in branch names: a released line marked LTS keeps getting fixes well past the point a normal maintenance branch would be retired. Current LTS lines: `3.1`, `2.21`, `2.18`. A branch's LTS status is independent of its role above — `3.1` kept its LTS status after aging down from latest release branch to maintenance branch.
 
 Legacy 2.x lines:
-- `2.x` - Development branch, next minor 2.x version (2.23.0-SNAPSHOT)
-- `2.22` - Latest release branch of 2.x
-- `2.21`, `2.18` - Maintenance branches (both LTS)
+- `2.x` - Development branch, next minor 2.x version (2.24.0-SNAPSHOT)
+- `2.23` - Latest release branch of 2.x
+- `2.22`, `2.21`, `2.18` - Maintenance branches (`2.21` and `2.18` are LTS)
+
+### Backport Policy
+
+Which changes each line accepts as a direct target:
+- `2.18` - Security fixes ONLY
+- `2.21` - Security or critical fixes only
+- `3.1` - Security and critical fixes, plus some safe correctness corrections
+- `2.x` - Select safe correctness corrections (in addition to fixes merged forward from older lines). These must also go in `3.1`, since `2.x` merges forward into it
+- `3.x` - Everything else: this is the default target, and such changes go against `3.x` only
+
+`3.2`, `3.3`, `2.22` and `2.23` are not direct targets: they only get fixes merged through them.
 
 ## Maven Configuration
 
-- Parent POM: `tools.jackson:jackson-base`, version-locked to the project version, which tracks the branch (`3.1.6-SNAPSHOT` on `3.1`, `3.3.0-SNAPSHOT` on `3.x`, ...)
+- Parent POM: `tools.jackson:jackson-base`, version-locked to the project version, which tracks the branch (`3.1.x-SNAPSHOT` on `3.1`, `3.4.0-SNAPSHOT` on `3.x`, ...)
 - Generated file: `PackageVersion.java`, into `tools.jackson.databind.cfg` (via maven-replacer-plugin)
 - Special profiles:
   - `java21` - Enables JDK 21+ test sources (`src/test-jdk21/java/`); auto-activated by `<jdk>[21,)</jdk>`
@@ -239,7 +254,6 @@ Tests require these JVM arguments (defined in pom.xml):
 2. Deserializers should extend `ValueDeserializer<T>` and override `deserialize()`
 3. Check if contextual configuration is needed (override `createContextual()`, defined directly on `ValueSerializer`/`ValueDeserializer` in 3.x -- the 2.x `ContextualSerializer`/`ContextualDeserializer` interfaces are gone; `ContextualKeyDeserializer` remains for key deserializers)
 4. Consider caching implications - deserializers are heavily cached
-5. Handle null values appropriately
 
 ### When adding features:
 
@@ -251,8 +265,7 @@ Tests require these JVM arguments (defined in pom.xml):
 ### When fixing bugs:
 
 1. Find or create test that reproduces the issue (in `tofix/` package if deferred)
-2. Fix should typically be in factory, serializer, or deserializer layer
-3. Ensure fix doesn't break existing tests
+2. Ensure fix doesn't break existing tests
 
 ## Important Implementation Details
 

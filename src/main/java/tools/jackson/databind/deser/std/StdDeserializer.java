@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.*;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 
 import tools.jackson.core.*;
@@ -397,7 +398,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Boolean) ctxt.handleUnexpectedToken(Boolean.TYPE, p)).booleanValue();
+                return _handleUnexpectedBooleanPrimitive(p, ctxt);
             }
             break;
         case JsonTokenId.ID_NUMBER_INT:
@@ -417,7 +418,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Boolean.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Boolean) ctxt.handleUnexpectedToken(Boolean.TYPE, p)).booleanValue();
+                return _handleUnexpectedBooleanPrimitive(p, ctxt);
             }
             break;
         case JsonTokenId.ID_START_ARRAY:
@@ -432,7 +433,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
-            return ((Boolean) ctxt.handleUnexpectedToken(ctxt.constructType(Boolean.TYPE), p)).booleanValue();
+            return _handleUnexpectedBooleanPrimitive(p, ctxt);
         }
 
         final CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -463,7 +464,11 @@ public abstract class StdDeserializer<T>
         }
         Boolean b = (Boolean) ctxt.handleWeirdStringValue(Boolean.TYPE, text,
                 "only \"true\"/\"True\"/\"TRUE\" or \"false\"/\"False\"/\"FALSE\" recognized");
-        return Boolean.TRUE.equals(b);
+        if (b == null) {
+            _verifyNullForPrimitive(ctxt, JsonToken.VALUE_STRING);
+            return false;
+        }
+        return b.booleanValue();
     }
 
     // [databind#1852]
@@ -581,7 +586,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Byte) ctxt.handleUnexpectedToken(ctxt.constructType(Byte.TYPE), p)).byteValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
             }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
@@ -609,7 +614,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Byte.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Byte) ctxt.handleUnexpectedToken(ctxt.constructType(Byte.TYPE), p)).byteValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
             }
             break;
         case JsonTokenId.ID_START_ARRAY: // unwrapping / from-empty-array coercion?
@@ -624,7 +629,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
-            return ((Byte) ctxt.handleUnexpectedToken(ctxt.constructType(Byte.TYPE), p)).byteValue();
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
         }
 
         // Coercion from String
@@ -647,13 +652,13 @@ public abstract class StdDeserializer<T>
         try {
             value = NumberInput.parseInt(text);
         } catch (IllegalArgumentException iae) {
-            return (Byte) ctxt.handleWeirdStringValue(_valueClass, text,
-                    "not a valid `byte` value");
+            return _nonNullNumberFromHandler(ctxt, (Number) ctxt.handleWeirdStringValue(_valueClass, text,
+                    "not a valid `byte` value")).byteValue();
         }
         // So far so good: but does it fit? Allow both -128 / 255 range (inclusive)
         if (_byteOverflow(value)) {
-            return (Byte) ctxt.handleWeirdStringValue(_valueClass, text,
-                    "overflow, value cannot be represented as 8-bit value");
+            return _nonNullNumberFromHandler(ctxt, (Number) ctxt.handleWeirdStringValue(_valueClass, text,
+                    "overflow, value cannot be represented as 8-bit value")).byteValue();
         }
         return (byte) value;
     }
@@ -667,7 +672,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Short) ctxt.handleUnexpectedToken(ctxt.constructType(Short.TYPE), p)).shortValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
             }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
@@ -695,7 +700,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Short.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Short) ctxt.handleUnexpectedToken(ctxt.constructType(Short.TYPE), p)).shortValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
             }
             break;
         case JsonTokenId.ID_START_ARRAY:
@@ -710,7 +715,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through to fail
         default:
-            return ((Short) ctxt.handleUnexpectedToken(ctxt.constructType(Short.TYPE), p)).shortValue();
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
         }
 
         CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -732,12 +737,12 @@ public abstract class StdDeserializer<T>
         try {
             value = NumberInput.parseInt(text);
         } catch (IllegalArgumentException iae) {
-            return (Short) ctxt.handleWeirdStringValue(Short.TYPE, text,
-                    "not a valid `short` value");
+            return _nonNullNumberFromHandler(ctxt, (Number) ctxt.handleWeirdStringValue(Short.TYPE, text,
+                    "not a valid `short` value")).shortValue();
         }
         if (_shortOverflow(value)) {
-            return (Short) ctxt.handleWeirdStringValue(Short.TYPE, text,
-                    "overflow, value cannot be represented as 16-bit value");
+            return _nonNullNumberFromHandler(ctxt, (Number) ctxt.handleWeirdStringValue(Short.TYPE, text,
+                    "overflow, value cannot be represented as 16-bit value")).shortValue();
         }
         return (short) value;
     }
@@ -751,7 +756,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Integer.TYPE, p)).intValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
             }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
@@ -774,7 +779,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Integer.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Integer.TYPE, p)).intValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
             }
             break;
         case JsonTokenId.ID_START_ARRAY:
@@ -788,7 +793,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through to fail
         default:
-            return ((Number) ctxt.handleUnexpectedToken(ctxt.constructType(Integer.TYPE), p)).intValue();
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
         }
 
         final CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -819,7 +824,7 @@ public abstract class StdDeserializer<T>
                     Number v = (Number) ctxt.handleWeirdStringValue(Integer.TYPE, text,
                         "Overflow: numeric value (%s) out of range of int (%d -%d)",
                         text, Integer.MIN_VALUE, Integer.MAX_VALUE);
-                    return _nonNullNumber(v).intValue();
+                    return _nonNullNumberFromHandler(ctxt, v).intValue();
                 }
                 return (int) l;
             }
@@ -827,7 +832,7 @@ public abstract class StdDeserializer<T>
         } catch (IllegalArgumentException iae) {
             Number v = (Number) ctxt.handleWeirdStringValue(Integer.TYPE, text,
                     "not a valid `int` value");
-            return _nonNullNumber(v).intValue();
+            return _nonNullNumberFromHandler(ctxt, v).intValue();
         }
     }
 
@@ -915,7 +920,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Long.TYPE, p)).longValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
             }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
@@ -936,7 +941,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Long.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Long.TYPE, p)).longValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
             }
             break;
         case JsonTokenId.ID_START_ARRAY:
@@ -950,7 +955,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
-            return ((Number) ctxt.handleUnexpectedToken(ctxt.constructType(Long.TYPE), p)).longValue();
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
         }
 
         final CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -980,7 +985,7 @@ public abstract class StdDeserializer<T>
         {
             Number v = (Number) ctxt.handleWeirdStringValue(Long.TYPE, text,
                     "not a valid `long` value");
-            return _nonNullNumber(v).longValue();
+            return _nonNullNumberFromHandler(ctxt, v).longValue();
         }
     }
 
@@ -1061,7 +1066,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Float.TYPE, p)).floatValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
             }
             break;
         case JsonTokenId.ID_NUMBER_INT:
@@ -1082,7 +1087,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Float.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Float.TYPE, p)).floatValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
             }
             break;
         case JsonTokenId.ID_START_ARRAY:
@@ -1096,7 +1101,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
-            return ((Number) ctxt.handleUnexpectedToken(ctxt.constructType(Float.TYPE), p)).floatValue();
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
         }
 
         // 18-Nov-2020, tatu: Special case, Not-a-Numbers as String need to be
@@ -1138,7 +1143,7 @@ public abstract class StdDeserializer<T>
         }
         Number v = (Number) ctxt.handleWeirdStringValue(Float.TYPE, text,
                 "not a valid `float` value");
-        return _nonNullNumber(v).floatValue();
+        return _nonNullNumberFromHandler(ctxt, v).floatValue();
     }
 
     /**
@@ -1185,7 +1190,7 @@ public abstract class StdDeserializer<T>
             text = p.getString();
             // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Double.TYPE, p)).doubleValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
             }
             break;
         case JsonTokenId.ID_NUMBER_INT:
@@ -1206,7 +1211,7 @@ public abstract class StdDeserializer<T>
             text = ctxt.extractScalarFromObject(p, this, Double.TYPE);
             // 17-May-2025, tatu: [databind#4656] need to check for `null`
             if (text == null) {
-                return ((Number) ctxt.handleUnexpectedToken(Double.TYPE, p)).doubleValue();
+                return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
             }
             break;
         case JsonTokenId.ID_START_ARRAY:
@@ -1220,7 +1225,7 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
-            return ((Number) ctxt.handleUnexpectedToken(ctxt.constructType(Double.TYPE), p)).doubleValue();
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
         }
 
         // 18-Nov-2020, tatu: Special case, Not-a-Numbers as String need to be
@@ -1263,7 +1268,7 @@ public abstract class StdDeserializer<T>
         }
         Number v = (Number) ctxt.handleWeirdStringValue(Double.TYPE, text,
                 "not a valid `double` value (as String to convert)");
-        return _nonNullNumber(v).doubleValue();
+        return _nonNullNumberFromHandler(ctxt, v).doubleValue();
     }
 
     /**
@@ -1486,7 +1491,9 @@ public abstract class StdDeserializer<T>
         // allow coercions for other scalar types
         // 17-Jan-2018, tatu: Related to [databind#1853] avoid FIELD_NAME by ensuring it's
         //   "real" scalar
-        if (p.currentToken().isScalarValue()) {
+        // Also: no token at all if input ended (possible with `TokenBuffer`)
+        final JsonToken t = p.currentToken();
+        if ((t != null) && t.isScalarValue()) {
             String text = p.getValueAsString();
             if (text != null) {
                 return text;
@@ -1751,6 +1758,74 @@ inputDesc, _coercedTypeDesc(targetType));
     }
 
     /**
+    /**
+     * Variant of {@link #_verifyNullForPrimitive(DeserializationContext, JsonParser, Object)} that also
+     * covers {@code null} substituted by a {@code DeserializationProblemHandler}
+     * for an unexpected token: if so, error message refers to that token
+     * instead of a JSON {@code null}.
+     *
+     * @param t Token that produced {@code null}: either {@link JsonToken#VALUE_NULL}
+     *    or the unexpected token passed to problem handler
+     *
+     * @since 3.1
+     */
+    protected final void _verifyNullForPrimitive(DeserializationContext ctxt, JsonToken t)
+        throws DatabindException
+    {
+        if (t == JsonToken.VALUE_NULL) {
+            _verifyNullForPrimitive(ctxt, ctxt.getParser(), null);
+        } else if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)) {
+            ctxt.reportInputMismatch(this,
+"Cannot coerce `null` returned by `DeserializationProblemHandler` for token `JsonToken.%s` to %s (disable `DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES` to allow)",
+                    t, _coercedTypeDesc());
+        }
+    }
+
+    /**
+     * Helper method for calling {@link DeserializationContext#handleUnexpectedToken}
+     * for primitive {@code boolean}: {@code null} returned by a problem handler
+     * is verified with {@link #_verifyNullForPrimitive(DeserializationContext, JsonToken)}
+     * and, if allowed, becomes {@code false}.
+     *
+     * @since 3.1
+     */
+    protected final boolean _handleUnexpectedBooleanPrimitive(JsonParser p,
+            DeserializationContext ctxt)
+        throws JacksonException
+    {
+        final JsonToken t = p.currentToken();
+        Boolean b = (Boolean) ctxt.handleUnexpectedToken(ctxt.constructType(Boolean.TYPE), p);
+        if (b == null) {
+            _verifyNullForPrimitive(ctxt, t);
+            return false;
+        }
+        return b.booleanValue();
+    }
+
+    /**
+     * Helper method for calling {@link DeserializationContext#handleUnexpectedToken}
+     * for primitive numeric types: {@code null} returned by a problem handler
+     * is verified with {@link #_verifyNullForPrimitive(DeserializationContext, JsonToken)}
+     * and, if allowed, becomes {@code 0}.
+     *
+     * @param primType Primitive numeric type ({@code Integer.TYPE} etc)
+     *
+     * @since 3.1
+     */
+    protected final Number _handleUnexpectedNumberPrimitive(JsonParser p,
+            DeserializationContext ctxt, Class<?> primType)
+        throws JacksonException
+    {
+        final JsonToken t = p.currentToken();
+        Number n = (Number) ctxt.handleUnexpectedToken(ctxt.constructType(primType), p);
+        if (n == null) {
+            _verifyNullForPrimitive(ctxt, t);
+            return Integer.valueOf(0);
+        }
+        return n;
+    }
+
+    /**
      * @deprecated Since 3.1 use overload {@link #_verifyNullForPrimitive(DeserializationContext, JsonParser, Object)}
      */
     @Deprecated // @since 3.1
@@ -1935,11 +2010,11 @@ inputDesc, _coercedTypeDesc(targetType));
     protected ValueDeserializer<?> findConvertingContentDeserializer(DeserializationContext ctxt,
             BeanProperty prop, ValueDeserializer<?> existingDeserializer)
     {
-        final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-        if (_neitherNull(intr, prop)) {
+        if (prop != null) {
             AnnotatedMember member = prop.getMember();
             if (member != null) {
-                Object convDef = intr.findDeserializationContentConverter(ctxt.getConfig(), member);
+                Object convDef = ctxt.getAnnotationIntrospector()
+                        .findDeserializationContentConverter(ctxt.getConfig(), member);
                 if (convDef != null) {
                     Converter<Object,Object> conv = ctxt.converterInstance(prop.getMember(), convDef);
                     JavaType delegateType = conv.getInputType(ctxt.getTypeFactory());
@@ -2031,6 +2106,23 @@ inputDesc, _coercedTypeDesc(targetType));
     }
 
     /**
+     * Helper method for checking whether a single (non-array) value may be accepted
+     * as an implicit single-element array: uses given override, if any, and
+     * {@link DeserializationFeature#ACCEPT_SINGLE_VALUE_AS_ARRAY} otherwise.
+     *
+     * @param override Specific override (usually from {@link JsonFormat}), if any;
+     *    {@code null} if none
+     *
+     * @since 3.1.11
+     */
+    protected boolean _canWrapSingle(DeserializationContext ctxt, Boolean override)
+    {
+        return (override == null)
+                ? ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+                : override;
+    }
+
+    /**
      * Method called to find {@link NullValueProvider} for a primary property, using
      * "value nulls" setting. If no provider found (not defined, or is "skip"),
      * will return `null`.
@@ -2101,6 +2193,64 @@ inputDesc, _coercedTypeDesc(targetType));
         //     to be checked for content nulls
         //  NOTE: will this work wrt type-specific overrides? Probably not...
         return ctxt.getConfig().getDefaultNullHandling().getContentNulls();
+    }
+
+    /**
+     * Helper method for container deserializers to call to get the property
+     * to pass when contextualizing content (element, value) deserializer:
+     * needed since "content nulls" setting of the property only applies to
+     * immediate content of the property value, and must not be visible to
+     * nested containers. Nested levels instead use Config Override
+     * of the nested type (if any), then global default.
+     *<p>
+     * If content is itself a container, returned property also reports
+     * {@code contentType} as its type, so that nested container sees
+     * its own type (and not that of the outer container).
+     *
+     * @since 3.4
+     */
+    protected BeanProperty _contentProperty(DeserializationContext ctxt,
+            BeanProperty prop, JavaType contentType)
+    {
+        if (prop == null) {
+            return null;
+        }
+        final DeserializationConfig config = ctxt.getConfig();
+        Nulls nulls = null;
+        JsonSetter.Value nullHandling = config.getConfigOverride(contentType.getRawClass())
+                .getNullHandling();
+        if (nullHandling != null) {
+            nulls = nullHandling.nonDefaultContentNulls();
+        }
+        if (nulls == null) {
+            nulls = config.getDefaultNullHandling().nonDefaultContentNulls();
+        }
+        final PropertyMetadata md = prop.getMetadata();
+        if ((nulls == md.getContentNulls()) && !contentType.isContainerType()) {
+            return prop;
+        }
+        return new ContentProperty(prop, contentType, md.withNulls(md.getValueNulls(), nulls));
+    }
+
+    /**
+     * Delegating {@link BeanProperty} that only overrides type and metadata: see
+     * {@link #_contentProperty}.
+     *
+     * @since 3.4
+     */
+    private final static class ContentProperty extends BeanProperty.Delegating
+    {
+        private final JavaType _type;
+        private final PropertyMetadata _metadata;
+
+        ContentProperty(BeanProperty delegate, JavaType type, PropertyMetadata metadata) {
+            super(delegate);
+            _type = type;
+            _metadata = metadata;
+        }
+
+        @Override public PropertyMetadata getMetadata() { return _metadata; }
+        @Override public JavaType getType() { return _type; }
     }
 
     protected final NullValueProvider _findNullProvider(DeserializationContext ctxt,
@@ -2267,6 +2417,24 @@ handledType().getName());
 
     protected final boolean _intOverflow(long value) {
         return (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE);
+    }
+
+    /**
+     * Variant of {@link #_nonNullNumber} for values returned by a
+     * {@code DeserializationProblemHandler} for a (primitive) String value:
+     * {@code null} is verified with {@link #_verifyNullForPrimitive(DeserializationContext, JsonToken)}
+     * and, if allowed, becomes {@code 0}.
+     *
+     * @since 3.1
+     */
+    protected final Number _nonNullNumberFromHandler(DeserializationContext ctxt, Number n)
+        throws DatabindException
+    {
+        if (n == null) {
+            _verifyNullForPrimitive(ctxt, JsonToken.VALUE_STRING);
+            return Integer.valueOf(0);
+        }
+        return n;
     }
 
     protected Number _nonNullNumber(Number n) {

@@ -153,21 +153,13 @@ public class TransientTest extends DatabindTestUtil
 
     @Test
     public void testJsonIgnoreSerialization() throws Exception {
-        Obj3948 obj1 = new Obj3948();
+        final String EXP = a2q("{'a':'hello','cat':'jackson','dog':'databind'}");
+        assertEquals(EXP, MAPPER.writeValueAsString(new Obj3948()));
 
-        String json = MAPPER.writeValueAsString(obj1);
-
-        assertEquals(a2q("{'a':'hello','cat':'jackson','dog':'databind'}"), json);
-    }
-
-    @Test
-    public void testJsonIgnoreSerializationTransient() throws Exception {
+        // and same with transient marker propagation
         final ObjectMapper mapperTransient = jsonMapperBuilder()
                 .configure(MapperFeature.PROPAGATE_TRANSIENT_MARKER, true)
                 .build();
-
-        Obj3948 obj1 = new Obj3948();
-        String json = mapperTransient.writeValueAsString(obj1);
-        assertEquals(a2q("{'a':'hello','cat':'jackson','dog':'databind'}"), json);
+        assertEquals(EXP, mapperTransient.writeValueAsString(new Obj3948()));
     }
 }

@@ -100,7 +100,7 @@ public class BuilderBasedDeserializer
     }
 
     /**
-     * @since 3.3
+     * @since 3.4
      */
     protected BuilderBasedDeserializer(BuilderBasedDeserializer src,
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,

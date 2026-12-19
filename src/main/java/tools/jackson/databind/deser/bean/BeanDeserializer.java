@@ -90,7 +90,7 @@ public class BeanDeserializer
     }
 
     /**
-     * @since 3.3
+     * @since 3.4
      */
     protected BeanDeserializer(BeanDeserializer src,
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,

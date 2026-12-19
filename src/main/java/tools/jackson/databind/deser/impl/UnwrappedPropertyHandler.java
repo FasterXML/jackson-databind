@@ -57,7 +57,7 @@ public class UnwrappedPropertyHandler
      * transformation could have produced belong to it -- so the entry lets us keep
      * the remaining properties available to the enclosing bean.
      *
-     * @since 3.1
+     * @since 3.4
      */
     protected final List<NameTransformer> _acceptAllTransformers;
 
@@ -360,7 +360,7 @@ public class UnwrappedPropertyHandler
      * that accept all otherwise-unrecognized properties, so that the information survives
      * nesting of {@code @JsonUnwrapped} values. [databind#6118]
      *
-     * @since 3.3
+     * @since 3.4
      */
     public void collectUnwrappedPropertyNamesTo(Set<String> names,
             List<NameTransformer> acceptAllTransformers) {

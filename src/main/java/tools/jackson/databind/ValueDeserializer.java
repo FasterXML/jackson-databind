@@ -504,7 +504,7 @@ public abstract class ValueDeserializer<T>
      *   and "any" properties.
      * @param acceptAllTransformers (not null) List to add transformers to.
      *
-     * @since 3.3
+     * @since 3.4
      */
     public void collectAllPropertyNamesTo(Set<String> names,
             List<NameTransformer> acceptAllTransformers) {
@@ -518,7 +518,7 @@ public abstract class ValueDeserializer<T>
      *<p>
      * Default implementation returns {@code null}, meaning "not known".
      *
-     * @since 3.3
+     * @since 3.4
      */
     public NameTransformer getUnwrappingNameTransformer() {
         return null;

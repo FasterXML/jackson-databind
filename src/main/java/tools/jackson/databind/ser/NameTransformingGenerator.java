@@ -16,7 +16,7 @@ import tools.jackson.databind.util.NameTransformer;
  * transformed: names written inside nested Objects (that is, the properties of an
  * entry's value, including any type ids written for it) are passed through as-is.
  *
- * @since 3.3
+ * @since 3.4
  */
 class NameTransformingGenerator extends JsonGeneratorDelegate
 {

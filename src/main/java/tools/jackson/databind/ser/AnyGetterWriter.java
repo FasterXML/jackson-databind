@@ -47,7 +47,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
     /**
      * Optional name transformer to apply to map keys, used when this any-getter
      * is part of a bean serialized via {@code @JsonUnwrapped} with a prefix/suffix.
-     * @since 3.3
+     * @since 3.4
      */
     protected final NameTransformer _nameTransformer;
 
@@ -90,6 +90,8 @@ public class AnyGetterWriter extends BeanPropertyWriter
 
     /**
      * Copy constructor used when applying a {@link NameTransformer} via {@link #rename}.
+     *
+     * @since 3.4
      */
     protected AnyGetterWriter(AnyGetterWriter src, NameTransformer transformer)
     {
@@ -167,6 +169,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
     // If we have a name transformer, wrap the generator so that full key/value handling
     // (custom key serializers, content inclusion, polymorphic typing) of the serializer
     // is preserved while keys get the prefix/suffix applied.
+    // @since 3.4
     private JsonGenerator _transformNames(JsonGenerator gen) {
         return (_nameTransformer == null) ? gen
                 : new NameTransformingGenerator(gen, _nameTransformer);

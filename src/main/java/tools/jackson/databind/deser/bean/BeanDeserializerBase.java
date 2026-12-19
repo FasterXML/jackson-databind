@@ -206,7 +206,7 @@ public abstract class BeanDeserializerBase
      * can be reverse-transformed before being passed to
      * {@code @JsonAnySetter}.
      *
-     * @since 3.3
+     * @since 3.4
      */
     protected NameTransformer _unwrappingNameTransformer;
 
@@ -2069,7 +2069,7 @@ ClassUtil.getTypeDescription(ct));
      *   (all unwrapped beans are offered every unknown property, so without the latter
      *   check each would also collect the properties meant for its siblings)
      *
-     * @since 3.3
+     * @since 3.4
      */
     protected String _anySetterKey(String propName)
     {

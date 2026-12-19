@@ -172,6 +172,30 @@ public class TestInjectables extends DatabindTestUtil
         }
     }
 
+    // As above, but with Field that needs renaming to be linked with Creator parameter
+    static class RenamedFieldAndCreatorBean {
+        @JacksonInject("v")
+        @JsonProperty("value")
+        String _value;
+
+        @JsonCreator
+        RenamedFieldAndCreatorBean(@JacksonInject("v") @JsonProperty("value") String v) {
+            _value = v;
+        }
+    }
+
+    // Field and Creator parameter of same property, but with different injection ids
+    static class FieldAndCreatorDifferentIdsBean {
+        @JacksonInject("f")
+        @JsonProperty("value")
+        String _value;
+
+        @JsonCreator
+        FieldAndCreatorDifferentIdsBean(@JacksonInject("c") @JsonProperty("value") String v) {
+            _value = v;
+        }
+    }
+
     // Records names of properties for which injectable values are requested
     static class RecordingInjectableValues extends InjectableValues.Std
     {
@@ -512,6 +536,36 @@ public class TestInjectables extends DatabindTestUtil
         BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
         assertEquals("v", prop.findInjectionDefinition().getId());
         assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+    }
+
+    @Test
+    void creatorPropertyWithInjectionAndRenamedField() throws Exception
+    {
+        BeanDescription beanDesc = _introspect(RenamedFieldAndCreatorBean.class);
+        assertEquals(0, beanDesc.findInjectableProperties().size());
+        assertEquals(0, beanDesc.findInjectables().size());
+
+        assertEquals(1, beanDesc.findProperties().size());
+        BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
+        assertEquals("v", prop.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+    }
+
+    // Creator parameter has precedence for the property; Field still injected
+    @Test
+    void creatorPropertyAndFieldWithDifferentInjectionIds() throws Exception
+    {
+        BeanDescription beanDesc = _introspect(FieldAndCreatorDifferentIdsBean.class);
+        assertEquals(1, beanDesc.findProperties().size());
+        BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
+        assertEquals("c", prop.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+
+        assertEquals(1, beanDesc.findInjectableProperties().size());
+        BeanPropertyDefinition injectable = beanDesc.findInjectableProperties().get(0);
+        assertNotSame(prop, injectable);
+        assertEquals("f", injectable.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedField.class, injectable.findInjectionMember());
     }
 
     @Test

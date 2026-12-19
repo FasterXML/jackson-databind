@@ -1023,7 +1023,10 @@ public class POJOPropertyBuilder
         _ctorParameters = merge(_ctorParameters, src._ctorParameters);
         _getters= merge(_getters, src._getters);
         _setters = merge(_setters, src._setters);
-        if (_injection == null) {
+        // [databind#6695]: retain injection definition, with one for Creator parameter
+        // having precedence (over ones for Fields, Methods)
+        if ((src._injection != null)
+                && ((_injection == null) || (src._injectionMember instanceof AnnotatedParameter))) {
             _injection = src._injection;
             _injectionMember = src._injectionMember;
         }

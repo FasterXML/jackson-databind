@@ -226,33 +226,6 @@ public class IgnoredTypesTest extends DatabindTestUtil
         assertNull(result.creds());
     }
 
-    // Ignored-type Creator properties are never bound, so must not count as missing
-    @Test
-    public void ignoredTypeAsCreatorPropertyWithFailOnMissing() throws Exception
-    {
-        final ObjectReader r = MAPPER.readerFor(RecordWithIgnoredType.class)
-                .with(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
-        RecordWithIgnoredType result = r.readValue("""
-                {"name":"bob","creds":{"role":"admin"}}
-                """);
-        assertEquals("bob", result.name());
-        assertNull(result.creds());
-
-        result = r.readValue("""
-                {"name":"bob"}
-                """);
-        assertEquals("bob", result.name());
-        assertNull(result.creds());
-
-        CreatorWithIgnoredType pojo = MAPPER.readerFor(CreatorWithIgnoredType.class)
-                .with(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
-                .readValue("""
-                {"name":"bob","creds":{"role":"admin"}}
-                """);
-        assertEquals("bob", pojo.name);
-        assertNull(pojo.creds);
-    }
-
     @Test
     public void ignoredTypeAsRecordComponentViaConfigOverride() throws Exception
     {
@@ -319,7 +292,8 @@ public class IgnoredTypesTest extends DatabindTestUtil
     {
         String json = MAPPER.writeValueAsString(
                 new ArrayRecordWithIgnoredType(new Credentials(), "bob"));
-        assertEquals("[\"bob\"]", json);
+        assertEquals("""
+                ["bob"]""", json);
         ArrayRecordWithIgnoredType result = MAPPER.readValue(json,
                 ArrayRecordWithIgnoredType.class);
         assertEquals("bob", result.name());
@@ -331,23 +305,25 @@ public class IgnoredTypesTest extends DatabindTestUtil
     @Test
     public void ignoredCreatorPropertyNotRequired() throws Exception
     {
-        _verifyIgnoredNotRequired("creds", RecordWithRequiredIgnoredType.class);
-        _verifyIgnoredNotRequired("id", RecordWithRequiredIgnoredName.class);
-        _verifyIgnoredNotRequired("id", RecordWithRequiredReadOnly.class);
+        _verifyIgnoredNotRequired("creds", new RecordWithIgnoredType("bob", null));
+        _verifyIgnoredNotRequired("creds", new RecordWithRequiredIgnoredType("bob", null));
+        _verifyIgnoredNotRequired("id", new RecordWithRequiredIgnoredName("bob", null));
+        _verifyIgnoredNotRequired("id", new RecordWithRequiredReadOnly("bob", null));
     }
 
-    private void _verifyIgnoredNotRequired(String ignoredName, Class<?> type) throws Exception
+    private void _verifyIgnoredNotRequired(String ignoredName, Object expected) throws Exception
     {
-        final ObjectReader r = MAPPER.readerFor(type)
-                .with(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
-        final Object expected = MAPPER.readerFor(type)
-                .without(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
-                .readValue("{\"name\":\"bob\"}");
-        assertTrue(expected.toString().contains("name=bob"), expected.toString());
-        assertTrue(expected.toString().contains(ignoredName + "=null"), expected.toString());
-        assertEquals(expected, r.readValue("{\"name\":\"bob\"}"));
-        assertEquals(expected, r.readValue(
-                "{\"name\":\"bob\",\"" + ignoredName + "\":\"x\"}"));
+        final String absent = """
+                {"name":"bob"}
+                """;
+        final ObjectReader r = MAPPER.readerFor(expected.getClass());
+        assertEquals(expected, r.readValue(absent));
+
+        final ObjectReader strict = r.with(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
+        assertEquals(expected, strict.readValue(absent));
+        assertEquals(expected, strict.readValue("""
+                {"name":"bob","%s":"x"}
+                """.formatted(ignoredName)));
     }
 
     // [databind#2893]

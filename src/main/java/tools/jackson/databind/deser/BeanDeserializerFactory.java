@@ -1,6 +1,8 @@
 package tools.jackson.databind.deser;
 
 import java.io.Serial;
+import java.lang.reflect.Method;
+import java.lang.reflect.RecordComponent;
 import java.util.*;
 
 import com.fasterxml.jackson.annotation.*;
@@ -284,6 +286,9 @@ public class BeanDeserializerFactory
             for (ValueDeserializerModifier mod : _factoryConfig.deserializerModifiers()) {
                 deserBuilder = mod.updateBuilder(config, beanDescRef, deserBuilder);
             }
+        }
+        if (type.isRecordType()) {
+            _addRecordAccessors(ctxt, beanDescRef.get(), deserBuilder);
         }
         ValueDeserializer<?> deserializer;
 
@@ -728,6 +733,30 @@ public class BeanDeserializerFactory
                 builder.addProperty(prop);
             }
         }
+    }
+
+    /**
+     * Helper method for resolving accessors of Record components (by component index),
+     * for use when updating an existing Record.
+     * Nothing is added if Record components are not accessible (native image).
+     */
+    private void _addRecordAccessors(DeserializationContext ctxt,
+            BeanDescription beanDesc, BeanDeserializerBuilder builder)
+    {
+        final RecordComponent[] components = beanDesc.getBeanClass().getRecordComponents();
+        if (components == null) {
+            return;
+        }
+        final Method[] accessors = new Method[components.length];
+        final boolean fixAccess = ctxt.canOverrideAccessModifiers();
+        final boolean force = ctxt.isEnabled(MapperFeature.OVERRIDE_PUBLIC_ACCESS_MODIFIERS);
+        for (int i = 0; i < components.length; ++i) {
+            accessors[i] = components[i].getAccessor();
+            if (fixAccess) {
+                ClassUtil.checkAndFixAccess(accessors[i], force);
+            }
+        }
+        builder.setRecordAccessors(accessors);
     }
 
     // since 2.18

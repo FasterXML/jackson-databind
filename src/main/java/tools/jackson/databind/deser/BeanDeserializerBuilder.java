@@ -1,5 +1,6 @@
 package tools.jackson.databind.deser;
 
+import java.lang.reflect.Method;
 import java.util.*;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -121,6 +122,13 @@ public class BeanDeserializerBuilder
      */
     protected JsonPOJOBuilder.Value _builderConfig;
 
+    /**
+     * For Record types: accessors of Record components (by component index).
+     *
+     * @since 3.4
+     */
+    protected Method[] _recordAccessors;
+
     /*
     /**********************************************************************
     /* Life-cycle: construction
@@ -161,6 +169,7 @@ public class BeanDeserializerBuilder
 
         _buildMethod = src._buildMethod;
         _builderConfig = src._builderConfig;
+        _recordAccessors = src._recordAccessors;
     }
 
     private static HashMap<String, SettableBeanProperty> _copy(HashMap<String, SettableBeanProperty> src) {
@@ -293,6 +302,13 @@ public class BeanDeserializerBuilder
         addProperty(prop);
     }
 
+    /**
+     * @since 3.4
+     */
+    public void setRecordAccessors(Method[] accessors) {
+        _recordAccessors = accessors;
+    }
+
     public void setAnySetter(SettableAnyProperty s)
     {
         if (_anySetter != null && s != null) {
@@ -355,6 +371,13 @@ public class BeanDeserializerBuilder
 
     public SettableAnyProperty getAnySetter() {
         return _anySetter;
+    }
+
+    /**
+     * @since 3.4
+     */
+    public Method[] getRecordAccessors() {
+        return _recordAccessors;
     }
 
     public ValueInstantiator getValueInstantiator() {

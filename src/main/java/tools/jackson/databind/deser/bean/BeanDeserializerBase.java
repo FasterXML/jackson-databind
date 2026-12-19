@@ -2,6 +2,7 @@ package tools.jackson.databind.deser.bean;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -162,6 +163,15 @@ public abstract class BeanDeserializerBase
     protected final boolean _needViewProcesing;
 
     /**
+     * For Record types: accessors of Record components (by component index),
+     * used for update; {@code null} for other types (and if Record components
+     * are not accessible).
+     *
+     * @since 3.4
+     */
+    protected final Method[] _recordAccessors;
+
+    /**
      * We may also have one or more back reference fields (usually
      * zero or one).
      */
@@ -294,6 +304,7 @@ public abstract class BeanDeserializerBase
         _serializationShape = beanDescRef.findExpectedFormat(_beanType.getRawClass()).getShape();
 
         _needViewProcesing = hasViews;
+        _recordAccessors = builder.getRecordAccessors();
         // [databind#6219]: view processing only needed if a view is active,
         // which is checked per-call
         _vanillaProcessing = !_nonStandardCreation
@@ -330,6 +341,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
+        _recordAccessors = src._recordAccessors;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
@@ -368,6 +380,7 @@ public abstract class BeanDeserializerBase
         _beanProperties = renamedProperties;
 
         _needViewProcesing = src._needViewProcesing;
+        _recordAccessors = src._recordAccessors;
         _serializationShape = src._serializationShape;
 
         // probably adds a twist, so:
@@ -396,6 +409,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
+        _recordAccessors = src._recordAccessors;
         _serializationShape = src._serializationShape;
 
         // then actual changes:
@@ -445,6 +459,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
+        _recordAccessors = src._recordAccessors;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
@@ -479,6 +494,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
+        _recordAccessors = src._recordAccessors;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;

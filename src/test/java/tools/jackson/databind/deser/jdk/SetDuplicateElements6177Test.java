@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.*;
@@ -181,6 +182,15 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
     void duplicateEnumConstantThroughAlias() {
         _assertDuplicate(STRICT_READER.forType(new TypeReference<EnumSet<Color>>() { }),
                 "[\"RED\",\"rouge\"]", 1);
+    }
+
+    @Test
+    void pathIndexWhenReadingNextEnumFails() {
+        ObjectReader reader = STRICT_READER.forType(new TypeReference<EnumSet<Color>>() { });
+        JacksonException e = assertThrows(JacksonException.class, () -> reader.readValue("[x]"));
+        assertEquals(0, e.getPath().get(0).getIndex());
+        e = assertThrows(JacksonException.class, () -> reader.readValue("[\"RED\",x]"));
+        assertEquals(1, e.getPath().get(0).getIndex());
     }
 
     @Test

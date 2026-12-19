@@ -130,14 +130,6 @@ public class BeanDeserializerBuilder
      */
     protected Method[] _recordAccessors;
 
-    /**
-     * For Record types: whether every Record component is linked to some Creator
-     * parameter (see {@link #_recordAccessors}).
-     *
-     * @since 3.4
-     */
-    protected boolean _allRecordComponentsLinked;
-
     /*
     /**********************************************************************
     /* Life-cycle: construction
@@ -179,7 +171,6 @@ public class BeanDeserializerBuilder
         _buildMethod = src._buildMethod;
         _builderConfig = src._builderConfig;
         _recordAccessors = src._recordAccessors;
-        _allRecordComponentsLinked = src._allRecordComponentsLinked;
     }
 
     private static HashMap<String, SettableBeanProperty> _copy(HashMap<String, SettableBeanProperty> src) {
@@ -315,9 +306,8 @@ public class BeanDeserializerBuilder
     /**
      * @since 3.4
      */
-    public void setRecordAccessors(Method[] accessors, boolean allComponentsLinked) {
+    public void setRecordAccessors(Method[] accessors) {
         _recordAccessors = accessors;
-        _allRecordComponentsLinked = allComponentsLinked;
     }
 
     public void setAnySetter(SettableAnyProperty s)
@@ -389,13 +379,6 @@ public class BeanDeserializerBuilder
      */
     public Method[] getRecordAccessors() {
         return _recordAccessors;
-    }
-
-    /**
-     * @since 3.4
-     */
-    public boolean allRecordComponentsLinked() {
-        return _allRecordComponentsLinked;
     }
 
     public ValueInstantiator getValueInstantiator() {

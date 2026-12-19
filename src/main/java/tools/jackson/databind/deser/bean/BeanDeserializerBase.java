@@ -174,15 +174,6 @@ public abstract class BeanDeserializerBase
     protected final Method[] _recordAccessors;
 
     /**
-     * For Record types: whether every Record component is linked to some Creator
-     * parameter (if so, a Creator parameter with no linked accessor has no
-     * existing value to retain on update).
-     *
-     * @since 3.4
-     */
-    protected final boolean _allRecordComponentsLinked;
-
-    /**
      * We may also have one or more back reference fields (usually
      * zero or one).
      */
@@ -316,7 +307,6 @@ public abstract class BeanDeserializerBase
 
         _needViewProcesing = hasViews;
         _recordAccessors = builder.getRecordAccessors();
-        _allRecordComponentsLinked = builder.allRecordComponentsLinked();
         // [databind#6219]: view processing only needed if a view is active,
         // which is checked per-call
         _vanillaProcessing = !_nonStandardCreation
@@ -354,7 +344,6 @@ public abstract class BeanDeserializerBase
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
         _recordAccessors = src._recordAccessors;
-        _allRecordComponentsLinked = src._allRecordComponentsLinked;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
@@ -394,7 +383,6 @@ public abstract class BeanDeserializerBase
 
         _needViewProcesing = src._needViewProcesing;
         _recordAccessors = src._recordAccessors;
-        _allRecordComponentsLinked = src._allRecordComponentsLinked;
         _serializationShape = src._serializationShape;
 
         // probably adds a twist, so:
@@ -424,7 +412,6 @@ public abstract class BeanDeserializerBase
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
         _recordAccessors = src._recordAccessors;
-        _allRecordComponentsLinked = src._allRecordComponentsLinked;
         _serializationShape = src._serializationShape;
 
         // then actual changes:
@@ -475,7 +462,6 @@ public abstract class BeanDeserializerBase
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
         _recordAccessors = src._recordAccessors;
-        _allRecordComponentsLinked = src._allRecordComponentsLinked;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
@@ -511,7 +497,6 @@ public abstract class BeanDeserializerBase
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
         _recordAccessors = src._recordAccessors;
-        _allRecordComponentsLinked = src._allRecordComponentsLinked;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;

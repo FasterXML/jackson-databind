@@ -1,6 +1,7 @@
 package tools.jackson.databind.deser.bean;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.RecordComponent;
 import java.util.*;
 
 import tools.jackson.core.*;
@@ -541,7 +542,9 @@ public class BeanDeserializer
                         ClassUtil.name(creatorProp.getName()),
                         ClassUtil.nameOf(_declaredRawType(creatorProp))));
             }
-            if (!_allRecordComponentsLinked) {
+            final RecordComponent[] components = _beanType.getRawClass().getRecordComponents();
+            if (!Arrays.asList(accessors).containsAll(
+                    Arrays.stream(components).map(RecordComponent::getAccessor).toList())) {
                 return ctxt.reportBadDefinition(_beanType, String.format(
 "Cannot update Record %s: no Record component linked to Creator property %s, and input has no value for it (if parameter name is not available, compile with `-parameters` or add matching `@JsonProperty` to Record component)",
                         ClassUtil.nameOf(_beanType.getRawClass()),

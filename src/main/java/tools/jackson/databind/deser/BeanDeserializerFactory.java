@@ -774,11 +774,7 @@ public class BeanDeserializerFactory
                 }
             }
         }
-        // If all components are linked, a Creator parameter with no linked
-        // accessor has no existing value to retain
-        final boolean allComponentsLinked = Arrays.asList(accessors).containsAll(
-                Arrays.stream(components).map(RecordComponent::getAccessor).toList());
-        builder.setRecordAccessors(accessors, allComponentsLinked);
+        builder.setRecordAccessors(accessors);
     }
 
     // Link accessors to parameters of non-canonical Creator, by property introspection

@@ -56,6 +56,22 @@ public class UnwrappedPropertyHandler
     protected final boolean _acceptsAllUnwrapped;
 
     /**
+     * Transformers of unwrapped deserializers that have an "any setter" and were
+     * unwrapped with a prefix/suffix: unlike with {@link #_acceptsAllUnwrapped}, only
+     * names with that prefix/suffix belong to them.
+     *
+     * @since 3.4
+     */
+    protected final List<NameTransformer> _anySetterTransformers;
+
+    /**
+     * Transformer enclosing bean was itself unwrapped with, if any; {@code null} if not.
+     *
+     * @since 3.4
+     */
+    protected final NameTransformer _outerTransformer;
+
+    /**
      * Lower-cased names of unwrapped properties whose deserializers match names
      * case-insensitively (see
      * {@link tools.jackson.databind.MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}
@@ -83,6 +99,8 @@ public class UnwrappedPropertyHandler
         // placeholder: won't be modified in-place
         _unwrappedPropertyNames = Collections.emptySet();
         _acceptsAllUnwrapped = false;
+        _anySetterTransformers = Collections.emptyList();
+        _outerTransformer = null;
         _caseInsensitivePropertyNames = Collections.emptySet();
         // placeholder as well: not used since there are no case-insensitive names
         _caseInsensitiveLocale = Locale.ROOT;
@@ -94,7 +112,8 @@ public class UnwrappedPropertyHandler
             boolean acceptsAllUnwrapped) {
         this(creatorProps, props, unwrappedPropertyNames, acceptsAllUnwrapped,
                 // no case-insensitive names, so Locale is not used: just a placeholder
-                Collections.emptySet(), Locale.ROOT);
+                Collections.emptySet(), Locale.ROOT,
+                Collections.emptyList(), null);
     }
 
     /**
@@ -104,13 +123,16 @@ public class UnwrappedPropertyHandler
             List<SettableBeanProperty> props,
             Set<String> unwrappedPropertyNames,
             boolean acceptsAllUnwrapped,
-            Set<String> caseInsensitivePropertyNames, Locale caseInsensitiveLocale) {
+            Set<String> caseInsensitivePropertyNames, Locale caseInsensitiveLocale,
+            List<NameTransformer> anySetterTransformers, NameTransformer outerTransformer) {
         _creatorProperties = creatorProps;
         _properties = props;
         _unwrappedPropertyNames = unwrappedPropertyNames;
         _acceptsAllUnwrapped = acceptsAllUnwrapped;
         _caseInsensitivePropertyNames = caseInsensitivePropertyNames;
         _caseInsensitiveLocale = caseInsensitiveLocale;
+        _anySetterTransformers = anySetterTransformers;
+        _outerTransformer = outerTransformer;
     }
 
     /**
@@ -136,13 +158,7 @@ public class UnwrappedPropertyHandler
      * @since 3.4
      */
     public UnwrappedPropertyHandler initializeUnwrappedPropertyNames(DeserializationContext ctxt) {
-        Set<String> unwrappedNames = new HashSet<>();
-        Set<String> ciNames = new HashSet<>();
-        final Locale nameLocale = ctxt.getConfig().getPropertyNameLocale();
-        boolean acceptsAll = _collectUnwrappedPropertyNames(_properties, _creatorProperties,
-                unwrappedNames, ciNames, _caseInsensitiveTypeIds(ctxt) ? nameLocale : null);
-        return new UnwrappedPropertyHandler(_creatorProperties, _properties, unwrappedNames,
-                acceptsAll, ciNames, nameLocale);
+        return _withCollectedNames(ctxt, _creatorProperties, _properties, _outerTransformer);
     }
 
     /**
@@ -162,15 +178,76 @@ public class UnwrappedPropertyHandler
         List<SettableBeanProperty> renamedCreatorProps = renameProperties(ctxt, _creatorProperties, transformer);
         List<SettableBeanProperty> renamedProps = renameProperties(ctxt, _properties, transformer);
 
-        // Collect unwrapped property names and check whether we must accept all unknowns
+        return _withCollectedNames(ctxt, renamedCreatorProps, renamedProps,
+                NameTransformer.chainedTransformer(transformer, _outerTransformer));
+    }
+
+    // Helper method for constructing handler with information on names that
+    // given properties accept
+    private static UnwrappedPropertyHandler _withCollectedNames(DeserializationContext ctxt,
+            List<SettableBeanProperty> creatorProps, List<SettableBeanProperty> props,
+            NameTransformer outerTransformer)
+    {
         Set<String> names = new HashSet<>();
         Set<String> ciNames = new HashSet<>();
+        List<NameTransformer> anySetterTransformers = new ArrayList<>();
         final Locale nameLocale = ctxt.getConfig().getPropertyNameLocale();
-        boolean acceptsAll = _collectUnwrappedPropertyNames(renamedProps, renamedCreatorProps,
-                names, ciNames, _caseInsensitiveTypeIds(ctxt) ? nameLocale : null);
+        final Locale typeIdLocale = _caseInsensitiveTypeIds(ctxt) ? nameLocale : null;
+        boolean acceptsAll = false;
 
-        return new UnwrappedPropertyHandler(renamedCreatorProps, renamedProps, names,
-                acceptsAll, ciNames, nameLocale);
+        for (List<SettableBeanProperty> properties : List.of(props, creatorProps)) {
+            for (SettableBeanProperty prop : properties) {
+                if (prop == null) {
+                    continue;
+                }
+                if (prop.collectValuePropertyNamesTo(names)) {
+                    NameTransformer xform = _anySetterTransformer(ctxt, prop, outerTransformer);
+                    if (xform == null) {
+                        acceptsAll = true;
+                    } else {
+                        anySetterTransformers.add(xform);
+                        // Aliases and type id have no prefix/suffix: need to be matched by name
+                        prop.getValueDeserializer().collectAllPropertyNamesTo(names);
+                        final String typeIdName = _typeIdPropertyName(prop);
+                        if (typeIdName != null) {
+                            names.add(typeIdName);
+                        }
+                    }
+                }
+                _collectCaseInsensitivePropertyNames(prop, ciNames, typeIdLocale);
+            }
+        }
+        return new UnwrappedPropertyHandler(creatorProps, props, names,
+                acceptsAll, ciNames, nameLocale, anySetterTransformers, outerTransformer);
+    }
+
+    // Helper method for finding transformer that names any-setter of unwrapped value
+    // accepts must match; `null` if there is no any-setter, or it accepts all names.
+    private static NameTransformer _anySetterTransformer(DeserializationContext ctxt,
+            SettableBeanProperty prop, NameTransformer outerTransformer)
+    {
+        if ((prop.getMember() == null) || !prop.getValueDeserializer().hasAnySetter()) {
+            return null;
+        }
+        NameTransformer xform = ctxt.getAnnotationIntrospector()
+                .findUnwrappingNameTransformer(ctxt.getConfig(), prop.getMember());
+        if ((xform != null) && (outerTransformer != null)) {
+            xform = NameTransformer.chainedTransformer(outerTransformer, xform);
+        }
+        return (xform == NameTransformer.NOP) ? null : xform;
+    }
+
+    // Name of type id property of polymorphic value, if any (see [databind#6332])
+    private static String _typeIdPropertyName(SettableBeanProperty prop)
+    {
+        TypeDeserializer typeDeser = prop.getValueTypeDeserializer();
+        if (typeDeser != null) {
+            JsonTypeInfo.As incl = typeDeser.getTypeInclusion();
+            if (incl == JsonTypeInfo.As.PROPERTY || incl == JsonTypeInfo.As.EXISTING_PROPERTY) {
+                return typeDeser.getPropertyName();
+            }
+        }
+        return null;
     }
 
     private List<SettableBeanProperty> renameProperties(DeserializationContext ctxt,
@@ -323,6 +400,11 @@ public class UnwrappedPropertyHandler
         if (_unwrappedPropertyNames.contains(propName)) {
             return true;
         }
+        for (NameTransformer xform : _anySetterTransformers) {
+            if (xform.reverse(propName) != null) {
+                return true;
+            }
+        }
         // [databind#6247]: name may differ in case, if unwrapped deserializer
         //   matches names case-insensitively: but not if explicitly ignored
         if (_caseInsensitivePropertyNames.isEmpty()
@@ -410,15 +492,9 @@ public class UnwrappedPropertyHandler
         }
         // Type id property of polymorphic unwrapped value (see [databind#6332])
         if (typeIdLocale != null) {
-            TypeDeserializer typeDeser = prop.getValueTypeDeserializer();
-            if (typeDeser != null) {
-                JsonTypeInfo.As incl = typeDeser.getTypeInclusion();
-                if (incl == JsonTypeInfo.As.PROPERTY || incl == JsonTypeInfo.As.EXISTING_PROPERTY) {
-                    final String typeIdName = typeDeser.getPropertyName();
-                    if (typeIdName != null) {
-                        ciNames.add(typeIdName.toLowerCase(typeIdLocale));
-                    }
-                }
+            final String typeIdName = _typeIdPropertyName(prop);
+            if (typeIdName != null) {
+                ciNames.add(typeIdName.toLowerCase(typeIdLocale));
             }
         }
     }

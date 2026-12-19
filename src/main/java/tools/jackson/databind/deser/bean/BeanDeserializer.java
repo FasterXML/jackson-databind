@@ -140,7 +140,8 @@ public class BeanDeserializer
             }
             // and handle direct unwrapping as well:
             return new BeanDeserializer(this, uwHandler, pbCreator,
-                    _beanProperties.renameAll(ctxt, transformer), true);
+                    _beanProperties.renameAll(ctxt, transformer), true)
+                            ._unwrapAnySetter(transformer);
         } finally { _currentlyTransforming = null; }
     }
 

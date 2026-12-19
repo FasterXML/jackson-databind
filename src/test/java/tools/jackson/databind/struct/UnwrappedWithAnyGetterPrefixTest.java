@@ -1,0 +1,912 @@
+package tools.jackson.databind.struct;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.annotation.*;
+
+import tools.jackson.core.JsonGenerator;
+
+import tools.jackson.databind.*;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.deser.ValueDeserializerModifier;
+import tools.jackson.databind.deser.std.DelegatingDeserializer;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
+import tools.jackson.databind.ser.std.SimpleFilterProvider;
+import tools.jackson.databind.ser.std.StdSerializer;
+import tools.jackson.databind.testutil.DatabindTestUtil;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+/**
+ * Coverage for combining {@code @JsonUnwrapped(prefix/suffix)} with
+ * {@code @JsonAnyGetter} / {@code @JsonAnySetter} on the unwrapped bean:
+ * the name transformation must be applied to any-getter keys on write,
+ * and reversed for any-setter keys on read.
+ *<p>
+ * Known gaps (polymorphic values, reading of nested unwrapped values) are covered by
+ * {@code UnwrappedPolymorphicPrefix6689Test} and {@code UnwrappedNestedPrefix6689Test}
+ * under {@code tofix}.
+ */
+public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
+{
+    static class AnyBean {
+        protected Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        public Map<String, Object> getExtra() { return extra; }
+
+        @JsonAnySetter
+        public void setExtra(String key, Object value) { extra.put(key, value); }
+    }
+
+    @JsonPropertyOrder({ "name" })
+    static class PrefixOuter {
+        public String name = "aaa";
+
+        @JsonUnwrapped(prefix = "a-")
+        public AnyBean inner = new AnyBean();
+    }
+
+    @JsonPropertyOrder({ "name" })
+    static class SuffixOuter {
+        public String name = "aaa";
+
+        @JsonUnwrapped(suffix = "-z")
+        public AnyBean inner = new AnyBean();
+    }
+
+    @JsonPropertyOrder({ "name" })
+    static class PrefixAndSuffixOuter {
+        public String name = "aaa";
+
+        @JsonUnwrapped(prefix = "a-", suffix = "-z")
+        public AnyBean inner = new AnyBean();
+    }
+
+    @JsonPropertyOrder({ "name" })
+    static class NoPrefixOuter {
+        public String name = "aaa";
+
+        @JsonUnwrapped
+        public AnyBean inner = new AnyBean();
+    }
+
+    // Base type for outer beans that only differ by type of the unwrapped bean
+    @JsonPropertyOrder({ "name" })
+    static abstract class PrefixedOuter<T> {
+        public String name = "aaa";
+
+        @JsonUnwrapped(prefix = "a-")
+        public T inner;
+
+        protected PrefixedOuter(T inner) { this.inner = inner; }
+    }
+
+    private final ObjectMapper MAPPER = newJsonMapper();
+
+    /*
+    /**********************************************************************
+    /* Test methods: prefix/suffix round-tripping
+    /**********************************************************************
+     */
+
+    @Test
+    public void prefixRoundTrip() throws Exception
+    {
+        PrefixOuter input = new PrefixOuter();
+        input.inner.setExtra("age", 64);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals("""
+                {"name":"aaa","a-age":64}""", json);
+
+        PrefixOuter result = MAPPER.readValue(json, PrefixOuter.class);
+        assertEquals("aaa", result.name);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    @Test
+    public void suffixRoundTrip() throws Exception
+    {
+        SuffixOuter input = new SuffixOuter();
+        input.inner.setExtra("age", 64);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals("""
+                {"name":"aaa","age-z":64}""", json);
+
+        SuffixOuter result = MAPPER.readValue(json, SuffixOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    @Test
+    public void prefixAndSuffixRoundTrip() throws Exception
+    {
+        PrefixAndSuffixOuter input = new PrefixAndSuffixOuter();
+        input.inner.setExtra("age", 64);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals("""
+                {"name":"aaa","a-age-z":64}""", json);
+
+        PrefixAndSuffixOuter result = MAPPER.readValue(json, PrefixAndSuffixOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    // Plain `@JsonUnwrapped` (NOP transformer) must be left exactly as before
+    @Test
+    public void noPrefixIsUnchanged() throws Exception
+    {
+        NoPrefixOuter input = new NoPrefixOuter();
+        input.inner.setExtra("age", 64);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals("""
+                {"name":"aaa","age":64}""", json);
+
+        NoPrefixOuter result = MAPPER.readValue(json, NoPrefixOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    // Key that already starts with the prefix: transform is applied blindly on write,
+    // and (symmetrically) reversed exactly once on read
+    @Test
+    public void keyAlreadyContainingPrefixRoundTrips() throws Exception
+    {
+        PrefixOuter input = new PrefixOuter();
+        input.inner.setExtra("a-age", 64);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals("""
+                {"name":"aaa","a-a-age":64}""", json);
+
+        PrefixOuter result = MAPPER.readValue(json, PrefixOuter.class);
+        assertEquals(Map.of("a-age", 64), result.inner.extra);
+    }
+
+    @Test
+    public void emptyAnyGetterMapWritesNothing() throws Exception
+    {
+        assertEquals("""
+                {"name":"aaa"}""", MAPPER.writeValueAsString(new PrefixOuter()));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: transform must not leak into nested values
+    /**********************************************************************
+     */
+
+    // The prefix applies to the any-getter's own keys only; keys of nested Objects
+    // (here: a `Map`-valued entry, and one inside an Array) must be left alone
+    @Test
+    public void mapValuedEntryDoesNotPrefixNestedKeys() throws Exception
+    {
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("x", 1);
+        nested.put("y", 2);
+
+        PrefixOuter input = new PrefixOuter();
+        input.inner.setExtra("obj", nested);
+        input.inner.setExtra("arr", List.of(nested));
+
+        assertEquals("""
+                {"name":"aaa","a-obj":{"x":1,"y":2},"a-arr":[{"x":1,"y":2}]}""",
+                MAPPER.writeValueAsString(input));
+    }
+
+    // Same as above, but with a POJO-valued entry
+    @Test
+    public void pojoValuedEntryDoesNotPrefixNestedProperties() throws Exception
+    {
+        PrefixOuter input = new PrefixOuter();
+        input.inner.setExtra("pt", new Point(1, 2));
+
+        assertEquals("""
+                {"name":"aaa","a-pt":{"x":1,"y":2}}""",
+                MAPPER.writeValueAsString(input));
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@type")
+    @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
+    static abstract class Animal {
+        public String name = "rex";
+    }
+
+    static class Dog extends Animal { }
+
+    static class PolyValueOuter extends PrefixedOuter<PolyValueBean> {
+        PolyValueOuter() { super(new PolyValueBean()); }
+    }
+
+    static class PolyValueBean {
+        public Map<String, Animal> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        public Map<String, Animal> getExtra() { return extra; }
+    }
+
+    // Type ids written for values are property names too, and must not be prefixed
+    @Test
+    public void polymorphicValueTypeIdIsNotPrefixed() throws Exception
+    {
+        PolyValueOuter input = new PolyValueOuter();
+        input.inner.extra.put("pet", new Dog());
+
+        assertEquals("""
+                {"name":"aaa","a-pet":{"@type":"dog","name":"rex"}}""",
+                MAPPER.writeValueAsString(input));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: alternate any-getter/any-setter shapes
+    /**********************************************************************
+     */
+
+    static class FieldAnyOuter extends PrefixedOuter<FieldAnyBean> {
+        FieldAnyOuter() { super(new FieldAnyBean()); }
+    }
+
+    static class FieldAnyBean {
+        @JsonAnyGetter
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+    }
+
+    @Test
+    public void anyGetterAndSetterOnField() throws Exception
+    {
+        FieldAnyOuter input = new FieldAnyOuter();
+        input.inner.extra.put("age", 64);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals("""
+                {"name":"aaa","a-age":64}""", json);
+
+        FieldAnyOuter result = MAPPER.readValue(json, FieldAnyOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    static class NodeAnyOuter extends PrefixedOuter<NodeAnyBean> {
+        NodeAnyOuter() { super(new NodeAnyBean()); }
+    }
+
+    static class NodeAnyBean {
+        public ObjectNode node;
+
+        @JsonAnyGetter
+        public ObjectNode getNode() { return node; }
+    }
+
+    // [databind#3604] `ObjectNode`-valued any-getter: top-level keys get the prefix,
+    // but keys _inside_ the values must not
+    @Test
+    public void objectNodeAnyGetterWithPrefix() throws Exception
+    {
+        NodeAnyOuter input = new NodeAnyOuter();
+        input.inner.node = MAPPER.createObjectNode();
+        input.inner.node.put("age", 64);
+        input.inner.node.putObject("sub").put("x", 1);
+
+        assertEquals("""
+                {"name":"aaa","a-age":64,"a-sub":{"x":1}}""",
+                MAPPER.writeValueAsString(input));
+    }
+
+    static class IgnoringNodeAnyOuter extends PrefixedOuter<IgnoringNodeAnyBean> {
+        IgnoringNodeAnyOuter() { super(new IgnoringNodeAnyBean()); }
+    }
+
+    static class IgnoringNodeAnyBean {
+        public ObjectNode node;
+
+        @JsonAnyGetter
+        @JsonIgnoreProperties({ "secret" })
+        public ObjectNode getNode() { return node; }
+    }
+
+    // [databind#6256] `@JsonIgnoreProperties` on `ObjectNode` any-getter still
+    // applies (to un-prefixed entry names) when prefix is added
+    @Test
+    public void objectNodeAnyGetterWithPrefixHonorsIgnorals() throws Exception
+    {
+        IgnoringNodeAnyOuter input = new IgnoringNodeAnyOuter();
+        input.inner.node = MAPPER.createObjectNode();
+        input.inner.node.put("age", 64);
+        input.inner.node.put("secret", "x");
+
+        assertEquals("""
+                {"name":"aaa","a-age":64}""",
+                MAPPER.writeValueAsString(input));
+    }
+
+    static class FilteredNodeAnyOuter extends PrefixedOuter<FilteredNodeAnyBean> {
+        FilteredNodeAnyOuter() { super(new FilteredNodeAnyBean()); }
+    }
+
+    @JsonFilter("nodeFilter")
+    static class FilteredNodeAnyBean {
+        public ObjectNode node;
+
+        @JsonAnyGetter
+        public ObjectNode getNode() { return node; }
+    }
+
+    // [databind#6136] `@JsonFilter` sees (un-prefixed) `ObjectNode` any-getter
+    // entries, and those it keeps get the prefix
+    @Test
+    public void objectNodeAnyGetterWithPrefixHonorsFilter() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("nodeFilter", SimpleBeanPropertyFilter.serializeAllExcept("secret")))
+                .build();
+        FilteredNodeAnyOuter input = new FilteredNodeAnyOuter();
+        input.inner.node = mapper.createObjectNode();
+        input.inner.node.put("age", 64);
+        input.inner.node.put("secret", "x");
+        input.inner.node.putObject("sub").put("secret", 1);
+
+        assertEquals("""
+                {"name":"aaa","a-age":64,"a-sub":{"secret":1}}""",
+                mapper.writeValueAsString(input));
+    }
+
+    enum Color { RED, BLUE }
+
+    static class EnumKeyOuter extends PrefixedOuter<EnumKeyBean> {
+        EnumKeyOuter() { super(new EnumKeyBean()); }
+    }
+
+    static class EnumKeyBean {
+        public Map<Color, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        public Map<Color, Object> getExtra() { return extra; }
+    }
+
+    @Test
+    public void enumKeyedAnyGetterWithPrefix() throws Exception
+    {
+        EnumKeyOuter input = new EnumKeyOuter();
+        input.inner.extra.put(Color.RED, 1);
+
+        assertEquals("""
+                {"name":"aaa","a-RED":1}""", MAPPER.writeValueAsString(input));
+    }
+
+    static class CustomAnyMapSerializer extends StdSerializer<Map<String, Object>>
+    {
+        public CustomAnyMapSerializer() { super(Map.class, false); }
+
+        @Override
+        public void serialize(Map<String, Object> value, JsonGenerator g, SerializationContext ctxt) {
+            for (Map.Entry<String, Object> entry : value.entrySet()) {
+                g.writeName(entry.getKey());
+                g.writeString(String.valueOf(entry.getValue()));
+            }
+        }
+    }
+
+    static class CustomSerOuter extends PrefixedOuter<CustomSerBean> {
+        CustomSerOuter() { super(new CustomSerBean()); }
+    }
+
+    static class CustomSerBean {
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        @JsonSerialize(using = CustomAnyMapSerializer.class)
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    // Any-getter with an explicit (non-`MapSerializer`) serializer must still get keys transformed
+    @Test
+    public void customAnyGetterSerializerWithPrefix() throws Exception
+    {
+        CustomSerOuter input = new CustomSerOuter();
+        input.inner.extra.put("age", 64);
+
+        assertEquals("""
+                {"name":"aaa","a-age":"64"}""", MAPPER.writeValueAsString(input));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: interaction with other databind features
+    /**********************************************************************
+     */
+
+    static class NonNullAnyBean {
+        public int age = 64;
+
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonInclude(content = JsonInclude.Include.NON_NULL)
+        @JsonAnyGetter
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    static class NonNullAnyOuter extends PrefixedOuter<NonNullAnyBean> {
+        NonNullAnyOuter() { super(new NonNullAnyBean()); }
+    }
+
+    // Content inclusion of the any-getter must not be dropped when prefix is applied
+    @Test
+    public void contentInclusionHonoredWithPrefix() throws Exception
+    {
+        NonNullAnyOuter input = new NonNullAnyOuter();
+        input.inner.extra.put("nickname", "Ace");
+        input.inner.extra.put("nullVal", null);
+
+        assertEquals("""
+                {"name":"aaa","a-age":64,"a-nickname":"Ace"}""", MAPPER.writeValueAsString(input));
+    }
+
+    static class CreatorAnyBean {
+        public final String id;
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonCreator
+        public CreatorAnyBean(@JsonProperty("id") String id) { this.id = id; }
+
+        @JsonAnyGetter
+        public Map<String, Object> getExtra() { return extra; }
+
+        @JsonAnySetter
+        public void setExtra(String key, Object value) { extra.put(key, value); }
+    }
+
+    static class CreatorOuter {
+        public String name;
+
+        @JsonUnwrapped(prefix = "a-")
+        public CreatorAnyBean inner;
+    }
+
+    // Property-based creator on the unwrapped bean: any-setter keys go through
+    // a different code path (`_deserializeUsingPropertyBased`)
+    @Test
+    public void creatorBackedInnerWithAnySetter() throws Exception
+    {
+        CreatorOuter result = MAPPER.readValue("""
+                {"name":"x","a-id":"i1","a-age":64}""", CreatorOuter.class);
+        assertEquals("i1", result.inner.id);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class ObjectIdOuter {
+        public String name;
+
+        @JsonUnwrapped(prefix = "a-")
+        public AnyBean inner;
+    }
+
+    @Test
+    public void objectIdOuterWithPrefixedAnySetter() throws Exception
+    {
+        ObjectIdOuter result = MAPPER.readValue("""
+                {"@id":1,"name":"n","a-age":64}""", ObjectIdOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
+    @JsonSubTypes({ @JsonSubTypes.Type(value = PolySubOuter.class, name = "sub") })
+    @JsonPropertyOrder({ "name", "v" })
+    static abstract class PolyBaseOuter {
+        public String name;
+
+        @JsonUnwrapped(prefix = "a-")
+        public AnyBean inner;
+    }
+
+    static class PolySubOuter extends PolyBaseOuter {
+        public int v;
+    }
+
+    @Test
+    public void polymorphicOuterWithPrefixedAny() throws Exception
+    {
+        PolyBaseOuter result = MAPPER.readValue("""
+                {"type":"sub","name":"n","v":3,"a-age":64}""", PolyBaseOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+
+        assertEquals("""
+                {"type":"sub","name":"n","v":3,"a-age":64}""",
+                MAPPER.writeValueAsString(result));
+    }
+
+    @JsonPropertyOrder({ "mid" })
+    static class NestedMid {
+        public String mid = "m";
+
+        @JsonUnwrapped(prefix = "b-")
+        public AnyBean inner = new AnyBean();
+    }
+
+    @JsonPropertyOrder({ "name" })
+    static class NestedOuter {
+        public String name = "aaa";
+
+        @JsonUnwrapped(prefix = "a-")
+        public NestedMid mid = new NestedMid();
+    }
+
+    // Nested `@JsonUnwrapped` prefixes chain on the write side
+    @Test
+    public void nestedPrefixesChainOnSerialization() throws Exception
+    {
+        NestedOuter input = new NestedOuter();
+        input.mid.inner.setExtra("age", 64);
+
+        assertEquals("""
+                {"name":"aaa","a-mid":"m","a-b-age":64}""",
+                MAPPER.writeValueAsString(input));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: handler caching
+    /**********************************************************************
+     */
+
+    @JsonPropertyOrder({ "name" })
+    static class OtherPrefixOuter {
+        public String name = "aaa";
+
+        @JsonUnwrapped(prefix = "b-")
+        public AnyBean inner = new AnyBean();
+    }
+
+    // Same unwrapped type used with different prefixes (and standalone) must not
+    // share/poison cached (de)serializers
+    @Test
+    public void sameInnerTypeWithDifferentPrefixes() throws Exception
+    {
+        PrefixOuter a = new PrefixOuter();
+        a.inner.setExtra("age", 64);
+        OtherPrefixOuter b = new OtherPrefixOuter();
+        b.inner.setExtra("age", 64);
+        NoPrefixOuter plain = new NoPrefixOuter();
+        plain.inner.setExtra("age", 64);
+
+        assertEquals("""
+                {"name":"aaa","a-age":64}""", MAPPER.writeValueAsString(a));
+        assertEquals("""
+                {"name":"aaa","b-age":64}""", MAPPER.writeValueAsString(b));
+        assertEquals("""
+                {"name":"aaa","age":64}""", MAPPER.writeValueAsString(plain));
+        // and again, to make sure the first result was not cached with the wrong transformer
+        assertEquals("""
+                {"name":"aaa","a-age":64}""", MAPPER.writeValueAsString(a));
+
+        assertEquals(Map.of("age", 64),
+                MAPPER.readValue("""
+                        {"name":"aaa","a-age":64}""", PrefixOuter.class).inner.extra);
+        assertEquals(Map.of("age", 64),
+                MAPPER.readValue("""
+                        {"name":"aaa","b-age":64}""", OtherPrefixOuter.class).inner.extra);
+        assertEquals(Map.of("age", 64),
+                MAPPER.readValue("""
+                        {"name":"aaa","age":64}""", NoPrefixOuter.class).inner.extra);
+        // Standalone (non-unwrapped) use of the same type must be untouched
+        assertEquals(Map.of("a-age", 64),
+                MAPPER.readValue("""
+                        {"a-age":64}""", AnyBean.class).extra);
+    }
+
+    @JsonPropertyOrder({ "name" })
+    static class TwoUnwrappedOuter {
+        public String name = "x";
+
+        @JsonUnwrapped(prefix = "a-")
+        public AnyBean a = new AnyBean();
+
+        @JsonUnwrapped(prefix = "b-")
+        public AnyBean b = new AnyBean();
+    }
+
+    // Two unwrapped beans of same type, each with its own prefix: name of any-getter
+    // accessor (same for both) must not be considered a conflict
+    @Test
+    public void twoPrefixedUnwrappedBeansSerialization() throws Exception
+    {
+        TwoUnwrappedOuter input = new TwoUnwrappedOuter();
+        input.a.setExtra("p", 1);
+        input.b.setExtra("q", 2);
+
+        assertEquals("""
+                {"name":"x","a-p":1,"b-q":2}""", MAPPER.writeValueAsString(input));
+    }
+
+    // ... and each any-setter must collect only the names carrying its own prefix:
+    // every unwrapped bean is offered all unknown properties, so without reversing
+    // the transformation each would also pick up its siblings' properties
+    @Test
+    public void twoPrefixedUnwrappedBeansRoundTrip() throws Exception
+    {
+        TwoUnwrappedOuter result = MAPPER.readValue("""
+                {"name":"x","a-p":1,"b-q":2}""", TwoUnwrappedOuter.class);
+        assertEquals(Map.of("p", 1), result.a.extra);
+        assertEquals(Map.of("q", 2), result.b.extra);
+    }
+
+    @JsonPropertyOrder({ "extra" })
+    static class OuterWithSameNameAsAnyGetter {
+        public int extra = 1;
+
+        @JsonUnwrapped
+        public AnyBean inner = new AnyBean();
+    }
+
+    // Name of any-getter accessor is not included in output so no conflict with
+    // regular property of the enclosing bean either
+    @Test
+    public void anyGetterAccessorNameDoesNotConflictWithOuterProperty() throws Exception
+    {
+        OuterWithSameNameAsAnyGetter input = new OuterWithSameNameAsAnyGetter();
+        input.inner.setExtra("age", 64);
+
+        assertEquals("""
+                {"extra":1,"age":64}""", MAPPER.writeValueAsString(input));
+    }
+
+    // A name matching no prefix belongs to none of the unwrapped beans
+    @Test
+    public void nonMatchingNameDoesNotReachPrefixedAnySetter() throws Exception
+    {
+        PrefixOuter result = MAPPER.readValue("""
+                {"name":"aaa","a-age":64,"zz":3}""", PrefixOuter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: numeric map keys
+    /**********************************************************************
+     */
+
+    static class IntKeyOuter extends PrefixedOuter<IntKeyBean> {
+        IntKeyOuter() { super(new IntKeyBean()); }
+    }
+
+    static class IntKeyBean {
+        public Map<Integer, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        public Map<Integer, Object> getExtra() { return extra; }
+    }
+
+    // `Integer`/`Long` keys are written via `JsonGenerator.writePropertyId(long)`,
+    // which needs transforming just like `String`/`Enum` keys do
+    @Test
+    public void intKeyedAnyGetterAppliesPrefix() throws Exception
+    {
+        IntKeyOuter input = new IntKeyOuter();
+        input.inner.extra.put(3, "x");
+
+        assertEquals("""
+                {"name":"aaa","a-3":"x"}""", MAPPER.writeValueAsString(input));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: builder-based unwrapped bean
+    /**********************************************************************
+     */
+
+    @JsonDeserialize(builder = BuilderAnyBean.Builder.class)
+    static class BuilderAnyBean {
+        public final String id;
+        public final Map<String, Object> extra;
+
+        BuilderAnyBean(String id, Map<String, Object> extra) {
+            this.id = id;
+            this.extra = extra;
+        }
+
+        @JsonPOJOBuilder(withPrefix = "")
+        static class Builder {
+            String id;
+            Map<String, Object> extra = new LinkedHashMap<>();
+
+            public Builder id(String id) {
+                this.id = id;
+                return this;
+            }
+
+            @JsonAnySetter
+            public void any(String key, Object value) { extra.put(key, value); }
+
+            public BuilderAnyBean build() { return new BuilderAnyBean(id, extra); }
+        }
+    }
+
+    static class BuilderOuter {
+        public String name;
+
+        @JsonUnwrapped(prefix = "a-")
+        public BuilderAnyBean inner;
+    }
+
+    // Builder-based unwrapped bean: `BuilderBasedDeserializer` has to retain the
+    // `NameTransformer` too, so that the prefix is stripped off any-setter keys
+    @Test
+    public void builderBasedInnerStripsPrefix() throws Exception
+    {
+        BuilderOuter result = MAPPER.readValue("""
+                {"name":"x","a-id":"i1","a-age":64}""", BuilderOuter.class);
+        assertEquals("i1", result.inner.id);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    static class OuterWithOwnAnySetter {
+        public String name;
+
+        @JsonUnwrapped(prefix = "a-")
+        public AnyBean inner;
+
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        public Map<String, Object> getOuterExtra() { return outerExtra; }
+
+        @JsonAnySetter
+        public void setOuterExtra(String key, Object value) { outerExtra.put(key, value); }
+    }
+
+    // A property matching no unwrapped bean's prefix falls back to the *outer* bean's
+    // any-setter. An unwrapped bean with an any-setter otherwise claims every unknown
+    // property (`UnwrappedPropertyHandler`), which would starve the outer one.
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetter() throws Exception
+    {
+        OuterWithOwnAnySetter result = MAPPER.readValue("""
+                {"name":"n","a-age":64,"zz":3}""", OuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    // With prefix it is possible to tell whether there is any content for unwrapped
+    // bean, even if it has any-setter
+    @Test
+    public void nullForEmptyUnwrappedWithPrefixedAnySetter() throws Exception
+    {
+        ObjectReader r = MAPPER.readerFor(OuterWithOwnAnySetter.class)
+                .with(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED);
+        OuterWithOwnAnySetter result = r.readValue("""
+                {"name":"n","zz":3}""");
+        assertNull(result.inner);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+
+        result = r.readValue("""
+                {"name":"n","a-age":64}""");
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    static class OptionalOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        public Optional<AnyBean> inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    // Same, but with unwrapped value within reference type
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetterWithOptional() throws Exception
+    {
+        OptionalOuterWithOwnAnySetter result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", OptionalOuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.get().extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    static class DelegatingAnyBeanDeserializer extends DelegatingDeserializer
+    {
+        public DelegatingAnyBeanDeserializer(ValueDeserializer<?> d) { super(d); }
+
+        @Override
+        protected ValueDeserializer<?> newDelegatingInstance(ValueDeserializer<?> d) {
+            return new DelegatingAnyBeanDeserializer(d);
+        }
+    }
+
+    // Same, but with delegating deserializer
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetterWithDelegating() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule().setDeserializerModifier(new ValueDeserializerModifier() {
+                    @Override
+                    public ValueDeserializer<?> modifyDeserializer(DeserializationConfig config,
+                            BeanDescription.Supplier beanDescRef, ValueDeserializer<?> deser) {
+                        Class<?> raw = beanDescRef.getBeanClass();
+                        return (raw == AnyBean.class)
+                                ? new DelegatingAnyBeanDeserializer(deser) : deser;
+                    }
+                }))
+                .build();
+        OuterWithOwnAnySetter result = mapper.readValue("""
+                {"name":"n","a-age":64,"zz":3}""", OuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    @SuppressWarnings("serial")
+    static class AnyException extends RuntimeException {
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+    }
+
+    static class ExceptionOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        public AnyException inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    // Same, but with `Throwable` (which has its own deserializer)
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetterWithThrowable() throws Exception
+    {
+        ExceptionOuterWithOwnAnySetter result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", ExceptionOuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    static class AliasAnyBean {
+        @JsonAlias("nick")
+        public String nickname;
+
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+    }
+
+    static class AliasOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        public AliasAnyBean inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    static class AliasOuter {
+        @JsonUnwrapped(prefix = "a-")
+        public AliasAnyBean inner;
+    }
+
+    // Aliases do not get prefix, so they need to be routed to the unwrapped bean
+    // separately from names its any-setter accepts
+    @Test
+    public void aliasOfPrefixedBeanWithAnySetter() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+        AliasOuterWithOwnAnySetter result = mapper.readValue("""
+                {"nick":"Ace","a-age":64,"zz":3}""", AliasOuterWithOwnAnySetter.class);
+        assertEquals("Ace", result.inner.nickname);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+
+        // and must not be considered unknown either
+        AliasOuter result2 = mapper.readValue("""
+                {"nick":"Ace"}""", AliasOuter.class);
+        assertEquals("Ace", result2.inner.nickname);
+    }
+}

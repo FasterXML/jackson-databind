@@ -1154,6 +1154,19 @@ ClassUtil.getTypeDescription(ct));
     }
 
     /**
+     * Helper method called on newly constructed "unwrapping" instance, to make its
+     * any-setter (if any) handle names with prefix/suffix of given transformer.
+     *
+     * @since 3.4
+     */
+    protected BeanDeserializerBase _unwrapAnySetter(NameTransformer transformer) {
+        if (_anySetter != null) {
+            _anySetter = _anySetter.unwrapped(transformer);
+        }
+        return this;
+    }
+
+    /**
      * Helper method that will handle gruesome details of dealing with properties
      * that have non-static inner class as value...
      */
@@ -2077,7 +2090,9 @@ ClassUtil.getTypeDescription(ct));
     {
         if (_needViewProcesing) {
             final Class<?> activeView = ctxt.getActiveView();
-            if ((activeView != null) && !_anySetter.visibleInView(activeView)) {
+            if ((activeView != null) && !_anySetter.visibleInView(activeView)
+                    // not a problem if property does not belong to this bean
+                    && (_anySetter.keyFor(propName) != null)) {
                 handlePropertyNotInView(p, ctxt, propName, activeView);
                 return true;
             }

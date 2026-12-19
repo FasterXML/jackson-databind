@@ -690,6 +690,9 @@ Aysha Afrah Ziya (@aysha-afrah26)
  * Reported, fixed #6276: `@JsonApplyView` not honored for `@JsonUnwrapped` and
    `@JsonAnyGetter` properties
   [3.4.0]
+ * Reported, fixed #6361: `@JsonIgnoreType` not honored for Creator properties
+   (including Record components)
+  [3.4.0]
 
 @waydeshi
  * Reported #6127: Add `StreamReadConstraints` number len constraint to

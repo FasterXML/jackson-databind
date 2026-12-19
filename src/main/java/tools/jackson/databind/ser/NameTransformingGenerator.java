@@ -8,9 +8,10 @@ import tools.jackson.databind.util.NameTransformer;
  * A {@link JsonGenerator} wrapper that applies a {@link NameTransformer} to
  * field names written via {@link #writeName(String)},
  * {@link #writeName(SerializableString)} and {@link #writePropertyId(long)}.
- * This allows existing serialization code (e.g. {@link MapSerializer}) to produce
- * transformed key names without any special-case logic: the generator intercepts
- * every field-name write and applies the prefix/suffix transformation transparently.
+ * This allows code that writes names itself -- key serializers, custom any-getter
+ * serializers -- to produce transformed names without any special-case logic.
+ * Since the wrapper hides the actual (possibly format-specific) generator it should be
+ * used for as little output as possible: see {@link NameTransformingKeySerializer}.
  *<p>
  * Only names written at the nesting level at which this wrapper was installed are
  * transformed: names written inside nested Objects (that is, the properties of an

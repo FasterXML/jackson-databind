@@ -31,6 +31,10 @@ public class AnyGetterWriter extends BeanPropertyWriter
 
     protected ValueSerializer<Object> _anySerializer;
 
+    /**
+     * {@link #_anySerializer} if it is a {@link MapSerializer}, with
+     * {@link #_nameTransformer} applied; {@code null} if it is not.
+     */
     protected MapSerializer _mapSerializer;
 
     /**
@@ -101,9 +105,13 @@ public class AnyGetterWriter extends BeanPropertyWriter
         _anyGetter = src._anyGetter;
         _property = src._property;
         _anySerializer = src._anySerializer;
-        _mapSerializer = src._mapSerializer;
         _inclusionChecker = src._inclusionChecker;
         _nameTransformer = NameTransformer.chainedTransformer(transformer, src._nameTransformer);
+        // NOTE: from `_anySerializer`, as `src._mapSerializer` may already have a transformer
+        final ValueSerializer<?> ser = _anySerializer;
+        if (ser instanceof MapSerializer mapSer) {
+            _mapSerializer = mapSer.withKeyNameTransformer(_nameTransformer);
+        }
     }
 
     /**
@@ -134,7 +142,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
         ValueSerializer<?> ser = ctxt.handlePrimaryContextualization(_anySerializer, _property);
         _anySerializer = (ValueSerializer<Object>) ser;
         if (ser instanceof MapSerializer mapSer) {
-            _mapSerializer = mapSer;
+            _mapSerializer = mapSer.withKeyNameTransformer(_nameTransformer);
         }
     }
 
@@ -151,7 +159,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
         }
         // [databind#3604]: Support ObjectNode/JsonNode for @JsonAnyGetter
         if (value instanceof JsonNode) {
-            _serializeObjectNodeEntries(_verifyObjectNode(value, ctxt), _transformNames(gen), ctxt);
+            _serializeObjectNodeEntries(_verifyObjectNode(value, ctxt), gen, ctxt);
             return;
         }
         if (!(value instanceof Map<?,?>)) {
@@ -167,23 +175,24 @@ public class AnyGetterWriter extends BeanPropertyWriter
         }
     }
 
-    // If we have a name transformer, wrap the generator so that full key/value handling
-    // (custom key serializers, content inclusion, polymorphic typing) of the serializer
-    // is preserved while keys get the prefix/suffix applied.
+    // Custom (non-`MapSerializer`) serializer writes names itself, so the only way to
+    // apply prefix/suffix is to wrap the generator for the whole call. Note that this
+    // means values are also written using the wrapper, unlike with `MapSerializer`.
     // @since 3.4
-    private JsonGenerator _transformNames(JsonGenerator gen) {
-        return (_nameTransformer == NameTransformer.NOP) ? gen
-                : new NameTransformingGenerator(gen, _nameTransformer);
+    private void _serializeCustom(Object value, JsonGenerator gen, SerializationContext ctxt) {
+        if (_nameTransformer != NameTransformer.NOP) {
+            gen = new NameTransformingGenerator(gen, _nameTransformer);
+        }
+        _anySerializer.serialize(value, gen, ctxt);
     }
 
     private void _serializeMap(Object value, JsonGenerator gen, SerializationContext ctxt)
     {
-        gen = _transformNames(gen);
         // 23-Feb-2015, tatu: Nasty, but has to do (for now)
         if (_mapSerializer != null) {
             _mapSerializer.serializeWithoutTypeInfo((Map<?,?>) value, gen, ctxt);
         } else {
-            _anySerializer.serialize(value, gen, ctxt);
+            _serializeCustom(value, gen, ctxt);
         }
     }
 
@@ -223,7 +232,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
         }
         // [databind#3604]: Support ObjectNode/JsonNode for @JsonAnyGetter
         if (value instanceof JsonNode) {
-            _serializeFilteredObjectNodeEntries(_verifyObjectNode(value, ctxt), _transformNames(gen), ctxt,
+            _serializeFilteredObjectNodeEntries(_verifyObjectNode(value, ctxt), gen, ctxt,
                     bean, filter);
             return;
         }
@@ -244,13 +253,12 @@ public class AnyGetterWriter extends BeanPropertyWriter
     private void _serializeFilteredMap(Object value, Object bean, JsonGenerator gen,
             SerializationContext ctxt, PropertyFilter filter)
     {
-        gen = _transformNames(gen);
         if (_mapSerializer != null) {
             _mapSerializer.serializeFilteredAnyProperties(ctxt, gen, bean, (Map<?,?>) value,
                     filter);
         } else {
             // ... not sure how custom handler would do it
-            _anySerializer.serialize(value, gen, ctxt);
+            _serializeCustom(value, gen, ctxt);
         }
     }
 
@@ -285,7 +293,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
             if (_isIgnored(entry.getKey())) {
                 continue;
             }
-            gen.writeName(entry.getKey());
+            gen.writeName(_nameTransformer.transform(entry.getKey()));
             entry.getValue().serialize(gen, ctxt);
         }
     }
@@ -305,8 +313,11 @@ public class AnyGetterWriter extends BeanPropertyWriter
     {
         final MapProperty prop = new MapProperty(null, _property);
         // plain names, same as `_serializeObjectNodeEntries()` (no custom key serializer)
-        final ValueSerializer<Object> keySer = JDKKeySerializers.getStdKeySerializer(
+        ValueSerializer<Object> keySer = JDKKeySerializers.getStdKeySerializer(
                 ctxt.getConfig(), String.class, false);
+        if (_nameTransformer != NameTransformer.NOP) {
+            keySer = new NameTransformingKeySerializer(keySer, _nameTransformer);
+        }
         for (Map.Entry<String, JsonNode> entry : objectNode.properties()) {
             if (_isIgnored(entry.getKey())) {
                 continue;

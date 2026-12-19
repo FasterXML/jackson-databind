@@ -1,7 +1,9 @@
 package tools.jackson.databind.struct;
 
+import java.io.StringWriter;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -18,6 +20,7 @@ import tools.jackson.databind.annotation.JsonPOJOBuilder;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.deser.ValueDeserializerModifier;
 import tools.jackson.databind.deser.std.DelegatingDeserializer;
+import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
@@ -28,6 +31,7 @@ import tools.jackson.databind.testutil.DatabindTestUtil;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * Coverage for combining {@code @JsonUnwrapped(prefix/suffix)} with
@@ -713,6 +717,165 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 
         assertEquals("""
                 {"name":"aaa","a-3":"x"}""", MAPPER.writeValueAsString(input));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods: custom key serializers, generator passed to value serializers
+    /**********************************************************************
+     */
+
+    static class UpperCaseKeySerializer extends StdSerializer<String>
+    {
+        public UpperCaseKeySerializer() { super(String.class); }
+
+        @Override
+        public void serialize(String value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName(value.toUpperCase(Locale.ROOT));
+        }
+    }
+
+    static class CustomKeyOuter extends PrefixedOuter<CustomKeyBean> {
+        CustomKeyOuter() { super(new CustomKeyBean()); }
+    }
+
+    static class CustomKeyBean {
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        @JsonSerialize(keyUsing = UpperCaseKeySerializer.class)
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    @Test
+    public void customKeySerializerWithPrefix() throws Exception
+    {
+        CustomKeyOuter input = new CustomKeyOuter();
+        input.inner.extra.put("age", 64);
+
+        assertEquals("""
+                {"name":"aaa","a-AGE":64}""", MAPPER.writeValueAsString(input));
+    }
+
+    static class NullKeySerializer extends StdSerializer<Object>
+    {
+        public NullKeySerializer() { super(Object.class); }
+
+        @Override
+        public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName("NULL");
+        }
+    }
+
+    // Serializer for `null` keys is separate from the regular key serializer
+    @Test
+    public void nullKeyWithPrefix() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule().setDefaultNullKeySerializer(new NullKeySerializer()))
+                .build();
+        PrefixOuter input = new PrefixOuter();
+        input.inner.setExtra(null, 1);
+
+        assertEquals("""
+                {"name":"aaa","a-NULL":1}""", mapper.writeValueAsString(input));
+    }
+
+    // Value that keeps track of the generator it was written with
+    @JsonSerialize(using = GeneratorCaptorSerializer.class)
+    static class GeneratorCaptor {
+        JsonGenerator gen;
+    }
+
+    static class GeneratorCaptorSerializer extends StdSerializer<GeneratorCaptor>
+    {
+        public GeneratorCaptorSerializer() { super(GeneratorCaptor.class); }
+
+        @Override
+        public void serialize(GeneratorCaptor value, JsonGenerator g, SerializationContext ctxt) {
+            value.gen = g;
+            g.writeString("x");
+        }
+
+        @Override
+        public void serializeWithType(GeneratorCaptor value, JsonGenerator g,
+                SerializationContext ctxt, TypeSerializer typeSer) {
+            serialize(value, g, ctxt);
+        }
+    }
+
+    static class StaticValueBean {
+        public Map<String, GeneratorCaptor> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        @JsonSerialize(typing = JsonSerialize.Typing.STATIC)
+        public Map<String, GeneratorCaptor> getExtra() { return extra; }
+    }
+
+    static class TypedValueBean {
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS)
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    @JsonFilter("anyFilter")
+    static class FilteredAnyBean extends AnyBean { }
+
+    static class AnyOuter<T> extends PrefixedOuter<T> {
+        AnyOuter(T inner) { super(inner); }
+    }
+
+    // Only keys are to be written using a wrapper: value serializers must get the actual
+    // generator, as they may need format-specific functionality (like XML attributes)
+    @Test
+    public void valuesWrittenWithOriginalGenerator() throws Exception
+    {
+        GeneratorCaptor value = new GeneratorCaptor();
+
+        AnyBean plain = new AnyBean();
+        plain.setExtra("v", value);
+        _verifyOriginalGenerator(plain, value);
+
+        NonNullAnyBean nonNull = new NonNullAnyBean();
+        nonNull.extra.put("v", value);
+        _verifyOriginalGenerator(nonNull, value);
+
+        StaticValueBean staticValue = new StaticValueBean();
+        staticValue.extra.put("v", value);
+        _verifyOriginalGenerator(staticValue, value);
+
+        TypedValueBean typed = new TypedValueBean();
+        typed.extra.put("v", value);
+        _verifyOriginalGenerator(typed, value);
+
+        FilteredAnyBean filtered = new FilteredAnyBean();
+        filtered.setExtra("v", value);
+        _verifyOriginalGenerator(filtered, value);
+
+        NodeAnyBean node = new NodeAnyBean();
+        node.node = MAPPER.createObjectNode().putPOJO("v", value);
+        _verifyOriginalGenerator(node, value);
+
+        FilteredNodeAnyBean filteredNode = new FilteredNodeAnyBean();
+        filteredNode.node = MAPPER.createObjectNode().putPOJO("v", value);
+        _verifyOriginalGenerator(filteredNode, value);
+    }
+
+    private void _verifyOriginalGenerator(Object inner, GeneratorCaptor value) throws Exception
+    {
+        ObjectWriter w = MAPPER.writer(new SimpleFilterProvider()
+                .setDefaultFilter(SimpleBeanPropertyFilter.serializeAll()));
+        StringWriter sw = new StringWriter();
+        value.gen = null;
+        try (JsonGenerator g = w.createGenerator(sw)) {
+            w.writeValue(g, new AnyOuter<>(inner));
+            assertSame(g, value.gen, () -> "Wrong generator for "+inner.getClass());
+        }
+        // and verify prefix was added too
+        assertEquals("x", MAPPER.readTree(sw.toString()).path("a-v").asString(),
+                () -> "Wrong output for "+inner.getClass()+": "+sw);
     }
 
     /*

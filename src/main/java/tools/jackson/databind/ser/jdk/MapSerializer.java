@@ -13,6 +13,7 @@ import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.NameTransformingKeySerializer;
 import tools.jackson.databind.ser.PropertyFilter;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
@@ -20,6 +21,7 @@ import tools.jackson.databind.util.ArrayBuilders;
 import tools.jackson.databind.util.BeanUtil;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
+import tools.jackson.databind.util.NameTransformer;
 
 /**
  * Standard serializer implementation for serializing {link java.util.Map} types.
@@ -136,6 +138,14 @@ public class MapSerializer
      */
     protected final boolean _sortKeys;
 
+    /**
+     * Transformer applied to names written for keys (and only those: not to names within
+     * values), if any; {@link NameTransformer#NOP} if none.
+     *
+     * @since 3.4
+     */
+    protected final NameTransformer _keyNameTransformer;
+
     /*
     /**********************************************************************
     /* Life-cycle
@@ -160,6 +170,7 @@ public class MapSerializer
         _valueSerializer = (ValueSerializer<Object>) valueSerializer;
         _filterId = null;
         _sortKeys = false;
+        _keyNameTransformer = NameTransformer.NOP;
         _suppressableValue = null;
         _suppressNulls = false;
 
@@ -183,6 +194,7 @@ public class MapSerializer
         _valueSerializer = (ValueSerializer<Object>) valueSerializer;
         _filterId = src._filterId;
         _sortKeys = src._sortKeys;
+        _keyNameTransformer = src._keyNameTransformer;
         _suppressableValue = src._suppressableValue;
         _suppressNulls = src._suppressNulls;
 
@@ -203,6 +215,7 @@ public class MapSerializer
         _valueSerializer = src._valueSerializer;
         _filterId = src._filterId;
         _sortKeys = src._sortKeys;
+        _keyNameTransformer = src._keyNameTransformer;
         _suppressableValue = suppressableValue;
         _suppressNulls = suppressNulls;
 
@@ -222,6 +235,33 @@ public class MapSerializer
         _valueSerializer = src._valueSerializer;
         _filterId = filterId;
         _sortKeys = sortKeys;
+        _keyNameTransformer = src._keyNameTransformer;
+        _suppressableValue = src._suppressableValue;
+        _suppressNulls = src._suppressNulls;
+
+        _inclusionChecker = src._inclusionChecker;
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected MapSerializer(MapSerializer src, NameTransformer keyNameTransformer)
+    {
+        super(src);
+        _ignoredEntries = src._ignoredEntries;
+        _includedEntries = src._includedEntries;
+        _keyType = src._keyType;
+        _valueType = src._valueType;
+        _valueTypeIsStatic = src._valueTypeIsStatic;
+        _valueTypeSerializer = src._valueTypeSerializer;
+        // may be null if not yet contextualized
+        _keySerializer = (src._keySerializer == null) ? null
+                : new NameTransformingKeySerializer(src._keySerializer, keyNameTransformer);
+        _valueSerializer = src._valueSerializer;
+        _filterId = src._filterId;
+        _sortKeys = src._sortKeys;
+        _keyNameTransformer = NameTransformer.chainedTransformer(keyNameTransformer,
+                src._keyNameTransformer);
         _suppressableValue = src._suppressableValue;
         _suppressNulls = src._suppressNulls;
 
@@ -270,6 +310,25 @@ public class MapSerializer
         }
         _ensureOverride("withContentInclusion");
         return new MapSerializer(this, _valueTypeSerializer, suppressableValue, suppressNulls);
+    }
+
+    /**
+     * Mutant factory for constructing an instance that applies given transformer to
+     * names written for keys; names within values are not affected. Ignorals and
+     * filters are still applied to original (not transformed) keys.
+     *<p>
+     * Needs to be called on an already contextualized instance.
+     *<p>
+     * NOTE: only {@code public} because it is called by {@code AnyGetterWriter}.
+     *
+     * @since 3.4
+     */
+    public MapSerializer withKeyNameTransformer(NameTransformer transformer) {
+        if (transformer == NameTransformer.NOP) {
+            return this;
+        }
+        _ensureOverride("withKeyNameTransformer");
+        return new MapSerializer(this, transformer);
     }
 
     // @since 3.0 (different argument order in 2.x)
@@ -637,7 +696,7 @@ public class MapSerializer
                 // First, serialize key
                 keyElem = entry.getKey();
                 if (keyElem == null) {
-                    ctxt.findNullKeySerializer(_keyType, _property).serialize(null, gen, ctxt);
+                    _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
                 } else {
                     // One twist: is entry ignorable? If so, skip
                     if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
@@ -683,7 +742,7 @@ public class MapSerializer
             final Object keyElem = entry.getKey();
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
                     continue;
@@ -747,7 +806,7 @@ public class MapSerializer
             }
 
             if (keyElem == null) {
-                ctxt.findNullKeySerializer(_keyType, _property).serialize(null, gen, ctxt);
+                _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
             } else {
                 keySerializer.serialize(keyElem, gen, ctxt);
             }
@@ -792,7 +851,7 @@ public class MapSerializer
 
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 keySerializer = _keySerializer;
             }
@@ -847,7 +906,7 @@ public class MapSerializer
             Object keyElem = entry.getKey();
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 // One twist: is entry ignorable? If so, skip
                 if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
@@ -943,7 +1002,7 @@ public class MapSerializer
 
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 keySerializer = _keySerializer;
             }
@@ -1103,6 +1162,13 @@ public class MapSerializer
         result.put(null, nullKeyedValue);
         result.putAll(sorted);
         return result;
+    }
+
+    private ValueSerializer<Object> _findNullKeySerializer(SerializationContext ctxt)
+    {
+        final ValueSerializer<Object> ser = ctxt.findNullKeySerializer(_keyType, _property);
+        return (_keyNameTransformer == NameTransformer.NOP) ? ser
+                : new NameTransformingKeySerializer(ser, _keyNameTransformer);
     }
 
     private final ValueSerializer<Object> _findSerializer(SerializationContext ctxt,

@@ -282,6 +282,7 @@ public final class AnnotatedClass
                         this, _mixInResolver,
                         _type, _primaryMixIn, _collectAnnotations);
             }
+            _fields = f;
         }
         return f;
     }

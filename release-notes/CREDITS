@@ -1093,3 +1093,8 @@ Tyler Gregory (@typat)
 @dpkass
  * Requested #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
   [3.4.0]
+
+@havefunatcode
+ * Fixed #6359: Self-referencing type with property-level `@JsonIdentityInfo`: nested value
+   misses settings applied later in `resolve()`
+  [3.4.0]

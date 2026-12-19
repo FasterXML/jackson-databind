@@ -170,7 +170,10 @@ public class CollectionDeserializer
 
     /**
      * Fluent-factory method call to construct contextual instance.
+     *
+     * @deprecated Since 3.4 use (and override) overload that also takes {@code failOnDuplicates}
      */
+    @Deprecated
     @SuppressWarnings("unchecked")
     protected CollectionDeserializer withResolved(ValueDeserializer<?> dd,
             ValueDeserializer<?> vd, TypeDeserializer vtd,
@@ -561,9 +564,9 @@ public class CollectionDeserializer
                         continue;
                     }
                 }
-                referringAccumulator.add(value, index);
+                referringAccumulator.add(value);
             } catch (UnresolvedForwardReference reference) {
-                Referring ref = referringAccumulator.handleUnresolvedReference(reference, index);
+                Referring ref = referringAccumulator.handleUnresolvedReference(reference);
                 reference.getRoid().appendReferring(ref);
             } catch (Exception e) {
                 boolean wrap = (ctxt == null) || ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS);
@@ -605,9 +608,9 @@ public class CollectionDeserializer
                     return result;
                 }
             }
-            referringAccumulator.add(value, 0);
+            referringAccumulator.add(value);
         } catch (UnresolvedForwardReference reference) {
-            Referring ref = referringAccumulator.handleUnresolvedReference(reference, 0);
+            Referring ref = referringAccumulator.handleUnresolvedReference(reference);
             reference.getRoid().appendReferring(ref);
         } catch (Exception e) {
             if (!ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS)) {
@@ -711,9 +714,6 @@ public class CollectionDeserializer
          */
         private final List<Object> _pending = new ArrayList<>();
 
-        // Original array indexes for _pending, needed only for duplicate errors.
-        private final List<Integer> _pendingIndexes;
-
         /**
          * Index of the first entry in {@link #_pending} not yet moved to the result.
          */
@@ -743,37 +743,21 @@ public class CollectionDeserializer
             _elementType = elementType;
             _result = result;
             _duplicateCheckParser = duplicateCheckParser;
-            _pendingIndexes = (duplicateCheckParser == null) ? null : new ArrayList<>();
         }
 
-        public void add(Object value) {
-            add(value, -1);
-        }
-
-        private void add(Object value, int index)
+        public void add(Object value)
         {
             if (_pendingStart == _pending.size()) {
-                _addToResult(value, index);
+                _addToResult(value);
             } else {
-                _addPending(value, index);
+                _pending.add(value);
             }
         }
 
-        private void _addPending(Object value, int index) {
-            _pending.add(value);
-            if (_pendingIndexes != null) {
-                _pendingIndexes.add(index);
-            }
-        }
-
-        public Referring handleUnresolvedReference(UnresolvedForwardReference reference) {
-            return handleUnresolvedReference(reference, -1);
-        }
-
-        private Referring handleUnresolvedReference(UnresolvedForwardReference reference, int index)
+        public Referring handleUnresolvedReference(UnresolvedForwardReference reference)
         {
             CollectionReferring id = new CollectionReferring(this, reference, _elementType);
-            _addPending(id, index);
+            _pending.add(id);
             // Ids are usable as hash keys: `ObjectIdResolver`s already rely on that
             Deque<CollectionReferring> refs = _unresolvedById.get(reference.getUnresolvedId());
             if (refs == null) {
@@ -810,25 +794,21 @@ public class CollectionDeserializer
                     pendingRef.markMoved((_result instanceof List<?>) ? _result.size() : -1);
                     pending = pendingRef.resolvedValue();
                 }
-                _addToResult(pending, (_pendingIndexes == null) ? -1 : _pendingIndexes.get(i));
+                _addToResult(pending);
                 _pending.set(i, null);
             }
             if (i == end) {
                 _pending.clear();
-                if (_pendingIndexes != null) {
-                    _pendingIndexes.clear();
-                }
                 _pendingStart = 0;
             } else {
                 _pendingStart = i;
             }
         }
 
-        private void _addToResult(Object value, int index) {
+        private void _addToResult(Object value) {
             if (!_result.add(value) && _duplicateCheckParser != null) {
-                // The message reports the source index, even if the path of the
-                // current input token is where the object id is resolved.
-                throw _duplicateSetElement(_duplicateCheckParser, _result, index);
+                // Index not known: value may have been waiting for an unresolved reference
+                throw _duplicateSetElement(_duplicateCheckParser, _result, -1);
             }
         }
 
@@ -859,7 +839,7 @@ public class CollectionDeserializer
                 List<Object> snapshot = new ArrayList<>(_result);
                 _result.clear();
                 for (Object item : snapshot) {
-                    _addToResult(item == oldItem ? newItem : item, -1);
+                    _addToResult(item == oldItem ? newItem : item);
                 }
             }
             // Same item may also still be pending, if an earlier forward reference has
@@ -913,7 +893,7 @@ public class CollectionDeserializer
                         return;
                     }
                     if (_result.remove(oldItem)) {
-                        _addToResult(newItem, -1);
+                        _addToResult(newItem);
                         return;
                     }
                     // Not found: hash code of `oldItem` changed after being added

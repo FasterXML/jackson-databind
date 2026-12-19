@@ -204,13 +204,13 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
     @Test
     void duplicateForwardReference() {
         _assertDuplicateMessage(STRICT_READER.forType(References.class),
-                "{\"values\":[1,1],\"target\":{\"id\":1}}", 1);
+                "{\"values\":[1,1],\"target\":{\"id\":1}}", -1);
     }
 
     @Test
     void duplicateBufferedBehindForwardReference() {
         _assertDuplicateMessage(STRICT_READER.forType(References.class),
-                "{\"values\":[1,{\"id\":2},2],\"target\":{\"id\":1}}", 2);
+                "{\"values\":[1,{\"id\":2},2],\"target\":{\"id\":1}}", -1);
     }
 
     @Test
@@ -232,14 +232,14 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
     void singleValueWithObjectIdDuplicatesExistingElement() {
         ObjectReader reader = STRICT_READER.forType(MergedReferences.class)
                 .with(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
-        _assertDuplicate(reader, """
+        _assertDuplicateWithObjectId(reader, """
                 {"values":{"id":1}}
                 """, 0);
         // and via forward reference
         String json = """
                 {"values":1,"target":{"id":1}}
                 """;
-        _assertDuplicateMessage(reader, json, 0);
+        _assertDuplicateMessage(reader, json, -1);
         MergedReferences result = reader.without(FEATURE).readValue(json);
         assertEquals(1, result.values.size());
     }
@@ -258,7 +258,7 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
         _assertDuplicate(reader, """
                 {"enums":["RED","rouge"]}
                 """, 1);
-        _assertDuplicate(reader, """
+        _assertDuplicateWithObjectId(reader, """
                 {"items":[{"id":1},1]}
                 """, 1);
         // Other properties not affected
@@ -351,10 +351,17 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
         return e;
     }
 
+    // With Object Ids index is only included in path, not in message
+    private void _assertDuplicateWithObjectId(ObjectReader reader, String json, int index) {
+        MismatchedInputException e = _assertDuplicateMessage(reader, json, -1);
+        assertEquals(index, e.getPath().get(e.getPath().size() - 1).getIndex());
+    }
+
     private MismatchedInputException _assertDuplicateMessage(ObjectReader reader, String json, int index) {
         MismatchedInputException e = assertThrows(MismatchedInputException.class,
                 () -> reader.readValue(json));
-        verifyException(e, "Duplicate element for Set at array index " + index
+        verifyException(e, "Duplicate element for Set"
+                + ((index < 0) ? "" : " at array index " + index)
                 + ": not allowed when `FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled");
         return e;
     }

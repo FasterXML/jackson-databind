@@ -110,6 +110,10 @@ public class EnumSetDeserializer
         return new EnumSetDeserializer(this, deser, _nullProvider, _unwrapSingle);
     }
 
+    /**
+     * @deprecated Since 3.4 use (and override) overload that also takes {@code failOnDuplicates}
+     */
+    @Deprecated
     protected EnumSetDeserializer withResolved(ValueDeserializer<?> deser,
             NullValueProvider nuller, Boolean unwrapSingle)
     {

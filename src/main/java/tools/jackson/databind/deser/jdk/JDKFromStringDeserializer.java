@@ -359,6 +359,9 @@ public class JDKFromStringDeserializer
             script = tail;
             extensions = "";
         }
+        if (script.isEmpty() && extensions.isEmpty()) {
+            return null;
+        }
         try {
             Locale.Builder b = new Locale.Builder()
                     .setLanguage(language)
@@ -367,6 +370,10 @@ public class JDKFromStringDeserializer
                     .setScript(script);
             if (!extensions.isEmpty()) {
                 Locale withExt = new Locale.Builder().setLanguageTag("und-" + extensions).build();
+                // Must only have extensions: anything else would get silently dropped
+                if (!withExt.hasExtensions() || !withExt.stripExtensions().equals(Locale.ROOT)) {
+                    return null;
+                }
                 for (Character key : withExt.getExtensionKeys()) {
                     b.setExtension(key, withExt.getExtension(key));
                 }

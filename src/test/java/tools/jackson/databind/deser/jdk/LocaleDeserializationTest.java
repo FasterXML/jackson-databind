@@ -6,6 +6,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.type.TypeReference;
@@ -305,11 +306,19 @@ public class LocaleDeserializationTest
     }
 
     // [databind#6638]: ill-formed values after "_#" still decoded as before
-    @Test
-    public void testLocaleToStringWithIllFormedExtensions() throws Exception
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "#x",
+        // nothing after marker
+        "#", "#_",
+        // language, script, region or variant where only extensions expected
+        "#abc-x-java", "#Latn-x-java", "#GB-x-java", "#POSIX-x-java",
+        "#Hant_Latn-x-java", "#x-lvariant-foo", "#x-java-lvariant-foo"
+    })
+    public void testLocaleToStringWithIllFormedExtensions(String variant) throws Exception
     {
-        assertEquals(new Locale("en", "US", "#x"),
-                MAPPER.readValue(q("en_US_#x"), Locale.class));
+        assertEquals(new Locale("en", "US", variant),
+                MAPPER.readValue(q("en_US_" + variant), Locale.class));
     }
 
     // [databind#6638]: `Locale.toString()` never starts with "_#" (empty String

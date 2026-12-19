@@ -690,6 +690,9 @@ Aysha Afrah Ziya (@aysha-afrah26)
  * Reported, fixed #6276: `@JsonApplyView` not honored for `@JsonUnwrapped` and
    `@JsonAnyGetter` properties
   [3.4.0]
+ * Reported, fixed #6361: `@JsonIgnoreType` not honored for Creator properties
+   (including Record components)
+  [3.4.0]
 
 @waydeshi
  * Reported #6127: Add `StreamReadConstraints` number len constraint to
@@ -1077,6 +1080,11 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 董艺宽 (@dongyikuan919)
  * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
    as an `int`
+  [3.3.2]
+
+Tyler Gregory (@typat)
+ * Reported, fixed #6638: `Locale` deserializer does not read `Locale.toString()` form
+   with script or extensions (`"zh_TW_#Hant"`), as written by 2.x
   [3.3.2]
 
 @subingbo

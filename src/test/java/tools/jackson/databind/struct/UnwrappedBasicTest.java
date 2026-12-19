@@ -631,17 +631,14 @@ public class UnwrappedBasicTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleUnwrappingSerialize() throws Exception {
+    public void testUnwrappingSerialize() throws Exception {
         JsonMapper mapper = JsonMapper.builder().enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
         assertEquals("{\"x\":1,\"y\":2,\"name\":\"Tatu\"}",
                 mapper.writeValueAsString(new Unwrapping("Tatu", 1, 2)));
-    }
 
-    @Test
-    public void testDeepUnwrappingSerialize() throws Exception {
-        JsonMapper mapper = JsonMapper.builder().enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
+        JsonMapper mapper2 = JsonMapper.builder().enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
         assertEquals("{\"x\":1,\"y\":2,\"name\":\"Tatu\"}",
-                mapper.writeValueAsString(new DeepUnwrapping("Tatu", 1, 2)));
+                mapper2.writeValueAsString(new DeepUnwrapping("Tatu", 1, 2)));
     }
 
     /*
@@ -876,34 +873,25 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         assertNotNull(result);
         assertEquals("test", result.name);
         assertNull(result.u);
-    }
 
-    @Test
-    public void testEmptyJsonEmptyUnwrappedAsNull() throws Exception {
-        Container1709 result = MAPPER_ENABLED.readValue("{}", Container1709.class);
-        assertNotNull(result);
-        assertNull(result.name);
-        assertNull(result.u);
-    }
+        Container1709 result2 = MAPPER_ENABLED.readValue("{}", Container1709.class);
+        assertNotNull(result2);
+        assertNull(result2.name);
+        assertNull(result2.u);
 
-    @Test
-    public void testNonNullUnwrappedPreserved() throws Exception {
-        String json = a2q("{'name':'test','s':'value'}");
-        Container1709 result = MAPPER_ENABLED.readValue(json, Container1709.class);
-        assertNotNull(result);
-        assertEquals("test", result.name);
-        assertNotNull(result.u);
-        assertEquals("value", result.u.s);
-    }
+        String json2 = a2q("{'name':'test','s':'value'}");
+        Container1709 result3 = MAPPER_ENABLED.readValue(json2, Container1709.class);
+        assertNotNull(result3);
+        assertEquals("test", result3.name);
+        assertNotNull(result3.u);
+        assertEquals("value", result3.u.s);
 
-    @Test
-    public void testPartialNonNullUnwrappedPreserved() throws Exception {
-        String json = a2q("{'s':'value'}");
-        Container1709 result = MAPPER_ENABLED.readValue(json, Container1709.class);
-        assertNotNull(result);
-        assertNotNull(result.u);
-        assertEquals("value", result.u.s);
-        assertNull(result.u.n);
+        String json3 = a2q("{'s':'value'}");
+        Container1709 result4 = MAPPER_ENABLED.readValue(json3, Container1709.class);
+        assertNotNull(result4);
+        assertNotNull(result4.u);
+        assertEquals("value", result4.u.s);
+        assertNull(result4.u.n);
     }
 
     @Test
@@ -915,33 +903,24 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         assertNotNull(result.u);
         assertNull(result.u.s);
         assertNull(result.u.n);
-    }
 
-    @Test
-    public void testEmptyJsonEmptyUnwrappedAsNullWhenDisabled() throws Exception {
-        Container1709 result = MAPPER_DISABLED.readValue("{}", Container1709.class);
-        assertNotNull(result);
-        assertNull(result.name);
-        assertNotNull(result.u);
-        assertNull(result.u.s);
-        assertNull(result.u.n);
-    }
+        Container1709 result2 = MAPPER_DISABLED.readValue("{}", Container1709.class);
+        assertNotNull(result2);
+        assertNull(result2.name);
+        assertNotNull(result2.u);
+        assertNull(result2.u.s);
+        assertNull(result2.u.n);
 
-    @Test
-    public void testNonNullUnwrappedPreservedWhenDisabled() throws Exception {
-        String json = a2q("{'name':'test','s':'value'}");
-        Container1709 result = MAPPER_DISABLED.readValue(json, Container1709.class);
-        assertNotNull(result);
-        assertEquals("test", result.name);
-        assertNotNull(result.u);
-        assertEquals("value", result.u.s);
-    }
+        String json2 = a2q("{'name':'test','s':'value'}");
+        Container1709 result3 = MAPPER_DISABLED.readValue(json2, Container1709.class);
+        assertNotNull(result3);
+        assertEquals("test", result3.name);
+        assertNotNull(result3.u);
+        assertEquals("value", result3.u.s);
 
-    @Test
-    public void testPartialNonNullUnwrappedPreservedWhenDisabled() throws Exception {
-        String json = a2q("{'s':'value'}");
-        Container1709 result = MAPPER_DISABLED.readValue(json, Container1709.class);
-        assertNull(result.u.n);
+        String json3 = a2q("{'s':'value'}");
+        Container1709 result4 = MAPPER_DISABLED.readValue(json3, Container1709.class);
+        assertNull(result4.u.n);
     }
 
     /*
@@ -951,7 +930,7 @@ public class UnwrappedBasicTest extends DatabindTestUtil
      */
 
     @Test
-    public void testUnwrappedWithJsonCreatorWithExplicitWithoutName() throws Exception
+    public void testUnwrappedWithJsonCreator() throws Exception
     {
         String json = "{\"unrelated\": \"unrelatedValue\", \"property1\": \"value1\", \"property2\": \"value2\"}";
         ExplicitWithoutName outer = MAPPER.readValue(json, ExplicitWithoutName.class);
@@ -959,28 +938,20 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         assertEquals("unrelatedValue", outer.getUnrelated());
         assertEquals("value1", outer.getInner().getProperty1());
         assertEquals("value2", outer.getInner().getProperty2());
-    }
 
-    @Test
-    public void testUnwrappedWithJsonCreatorExplicitWithName() throws Exception
-    {
-        String json = "{\"unrelated\": \"unrelatedValue\", \"property1\": \"value1\", \"property2\": \"value2\"}";
-        ExplicitWithName outer = MAPPER.readValue(json, ExplicitWithName.class);
+        String json2 = "{\"unrelated\": \"unrelatedValue\", \"property1\": \"value1\", \"property2\": \"value2\"}";
+        ExplicitWithName outer2 = MAPPER.readValue(json2, ExplicitWithName.class);
 
-        assertEquals("unrelatedValue", outer.getUnrelated());
-        assertEquals("value1", outer.getInner().getProperty1());
-        assertEquals("value2", outer.getInner().getProperty2());
-    }
+        assertEquals("unrelatedValue", outer2.getUnrelated());
+        assertEquals("value1", outer2.getInner().getProperty1());
+        assertEquals("value2", outer2.getInner().getProperty2());
 
-    @Test
-    public void testUnwrappedWithJsonCreatorImplicitWithName() throws Exception
-    {
-        String json = "{\"unrelated\": \"unrelatedValue\", \"property1\": \"value1\", \"property2\": \"value2\"}";
-        ImplicitWithName outer = MAPPER.readValue(json, ImplicitWithName.class);
+        String json3 = "{\"unrelated\": \"unrelatedValue\", \"property1\": \"value1\", \"property2\": \"value2\"}";
+        ImplicitWithName outer3 = MAPPER.readValue(json3, ImplicitWithName.class);
 
-        assertEquals("unrelatedValue", outer.getUnrelated());
-        assertEquals("value1", outer.getInner().getProperty1());
-        assertEquals("value2", outer.getInner().getProperty2());
+        assertEquals("unrelatedValue", outer3.getUnrelated());
+        assertEquals("value1", outer3.getInner().getProperty1());
+        assertEquals("value2", outer3.getInner().getProperty2());
     }
 
     @Test
@@ -1019,12 +990,7 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         JsonMapper mapper = JsonMapper.builder().enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
         assertEquals("{\"_x\":1,\"_y\":2,\"name\":\"Tatu\"}",
                 mapper.writeValueAsString(new PrefixUnwrap("Tatu", 1, 2)));
-    }
 
-    @Test
-    public void testDeepPrefixedUnwrappingSerialize() throws Exception
-    {
-        JsonMapper mapper = JsonMapper.builder().enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build();
         String json = mapper.writeValueAsString(new DeepPrefixUnwrap("Bubba", 1, 1));
         assertEquals("{\"u._x\":1,\"u._y\":1,\"u.name\":\"Bubba\"}", json);
     }
@@ -1045,18 +1011,14 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         assertNotNull(bean.location);
         assertEquals(4, bean.location.x);
         assertEquals(7, bean.location.y);
-    }
 
-    @Test
-    public void testDeepPrefixedUnwrapDeserialize() throws Exception
-    {
-        DeepPrefixUnwrap bean = MAPPER.readValue("{\"u.name\":\"Bubba\",\"u._x\":2,\"u._y\":3}",
+        DeepPrefixUnwrap bean2 = MAPPER.readValue("{\"u.name\":\"Bubba\",\"u._x\":2,\"u._y\":3}",
                 DeepPrefixUnwrap.class);
-        assertNotNull(bean.unwrapped);
-        assertNotNull(bean.unwrapped.location);
-        assertEquals(2, bean.unwrapped.location.x);
-        assertEquals(3, bean.unwrapped.location.y);
-        assertEquals("Bubba", bean.unwrapped.name);
+        assertNotNull(bean2.unwrapped);
+        assertNotNull(bean2.unwrapped.location);
+        assertEquals(2, bean2.unwrapped.location.x);
+        assertEquals(3, bean2.unwrapped.location.y);
+        assertEquals("Bubba", bean2.unwrapped.name);
     }
 
     @Test
@@ -1118,7 +1080,7 @@ public class UnwrappedBasicTest extends DatabindTestUtil
      */
 
     @Test
-    public void testFailOnUnknownPropertyUnwrapped() throws Exception {
+    public void testUnknownPropertyUnwrapped() throws Exception {
         final String json = a2q("{'field': 'value', 'bad': 'bad value'}");
         try {
             STRICT_MAPPER.readValue(json, A650.class);
@@ -1126,25 +1088,19 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         } catch (UnrecognizedPropertyException e) {
             verifyException(e, "Unrecognized property");
         }
-    }
 
-    @Test
-    public void testWorkOnUnknownWithAnnotation() throws Exception {
-        final String json = a2q("{'field': 'value', 'bad': 'bad value'}");
-        A650WithUnknownsOk a = STRICT_MAPPER.readValue(json, A650WithUnknownsOk.class);
+        final String json2 = a2q("{'field': 'value', 'bad': 'bad value'}");
+        A650WithUnknownsOk a = STRICT_MAPPER.readValue(json2, A650WithUnknownsOk.class);
         assertEquals("value", a.b.field);
-    }
 
-    // Passing case, regular usage
-    @Test
-    public void testWorksOnRegularPropertyUnwrapped() throws Exception {
+        // Passing case, regular usage
         A650 value = STRICT_MAPPER.readValue(a2q("{'field': 'value'}"), A650.class);
         assertEquals("value", value.b.field);
     }
 
     // Tests for @JsonUnwrapped with prefix
     @Test
-    public void testFailOnUnknownPropertyUnwrappedWithPrefix() throws Exception {
+    public void testUnknownPropertyUnwrappedWithPrefix() throws Exception {
         final String json = a2q("{'nested.field': 'value', 'bad': 'bad value'}");
         try {
             STRICT_MAPPER.readValue(json, A650WithPrefix.class);
@@ -1152,24 +1108,18 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         } catch (UnrecognizedPropertyException e) {
             verifyException(e, "Unrecognized property");
         }
-    }
 
-    @Test
-    public void testWorkOnUnknownWithPrefixAndAnnotation() throws Exception {
-        final String json = a2q("{'nested.field': 'value', 'bad': 'bad value'}");
-        A650WithPrefixUnknownsOk a = STRICT_MAPPER.readValue(json, A650WithPrefixUnknownsOk.class);
+        final String json2 = a2q("{'nested.field': 'value', 'bad': 'bad value'}");
+        A650WithPrefixUnknownsOk a = STRICT_MAPPER.readValue(json2, A650WithPrefixUnknownsOk.class);
         assertEquals("value", a.b.field);
-    }
 
-    @Test
-    public void testWorksOnRegularPropertyUnwrappedWithPrefix() throws Exception {
         A650WithPrefix value = STRICT_MAPPER.readValue(a2q("{'nested.field': 'value'}"), A650WithPrefix.class);
         assertEquals("value", value.b.field);
     }
 
     // Tests for @JsonCreator + @JsonUnwrapped (deserializeUsingPropertyBasedWithUnwrapped)
     @Test
-    public void testFailOnUnknownPropertyWithCreator() throws Exception {
+    public void testUnknownPropertyWithCreator() throws Exception {
         final String json = a2q("{'name': 'test', 'field': 'value', 'bad': 'bad value'}");
         try {
             STRICT_MAPPER.readValue(json, A650WithCreator.class);
@@ -1177,18 +1127,12 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         } catch (UnrecognizedPropertyException e) {
             verifyException(e, "Unrecognized property");
         }
-    }
 
-    @Test
-    public void testWorkOnUnknownWithCreatorAndAnnotation() throws Exception {
-        final String json = a2q("{'name': 'test', 'field': 'value', 'bad': 'bad value'}");
-        A650WithCreatorUnknownsOk a = STRICT_MAPPER.readValue(json, A650WithCreatorUnknownsOk.class);
+        final String json2 = a2q("{'name': 'test', 'field': 'value', 'bad': 'bad value'}");
+        A650WithCreatorUnknownsOk a = STRICT_MAPPER.readValue(json2, A650WithCreatorUnknownsOk.class);
         assertEquals("test", a.name);
         assertEquals("value", a.b.field);
-    }
 
-    @Test
-    public void testWorksOnRegularPropertyWithCreator() throws Exception {
         A650WithCreator value = STRICT_MAPPER.readValue(a2q("{'name': 'test', 'field': 'value'}"), A650WithCreator.class);
         assertEquals("test", value.name);
         assertEquals("value", value.b.field);
@@ -1196,7 +1140,7 @@ public class UnwrappedBasicTest extends DatabindTestUtil
 
     // Tests for @JsonCreator + @JsonUnwrapped with prefix
     @Test
-    public void testFailOnUnknownPropertyWithCreatorAndPrefix() throws Exception {
+    public void testUnknownPropertyWithCreatorAndPrefix() throws Exception {
         final String json = a2q("{'name': 'test', 'nested.field': 'value', 'bad': 'bad value'}");
         try {
             STRICT_MAPPER.readValue(json, A650WithCreatorAndPrefix.class);
@@ -1204,18 +1148,12 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         } catch (UnrecognizedPropertyException e) {
             verifyException(e, "Unrecognized property");
         }
-    }
 
-    @Test
-    public void testWorkOnUnknownWithCreatorAndPrefixAndAnnotation() throws Exception {
-        final String json = a2q("{'name': 'test', 'nested.field': 'value', 'bad': 'bad value'}");
-        A650WithCreatorAndPrefixUnknownsOk a = STRICT_MAPPER.readValue(json, A650WithCreatorAndPrefixUnknownsOk.class);
+        final String json2 = a2q("{'name': 'test', 'nested.field': 'value', 'bad': 'bad value'}");
+        A650WithCreatorAndPrefixUnknownsOk a = STRICT_MAPPER.readValue(json2, A650WithCreatorAndPrefixUnknownsOk.class);
         assertEquals("test", a.name);
         assertEquals("value", a.b.field);
-    }
 
-    @Test
-    public void testWorksOnRegularPropertyWithCreatorAndPrefix() throws Exception {
         A650WithCreatorAndPrefix value = STRICT_MAPPER.readValue(
                 a2q("{'name': 'test', 'nested.field': 'value'}"), A650WithCreatorAndPrefix.class);
         assertEquals("test", value.name);

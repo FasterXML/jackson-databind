@@ -179,7 +179,7 @@ public class ClassUtilTest extends DatabindTestUtil
     }
 
     @Test
-    public void testPrimitiveWrapperType()
+    public void testPrimitiveWrapperTypes()
     {
         assertEquals(Byte.class, ClassUtil.wrapperType(Byte.TYPE));
         assertEquals(Short.class, ClassUtil.wrapperType(Short.TYPE));
@@ -193,11 +193,7 @@ public class ClassUtilTest extends DatabindTestUtil
         assertEquals(Boolean.class, ClassUtil.wrapperType(Boolean.TYPE));
 
         assertEquals(null, ClassUtil.wrapperType(String.class));
-    }
 
-    @Test
-    public void testWrapperToPrimitiveType()
-    {
         assertEquals(Integer.TYPE, ClassUtil.primitiveType(Integer.class));
         assertEquals(Long.TYPE, ClassUtil.primitiveType(Long.class));
         assertEquals(Character.TYPE, ClassUtil.primitiveType(Character.class));
@@ -211,25 +207,17 @@ public class ClassUtilTest extends DatabindTestUtil
     }
 
     @Test
-    public void testFindEnumTypeNonJdk()
+    public void testFindEnumType()
     {
         assertEquals(TestEnum.class, ClassUtil.findEnumType(TestEnum.A));
         assertEquals(TestEnum.class, ClassUtil.findEnumType(TestEnum.B));
-    }
 
-    // Some trouble with JDK 17+ (unless --add-opens to force access added)
-    @Test
-    public void testFindEnumSetTypeJDK()
-    {
+        // Some trouble with JDK 17+ (unless --add-opens to force access added)
         // different codepaths for empty and non-empty EnumSets...
         assertEquals(TestEnum.class, ClassUtil.findEnumType(EnumSet.allOf(TestEnum.class)));
         assertEquals(TestEnum.class, ClassUtil.findEnumType(EnumSet.noneOf(TestEnum.class)));
-    }
 
-    // Some trouble with JDK 17+ (unless --add-opens to force access added)
-    @Test
-    public void testFindEnumMapTypeJDK()
-    {
+        // Some trouble with JDK 17+ (unless --add-opens to force access added)
         assertEquals(TestEnum.class, ClassUtil.findEnumType(new EnumMap<TestEnum,Integer>(TestEnum.class)));
     }
 
@@ -336,19 +324,23 @@ public class ClassUtilTest extends DatabindTestUtil
     }
 
     @Test
-    public void testQuotedOr()
+    public void testStringHelpers()
     {
         assertEquals("\"test\"", ClassUtil.quotedOr("test", "default"));
         assertEquals("default", ClassUtil.quotedOr(null, "default"));
         assertEquals("\"42\"", ClassUtil.quotedOr(42, "N/A"));
-    }
 
-    @Test
-    public void testNonNullString()
-    {
         assertEquals("test", ClassUtil.nonNullString("test"));
         assertEquals("", ClassUtil.nonNullString(null));
         assertEquals("", ClassUtil.nonNullString(""));
+
+        assertEquals("`test`", ClassUtil.backticked("test"));
+        assertEquals("[null]", ClassUtil.backticked(null));
+        assertEquals("``", ClassUtil.backticked(""));
+
+        assertEquals("'test'", ClassUtil.apostrophed("test"));
+        assertEquals("[null]", ClassUtil.apostrophed(null));
+        assertEquals("''", ClassUtil.apostrophed(""));
     }
 
     @Test
@@ -360,19 +352,29 @@ public class ClassUtilTest extends DatabindTestUtil
         assertFalse(ClassUtil.hasEnclosingMethod(getClass()));
     }
 
+    // [databind#6654]: cause chain with a cycle must not loop forever
     @Test
-    public void testBackticked()
+    public void testGetRootCauseWithCycle()
     {
-        assertEquals("`test`", ClassUtil.backticked("test"));
-        assertEquals("[null]", ClassUtil.backticked(null));
-        assertEquals("``", ClassUtil.backticked(""));
-    }
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            RuntimeException a = new RuntimeException("a");
+            RuntimeException b = new RuntimeException("b", a);
+            a.initCause(b);
+            Throwable root = ClassUtil.getRootCause(b);
+            assertTrue(root == a || root == b);
 
-    @Test
-    public void testApostrophed()
-    {
-        assertEquals("'test'", ClassUtil.apostrophed("test"));
-        assertEquals("[null]", ClassUtil.apostrophed(null));
-        assertEquals("''", ClassUtil.apostrophed(""));
+            // cycle not including the starting exception
+            RuntimeException c = new RuntimeException("c");
+            RuntimeException d = new RuntimeException("d", c);
+            RuntimeException top = new RuntimeException("top", d);
+            c.initCause(d);
+            root = ClassUtil.getRootCause(top);
+            assertTrue(root == c || root == d);
+        });
+        // no cycle: last in chain
+        RuntimeException x = new RuntimeException("x");
+        assertSame(x, ClassUtil.getRootCause(new RuntimeException("y",
+                new RuntimeException("z", x))));
+        assertSame(x, ClassUtil.getRootCause(x));
     }
 }

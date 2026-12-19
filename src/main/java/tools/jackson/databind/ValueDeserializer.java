@@ -478,7 +478,7 @@ public abstract class ValueDeserializer<T>
     public Boolean supportsUpdate(DeserializationConfig config) {
         return null;
     }
-    
+
     /**
      * Method to collect all property names including nested unwrapped properties.
      *<p>
@@ -510,7 +510,7 @@ public abstract class ValueDeserializer<T>
             List<NameTransformer> acceptAllTransformers) {
         collectAllPropertyNamesTo(names);
     }
-    
+
     /**
      * Method for accessing the {@link NameTransformer} this deserializer was created
      * with by {@link #unwrappingDeserializer}, if any: needed to tell whether a given
@@ -533,6 +533,23 @@ public abstract class ValueDeserializer<T>
     public boolean hasAnySetter() {
         return false;
     }
+
+    /**
+     * Method to collect names of properties (including nested unwrapped properties)
+     * that deserializer matches case-insensitively (see
+     * {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}), if any: names are
+     * added lower-cased, same as deserializer lower-cases names to match.
+     * Needed to match names of "unwrapped" properties (see
+     * {@link com.fasterxml.jackson.annotation.JsonUnwrapped}) the same way as the
+     * deserializer itself does.
+     *<p>
+     * Default implementation adds nothing (no case-insensitive matching).
+     *
+     * @param names (not null) Set to add lower-cased property names to
+     *
+     * @since 3.4
+     */
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) { }
 
     /*
     /**********************************************************************

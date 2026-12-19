@@ -562,9 +562,13 @@ public abstract class BaseJsonNode
             JsonNode toReplace)
     {
         if (!_withXxxMayReplace(toReplace, overwriteMode)) {
+            // [databind#6515]: Array elements are not properties
+            final String location = isArray()
+                    ? ("array element #" + currentPtr.getMatchingIndex())
+                    : ("property \"" + currentPtr.getMatchingProperty() + "\"");
             _reportWrongNodeType(
-"Cannot replace `JsonNode` of type %s for property \"%s\" in JSON Pointer \"%s\" (mode `OverwriteMode.%s`)",
-                ClassUtil.nameOf(toReplace.getClass()), currentPtr.getMatchingProperty(),
+"Cannot replace `JsonNode` of type %s for %s in JSON Pointer \"%s\" (mode `OverwriteMode.%s`)",
+                ClassUtil.nameOf(toReplace.getClass()), location,
                 origPtr, overwriteMode);
         }
     }
@@ -768,25 +772,25 @@ public abstract class BaseJsonNode
     // @since 3.1
     protected int _reportIntConversionNaNFail(String method) {
         return _reportConversionFail(method, Integer.TYPE,
-                "value non-Finite ('NaN')");
+                "value non-Finite");
     }
 
     // @since 3.1
     protected long _reportLongConversionNaNFail(String method) {
         return _reportConversionFail(method, Long.TYPE,
-                "value non-Finite ('NaN')");
+                "value non-Finite");
     }
 
     // @since 3.1
     protected BigInteger _reportBigIntegerConversionNaNFail(String method) {
         return _reportConversionFail(method, BigInteger.class,
-                "value non-Finite ('NaN')");
+                "value non-Finite");
     }
 
     // @since 3.1
     protected BigDecimal _reportBigDecimalConversionNaNFail(String method) {
         return _reportConversionFail(method, BigDecimal.class,
-                "value non-Finite ('NaN')");
+                "value non-Finite");
     }
 
     /**

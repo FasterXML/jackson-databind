@@ -739,17 +739,32 @@ public class BeanDeserializerFactory
             for (SettableBeanProperty prop : creatorProps) {
                 AnnotatedMember member = prop.getMember();
                 if (member != null && Boolean.TRUE.equals(ctxt.getAnnotationIntrospector().hasAnySetter(ctxt.getConfig(), member))) {
-                    return constructAnySetter(ctxt, beanDescRef, member);
+                    return _withAnySetterInclusion(ctxt, member,
+                            constructAnySetter(ctxt, beanDescRef, member));
                 }
             }
         }
         // else find the regular method/field level any-setter
         AnnotatedMember anySetter = beanDescRef.get().findAnySetterAccessor();
         if (anySetter != null) {
-            return constructAnySetter(ctxt, beanDescRef, anySetter);
+            return _withAnySetterInclusion(ctxt, anySetter,
+                    constructAnySetter(ctxt, beanDescRef, anySetter));
         }
         // not found, that's fine, too
         return null;
+    }
+
+    // [databind#6264]: apply `@JsonIgnoreProperties` / `@JsonIncludeProperties` declared
+    // on the any-setter itself to the property names it accepts.
+    private SettableAnyProperty _withAnySetterInclusion(DeserializationContext ctxt,
+            AnnotatedMember mutator, SettableAnyProperty anySetter)
+    {
+        if (anySetter == null) {
+            return null;
+        }
+        IgnorePropertiesUtil.Checker checker = IgnorePropertiesUtil.buildCheckerFor(
+                ctxt.getConfig(), mutator, false);
+        return (checker == null) ? anySetter : anySetter.withInclusionChecker(checker);
     }
 
     private boolean _isSetterlessType(Class<?> rawType) {
@@ -774,6 +789,7 @@ public class BeanDeserializerFactory
         ArrayList<BeanPropertyDefinition> result = new ArrayList<BeanPropertyDefinition>(
                 Math.max(4, propDefsIn.size()));
         HashMap<Class<?>,Boolean> ignoredTypes = new HashMap<Class<?>,Boolean>();
+        Set<String> ignoredAliases = new HashSet<>();
         // These are all valid setters, but we do need to introspect bit more
         for (BeanPropertyDefinition property : propDefsIn) {
             String name = property.getName();
@@ -781,17 +797,28 @@ public class BeanDeserializerFactory
             if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
                 continue;
             }
-            if (!property.hasConstructorParameter()) { // never skip constructor params
-                Class<?> rawPropertyType = property.getRawPrimaryType();
-                // Some types are declared as ignorable as well
-                if ((rawPropertyType != null)
-                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
-                    // important: make ignorable, to avoid errors if value is actually seen
-                    builder.addIgnorable(name);
-                    continue;
+            Class<?> rawPropertyType = property.getRawPrimaryType();
+            // Some types are declared as ignorable as well
+            // (including Creator properties: registering name as ignorable gets Creator
+            // property marked as such, see `BeanDeserializerBase.resolve()`)
+            if ((rawPropertyType != null)
+                    && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
+                // important: make ignorable, to avoid errors if value is actually seen
+                builder.addIgnorable(name);
+                for (PropertyName alias : property.findAliases()) {
+                    ignoredAliases.add(alias.getSimpleName());
                 }
+                continue;
             }
             result.add(property);
+        }
+        // [databind#6361]: value may be seen under an alias too; must not be passed to
+        // "any setter" or reported as unknown. But actual property name has precedence
+        for (BeanPropertyDefinition property : result) {
+            ignoredAliases.remove(property.getName());
+        }
+        for (String alias : ignoredAliases) {
+            builder.addIgnorable(alias);
         }
         return result;
     }

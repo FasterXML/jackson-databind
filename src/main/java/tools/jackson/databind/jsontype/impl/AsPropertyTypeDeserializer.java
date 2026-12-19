@@ -147,9 +147,7 @@ public class AsPropertyTypeDeserializer extends AsArrayTypeDeserializer
         }
         // deserializer should take care of closing END_OBJECT as well
         if (tb != null) {
-            final JsonParser bufferedParser = p;
-            return ctxt.withParser(bufferedParser,
-                    () -> deser.deserialize(bufferedParser, ctxt));
+            return ctxt.deserializeWithParser(deser, p);
         }
         return deser.deserialize(p, ctxt);
     }
@@ -200,9 +198,7 @@ public class AsPropertyTypeDeserializer extends AsArrayTypeDeserializer
             final JsonParser bufferedParser = tb.asParser(ctxt, p);
             // must move to point to the first token:
             bufferedParser.nextToken();
-            final ValueDeserializer<Object> defaultDeserializer = deser;
-            return ctxt.withParser(bufferedParser,
-                    () -> defaultDeserializer.deserialize(bufferedParser, ctxt));
+            return ctxt.deserializeWithParser(deser, bufferedParser);
         }
         return deser.deserialize(p, ctxt);
     }

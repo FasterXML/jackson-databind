@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.exc.InvalidDefinitionException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,6 +36,14 @@ public class TestAutoDetect extends DatabindTestUtil
     static class PrivateBeanNonAnnotated {
         String a;
         private PrivateBeanNonAnnotated(String a) { this.a = a; }
+    }
+
+    // [databind#6144] 20-Nov-2026: Private scalar constructor with a public default constructor
+    static class PrivateLong6144Bean {
+        long _value;
+
+        public PrivateLong6144Bean() { }
+        private PrivateLong6144Bean(long value) { _value = value; }
     }
 
     // test for [databind#1347], config overrides for visibility
@@ -142,8 +151,23 @@ public class TestAutoDetect extends DatabindTestUtil
         ObjectMapper m = jsonMapperBuilder()
                 .changeDefaultVisibility(vc -> vc.withScalarConstructorVisibility(JsonAutoDetect.Visibility.ANY))
                 .build();
-        bean = m.readValue(q("xyz"), PrivateBeanAnnotated.class);
-        assertEquals("xyz", bean.a);
+        // [databind#6144] 20-Nov-2026: Exercise the override with an unannotated constructor
+        PrivateBeanNonAnnotated implicit = m.readValue(q("xyz"), PrivateBeanNonAnnotated.class);
+        assertEquals("xyz", implicit.a);
+    }
+
+    // [databind#6144] 20-Nov-2026: Allow private scalar constructors via the visibility override
+    @Test
+    public void scalarVisibilityAllowsPrivateLongConstructor6144()
+    {
+        JacksonException e = assertThrows(JacksonException.class,
+                () -> MAPPER.readValue("2", PrivateLong6144Bean.class));
+        verifyException(e, MismatchedInputException.class, "no int/Int-argument constructor/factory");
+
+        ObjectMapper mapper = jsonMapperBuilder()
+                .changeDefaultVisibility(vc -> vc.withScalarConstructorVisibility(Visibility.ANY))
+                .build();
+        assertEquals(2L, mapper.readValue("2", PrivateLong6144Bean.class)._value);
     }
 
     // [databind#1347]

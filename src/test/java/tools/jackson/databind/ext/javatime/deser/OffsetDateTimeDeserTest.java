@@ -6,20 +6,19 @@ import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.Temporal;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.TimeZone;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonFormat.Feature;
 
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.DateTimeFeature;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 import tools.jackson.databind.ext.javatime.MockObjectConfiguration;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
@@ -30,7 +29,6 @@ public class OffsetDateTimeDeserTest
     extends DateTimeTestBase
 {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
-    private final TypeReference<Map<String, OffsetDateTime>> MAP_TYPE_REF = new TypeReference<Map<String, OffsetDateTime>>() { };
 
     private static final ZoneId Z1 = ZoneId.of("America/Chicago");
 
@@ -72,574 +70,181 @@ public class OffsetDateTimeDeserTest
     private final ObjectMapper MAPPER_DEFAULT_TZ = newMapper(TimeZone.getDefault());
 
     @Test
-    public void testDeserializationAsFloat01WithoutTimeZone() throws Exception
+    public void testDeserializationAsFloat() throws Exception
     {
         OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER.readValue("0.000000000", OffsetDateTime.class);
+        _verifyWithAndWithoutTZ(date, "0.000000000", r -> r);
+        date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
+        _verifyWithAndWithoutTZ(date, "123456789.183917322", r -> r);
+        date = OffsetDateTime.now(Z3);
+        _verifyWithAndWithoutTZ(date, DecimalUtils.toDecimal(date.toEpochSecond(), date.getNano()), r -> r);
 
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsFloat01WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readValue("0.000000000", OffsetDateTime.class);
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsFloat02WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        OffsetDateTime value = MAPPER.readValue("123456789.183917322", OffsetDateTime.class);
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsFloat02WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
+        // also with per-reader TimeZone
+        date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
         OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
                 .with(TimeZone.getDefault())
                 .readValue("123456789.183917322");
-
         assertIsEqual(date, value);
         assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
     }
 
     @Test
-    public void testDeserializationAsFloat03WithoutTimeZone() throws Exception
+    public void testDeserializationAsIntNanoseconds() throws Exception
     {
+        final UnaryOperator<ObjectReader> nanos = r -> r.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        _verifyWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1), "0", nanos);
+        _verifyWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z2),
+                "123456789", nanos);
         OffsetDateTime date = OffsetDateTime.now(Z3);
+        date = date.minus(date.getNano(), ChronoUnit.NANOS);
+        _verifyWithAndWithoutTZ(date, Long.toString(date.toEpochSecond()), nanos);
 
-        OffsetDateTime value = MAPPER
-                .readerFor(OffsetDateTime.class)
-                .readValue(DecimalUtils.toDecimal(date.toEpochSecond(), date.getNano()));
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsFloat03WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .readValue(DecimalUtils.toDecimal(date.toEpochSecond(), date.getNano()));
-
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt01NanosecondsWithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("0");
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt01NanosecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
+        // also with per-reader TimeZone
+        date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
         OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
                 .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .with(TimeZone.getDefault())
                 .readValue("0");
-
         assertIsEqual(date, value);
         assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
+
+        // and via per-property `@JsonFormat` override
+        date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z1);
+        _verifyWrapperWithAndWithoutTZ(date, a2q("{'value':123456789}"),
+                WrapperWithReadTimestampsAsNanosEnabled.class, w -> w.value);
     }
 
     @Test
-    public void testDeserializationAsInt01MillisecondsWithoutTimeZone() throws Exception
+    public void testDeserializationAsIntMilliseconds() throws Exception
     {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("0");
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt01MillisecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("0");
-
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt02NanosecondsWithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z2);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("123456789");
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt02NanosecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z2);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("123456789");
-
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt02MillisecondsWithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z2);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("123456789422");
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt02MillisecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z2);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("123456789422");
-
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt03NanosecondsWithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        date = date.minus(date.getNano(), ChronoUnit.NANOS);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(Long.toString(date.toEpochSecond()));
-
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt03NanosecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        date = date.minus(date.getNano(), ChronoUnit.NANOS);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(Long.toString(date.toEpochSecond()));
-
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt03MillisecondsWithoutTimeZone() throws Exception
-    {
+        final UnaryOperator<ObjectReader> millis = r -> r.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        _verifyWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1), "0", millis);
+        _verifyWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z2),
+                "123456789422", millis);
         OffsetDateTime date = OffsetDateTime.now(Z3);
         date = date.minus(date.getNano() - (date.get(ChronoField.MILLI_OF_SECOND) * 1_000_000L), ChronoUnit.NANOS);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(Long.toString(date.toInstant().toEpochMilli()));
+        _verifyWithAndWithoutTZ(date, Long.toString(date.toInstant().toEpochMilli()), millis);
 
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
+        // and via per-property `@JsonFormat` override
+        date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z1);
+        _verifyWrapperWithAndWithoutTZ(date, a2q("{'value':123456789422}"),
+                WrapperWithReadTimestampsAsNanosDisabled.class, w -> w.value);
     }
 
     @Test
-    public void testDeserializationAsInt03MillisecondsWithTimeZone() throws Exception
+    public void testDeserializationAsString() throws Exception
     {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        date = date.minus(date.getNano() - (date.get(ChronoField.MILLI_OF_SECOND) * 1_000_000L), ChronoUnit.NANOS);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(Long.toString(date.toInstant().toEpochMilli()));
+        final ZoneId[] zones = { Z1, Z2, Z3 };
+        final OffsetDateTime[] dates = {
+                OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1),
+                OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2),
+                OffsetDateTime.now(Z3) };
+        for (int i = 0; i < dates.length; ++i) {
+            final OffsetDateTime date = dates[i];
+            final ZoneId zone = zones[i];
+            final String json = '"' + FORMATTER.format(date) + '"';
+            _verifyWithAndWithoutTZ(date, json,
+                    r -> r.with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE));
 
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
+            // with time zone adjustment turned off
+            OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
+                    .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                    .readValue(json);
+            assertIsEqual(date, value);
+            assertEquals(getOffset(value, zone), value.getOffset(), "The time zone is not correct: "+json);
+
+            // and colonless offset
+            value = MAPPER.readerFor(OffsetDateTime.class)
+                    .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                    .readValue('"' + offsetWithoutColon(FORMATTER.format(date)) + '"');
+            assertIsEqual(date, value);
+            assertEquals(getOffset(value, zone), value.getOffset(), "The time zone is not correct: "+json);
+        }
     }
 
     @Test
-    public void testDeserializationAsInt04NanosecondsWithoutTimeZone() throws Exception
+    public void testDeserializationWithTypeInfo() throws Exception
     {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z1);
-        ObjectMapper m = newMapper();
-        WrapperWithReadTimestampsAsNanosEnabled actual = m.readValue(
-            a2q("{'value':123456789}"),
-            WrapperWithReadTimestampsAsNanosEnabled.class);
-
-        assertNotNull(actual, "The actual should not be null.");
-        assertNotNull(actual.value, "The actual value should not be null.");
-        assertIsEqual(date, actual.value);
-        assertEquals(ZoneOffset.UTC, actual.value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt04NanosecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z1);
-        ObjectMapper m = mapperBuilder()
-                .defaultTimeZone(TimeZone.getDefault())
-                .build();
-        WrapperWithReadTimestampsAsNanosEnabled actual = m.readValue(
-            a2q("{'value':123456789}"),
-            WrapperWithReadTimestampsAsNanosEnabled.class);
-
-        assertNotNull(actual, "The actual should not be null.");
-        assertNotNull(actual.value, "The actual value should not be null.");
-        assertIsEqual(date, actual.value);
-        assertEquals(getDefaultOffset(date), actual.value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt04MillisecondsWithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z1);
-        ObjectMapper m = newMapper();
-        WrapperWithReadTimestampsAsNanosDisabled actual = m.readValue(
-            a2q("{'value':123456789422}"),
-            WrapperWithReadTimestampsAsNanosDisabled.class);
-
-        assertNotNull(actual, "The actual should not be null.");
-        assertNotNull(actual.value, "The actual value should not be null.");
-        assertIsEqual(date, actual.value);
-        assertEquals(ZoneOffset.UTC, actual.value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsInt04MillisecondsWithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z1);
-        ObjectMapper m = mapperBuilder()
-                .defaultTimeZone(TimeZone.getDefault())
-                .build();
-        WrapperWithReadTimestampsAsNanosDisabled actual = m.readValue(
-            a2q("{'value':123456789422}"),
-            WrapperWithReadTimestampsAsNanosDisabled.class);
-
-        assertNotNull(actual, "The actual should not be null.");
-        assertNotNull(actual.value, "The actual value should not be null.");
-        assertIsEqual(date, actual.value);
-        assertEquals(getDefaultOffset(date), actual.value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString01WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString01WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString01WithTimeZoneTurnedOff() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(getOffset(value, Z1), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString01WithTimeZoneColonless() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        ObjectReader r = MAPPER.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
-
-        String sDate = offsetWithoutColon(FORMATTER.format(date));
-
-        OffsetDateTime value = r.readValue('"' + sDate + '"');
-
-        assertIsEqual(date, value);
-        assertEquals(getOffset(value, Z1), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString02WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString02WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString02WithTimeZoneTurnedOff() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-
-        assertIsEqual(date, value);
-        assertEquals(getOffset(value, Z2), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString02WithTimeZoneColonless() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        ObjectReader r = MAPPER.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
-
-        String sDate = offsetWithoutColon(FORMATTER.format(date));
-
-        OffsetDateTime value = r.readValue('"' + sDate + '"');
-
-        assertIsEqual(date, value);
-        assertEquals(getOffset(value, Z2), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString03WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        OffsetDateTime value = MAPPER.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString03WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(getDefaultOffset(date), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString03WithTimeZoneTurnedOff() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        OffsetDateTime value = MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue('"' + FORMATTER.format(date) + '"');
-        assertIsEqual(date, value);
-        assertEquals(getOffset(value, Z3), value.getOffset(), "The time zone is not correct.");
-    }
-
-
-    @Test
-    public void testDeserializationAsString03WithTimeZoneColonless() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        ObjectReader r = MAPPER.readerFor(OffsetDateTime.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
-
-        String sDate = offsetWithoutColon(FORMATTER.format(date));
-
-        OffsetDateTime value = r.readValue('"' + sDate + '"');
-
-        assertIsEqual(date, value);
-        assertEquals(getOffset(value, Z3), value.getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo01WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        ObjectMapper m = newMapperBuilder()
+        final String prefix = "[\"" + OffsetDateTime.class.getName() + "\",";
+        final ObjectReader rNoTZ = newMapperBuilder()
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",123456789.183917322]", Temporal.class
-                );
+                .build()
+                .readerFor(Temporal.class);
+        final ObjectReader rTZ = newMapperBuilder(TimeZone.getDefault())
+                .addMixIn(Temporal.class, MockObjectConfiguration.class)
+                .build()
+                .readerFor(Temporal.class);
 
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(ZoneOffset.UTC, ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo01WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        ObjectMapper m = newMapperBuilder(TimeZone.getDefault())
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",123456789.183917322]", Temporal.class
-                );
-
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(getDefaultOffset(date), ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo02WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z2);
-        ObjectMapper m = newMapperBuilder()
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",123456789]");
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(ZoneOffset.UTC, ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo02WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z2);
-        ObjectMapper m = newMapperBuilder(TimeZone.getDefault())
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",123456789]");
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(getDefaultOffset(date), ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo03WithoutTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z2);
-        ObjectMapper m = newMapperBuilder()
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",123456789422]");
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(ZoneOffset.UTC, ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo03WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z2);
-        ObjectMapper m = newMapperBuilder(TimeZone.getDefault())
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",123456789422]");
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(getDefaultOffset(date), ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo04WithoutTimeZone() throws Exception
-    {
+        _verifyTypedWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2),
+                rNoTZ, rTZ, prefix + "123456789.183917322]");
+        _verifyTypedWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 0), Z2),
+                rNoTZ.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                rTZ.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                prefix + "123456789]");
+        _verifyTypedWithAndWithoutTZ(OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 422000000), Z2),
+                rNoTZ.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                rTZ.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                prefix + "123456789422]");
         OffsetDateTime date = OffsetDateTime.now(Z3);
-        ObjectMapper m = newMapperBuilder()
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]");
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(ZoneOffset.UTC, ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
+        final String json = prefix + "\"" + FORMATTER.format(date) + "\"]";
+        _verifyTypedWithAndWithoutTZ(date,
+                rNoTZ.with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE),
+                rTZ.with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE),
+                json);
 
-    @Test
-    public void testDeserializationWithTypeInfo04WithTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        ObjectMapper m = newMapperBuilder(TimeZone.getDefault())
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]");
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        assertIsEqual(date, (OffsetDateTime) value);
-        assertEquals(getDefaultOffset(date), ((OffsetDateTime) value).getOffset(), "The time zone is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo04WithTimeZoneTurnedOff() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-
-        ObjectMapper m = newMapperBuilder(TimeZone.getDefault())
-            .addMixIn(Temporal.class, MockObjectConfiguration.class)
-            .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]");
-
+        // with time zone adjustment turned off
+        Temporal value = rTZ.without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .readValue(json);
         assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
         OffsetDateTime cast = (OffsetDateTime) value;
         assertIsEqual(date, cast);
         assertEquals(getOffset(cast, Z3), cast.getOffset(), "The time zone is not correct.");
+    }
+
+    // Reads `json` without context time zone (expecting UTC offset) and with
+    // default time zone (expecting default offset)
+    private void _verifyWithAndWithoutTZ(OffsetDateTime expected, String json,
+            UnaryOperator<ObjectReader> config) throws Exception
+    {
+        OffsetDateTime value = config.apply(MAPPER.readerFor(OffsetDateTime.class)).readValue(json);
+        assertIsEqual(expected, value);
+        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct: "+json);
+
+        value = config.apply(MAPPER_DEFAULT_TZ.readerFor(OffsetDateTime.class)).readValue(json);
+        assertIsEqual(expected, value);
+        assertEquals(getDefaultOffset(expected), value.getOffset(), "The time zone is not correct: "+json);
+    }
+
+    private <W> void _verifyWrapperWithAndWithoutTZ(OffsetDateTime expected, String json,
+            Class<W> wrapperType, Function<W, OffsetDateTime> accessor) throws Exception
+    {
+        OffsetDateTime value = accessor.apply(newMapper().readValue(json, wrapperType));
+        assertNotNull(value, "The actual value should not be null.");
+        assertIsEqual(expected, value);
+        assertEquals(ZoneOffset.UTC, value.getOffset(), "The time zone is not correct.");
+
+        value = accessor.apply(mapperBuilder()
+                .defaultTimeZone(TimeZone.getDefault())
+                .build()
+                .readValue(json, wrapperType));
+        assertNotNull(value, "The actual value should not be null.");
+        assertIsEqual(expected, value);
+        assertEquals(getDefaultOffset(expected), value.getOffset(), "The time zone is not correct.");
+    }
+
+    private void _verifyTypedWithAndWithoutTZ(OffsetDateTime expected,
+            ObjectReader rNoTZ, ObjectReader rTZ, String json) throws Exception
+    {
+        Temporal value = rNoTZ.readValue(json);
+        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
+        assertIsEqual(expected, (OffsetDateTime) value);
+        assertEquals(ZoneOffset.UTC, ((OffsetDateTime) value).getOffset(), "The time zone is not correct: "+json);
+
+        value = rTZ.readValue(json);
+        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
+        assertIsEqual(expected, (OffsetDateTime) value);
+        assertEquals(getDefaultOffset(expected), ((OffsetDateTime) value).getOffset(),
+                "The time zone is not correct: "+json);
     }
 
     @Test
@@ -677,79 +282,30 @@ public class OffsetDateTimeDeserTest
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString() throws Exception {
-
-        String key = "OffsetDateTime";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, OffsetDateTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        OffsetDateTime actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        Map<String, OffsetDateTime> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        OffsetDateTime actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(null, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "OffsetDateTime";
-        final ObjectMapper mapper = mapperBuilder()
-                .withConfigOverride(OffsetDateTime.class,
-                        o -> o.setFormat(JsonFormat.Value.forLeniency(false)))
-            .build();
-
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, OffsetDateTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        assertThrows(MismatchedInputException.class, () -> objectReader.readValue(valueFromEmptyStr));
+    public void testDeserializeNullAndEmptyString() throws Exception
+    {
+        verifyLenientNullAndEmptyString(OffsetDateTime.class);
+        verifyStrictNullAndEmptyString(OffsetDateTime.class);
     }
 
     // [module-java8#166]
     @Test
-    public void testDeserializationNoAdjustIfMIN() throws Exception
+    public void testDeserializationNoAdjustIfMINOrMAX() throws Exception
     {
-        OffsetDateTime date = OffsetDateTime.MIN;
         ObjectMapper m = mapperBuilder()
                 .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
                 .defaultTimeZone(TimeZone.getTimeZone(Z1))
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build();
-        Temporal value = m.readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]", Temporal.class
-        );
-
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        OffsetDateTime actualValue = (OffsetDateTime) value;
-        assertIsEqual(date, actualValue);
-        assertEquals(date.getOffset(),actualValue.getOffset());
-    }
-
-    @Test
-    public void testDeserializationNoAdjustIfMAX() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.MAX;
-        ObjectMapper m = mapperBuilder()
-                .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
-                .defaultTimeZone(TimeZone.getTimeZone(Z1))
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]", Temporal.class
-        );
-
-        assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
-        OffsetDateTime actualValue = (OffsetDateTime) value;
-        assertIsEqual(date, actualValue);
-        assertEquals(date.getOffset(),actualValue.getOffset());
+        for (OffsetDateTime date : new OffsetDateTime[] { OffsetDateTime.MIN, OffsetDateTime.MAX }) {
+            Temporal value = m.readValue(
+                    "[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]", Temporal.class
+            );
+            assertInstanceOf(OffsetDateTime.class, value, "The value should be an OffsetDateTime.");
+            OffsetDateTime actualValue = (OffsetDateTime) value;
+            assertIsEqual(date, actualValue);
+            assertEquals(date.getOffset(), actualValue.getOffset());
+        }
     }
 
     // [jackson-modules-java8#308] Can't deserialize OffsetDateTime.MIN: Invalid value for EpochDay

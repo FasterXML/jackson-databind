@@ -110,7 +110,12 @@ public class StackTraceElementDeserializer
     protected StackTraceElement constructValue(DeserializationContext ctxt,
             Adapter adapted)
     {
-        return constructValue(ctxt, adapted.className, adapted.methodName,
+        // [databind#6649]: explicit JSON null for className/methodName must not
+        //   reach StackTraceElement constructor (throws raw NPE); treat like
+        //   missing value, for which Adapter defaults to empty String
+        String className = (adapted.className == null) ? "" : adapted.className;
+        String methodName = (adapted.methodName == null) ? "" : adapted.methodName;
+        return constructValue(ctxt, className, methodName,
                 adapted.fileName, adapted.lineNumber,
                 adapted.moduleName, adapted.moduleVersion,
                 adapted.classLoaderName);

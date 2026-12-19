@@ -285,6 +285,9 @@ public class LocaleDeserializationTest
         "sr__#Latn, sr-Latn",
         "en_US_#u-ca-buddhist, en-US-u-ca-buddhist",
         "zh_TW_#Hant_x-java, zh-Hant-TW-x-java",
+        // multiple extensions (not handled by 2.x)
+        "en_US_#a-foo-u-ca-buddhist, en-US-a-foo-u-ca-buddhist",
+        "zh_TW_#Hant_a-foo-u-ca-buddhist-x-java, zh-Hant-TW-a-foo-u-ca-buddhist-x-java",
         "en_GB_VARIANT_#Latn_x-dummy, en-Latn-GB-VARIANT-x-dummy",
         "th_TH_TH_#u-nu-thai, th-TH-u-nu-thai-x-lvariant-TH",
         "ja_JP_JP_#u-ca-japanese, ja-JP-u-ca-japanese-x-lvariant-JP"

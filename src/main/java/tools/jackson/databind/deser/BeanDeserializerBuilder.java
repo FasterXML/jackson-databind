@@ -123,8 +123,7 @@ public class BeanDeserializerBuilder
     protected JsonPOJOBuilder.Value _builderConfig;
 
     /**
-     * For Record types: Record accessors linked to Creator parameters, by Creator
-     * index (entry {@code null} if not linked), for Record "update".
+     * For Record types: accessors of Record components (by component index).
      *
      * @since 3.4
      */

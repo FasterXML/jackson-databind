@@ -163,11 +163,9 @@ public abstract class BeanDeserializerBase
     protected final boolean _needViewProcesing;
 
     /**
-     * For Record types with a property-based Creator: Record accessor linked
-     * to each Creator parameter (by Creator index), used to pre-populate
-     * parameters on update; entry is {@code null} if no accessor could be linked.
-     * {@code null} for non-Record types (and if Record components are not
-     * accessible).
+     * For Record types: accessors of Record components (by component index),
+     * used for update; {@code null} for other types (and if Record components
+     * are not accessible).
      *
      * @since 3.4
      */

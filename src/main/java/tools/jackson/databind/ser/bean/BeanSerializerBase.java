@@ -428,7 +428,9 @@ public abstract class BeanSerializerBase
                 // what gets emitted (its contents are unwrapped at that level). Means
                 // conflicts across more than one level of nesting aren't detected, but
                 // false positives are avoided.
-                if (innerProp instanceof UnwrappingBeanPropertyWriter) {
+                // [databind#6689]: also skip AnyGetterWriter, same as above
+                if (innerProp instanceof UnwrappingBeanPropertyWriter
+                        || innerProp instanceof AnyGetterWriter) {
                     continue;
                 }
                 String name = innerProp.getName();

@@ -145,6 +145,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
   (NOTE: now truncates, like streaming parsers and Jackson 2.x)
  (reported by @mihohren)
  (fix by @jakezwang)
+#6637: `java.time.Month` with `@JsonFormat(shape = NUMBER)` serialized as
+  `[3]` (single-element Array), which could not be read back
+ (reported by @typat)
 #6643: Add `BeanPropertyWriter` accessors `getApplyView()`, `getNullSerializer()`
   and `getSuppressableValue()`
  (implemented by @cowtowncoder, w/ Claude code)

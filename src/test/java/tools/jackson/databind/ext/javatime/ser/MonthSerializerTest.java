@@ -36,6 +36,13 @@ public class MonthSerializerTest
         public ShapeIntWrapper(Month v) { value = v; }
     }
 
+    static class ShapeNumberWrapper {
+        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+        public Month value;
+        public ShapeNumberWrapper() { }
+        public ShapeNumberWrapper(Month v) { value = v; }
+    }
+
     static class NoShapeIntWrapper {
         public Month value;
         public NoShapeIntWrapper() { }
@@ -97,8 +104,9 @@ public class MonthSerializerTest
     @Test
     public void testSerializationWithFormat() throws Exception
     {
-        // One with shape
-        assertEquals("{\"value\":[3]}", MAPPER.writeValueAsString(new ShapeIntWrapper(Month.MARCH)));
+        // One with numeric shape: [databind#6637] plain number, not single-element array
+        assertEquals("{\"value\":3}", MAPPER.writeValueAsString(new ShapeIntWrapper(Month.MARCH)));
+        assertEquals("{\"value\":3}", MAPPER.writeValueAsString(new ShapeNumberWrapper(Month.MARCH)));
         // One without shape
         assertEquals("{\"value\":3}", MAPPER.writeValueAsString(new NoShapeIntWrapper(Month.MARCH)));
         // Shape.ARRAY
@@ -141,6 +149,56 @@ public class MonthSerializerTest
                 String json = mapper.writeValueAsString(month);
                 assertEquals(q(month.name()), json, "oneBased="+oneBased);
                 assertEquals(month, mapper.readValue(json, Month.class), "oneBased="+oneBased);
+            }
+        }
+    }
+
+    // [databind#6637]: numeric shapes write a plain number (same as default
+    // output) so the value reads back with default settings; previously
+    // NUMBER / NUMBER_INT wrote "[3]", which MonthDeserializer rejects
+    // unless UNWRAP_SINGLE_VALUE_ARRAYS is enabled
+    @Test
+    public void roundTripWithNumericShapes() throws Exception
+    {
+        for (boolean oneBased : new boolean[] { false, true }) {
+            ObjectMapper mapper = mapperBuilder()
+                    .configure(DateTimeFeature.ONE_BASED_MONTHS, oneBased)
+                    .build();
+            for (Month month : Month.values()) {
+                int expected = oneBased ? month.getValue() : month.getValue() - 1;
+
+                String jsonInt = mapper.writeValueAsString(new ShapeIntWrapper(month));
+                assertEquals("{\"value\":" + expected + "}", jsonInt, "oneBased="+oneBased);
+                assertEquals(month, mapper.readValue(jsonInt, ShapeIntWrapper.class).value,
+                        "oneBased="+oneBased);
+
+                String jsonNumber = mapper.writeValueAsString(new ShapeNumberWrapper(month));
+                assertEquals("{\"value\":" + expected + "}", jsonNumber, "oneBased="+oneBased);
+                assertEquals(month, mapper.readValue(jsonNumber, ShapeNumberWrapper.class).value,
+                        "oneBased="+oneBased);
+            }
+            // Shape.ARRAY still wraps in a single-element array
+            int expectedDec = oneBased ? 12 : 11;
+            assertEquals("{\"value\":[" + expectedDec + "]}",
+                    mapper.writeValueAsString(new ShapeArrayBean(Month.DECEMBER)),
+                    "oneBased="+oneBased);
+        }
+    }
+
+    // [databind#6637]: same as above but via config override, no annotation
+    @Test
+    public void roundTripWithConfigOverrideNumericShape() throws Exception
+    {
+        for (JsonFormat.Shape shape : new JsonFormat.Shape[] {
+                JsonFormat.Shape.NUMBER, JsonFormat.Shape.NUMBER_INT }) {
+            ObjectMapper mapper = mapperBuilder()
+                    .withConfigOverride(Month.class, o -> o.setFormat(
+                            JsonFormat.Value.forShape(shape)))
+                    .build();
+            for (Month month : Month.values()) {
+                String json = mapper.writeValueAsString(month);
+                assertEquals(String.valueOf(month.getValue()), json, "shape="+shape);
+                assertEquals(month, mapper.readValue(json, Month.class), "shape="+shape);
             }
         }
     }

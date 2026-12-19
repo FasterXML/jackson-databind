@@ -2058,19 +2058,24 @@ ctor.creator()));
 
         // Second (starting with 2.11): index, if any:
         if (useIndexOrdering) {
-            Map<Integer,POJOPropertyBuilder> byIndex = new TreeMap<>();
+            // [databind#6647]: multiple properties may share the same index;
+            //   keep all of them (in encounter order) instead of letting
+            //   later ones overwrite earlier ones, which dropped properties
+            Map<Integer,List<POJOPropertyBuilder>> byIndex = new TreeMap<>();
             Iterator<Map.Entry<String,POJOPropertyBuilder>> it = all.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry<String,POJOPropertyBuilder> entry = it.next();
                 POJOPropertyBuilder prop = entry.getValue();
                 Integer index = prop.getMetadata().getIndex();
                 if (index != null) {
-                    byIndex.put(index, prop);
+                    byIndex.computeIfAbsent(index, k -> new ArrayList<>()).add(prop);
                     it.remove();
                 }
             }
-            for (POJOPropertyBuilder prop : byIndex.values()) {
-                ordered.put(prop.getName(), prop);
+            for (List<POJOPropertyBuilder> propsAtIndex : byIndex.values()) {
+                for (POJOPropertyBuilder prop : propsAtIndex) {
+                    ordered.put(prop.getName(), prop);
+                }
             }
         }
 

@@ -452,8 +452,9 @@ public abstract class SettableBeanProperty
      * Return value and side effects depend on the value deserializer:
      *<ul>
      * <li>Missing: no names are added; returns {@code false}.</li>
-     * <li>Has an any-setter: no names are added (except for type id name, if any, when
-     *   value is unwrapped with a prefix/suffix); returns {@code true}.</li>
+     * <li>Has an any-setter: no names are added, unless value is unwrapped with
+     *   a prefix/suffix (in which case any-setter only accepts names with it, so its
+     *   property names and type id name, if any, are added); returns {@code true}.</li>
      * <li>Exposes no property names of its own ("opaque"): the type id name,
      *   if any, is still added; returns {@code true}.</li>
      * <li>Otherwise: its property names (and type id name, if any) are added;
@@ -493,14 +494,15 @@ public abstract class SettableBeanProperty
         if (deser == null) {
             return;
         }
-        if (deser.hasAnySetter()) {
+        final boolean hasAnySetter = deser.hasAnySetter();
+        if (hasAnySetter) {
             final NameTransformer xform = deser.getUnwrappingNameTransformer();
             acceptAllTransformers.add(xform);
-            // [databind#6123]: type id has no prefix/suffix so transformer won't match it
-            if (xform != null) {
-                _collectTypeIdPropertyName(names);
+            // Without prefix/suffix accepts everything, no need for names. But otherwise
+            // [databind#6689]: need names without prefix/suffix too (aliases, type ids)
+            if ((xform == null) || (xform == NameTransformer.NOP)) {
+                return;
             }
-            return;
         }
         // [databind#6001]: collect into temporaries so we can tell whether this
         //   deserializer told us anything at all; if not, it is "opaque"
@@ -512,27 +514,16 @@ public abstract class SettableBeanProperty
         deser.collectAllPropertyNamesTo(propNames, nestedAcceptAll);
         names.addAll(propNames);
         // [databind#6332]: polymorphic unwrapped value also needs its type id property
-        _collectTypeIdPropertyName(names);
-        acceptAllTransformers.addAll(nestedAcceptAll);
-        if (propNames.isEmpty() && nestedAcceptAll.isEmpty()) {
-            acceptAllTransformers.add(deser.getUnwrappingNameTransformer());
-        }
-    }
-
-    /**
-     * Helper method to add name of the type id property, if value is polymorphic
-     * and uses property-based type id.
-     *
-     * @since 3.4
-     */
-    private void _collectTypeIdPropertyName(Set<String> names)
-    {
         TypeDeserializer typeDeser = getValueTypeDeserializer();
         if (typeDeser != null) {
             JsonTypeInfo.As incl = typeDeser.getTypeInclusion();
             if (incl == JsonTypeInfo.As.PROPERTY || incl == JsonTypeInfo.As.EXISTING_PROPERTY) {
                 names.add(typeDeser.getPropertyName());
             }
+        }
+        acceptAllTransformers.addAll(nestedAcceptAll);
+        if (!hasAnySetter && propNames.isEmpty() && nestedAcceptAll.isEmpty()) {
+            acceptAllTransformers.add(deser.getUnwrappingNameTransformer());
         }
     }
 

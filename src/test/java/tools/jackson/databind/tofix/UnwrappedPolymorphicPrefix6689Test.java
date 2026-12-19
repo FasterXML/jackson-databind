@@ -13,11 +13,11 @@ import tools.jackson.databind.testutil.failure.JacksonTestFailureExpected;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// Follow-up to [databind#6123]: prefix/suffix of `@JsonUnwrapped` is not applied to
+// Follow-up to [databind#6689]: prefix/suffix of `@JsonUnwrapped` is not applied to
 // polymorphic values, since `TypeDeserializer` looks up deserializer of the actual
 // subtype without "unwrapping" it. So regular properties are not matched, and
 // any-setter gets names with prefix, as well as properties of the enclosing bean.
-class UnwrappedPolymorphicPrefix6123Test extends DatabindTestUtil
+class UnwrappedPolymorphicPrefix6689Test extends DatabindTestUtil
 {
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
     @JsonSubTypes({ @JsonSubTypes.Type(value = Fish.class, name = "FISH") })

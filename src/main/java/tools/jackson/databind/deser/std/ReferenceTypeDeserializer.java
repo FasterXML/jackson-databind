@@ -1,5 +1,6 @@
 package tools.jackson.databind.deser.std;
 
+import java.util.List;
 import java.util.Set;
 
 import tools.jackson.core.JacksonException;
@@ -95,6 +96,20 @@ public abstract class ReferenceTypeDeserializer<T>
         if (_valueDeserializer != null) {
             _valueDeserializer.collectAllPropertyNamesTo(names);
         }
+    }
+
+    @Override // @since 3.4
+    public void collectAllPropertyNamesTo(Set<String> names,
+            List<NameTransformer> acceptAllTransformers) {
+        if (_valueDeserializer != null) {
+            _valueDeserializer.collectAllPropertyNamesTo(names, acceptAllTransformers);
+        }
+    }
+
+    @Override // @since 3.4
+    public NameTransformer getUnwrappingNameTransformer() {
+        return (_valueDeserializer == null) ? null
+                : _valueDeserializer.getUnwrappingNameTransformer();
     }
 
     @Override

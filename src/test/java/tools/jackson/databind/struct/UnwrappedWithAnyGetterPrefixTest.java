@@ -3,6 +3,7 @@ package tools.jackson.databind.struct;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +15,9 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
 import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.deser.ValueDeserializerModifier;
+import tools.jackson.databind.deser.std.DelegatingDeserializer;
+import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
 import tools.jackson.databind.ser.std.SimpleFilterProvider;
@@ -21,6 +25,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Coverage for combining {@code @JsonUnwrapped(prefix/suffix)} with
@@ -29,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * and reversed for any-setter keys on read.
  *<p>
  * Known gaps (polymorphic values) are covered by
- * {@code tools.jackson.databind.tofix.UnwrappedPolymorphicPrefix6123Test}.
+ * {@code tools.jackson.databind.tofix.UnwrappedPolymorphicPrefix6689Test}.
  */
 public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 {
@@ -772,6 +777,119 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                 {"name":"n","a-age":64,"zz":3}""", OuterWithOwnAnySetter.class);
         assertEquals(Map.of("age", 64), result.inner.extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    // With prefix it is possible to tell whether there is any content for unwrapped
+    // bean, even if it has any-setter
+    @Test
+    public void nullForEmptyUnwrappedWithPrefixedAnySetter() throws Exception
+    {
+        ObjectReader r = MAPPER.readerFor(OuterWithOwnAnySetter.class)
+                .with(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED);
+        OuterWithOwnAnySetter result = r.readValue("""
+                {"name":"n","zz":3}""");
+        assertNull(result.inner);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+
+        result = r.readValue("""
+                {"name":"n","a-age":64}""");
+        assertEquals(Map.of("age", 64), result.inner.extra);
+    }
+
+    static class OptionalOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        public Optional<AnyBean> inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    // Same, but with unwrapped value within reference type
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetterWithOptional() throws Exception
+    {
+        OptionalOuterWithOwnAnySetter result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", OptionalOuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.get().extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    static class DelegatingAnyBeanDeserializer extends DelegatingDeserializer
+    {
+        public DelegatingAnyBeanDeserializer(ValueDeserializer<?> d) { super(d); }
+
+        @Override
+        protected ValueDeserializer<?> newDelegatingInstance(ValueDeserializer<?> d) {
+            return new DelegatingAnyBeanDeserializer(d);
+        }
+    }
+
+    // Same, but with delegating deserializer, both for value with any-setter
+    // and for one with any-setter nested within it
+    @Test
+    public void nonMatchingNameFallsBackToOuterAnySetterWithDelegating() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule().setDeserializerModifier(new ValueDeserializerModifier() {
+                    @Override
+                    public ValueDeserializer<?> modifyDeserializer(DeserializationConfig config,
+                            BeanDescription.Supplier beanDescRef, ValueDeserializer<?> deser) {
+                        Class<?> raw = beanDescRef.getBeanClass();
+                        return (raw == AnyBean.class || raw == NestedMid.class)
+                                ? new DelegatingAnyBeanDeserializer(deser) : deser;
+                    }
+                }))
+                .build();
+        OuterWithOwnAnySetter result = mapper.readValue("""
+                {"name":"n","a-age":64,"zz":3}""", OuterWithOwnAnySetter.class);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+
+        NestedOuter nested = mapper.readValue("""
+                {"name":"aaa","a-mid":"m","a-b-age":64}""", NestedOuter.class);
+        assertEquals("m", nested.mid.mid);
+        assertEquals(Map.of("age", 64), nested.mid.inner.extra);
+    }
+
+    static class AliasAnyBean {
+        @JsonAlias("nick")
+        public String nickname;
+
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+    }
+
+    static class AliasOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        public AliasAnyBean inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    static class AliasOuter {
+        @JsonUnwrapped(prefix = "a-")
+        public AliasAnyBean inner;
+    }
+
+    // Aliases do not get prefix, so they need to be routed to the unwrapped bean
+    // separately from names its any-setter accepts
+    @Test
+    public void aliasOfPrefixedBeanWithAnySetter() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+        AliasOuterWithOwnAnySetter result = mapper.readValue("""
+                {"nick":"Ace","a-age":64,"zz":3}""", AliasOuterWithOwnAnySetter.class);
+        assertEquals("Ace", result.inner.nickname);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+
+        // and must not be considered unknown either
+        AliasOuter result2 = mapper.readValue("""
+                {"nick":"Ace"}""", AliasOuter.class);
+        assertEquals("Ace", result2.inner.nickname);
     }
 
     // Nested `@JsonUnwrapped` prefixes chain on read as well as on write: the outer bean

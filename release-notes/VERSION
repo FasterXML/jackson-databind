@@ -23,9 +23,6 @@ Versions: 3.x (for earlier see VERSION-2.x)
   (NOTE: also adds `BeanProperty.Delegating` as base for delegating implementations)
  (reported by @k163377)
  (fix by @dlwldnjs1009, @cowtowncoder w/ Claude code)
-#6123: `@JsonUnwrapped(prefix/suffix)` not applied to `@JsonAnyGetter` and
-  `@JsonAnySetter` keys of the unwrapped bean
- (fix by @pjfanning, w/ Claude code)
 #6164: `@JsonCreator` on Enum with single `int` parameter fails with
   `ClassCastException` if parameter name matches a getter
   (NOTE: such Creators are now delegating, not properties-based, so they no
@@ -167,6 +164,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
   fit in `long` but round up to 2^63 as `double` (like `9223372036854775807.0`)
   (see [core#1925])
  (fix by @cowtowncoder, w/ Claude code)
+#6689: `@JsonUnwrapped(prefix/suffix)` not applied to `@JsonAnyGetter` and
+  `@JsonAnySetter` keys of the unwrapped bean
+ (fix by @pjfanning, w/ Claude code)
 
 3.3.2 (not yet released)
 

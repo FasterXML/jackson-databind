@@ -116,7 +116,7 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
         public String note;
     }
 
-    // [databind#6123]: any-setter only accepts names with prefix, but type id has none
+    // [databind#6689]: any-setter only accepts names with prefix, but type id has none
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
     @JsonSubTypes({ @JsonSubTypes.Type(value = Fish.class, name = "FISH") })
     static class Swimmer {
@@ -280,7 +280,7 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
         assertEquals("bogus", e.getPropertyName());
     }
 
-    // [databind#6123]
+    // [databind#6689]
     @Test
     void typeIdWithPrefixAndAnySetter() throws Exception
     {
@@ -289,14 +289,14 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
                     {"kind":"FISH","fish_color":"red","note":"hi"}
                     """, NewFish.class);
             assertEquals(Fish.class, result.fish.getClass());
-            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6123Test`
+            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6689Test`
             assertTrue(result.fish.extra.containsValue("red"));
             assertFalse(result.fish.extra.containsKey("kind"));
             assertEquals(Map.of("note", "hi"), result.other);
         }
     }
 
-    // [databind#6123]
+    // [databind#6689]
     @Test
     void typeIdWithPrefixAndAnySetterNested() throws Exception
     {
@@ -305,7 +305,7 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
                     {"kind":"FISH","tank_fish_color":"red","note":"hi"}
                     """, NewTank.class);
             assertEquals(Fish.class, result.tank.fish.getClass());
-            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6123Test`
+            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6689Test`
             assertTrue(result.tank.fish.extra.containsValue("red"));
             assertFalse(result.tank.fish.extra.containsKey("kind"));
             assertEquals(Map.of("note", "hi"), result.other);

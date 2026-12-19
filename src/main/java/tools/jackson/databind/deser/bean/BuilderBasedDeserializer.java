@@ -110,10 +110,8 @@ public class BuilderBasedDeserializer
         this(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown);
         // Chain, in case `src` was itself already unwrapped (nested @JsonUnwrapped):
         // the outer transformation is applied last, so it wraps the inner one
-        _unwrappingNameTransformer = (src._unwrappingNameTransformer == null)
-                ? unwrappingNameTransformer
-                : NameTransformer.chainedTransformer(unwrappingNameTransformer,
-                        src._unwrappingNameTransformer);
+        _unwrappingNameTransformer = NameTransformer.chainedTransformer(
+                unwrappingNameTransformer, src._unwrappingNameTransformer);
     }
 
     public BuilderBasedDeserializer(BuilderBasedDeserializer src, ObjectIdReader oir) {

@@ -101,8 +101,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
         _anySerializer = src._anySerializer;
         _mapSerializer = src._mapSerializer;
         _inclusionChecker = src._inclusionChecker;
-        _nameTransformer = (src._nameTransformer == null) ? transformer
-                : NameTransformer.chainedTransformer(transformer, src._nameTransformer);
+        _nameTransformer = NameTransformer.chainedTransformer(transformer, src._nameTransformer);
     }
 
     /**
@@ -150,7 +149,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
         }
         // [databind#3604]: Support ObjectNode/JsonNode for @JsonAnyGetter
         if (value instanceof JsonNode) {
-            _serializeObjectNodeEntries(_verifyObjectNode(value, ctxt), _transformNames(gen), ctxt);
+            _serializeObjectNodeEntries(_verifyObjectNode(value, ctxt), gen, ctxt);
             return;
         }
         if (!(value instanceof Map<?,?>)) {
@@ -284,7 +283,8 @@ public class AnyGetterWriter extends BeanPropertyWriter
             if (_isIgnored(entry.getKey())) {
                 continue;
             }
-            gen.writeName(entry.getKey());
+            final String name = entry.getKey();
+            gen.writeName((_nameTransformer == null) ? name : _nameTransformer.transform(name));
             entry.getValue().serialize(gen, ctxt);
         }
     }

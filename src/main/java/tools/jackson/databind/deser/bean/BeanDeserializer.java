@@ -99,10 +99,8 @@ public class BeanDeserializer
         this(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown);
         // Chain, in case `src` was itself already unwrapped (nested @JsonUnwrapped):
         // the outer transformation is applied last, so it wraps the inner one
-        _unwrappingNameTransformer = (src._unwrappingNameTransformer == null)
-                ? unwrappingNameTransformer
-                : NameTransformer.chainedTransformer(unwrappingNameTransformer,
-                        src._unwrappingNameTransformer);
+        _unwrappingNameTransformer = NameTransformer.chainedTransformer(
+                unwrappingNameTransformer, src._unwrappingNameTransformer);
     }
 
     protected BeanDeserializer(BeanDeserializer src, ObjectIdReader oir) {
@@ -1343,25 +1341,28 @@ public class BeanDeserializer
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
-            } else if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+                continue;
+            }
+            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
-            } else {
-                final String anyKey = _anySetterKey(propName);
-                if (anyKey == null) {
-                    handleUnknownVanilla(p, ctxt, bean, propName);
-                } else if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
-                    ; // any-setter not visible in active view: value skipped
-                } else {
-                    // Need to copy to a separate buffer first
-                    TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
-                    tokens.writeName(propName);
-                    tokens.append(b2);
-                    try {
-                        _anySetter.deserializeAndSet(b2.asParserOnFirstToken(ctxt), ctxt, bean, anyKey);
-                    } catch (Exception e) {
-                        throw wrapAndThrow(e, bean, propName, ctxt);
-                    }
-                }
+                continue;
+            }
+            final String anyKey = _anySetterKey(propName);
+            if (anyKey == null) {
+                handleUnknownVanilla(p, ctxt, bean, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                continue;
+            }
+            // Need to copy to a separate buffer first
+            TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
+            tokens.writeName(propName);
+            tokens.append(b2);
+            try {
+                _anySetter.deserializeAndSet(b2.asParserOnFirstToken(ctxt), ctxt, bean, anyKey);
+            } catch (Exception e) {
+                throw wrapAndThrow(e, bean, propName, ctxt);
             }
         }
         tokens.writeEndObject();
@@ -1439,33 +1440,36 @@ public class BeanDeserializer
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
-            } else if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+                continue;
+            }
+            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
                 // [databind#6115] Things marked as ignorable should not be passed to any setter
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
-            } else {
-                final String anyKey = _anySetterKey(propName);
-                if (anyKey == null) {
-                    // [databind#650]: priority: @JsonIgnoreProperties > FAIL_ON_UNKNOWN_PROPERTIES
-                    if (_ignoreAllUnknown) {
-                        p.skipChildren();
-                    } else if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)) {
-                        throw UnrecognizedPropertyException.from(p, handledType(), propName, getKnownPropertyNames());
-                    } else {
-                        p.skipChildren();
-                    }
-                } else if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
-                    ; // any-setter not visible in active view: value skipped
+                continue;
+            }
+            final String anyKey = _anySetterKey(propName);
+            if (anyKey == null) {
+                // [databind#650]: priority: @JsonIgnoreProperties > FAIL_ON_UNKNOWN_PROPERTIES
+                if (_ignoreAllUnknown) {
+                    p.skipChildren();
+                } else if (ctxt.isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)) {
+                    throw UnrecognizedPropertyException.from(p, handledType(), propName, getKnownPropertyNames());
                 } else {
-                    // Need to copy to a separate buffer first
-                    TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
-                    tokens.writeName(propName);
-                    tokens.append(b2);
-                    try {
-                        buffer.bufferAnyProperty(_anySetter, anyKey, b2.asParserOnFirstToken(ctxt), ctxt);
-                    } catch (Exception e) {
-                        throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
-                    }
+                    p.skipChildren();
                 }
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                continue;
+            }
+            // Need to copy to a separate buffer first
+            TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
+            tokens.writeName(propName);
+            tokens.append(b2);
+            try {
+                buffer.bufferAnyProperty(_anySetter, anyKey, b2.asParserOnFirstToken(ctxt), ctxt);
+            } catch (Exception e) {
+                throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
             }
         }
 

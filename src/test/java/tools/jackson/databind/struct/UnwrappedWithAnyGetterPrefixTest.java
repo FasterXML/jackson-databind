@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * the name transformation must be applied to any-getter keys on write,
  * and reversed for any-setter keys on read.
  *<p>
- * Known gaps are covered by
- * {@code tools.jackson.databind.tofix.UnwrappedAnyGetterPrefixTest}.
+ * Known gaps (polymorphic values) are covered by
+ * {@code tools.jackson.databind.tofix.UnwrappedPolymorphicPrefix6123Test}.
  */
 public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 {
@@ -73,6 +73,17 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 
         @JsonUnwrapped
         public AnyBean inner = new AnyBean();
+    }
+
+    // Base type for outer beans that only differ by type of the unwrapped bean
+    @JsonPropertyOrder({ "name" })
+    static abstract class PrefixedOuter<T> {
+        public String name = "aaa";
+
+        @JsonUnwrapped(prefix = "a-")
+        public T inner;
+
+        protected PrefixedOuter(T inner) { this.inner = inner; }
     }
 
     private final ObjectMapper MAPPER = newJsonMapper();
@@ -188,17 +199,12 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(input));
     }
 
-    static class Point {
-        public int x = 1;
-        public int y = 2;
-    }
-
     // Same as above, but with a POJO-valued entry
     @Test
     public void pojoValuedEntryDoesNotPrefixNestedProperties() throws Exception
     {
         PrefixOuter input = new PrefixOuter();
-        input.inner.setExtra("pt", new Point());
+        input.inner.setExtra("pt", new Point(1, 2));
 
         assertEquals("""
                 {"name":"aaa","a-pt":{"x":1,"y":2}}""",
@@ -213,12 +219,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 
     static class Dog extends Animal { }
 
-    @JsonPropertyOrder({ "name" })
-    static class PolyValueOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public PolyValueBean inner = new PolyValueBean();
+    static class PolyValueOuter extends PrefixedOuter<PolyValueBean> {
+        PolyValueOuter() { super(new PolyValueBean()); }
     }
 
     static class PolyValueBean {
@@ -246,12 +248,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     /**********************************************************************
      */
 
-    @JsonPropertyOrder({ "name" })
-    static class FieldAnyOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public FieldAnyBean inner = new FieldAnyBean();
+    static class FieldAnyOuter extends PrefixedOuter<FieldAnyBean> {
+        FieldAnyOuter() { super(new FieldAnyBean()); }
     }
 
     static class FieldAnyBean {
@@ -274,12 +272,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         assertEquals(Map.of("age", 64), result.inner.extra);
     }
 
-    @JsonPropertyOrder({ "name" })
-    static class NodeAnyOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public NodeAnyBean inner = new NodeAnyBean();
+    static class NodeAnyOuter extends PrefixedOuter<NodeAnyBean> {
+        NodeAnyOuter() { super(new NodeAnyBean()); }
     }
 
     static class NodeAnyBean {
@@ -304,12 +298,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(input));
     }
 
-    @JsonPropertyOrder({ "name" })
-    static class IgnoringNodeAnyOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public IgnoringNodeAnyBean inner = new IgnoringNodeAnyBean();
+    static class IgnoringNodeAnyOuter extends PrefixedOuter<IgnoringNodeAnyBean> {
+        IgnoringNodeAnyOuter() { super(new IgnoringNodeAnyBean()); }
     }
 
     static class IgnoringNodeAnyBean {
@@ -335,12 +325,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(input));
     }
 
-    @JsonPropertyOrder({ "name" })
-    static class FilteredNodeAnyOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public FilteredNodeAnyBean inner = new FilteredNodeAnyBean();
+    static class FilteredNodeAnyOuter extends PrefixedOuter<FilteredNodeAnyBean> {
+        FilteredNodeAnyOuter() { super(new FilteredNodeAnyBean()); }
     }
 
     @JsonFilter("nodeFilter")
@@ -373,12 +359,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 
     enum Color { RED, BLUE }
 
-    @JsonPropertyOrder({ "name" })
-    static class EnumKeyOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public EnumKeyBean inner = new EnumKeyBean();
+    static class EnumKeyOuter extends PrefixedOuter<EnumKeyBean> {
+        EnumKeyOuter() { super(new EnumKeyBean()); }
     }
 
     static class EnumKeyBean {
@@ -411,12 +393,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         }
     }
 
-    @JsonPropertyOrder({ "name" })
-    static class CustomSerOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public CustomSerBean inner = new CustomSerBean();
+    static class CustomSerOuter extends PrefixedOuter<CustomSerBean> {
+        CustomSerOuter() { super(new CustomSerBean()); }
     }
 
     static class CustomSerBean {
@@ -443,6 +421,32 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     /* Test methods: interaction with other databind features
     /**********************************************************************
      */
+
+    static class NonNullAnyBean {
+        public int age = 64;
+
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonInclude(content = JsonInclude.Include.NON_NULL)
+        @JsonAnyGetter
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    static class NonNullAnyOuter extends PrefixedOuter<NonNullAnyBean> {
+        NonNullAnyOuter() { super(new NonNullAnyBean()); }
+    }
+
+    // Content inclusion of the any-getter must not be dropped when prefix is applied
+    @Test
+    public void contentInclusionHonoredWithPrefix() throws Exception
+    {
+        NonNullAnyOuter input = new NonNullAnyOuter();
+        input.inner.extra.put("nickname", "Ace");
+        input.inner.extra.put("nullVal", null);
+
+        assertEquals("""
+                {"name":"aaa","a-age":64,"a-nickname":"Ace"}""", MAPPER.writeValueAsString(input));
+    }
 
     static class CreatorAnyBean {
         public final String id;
@@ -535,7 +539,6 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     }
 
     // Nested `@JsonUnwrapped` prefixes chain on the write side
-    // (read side is still broken; see `tofix` counterpart)
     @Test
     public void nestedPrefixesChainOnSerialization() throws Exception
     {
@@ -598,6 +601,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                         {"a-age":64}""", AnyBean.class).extra);
     }
 
+    // NOTE: accessors need different names: same name is reported as a conflict on
+    // serialization, regardless of prefix
     static class AnyA {
         public Map<String, Object> ea = new LinkedHashMap<>();
 
@@ -668,12 +673,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     /**********************************************************************
      */
 
-    @JsonPropertyOrder({ "name" })
-    static class IntKeyOuter {
-        public String name = "aaa";
-
-        @JsonUnwrapped(prefix = "a-")
-        public IntKeyBean inner = new IntKeyBean();
+    static class IntKeyOuter extends PrefixedOuter<IntKeyBean> {
+        IntKeyOuter() { super(new IntKeyBean()); }
     }
 
     static class IntKeyBean {

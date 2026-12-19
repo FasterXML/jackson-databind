@@ -23,25 +23,32 @@ class NameTransformingGenerator extends JsonGeneratorDelegate
     private final NameTransformer _transformer;
 
     /**
-     * Nesting depth relative to the point at which this wrapper was installed;
-     * names are only transformed while this is {@code 0}.
+     * Write context at the point at which this wrapper was installed: names are only
+     * transformed while it is the current context (that is, not within nested values).
+     *<p>
+     * NOTE: compared by identity since not all generators track nesting depth.
      */
-    private int _depth;
+    private final TokenStreamContext _baseContext;
 
     NameTransformingGenerator(JsonGenerator gen, NameTransformer transformer) {
         super(gen, false);
         _transformer = transformer;
+        _baseContext = gen.streamWriteContext();
+    }
+
+    private boolean _atBaseLevel() {
+        return delegate.streamWriteContext() == _baseContext;
     }
 
     @Override
     public JsonGenerator writeName(String name) throws JacksonException {
-        delegate.writeName((_depth == 0) ? _transformer.transform(name) : name);
+        delegate.writeName(_atBaseLevel() ? _transformer.transform(name) : name);
         return this;
     }
 
     @Override
     public JsonGenerator writeName(SerializableString name) throws JacksonException {
-        if (_depth == 0) {
+        if (_atBaseLevel()) {
             delegate.writeName(_transformer.transform(name.getValue()));
         } else {
             delegate.writeName(name);
@@ -54,73 +61,11 @@ class NameTransformingGenerator extends JsonGeneratorDelegate
     // requires downgrading them to a `String` name
     @Override
     public JsonGenerator writePropertyId(long id) throws JacksonException {
-        if (_depth == 0) {
+        if (_atBaseLevel()) {
             delegate.writeName(_transformer.transform(String.valueOf(id)));
         } else {
             delegate.writePropertyId(id);
         }
-        return this;
-    }
-
-    /*
-    /**********************************************************************
-    /* Nesting depth tracking
-    /**********************************************************************
-     */
-
-    @Override
-    public JsonGenerator writeStartObject() throws JacksonException {
-        ++_depth;
-        delegate.writeStartObject();
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeStartObject(Object forValue) throws JacksonException {
-        ++_depth;
-        delegate.writeStartObject(forValue);
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeStartObject(Object forValue, int size) throws JacksonException {
-        ++_depth;
-        delegate.writeStartObject(forValue, size);
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeEndObject() throws JacksonException {
-        --_depth;
-        delegate.writeEndObject();
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeStartArray() throws JacksonException {
-        ++_depth;
-        delegate.writeStartArray();
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeStartArray(Object forValue) throws JacksonException {
-        ++_depth;
-        delegate.writeStartArray(forValue);
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeStartArray(Object forValue, int size) throws JacksonException {
-        ++_depth;
-        delegate.writeStartArray(forValue, size);
-        return this;
-    }
-
-    @Override
-    public JsonGenerator writeEndArray() throws JacksonException {
-        --_depth;
-        delegate.writeEndArray();
         return this;
     }
 }

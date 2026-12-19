@@ -13,6 +13,7 @@ import tools.jackson.core.*;
 import tools.jackson.core.JsonParser.NumberType;
 import tools.jackson.core.JsonParser.NumberTypeFP;
 import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.core.exc.StreamWriteException;
 import tools.jackson.core.io.SerializedString;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.core.util.JsonParserSequence;
@@ -1130,6 +1131,41 @@ public class TokenBufferTest extends DatabindTestUtil
         _verifyConvert("Float", b -> b.writeNumber(42.0f), FP, JsonParser::getLongValue, 42L);
     }
 
+    // [core#1925]: values closest to `Long.MAX_VALUE` round up to 2^63 as `double`
+    @Test
+    public void testConvertNumberToLongUpperBound() throws Exception
+    {
+        _verifyConvert("Double 2^63", b -> b.writeNumber(0x1p63), FP, JsonParser::getLongValue, null);
+        _verifyConvert("Float 2^63", b -> b.writeNumber(0x1p63f), FP, JsonParser::getLongValue, null);
+        _verifyConvert("Double -2^63", b -> b.writeNumber(-0x1p63),
+                FP, JsonParser::getLongValue, Long.MIN_VALUE);
+
+        // Deferred (textual) values: exact value matters
+        _verifyDeferredToLong("9223372036854775807.0", Long.MAX_VALUE);
+        _verifyDeferredToLong("9223372036854775296.0", 9223372036854775296L);
+        _verifyDeferredToLong("9223372036854774784.0", 9223372036854774784L);
+        _verifyDeferredToLong("9223372036854775807.5", null);
+        _verifyDeferredToLong("9223372036854775808.0", null);
+
+        // Text valid for `double` but not `BigDecimal`: no exact value to check
+        _verifyConvert("Hex 2^63", b -> b.writeNumber("0x1p63"),
+                FP, JsonParser::getLongValue, null);
+        _verifyConvert("2^63 with suffix", b -> b.writeNumber("9223372036854775808d"),
+                FP, JsonParser::getLongValue, null);
+    }
+
+    private void _verifyDeferredToLong(String doc, Long expected) throws Exception
+    {
+        java.util.function.Consumer<TokenBuffer> copier = b -> {
+            try (JsonParser p = MAPPER.createParser(doc)) {
+                assertToken(FP, p.nextToken());
+                b.copyCurrentEvent(p);
+            }
+        };
+        _verifyConvert(doc, copier, FP, JsonParser::getLongValue, expected);
+        _verifyConvert(doc, copier, FP, JsonParser::getValueAsLong, expected);
+    }
+
     interface NumberAccessor { Number get(JsonParser p) throws Exception; }
 
     private final static JsonToken FP = JsonToken.VALUE_NUMBER_FLOAT;
@@ -1374,6 +1410,24 @@ public class TokenBufferTest extends DatabindTestUtil
                 }
                 assertToken(JsonToken.END_ARRAY, p.nextToken());
                 assertNull(p.nextToken());
+            }
+        }
+    }
+
+    // [databind#6655]: out-of-bounds range must fail, not be zero-padded
+    @Test
+    public void testWriteBinaryOutOfBounds() throws Exception
+    {
+        final byte[] data = {1, 2, 3, 4};
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            assertThrows(StreamWriteException.class, () -> buf.writeBinary(data, 0, 8));
+            assertThrows(StreamWriteException.class, () -> buf.writeBinary(data, 3, 2));
+            assertThrows(StreamWriteException.class, () -> buf.writeBinary(data, -1, 2));
+            // valid sub-range still fine
+            buf.writeBinary(data, 1, 2);
+            try (JsonParser p = buf.asParser()) {
+                assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, p.nextToken());
+                assertArrayEquals(new byte[] {2, 3}, p.getBinaryValue());
             }
         }
     }

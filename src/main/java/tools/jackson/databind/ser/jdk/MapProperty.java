@@ -10,6 +10,7 @@ import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.NameTransformingKeySerializer;
 import tools.jackson.databind.ser.PropertyWriter;
 
 /**
@@ -104,7 +105,12 @@ public class MapProperty extends PropertyWriter
             SerializationContext ctxt)
     {
         if (!gen.canOmitProperties()) {
-            gen.writeOmittedProperty(getName());
+            String name = getName();
+            // [databind#6689]: prefix/suffix of unwrapped any-getter is added by key serializer
+            if (_keySerializer instanceof NameTransformingKeySerializer ser) {
+                name = ser.transformName(name);
+            }
+            gen.writeOmittedProperty(name);
         }
     }
 

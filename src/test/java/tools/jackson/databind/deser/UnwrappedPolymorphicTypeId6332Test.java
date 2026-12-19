@@ -18,6 +18,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -288,7 +289,9 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
                     {"kind":"FISH","fish_color":"red","note":"hi"}
                     """, NewFish.class);
             assertEquals(Fish.class, result.fish.getClass());
+            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6123Test`
             assertTrue(result.fish.extra.containsValue("red"));
+            assertFalse(result.fish.extra.containsKey("kind"));
             assertEquals(Map.of("note", "hi"), result.other);
         }
     }
@@ -302,7 +305,9 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
                     {"kind":"FISH","tank_fish_color":"red","note":"hi"}
                     """, NewTank.class);
             assertEquals(Fish.class, result.tank.fish.getClass());
+            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6123Test`
             assertTrue(result.tank.fish.extra.containsValue("red"));
+            assertFalse(result.tank.fish.extra.containsKey("kind"));
             assertEquals(Map.of("note", "hi"), result.other);
         }
     }

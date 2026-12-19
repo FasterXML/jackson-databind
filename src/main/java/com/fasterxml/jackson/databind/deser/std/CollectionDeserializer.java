@@ -135,7 +135,9 @@ public class CollectionDeserializer
      * Fluent-factory method call to construct contextual instance.
      *
      * @since 2.9
+     * @deprecated Since 2.24 use (and override) overload that also takes {@code failOnDuplicates}
      */
+    @Deprecated
     @SuppressWarnings("unchecked")
     protected CollectionDeserializer withResolved(JsonDeserializer<?> dd,
             JsonDeserializer<?> vd, TypeDeserializer vtd,
@@ -523,9 +525,9 @@ public class CollectionDeserializer
                         continue;
                     }
                 }
-                referringAccumulator.add(value, index);
+                referringAccumulator._addChecked(value);
             } catch (UnresolvedForwardReference reference) {
-                Referring ref = referringAccumulator.handleUnresolvedReference(reference, index);
+                Referring ref = referringAccumulator.handleUnresolvedReference(reference);
                 reference.getRoid().appendReferring(ref);
             } catch (Exception e) {
                 boolean wrap = (ctxt == null) || ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS);
@@ -567,9 +569,9 @@ public class CollectionDeserializer
                     return result;
                 }
             }
-            referringAccumulator.add(value, 0);
+            referringAccumulator._addChecked(value);
         } catch (UnresolvedForwardReference reference) {
-            Referring ref = referringAccumulator.handleUnresolvedReference(reference, 0);
+            Referring ref = referringAccumulator.handleUnresolvedReference(reference);
             reference.getRoid().appendReferring(ref);
         } catch (Exception e) {
             if (!ctxt.isEnabled(DeserializationFeature.WRAP_EXCEPTIONS)) {
@@ -653,8 +655,9 @@ public class CollectionDeserializer
 
     static MismatchedInputException _duplicateSetElement(JsonParser p, Collection<?> result,
             int index) {
-        return MismatchedInputException.from(p, result.getClass(),
-                "Duplicate element for Set at array index " + index
+        String message = (index < 0) ? "Duplicate element for Set"
+                : "Duplicate element for Set at array index " + index;
+        return MismatchedInputException.from(p, result.getClass(), message
                 + ": not allowed when `FAIL_ON_DUPLICATE_SET_ELEMENTS` enabled (via `DeserializationFeature` or `JsonFormat.Feature`)");
     }
 
@@ -678,9 +681,6 @@ public class CollectionDeserializer
          */
         private final List<Object> _pending = new ArrayList<>();
 
-        // Original array indexes for _pending, needed only for duplicate errors.
-        private final List<Integer> _pendingIndexes;
-
         /**
          * Index of the first entry in {@link #_pending} not yet moved to the result.
          */
@@ -703,43 +703,31 @@ public class CollectionDeserializer
             _elementType = elementType;
             _result = result;
             _duplicateCheckParser = duplicateCheckParser;
-            _pendingIndexes = (duplicateCheckParser == null) ? null : new ArrayList<>();
         }
 
-        // Never checks for duplicates (can not declare `IOException` without breaking callers)
         public void add(Object value)
         {
             if (_pendingStart == _pending.size()) {
                 _result.add(value);
             } else {
-                _addPending(value, -1);
+                _pending.add(value);
             }
         }
 
-        private void add(Object value, int index) throws IOException
+        // Separate from `add()` since that can not declare `IOException` without breaking callers
+        private void _addChecked(Object value) throws IOException
         {
             if (_pendingStart == _pending.size()) {
-                _addToResult(value, index);
+                _addToResult(value);
             } else {
-                _addPending(value, index);
+                _pending.add(value);
             }
         }
 
-        private void _addPending(Object value, int index) {
-            _pending.add(value);
-            if (_pendingIndexes != null) {
-                _pendingIndexes.add(index);
-            }
-        }
-
-        public Referring handleUnresolvedReference(UnresolvedForwardReference reference) {
-            return handleUnresolvedReference(reference, -1);
-        }
-
-        private Referring handleUnresolvedReference(UnresolvedForwardReference reference, int index)
+        public Referring handleUnresolvedReference(UnresolvedForwardReference reference)
         {
             CollectionReferring id = new CollectionReferring(this, reference, _elementType);
-            _addPending(id, index);
+            _pending.add(id);
             // Ids are usable as hash keys: `ObjectIdResolver`s already rely on that
             Deque<CollectionReferring> refs = _unresolvedById.get(reference.getUnresolvedId());
             if (refs == null) {
@@ -775,25 +763,21 @@ public class CollectionDeserializer
                     }
                     pending = pendingRef.resolvedValue();
                 }
-                _addToResult(pending, (_pendingIndexes == null) ? -1 : _pendingIndexes.get(i));
+                _addToResult(pending);
                 _pending.set(i, null);
             }
             if (i == end) {
                 _pending.clear();
-                if (_pendingIndexes != null) {
-                    _pendingIndexes.clear();
-                }
                 _pendingStart = 0;
             } else {
                 _pendingStart = i;
             }
         }
 
-        private void _addToResult(Object value, int index) throws IOException {
+        private void _addToResult(Object value) throws IOException {
             if (!_result.add(value) && _duplicateCheckParser != null) {
-                // The message reports the source index, even if the path of the
-                // current input token is where the object id is resolved.
-                throw _duplicateSetElement(_duplicateCheckParser, _result, index);
+                // Index not known: value may have been waiting for an unresolved reference
+                throw _duplicateSetElement(_duplicateCheckParser, _result, -1);
             }
         }
     }

@@ -135,7 +135,10 @@ public class EnumSetDeserializer
 
     /**
      * @since 2.19
+     *
+     * @deprecated Since 2.24 use (and override) overload that also takes {@code failOnDuplicates}
      */
+    @Deprecated
     public EnumSetDeserializer withResolved(JsonDeserializer<?> deser,
             NullValueProvider nuller, Boolean unwrapSingle) {
         if ((Objects.equals(_unwrapSingle, unwrapSingle))
@@ -153,7 +156,7 @@ public class EnumSetDeserializer
      *
      * @since 2.24
      */
-    protected EnumSetDeserializer withResolved(JsonDeserializer<?> deser,
+    public EnumSetDeserializer withResolved(JsonDeserializer<?> deser,
             NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
     {
         if (getClass() != EnumSetDeserializer.class) {

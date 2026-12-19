@@ -56,7 +56,10 @@ public class ArrayBlockingQueueDeserializer
 
     /**
      * Fluent-factory method call to construct contextual instance.
+     *
+     * @deprecated Since 2.24 use (and override) overload that also takes {@code failOnDuplicates}
      */
+    @Deprecated
     @Override
     @SuppressWarnings("unchecked")
     protected ArrayBlockingQueueDeserializer withResolved(JsonDeserializer<?> dd,

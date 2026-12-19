@@ -101,11 +101,16 @@ public abstract class NameTransformer
      * into one logical transformation.
      *
      * @param t1 Transformer to apply last
-     * @param t2 Transformer to apply first, if any; if {@code null}, {@code t1} is
-     *    returned as is (since 3.4)
+     * @param t2 Transformer to apply first
+     *
+     * @return Combined transformer; or, if one of transformers is {@link #NOP}, the
+     *    other one as is (since 3.4)
      */
     public static NameTransformer chainedTransformer(NameTransformer t1, NameTransformer t2) {
-        if (t2 == null) {
+        if (t1 == NOP) {
+            return t2;
+        }
+        if (t2 == NOP) {
             return t1;
         }
         return new Chained(t1, t2);

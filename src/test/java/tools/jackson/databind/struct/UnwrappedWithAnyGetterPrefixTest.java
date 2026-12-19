@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -25,6 +26,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -302,6 +304,33 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         assertEquals("""
                 {"name":"aaa","a-age":64,"a-sub":{"x":1}}""",
                 MAPPER.writeValueAsString(input));
+    }
+
+    static class NodeAnySetterBean {
+        @JsonAnySetter
+        public ObjectNode extra;
+    }
+
+    @Test
+    public void objectNodeAnySetterOnField() throws Exception
+    {
+        OuterWithOwnAnySetter<NodeAnySetterBean> result = MAPPER.readValue("""
+                {"a-age":64,"a-sub":{"a-x":1},"zz":3}""", new TypeReference<>() { });
+        assertEquals("""
+                {"age":64,"sub":{"a-x":1}}""", result.inner.extra.toString());
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    record CreatorParamAnyBean(String id, @JsonAnySetter Map<String, Object> extra) { }
+
+    @Test
+    public void anySetterOnCreatorParameter() throws Exception
+    {
+        OuterWithOwnAnySetter<CreatorParamAnyBean> result = MAPPER.readValue("""
+                {"a-age":64,"a-id":"i1","zz":3}""", new TypeReference<>() { });
+        assertEquals("i1", result.inner.id());
+        assertEquals(Map.of("age", 64), result.inner.extra());
+        assertEquals(Map.of("zz", 3), result.outerExtra);
     }
 
     static class IgnoringNodeAnyOuter extends PrefixedOuter<IgnoringNodeAnyBean> {
@@ -619,26 +648,20 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     }
 
     // Two unwrapped beans of same type, each with its own prefix: name of any-getter
-    // accessor (same for both) must not be considered a conflict
+    // accessor (same for both) must not be considered a conflict; and each any-setter
+    // must only get names with its own prefix
     @Test
-    public void twoPrefixedUnwrappedBeansSerialization() throws Exception
+    public void twoPrefixedUnwrappedBeansRoundTrip() throws Exception
     {
         TwoUnwrappedOuter input = new TwoUnwrappedOuter();
         input.a.setExtra("p", 1);
         input.b.setExtra("q", 2);
 
+        String json = MAPPER.writeValueAsString(input);
         assertEquals("""
-                {"name":"x","a-p":1,"b-q":2}""", MAPPER.writeValueAsString(input));
-    }
+                {"name":"x","a-p":1,"b-q":2}""", json);
 
-    // ... and each any-setter must collect only the names carrying its own prefix:
-    // every unwrapped bean is offered all unknown properties, so without reversing
-    // the transformation each would also pick up its siblings' properties
-    @Test
-    public void twoPrefixedUnwrappedBeansRoundTrip() throws Exception
-    {
-        TwoUnwrappedOuter result = MAPPER.readValue("""
-                {"name":"x","a-p":1,"b-q":2}""", TwoUnwrappedOuter.class);
+        TwoUnwrappedOuter result = MAPPER.readValue(json, TwoUnwrappedOuter.class);
         assertEquals(Map.of("p", 1), result.a.extra);
         assertEquals(Map.of("q", 2), result.b.extra);
     }
@@ -661,15 +684,6 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 
         assertEquals("""
                 {"extra":1,"age":64}""", MAPPER.writeValueAsString(input));
-    }
-
-    // A name matching no prefix belongs to none of the unwrapped beans
-    @Test
-    public void nonMatchingNameDoesNotReachPrefixedAnySetter() throws Exception
-    {
-        PrefixOuter result = MAPPER.readValue("""
-                {"name":"aaa","a-age":64,"zz":3}""", PrefixOuter.class);
-        assertEquals(Map.of("age", 64), result.inner.extra);
     }
 
     /*
@@ -752,19 +766,12 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         assertEquals(Map.of("age", 64), result.inner.extra);
     }
 
-    static class OuterWithOwnAnySetter {
-        public String name;
-
+    static class OuterWithOwnAnySetter<T> {
         @JsonUnwrapped(prefix = "a-")
-        public AnyBean inner;
-
-        public Map<String, Object> outerExtra = new LinkedHashMap<>();
-
-        @JsonAnyGetter
-        public Map<String, Object> getOuterExtra() { return outerExtra; }
+        public T inner;
 
         @JsonAnySetter
-        public void setOuterExtra(String key, Object value) { outerExtra.put(key, value); }
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
     }
 
     // A property matching no unwrapped bean's prefix falls back to the *outer* bean's
@@ -773,8 +780,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     @Test
     public void nonMatchingNameFallsBackToOuterAnySetter() throws Exception
     {
-        OuterWithOwnAnySetter result = MAPPER.readValue("""
-                {"name":"n","a-age":64,"zz":3}""", OuterWithOwnAnySetter.class);
+        OuterWithOwnAnySetter<AnyBean> result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", new TypeReference<>() { });
         assertEquals(Map.of("age", 64), result.inner.extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);
     }
@@ -784,32 +791,24 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     @Test
     public void nullForEmptyUnwrappedWithPrefixedAnySetter() throws Exception
     {
-        ObjectReader r = MAPPER.readerFor(OuterWithOwnAnySetter.class)
+        ObjectReader r = MAPPER.readerFor(new TypeReference<OuterWithOwnAnySetter<AnyBean>>() { })
                 .with(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED);
-        OuterWithOwnAnySetter result = r.readValue("""
-                {"name":"n","zz":3}""");
+        OuterWithOwnAnySetter<AnyBean> result = r.readValue("""
+                {"zz":3}""");
         assertNull(result.inner);
         assertEquals(Map.of("zz", 3), result.outerExtra);
 
         result = r.readValue("""
-                {"name":"n","a-age":64}""");
+                {"a-age":64}""");
         assertEquals(Map.of("age", 64), result.inner.extra);
-    }
-
-    static class OptionalOuterWithOwnAnySetter {
-        @JsonUnwrapped(prefix = "a-")
-        public Optional<AnyBean> inner;
-
-        @JsonAnySetter
-        public Map<String, Object> outerExtra = new LinkedHashMap<>();
     }
 
     // Same, but with unwrapped value within reference type
     @Test
     public void nonMatchingNameFallsBackToOuterAnySetterWithOptional() throws Exception
     {
-        OptionalOuterWithOwnAnySetter result = MAPPER.readValue("""
-                {"a-age":64,"zz":3}""", OptionalOuterWithOwnAnySetter.class);
+        OuterWithOwnAnySetter<Optional<AnyBean>> result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", new TypeReference<>() { });
         assertEquals(Map.of("age", 64), result.inner.get().extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);
     }
@@ -839,8 +838,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                     }
                 }))
                 .build();
-        OuterWithOwnAnySetter result = mapper.readValue("""
-                {"name":"n","a-age":64,"zz":3}""", OuterWithOwnAnySetter.class);
+        OuterWithOwnAnySetter<AnyBean> result = mapper.readValue("""
+                {"a-age":64,"zz":3}""", new TypeReference<>() { });
         assertEquals(Map.of("age", 64), result.inner.extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);
     }
@@ -851,20 +850,12 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         public Map<String, Object> extra = new LinkedHashMap<>();
     }
 
-    static class ExceptionOuterWithOwnAnySetter {
-        @JsonUnwrapped(prefix = "a-")
-        public AnyException inner;
-
-        @JsonAnySetter
-        public Map<String, Object> outerExtra = new LinkedHashMap<>();
-    }
-
     // Same, but with `Throwable` (which has its own deserializer)
     @Test
     public void nonMatchingNameFallsBackToOuterAnySetterWithThrowable() throws Exception
     {
-        ExceptionOuterWithOwnAnySetter result = MAPPER.readValue("""
-                {"a-age":64,"zz":3}""", ExceptionOuterWithOwnAnySetter.class);
+        OuterWithOwnAnySetter<AnyException> result = MAPPER.readValue("""
+                {"a-age":64,"zz":3}""", new TypeReference<>() { });
         assertEquals(Map.of("age", 64), result.inner.extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);
     }
@@ -877,12 +868,28 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         public Map<String, Object> extra = new LinkedHashMap<>();
     }
 
-    static class AliasOuterWithOwnAnySetter {
-        @JsonUnwrapped(prefix = "a-")
-        public AliasAnyBean inner;
+    static class PlainMid {
+        public String mid;
 
-        @JsonAnySetter
-        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+        @JsonUnwrapped
+        public AliasAnyBean inner;
+    }
+
+    static class PlainOuter {
+        @JsonUnwrapped
+        public PlainMid mid;
+    }
+
+    // But without prefix it is not possible to tell: regardless of nesting
+    @Test
+    public void noNullForEmptyUnwrappedWithNestedAnySetter() throws Exception
+    {
+        PlainOuter result = MAPPER.readerFor(PlainOuter.class)
+                .with(DeserializationFeature.USE_NULL_FOR_EMPTY_UNWRAPPED)
+                .readValue("""
+                        {"mid":"m"}""");
+        assertEquals("m", result.mid.mid);
+        assertNotNull(result.mid.inner);
     }
 
     static class AliasOuter {
@@ -898,8 +905,8 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
-        AliasOuterWithOwnAnySetter result = mapper.readValue("""
-                {"nick":"Ace","a-age":64,"zz":3}""", AliasOuterWithOwnAnySetter.class);
+        OuterWithOwnAnySetter<AliasAnyBean> result = mapper.readValue("""
+                {"nick":"Ace","a-age":64,"zz":3}""", new TypeReference<>() { });
         assertEquals("Ace", result.inner.nickname);
         assertEquals(Map.of("age", 64), result.inner.extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);

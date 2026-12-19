@@ -96,11 +96,11 @@ public abstract class SettableAnyProperty
 
     /**
      * Transformer with which enclosing bean was unwrapped, if it has a prefix and/or
-     * suffix; {@code null} if not.
+     * suffix; {@link NameTransformer#NOP} if not.
      *
      * @since 3.4
      */
-    protected NameTransformer _nameTransformer;
+    protected NameTransformer _nameTransformer = NameTransformer.NOP;
 
     /*
     /**********************************************************************
@@ -364,7 +364,7 @@ public abstract class SettableAnyProperty
      * @since 3.4
      */
     public String keyFor(String propName) {
-        return (_nameTransformer == null) ? propName : _nameTransformer.reverse(propName);
+        return _nameTransformer.reverse(propName);
     }
 
     /**
@@ -716,18 +716,6 @@ public abstract class SettableAnyProperty
                 NullValueProvider nullProvider, IgnorePropertiesUtil.Checker inclusionChecker) {
             super(src, src._valueDeserializer, nullProvider, inclusionChecker);
             _nodeFactory = src._nodeFactory;
-        }
-
-        // Let's override since this is much simpler with JsonNodes
-        @Override
-        public void deserializeAndSet(JsonParser p, DeserializationContext ctxt,
-                Object instance, String propName)
-            throws JacksonException
-        {
-            if (skipValue(p, ctxt, propName)) {
-                return;
-            }
-            setProperty(instance, propName, (JsonNode) deserialize(p, ctxt));
         }
 
         @Override

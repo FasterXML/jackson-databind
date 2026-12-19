@@ -45,8 +45,10 @@ public class AnyGetterWriter extends BeanPropertyWriter
     protected final IgnorePropertiesUtil.Checker _inclusionChecker;
 
     /**
-     * Optional name transformer to apply to map keys, used when this any-getter
-     * is part of a bean serialized via {@code @JsonUnwrapped} with a prefix/suffix.
+     * Name transformer to apply to map keys, used when this any-getter
+     * is part of a bean serialized via {@code @JsonUnwrapped} with a prefix/suffix;
+     * {@link NameTransformer#NOP} if not.
+     *
      * @since 3.4
      */
     protected final NameTransformer _nameTransformer;
@@ -85,7 +87,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
             _mapSerializer = mapSer;
         }
         _inclusionChecker = inclusionChecker;
-        _nameTransformer = null;
+        _nameTransformer = NameTransformer.NOP;
     }
 
     /**
@@ -149,7 +151,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
         }
         // [databind#3604]: Support ObjectNode/JsonNode for @JsonAnyGetter
         if (value instanceof JsonNode) {
-            _serializeObjectNodeEntries(_verifyObjectNode(value, ctxt), gen, ctxt);
+            _serializeObjectNodeEntries(_verifyObjectNode(value, ctxt), _transformNames(gen), ctxt);
             return;
         }
         if (!(value instanceof Map<?,?>)) {
@@ -170,7 +172,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
     // is preserved while keys get the prefix/suffix applied.
     // @since 3.4
     private JsonGenerator _transformNames(JsonGenerator gen) {
-        return (_nameTransformer == null) ? gen
+        return (_nameTransformer == NameTransformer.NOP) ? gen
                 : new NameTransformingGenerator(gen, _nameTransformer);
     }
 
@@ -283,8 +285,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
             if (_isIgnored(entry.getKey())) {
                 continue;
             }
-            final String name = entry.getKey();
-            gen.writeName((_nameTransformer == null) ? name : _nameTransformer.transform(name));
+            gen.writeName(entry.getKey());
             entry.getValue().serialize(gen, ctxt);
         }
     }

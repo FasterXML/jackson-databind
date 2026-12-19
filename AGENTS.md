@@ -27,8 +27,8 @@ and the version on each is whatever its `pom.xml` says:
 - Numbered `2.y` branches (`2.18` … `2.23`) are **patch** branches for already-released minors.
 - `2.x` is the **next 2.x minor** under development.
 - `3.1`/`3.2`/`3.3` are 3.x patch branches; `3.x` is the next major.
-- `master` is stale (last touched Apr 2025) and is not a development branch — do not target it,
-  even though it is `origin/HEAD`.
+- There is no `master` branch any more. The default branch (`origin/HEAD`) is `3.x`, so a PR
+  opened without choosing a base targets `3.x`: always set the base branch explicitly.
 
 Verify the chain rather than trusting this diagram, since branches open and close:
 `git log --merges --oneline origin/<branch>` shows what merges into what. Branches
@@ -297,7 +297,8 @@ As of 2.14+, maintain compatibility with Android SDK 26+. Verify with:
   on `ubuntu-24.04`; Java 8 additionally on `windows-latest`. The Java 8 Ubuntu job is
   the release build. Also: CodeQL, CIFuzz, and downstream dependent builds.
 - **Target Branch for PRs**: the oldest branch the change applies to — see
-  [Branches and Merge-Forward](#branches-and-merge-forward). Not `master`.
+  [Branches and Merge-Forward](#branches-and-merge-forward). Set the base explicitly:
+  the repository default is `3.x`, which is wrong for a 2.x change.
 - **PR Branch Naming**: `tatu-claude/<target-branch>/<issue-number>-<short-slug>`,
   e.g. `tatu-claude/2.21/6085-add-claude-md`. Omit the issue number if there is no issue.
 - **Release Notes**: a user-visible change needs two entries, both added on the branch

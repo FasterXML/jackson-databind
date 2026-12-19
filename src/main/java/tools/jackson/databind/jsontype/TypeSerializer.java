@@ -61,6 +61,14 @@ public abstract class TypeSerializer
      */
     public abstract TypeIdResolver getTypeIdResolver();
 
+    /**
+     * Whether natural scalars must write a type id because the id describes
+     * a different value than the scalar being serialized.
+     */
+    public boolean requiresTypeIdForNaturalScalars() {
+        return false;
+    }
+
     /*
     /**********************************************************************
     /* Type serialization methods

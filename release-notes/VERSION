@@ -202,6 +202,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
   `@JsonIncludeProperties` to `null`-keyed Map entry
  (fix by @cowtowncoder, w/ Claude code)
+#6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
+  `fields()`/`getFieldCount()` call
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.1 (13-Dec-2026)
 
@@ -926,6 +929,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (reported, fixed by @Marti2203)
 #6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
   `@JsonIncludeProperties` to `null`-keyed Map entry
+ (fix by @cowtowncoder, w/ Claude code)
+#6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
+  `fields()`/`getFieldCount()` call
  (fix by @cowtowncoder, w/ Claude code)
 
 3.1.10 (13-Dec-2026)

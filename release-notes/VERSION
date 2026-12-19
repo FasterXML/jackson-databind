@@ -120,6 +120,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
   with plain `StdDateFormat`)
  (reported by @mihohren)
  (fix by @subingbo)
+#6535: `JsonValueSerializer.serializeWithType` degrades `@JsonTypeInfo(include = As.PROPERTY)`
+  to `As.WRAPPER_ARRAY` for non-final `@JsonValue` types since 3.0.0
+ (reported by @mihohren)
+ (fix by @litoxe)
 #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
   (NOTE: sub-classes of `JsonValueSerializer` must override new method
   `withCyclicValueType()` if used for cyclic types)

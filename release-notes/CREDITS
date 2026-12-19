@@ -1053,6 +1053,10 @@ Shivam Srivastav (@iam-ssrivastav)
  * Reported #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for `java.util.Date`
    (and similar) with `@JsonFormat` `shape = STRING`, `locale` or `timezone`
   [3.4.0]
+ * Reported #6535: `JsonValueSerializer.serializeWithType` degrades
+   `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
+   `@JsonValue` types since 3.0.0
+  [3.4.0]
  * Reported #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
   [3.4.0]
  * Reported #6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`,
@@ -1095,4 +1099,10 @@ Tyler Gregory (@typat)
 
 @dpkass
  * Requested #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [3.4.0]
+
+@litoxe
+ * Contributed fix for #6535: `JsonValueSerializer.serializeWithType` degrades
+   `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
+   `@JsonValue` types since 3.0.0
   [3.4.0]

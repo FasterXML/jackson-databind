@@ -285,7 +285,7 @@ public class ThrowableDeserializer
         // and handle direct unwrapping as well:
         return new ThrowableDeserializer(this, uwHandler, pbCreator,
                 _beanProperties.renameAll(ctxt, transformer), true, _stdPropNames)
-                        ._unwrapAnySetter(transformer);
+                        .unwrapAnySetter(transformer);
     }
 
     /*

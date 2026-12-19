@@ -1159,7 +1159,7 @@ ClassUtil.getTypeDescription(ct));
      *
      * @since 3.4
      */
-    protected BeanDeserializerBase _unwrapAnySetter(NameTransformer transformer) {
+    protected BeanDeserializerBase unwrapAnySetter(NameTransformer transformer) {
         if (_anySetter != null) {
             _anySetter = _anySetter.unwrapped(transformer);
         }

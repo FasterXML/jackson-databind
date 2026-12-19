@@ -157,7 +157,7 @@ public class BuilderBasedDeserializer
             // and handle direct unwrapping as well:
             BeanPropertyMap props = _beanProperties.renameAll(ctxt, transformer);
             return new BuilderBasedDeserializer(this, uwHandler, pbCreator, props, true)
-                    ._unwrapAnySetter(transformer);
+                    .unwrapAnySetter(transformer);
         } finally { _currentlyTransforming = null; }
     }
 

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +32,7 @@ import tools.jackson.databind.testutil.DatabindTestUtil;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
@@ -1021,6 +1023,31 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                 {"a-age":64,"zz":3}""", new TypeReference<>() { });
         assertEquals(Map.of("age", 64), result.inner.extra);
         assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
+    @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
+    static class IdBean {
+        public int id;
+    }
+
+    static class IdAnyBean {
+        @JsonAnySetter
+        public Map<String, IdBean> extra = new LinkedHashMap<>();
+    }
+
+    static class IdOuter {
+        @JsonUnwrapped(prefix = "a-")
+        public IdAnyBean inner;
+    }
+
+    // Forward reference is added once resolved: key must not have prefix either
+    @Test
+    public void forwardReferenceInPrefixedAnySetter() throws Exception
+    {
+        IdOuter result = MAPPER.readValue("""
+                {"a-first":7,"a-second":{"id":7}}""", IdOuter.class);
+        assertEquals(Set.of("first", "second"), result.inner.extra.keySet());
+        assertSame(result.inner.extra.get("second"), result.inner.extra.get("first"));
     }
 
     static class AliasAnyBean {

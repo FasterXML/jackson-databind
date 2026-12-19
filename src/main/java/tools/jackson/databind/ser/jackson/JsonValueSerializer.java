@@ -996,6 +996,9 @@ public class JsonValueSerializer
         {
             // 28-Jun-2017, tatu: Important! Need to "override" value
             typeId.forValue = _forObject;
+            // [databind#6535]: and also remove explicit type some serializers specify
+            // (like `ZoneId` for its sub-types), as that is for delegate, not for POJO
+            typeId.forValueType = null;
             return _typeSerializer.writeTypePrefix(g, ctxt, typeId);
         }
 

@@ -1,6 +1,7 @@
 package tools.jackson.databind.ser;
 
 import java.math.BigDecimal;
+import java.time.ZoneId;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -311,6 +312,21 @@ public class JsonValueSerializationTest
         }
     }
 
+    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.PROPERTY, property = "@class")
+    interface ClassTyped6535 { }
+
+    // Non-final value type: serializer found dynamically
+    record ZoneIdValue6535(@JsonValue ZoneId value) implements ClassTyped6535 {
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        ZoneIdValue6535 { }
+    }
+
+    // Final value type: serializer found statically
+    record LocaleValue6535(@JsonValue Locale value) implements ClassTyped6535 {
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        LocaleValue6535 { }
+    }
+
     /*
     /**********************************************************************
     /* Test cases, @JsonValue
@@ -472,6 +488,23 @@ public class JsonValueSerializationTest
         assertEquals("""
                 ["scalar","hello"]""",
                 MAPPER.writeValueAsString(new TypedScalarValue6535()));
+    }
+
+    // Serializers of some JDK types specify type to use for type id: must not
+    // be used instead of type of the POJO with `@JsonValue`
+    @Test
+    public void classTypeIdForJsonValueWithExplicitIdType() throws Exception
+    {
+        _verifyClassTypeId(new ZoneIdValue6535(ZoneId.of("Europe/Paris")), "Europe/Paris");
+        _verifyClassTypeId(new LocaleValue6535(Locale.US), "en-US");
+    }
+
+    private void _verifyClassTypeId(ClassTyped6535 value, String expValue) throws Exception
+    {
+        final String json = MAPPER.writeValueAsString(value);
+        assertEquals("""
+                ["%s","%s"]""".formatted(value.getClass().getName(), expValue), json);
+        assertEquals(value, MAPPER.readValue(json, ClassTyped6535.class));
     }
 
     @Test

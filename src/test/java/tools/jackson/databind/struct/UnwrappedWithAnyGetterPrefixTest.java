@@ -606,46 +606,25 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
                         {"a-age":64}""", AnyBean.class).extra);
     }
 
-    // NOTE: accessors need different names: same name is reported as a conflict on
-    // serialization, regardless of prefix
-    static class AnyA {
-        public Map<String, Object> ea = new LinkedHashMap<>();
-
-        @JsonAnyGetter
-        public Map<String, Object> getEa() { return ea; }
-
-        @JsonAnySetter
-        public void setEa(String key, Object value) { ea.put(key, value); }
-    }
-
-    static class AnyB {
-        public Map<String, Object> eb = new LinkedHashMap<>();
-
-        @JsonAnyGetter
-        public Map<String, Object> getEb() { return eb; }
-
-        @JsonAnySetter
-        public void setEb(String key, Object value) { eb.put(key, value); }
-    }
-
     @JsonPropertyOrder({ "name" })
     static class TwoUnwrappedOuter {
         public String name = "x";
 
         @JsonUnwrapped(prefix = "a-")
-        public AnyA a = new AnyA();
+        public AnyBean a = new AnyBean();
 
         @JsonUnwrapped(prefix = "b-")
-        public AnyB b = new AnyB();
+        public AnyBean b = new AnyBean();
     }
 
-    // Two unwrapped beans, each with its own any-getter and prefix
+    // Two unwrapped beans of same type, each with its own prefix: name of any-getter
+    // accessor (same for both) must not be considered a conflict
     @Test
     public void twoPrefixedUnwrappedBeansSerialization() throws Exception
     {
         TwoUnwrappedOuter input = new TwoUnwrappedOuter();
-        input.a.ea.put("p", 1);
-        input.b.eb.put("q", 2);
+        input.a.setExtra("p", 1);
+        input.b.setExtra("q", 2);
 
         assertEquals("""
                 {"name":"x","a-p":1,"b-q":2}""", MAPPER.writeValueAsString(input));
@@ -659,8 +638,28 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     {
         TwoUnwrappedOuter result = MAPPER.readValue("""
                 {"name":"x","a-p":1,"b-q":2}""", TwoUnwrappedOuter.class);
-        assertEquals(Map.of("p", 1), result.a.ea);
-        assertEquals(Map.of("q", 2), result.b.eb);
+        assertEquals(Map.of("p", 1), result.a.extra);
+        assertEquals(Map.of("q", 2), result.b.extra);
+    }
+
+    @JsonPropertyOrder({ "extra" })
+    static class OuterWithSameNameAsAnyGetter {
+        public int extra = 1;
+
+        @JsonUnwrapped
+        public AnyBean inner = new AnyBean();
+    }
+
+    // Name of any-getter accessor is not included in output so no conflict with
+    // regular property of the enclosing bean either
+    @Test
+    public void anyGetterAccessorNameDoesNotConflictWithOuterProperty() throws Exception
+    {
+        OuterWithSameNameAsAnyGetter input = new OuterWithSameNameAsAnyGetter();
+        input.inner.setExtra("age", 64);
+
+        assertEquals("""
+                {"extra":1,"age":64}""", MAPPER.writeValueAsString(input));
     }
 
     // A name matching no prefix belongs to none of the unwrapped beans

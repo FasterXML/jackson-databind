@@ -42,6 +42,12 @@ import tools.jackson.databind.util.NumberUtil;
  */
 abstract class JSR310DeserializerBase<T> extends StdScalarDeserializer<T>
 {
+    // @since 3.4
+    @FunctionalInterface
+    interface TextBufferParser<V> {
+        V parse(char[] buf, int offset, int len);
+    }
+
     /**
      * Flag that indicates what leniency setting is enabled for this deserializer (either
      * due {@link com.fasterxml.jackson.annotation.JsonFormat.Shape} annotation on property or class, or due to per-type
@@ -109,6 +115,28 @@ abstract class JSR310DeserializerBase<T> extends StdScalarDeserializer<T>
      */
     protected boolean isLenient() {
         return _isLenient;
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}). Only used for the standard
+     * deserializer class: sub-classes may override {@code _fromString()}.
+     *
+     * @param stdImpl Standard deserializer class calling this method
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     *
+     * @since 3.4
+     */
+    final T _fromTextBuffer(JsonParser p, Class<?> stdImpl,
+            TextBufferParser<? extends T> parser)
+    {
+        if ((getClass() == stdImpl) && p.hasStringCharacters()) {
+            return parser.parse(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
     }
 
     /**

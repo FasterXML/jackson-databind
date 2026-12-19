@@ -119,7 +119,7 @@ public class RecordWithJsonIncludeTest extends DatabindTestUtil
 
     // [databind#4629]
     @Test
-    void testJsonIncludeProperties4629() throws Exception
+    void testJsonIncludeAndIgnoreProperties4629() throws Exception
     {
         RecordWithInclude4629 expected = new RecordWithInclude4629(new Id2Name(123, null));
         String input = "{\"child\":{\"id\":123,\"name\":\"Bob\"}}";
@@ -127,17 +127,14 @@ public class RecordWithJsonIncludeTest extends DatabindTestUtil
         RecordWithInclude4629 actual = MAPPER.readValue(input, RecordWithInclude4629.class);
 
         assertEquals(expected, actual);
-    }
 
-    @Test
-    void testJsonIgnoreProperties4629() throws Exception
-    {
-        RecordWithIgnore4629 expected = new RecordWithIgnore4629(new Id2Name(123, null));
-        String input = "{\"child\":{\"id\":123,\"name\":\"Bob\"}}";
+        // @JsonIgnoreProperties
+        RecordWithIgnore4629 expected2 = new RecordWithIgnore4629(new Id2Name(123, null));
+        String input2 = "{\"child\":{\"id\":123,\"name\":\"Bob\"}}";
 
-        RecordWithIgnore4629 actual = MAPPER.readValue(input, RecordWithIgnore4629.class);
+        RecordWithIgnore4629 actual2 = MAPPER.readValue(input2, RecordWithIgnore4629.class);
 
-        assertEquals(expected, actual);
+        assertEquals(expected2, actual2);
     }
 
     /*
@@ -148,15 +145,13 @@ public class RecordWithJsonIncludeTest extends DatabindTestUtil
 
     // [databind#4630]
     @Test
-    public void testSerializeJsonIncludeProperties4630() throws Exception {
+    public void testSerializeJsonIncludeAndIgnoreProperties4630() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithJsonIncludeProperties(new Id2Name(123, "Bob")));
         assertEquals(a2q("{'child':{'id':123}}"), json);
-    }
 
-    @Test
-    public void testSerializeJsonIgnoreProperties4630() throws Exception {
-        String json = MAPPER.writeValueAsString(new RecordWithJsonIgnoreProperties(new Id2Name(123, "Bob")));
-        assertEquals(a2q("{'child':{'id':123}}"), json);
+        // @JsonIgnoreProperties
+        String json2 = MAPPER.writeValueAsString(new RecordWithJsonIgnoreProperties(new Id2Name(123, "Bob")));
+        assertEquals(a2q("{'child':{'id':123}}"), json2);
     }
 
     /*
@@ -167,21 +162,15 @@ public class RecordWithJsonIncludeTest extends DatabindTestUtil
 
     // [databind#5312]
     @Test
-    void testSerialization5312_1() throws Exception {
+    void testSerialization5312() throws Exception {
         assertEquals("{\"value\":\"\"}",
                 MAPPER_5312.writeValueAsString(new Pojo1_5312(new StringValue5312(""))));
-    }
 
-    // [databind#5312]
-    @Test
-    void testSerialization5312_2() throws Exception {
+        // [databind#5312]
         assertEquals("{\"value\":\"\"}",
                 MAPPER_5312.writeValueAsString(new Pojo2_5312(new StringValue5312(""))));
-    }
 
-    // [databind#5312]
-    @Test
-    void testSerialization5312_3() throws Exception {
+        // [databind#5312]
         assertEquals("{\"value\":\"\"}",
                 MAPPER_5312.writeValueAsString(new Pojo3_5312(new StringValue5312(""))));
     }

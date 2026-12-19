@@ -6,6 +6,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -273,11 +274,8 @@ public class ObjectNodeTest
         assertSame(n, NullNode.instance);
 
         assertEquals(4, o1.size());
-    }
 
-    @Test
-    public void testNullChecking2()
-    {
+        // setAll() with non-empty
         ObjectNode src = MAPPER.createObjectNode();
         ObjectNode dest = MAPPER.createObjectNode();
         src.put("a", "b");
@@ -330,68 +328,44 @@ public class ObjectNodeTest
     }
 
     @Test
-    public void testValidWithObject() throws Exception
+    public void testValidWithObjectAndArray() throws Exception
     {
         ObjectNode root = MAPPER.createObjectNode();
         assertEquals("{}", MAPPER.writeValueAsString(root));
         JsonNode child = root.withObject("/prop");
         assertInstanceOf(ObjectNode.class, child);
         assertEquals("{\"prop\":{}}", MAPPER.writeValueAsString(root));
+
+        JsonNode root2 = MAPPER.createObjectNode();
+        ArrayNode arrayChild = root2.withArray("/arr");
+        assertInstanceOf(ArrayNode.class, arrayChild);
+        assertEquals("{\"arr\":[]}", MAPPER.writeValueAsString(root2));
     }
 
     @Test
-    public void testValidWithArray() throws Exception
+    public void testInvalidWithObjectAndArray() throws Exception
     {
-        JsonNode root = MAPPER.createObjectNode();
-        assertEquals("{}", MAPPER.writeValueAsString(root));
-        ArrayNode child = root.withArray("/arr");
-        assertInstanceOf(ArrayNode.class, child);
-        assertEquals("{\"arr\":[]}", MAPPER.writeValueAsString(root));
-    }
-
-    @Test
-    public void testInvalidWithObject() throws Exception
-    {
-        JsonNode root = MAPPER.createArrayNode();
-        try { // should not work for non-ObjectNode nodes:
-            root.withObject("/prop");
-            fail("Expected exception");
-        } catch (JsonNodeException e) {
-            verifyException(e, "`JsonNode` not of type `ObjectNode`");
-            verifyException(e, "ArrayNode");
-        }
-        // also: should fail of we already have non-object property
-        ObjectNode root2 = MAPPER.createObjectNode();
+        final JsonNode root = MAPPER.createArrayNode();
+        // also: should fail of we already have non-object/non-array property
+        final ObjectNode root2 = MAPPER.createObjectNode();
         root2.put("prop", 13);
-        try { // should not work for non-ObjectNode nodes:
-            root2.withObject("/prop");
-            fail("Expected exception");
-        } catch (JsonNodeException e) {
-            verifyException(e, "Cannot replace `JsonNode` of type ");
-            verifyException(e, "IntNode");
-        }
+
+        // should not work for non-ObjectNode nodes:
+        _verifyWithFail(() -> root.withObject("/prop"),
+                "`JsonNode` not of type `ObjectNode`", "ArrayNode");
+        _verifyWithFail(() -> root2.withObject("/prop"),
+                "Cannot replace `JsonNode` of type ", "IntNode");
+        _verifyWithFail(() -> root.withArray("/prop"),
+                "`JsonNode` not of type `ObjectNode`", "ArrayNode");
+        _verifyWithFail(() -> root2.withArray("/prop"),
+                "Cannot replace `JsonNode` of type ", "IntNode");
     }
 
-    @Test
-    public void testInvalidWithArray() throws Exception
-    {
-        JsonNode root = MAPPER.createArrayNode();
-        try { // should not work for non-ObjectNode nodes:
-            root.withArray("/prop");
-            fail("Expected exception");
-        } catch (JsonNodeException e) {
-            verifyException(e, "`JsonNode` not of type `ObjectNode`");
-            verifyException(e, "ArrayNode");
-        }
-        // also: should fail of we already have non-Array property
-        ObjectNode root2 = MAPPER.createObjectNode();
-        root2.put("prop", 13);
-        try { // should not work for non-ObjectNode nodes:
-            root2.withArray("/prop");
-            fail("Expected exception");
-        } catch (JsonNodeException e) {
-            verifyException(e, "Cannot replace `JsonNode` of type ");
-            verifyException(e, "IntNode");
+    private void _verifyWithFail(Executable call,
+            String... expMsgs) {
+        JsonNodeException e = assertThrows(JsonNodeException.class, call);
+        for (String msg : expMsgs) {
+            verifyException(e, msg);
         }
     }
 
@@ -585,28 +559,20 @@ public class ObjectNodeTest
     }
 
     @Test
-    public void testRemoveAll() throws Exception
+    public void testRemoveAllIfNulls() throws Exception
     {
         assertEquals(_objNode("{}"),
                 _objNode("{'a':1, 'b':2, 'c':3}").removeAll());
-    }
 
-    // [databind#4955]: remove methods
-    @Test
-    public void testRemoveIf() throws Exception
-    {
+        // removeIf()
         assertEquals(_objNode("{'c':3}"),
                 _objNode("{'a':1, 'b':2, 'c':3}")
                 .removeIf(value -> value.asInt() <= 2));
         assertEquals(_objNode("{'a':1}"),
                 _objNode("{'a':1, 'b':2, 'c':3}")
                 .removeIf(value -> value.asInt() > 1));
-    }
 
-    // [databind#4955]: remove methods
-    @Test
-    public void testRemoveNulls() throws Exception
-    {
+        // removeNulls()
         assertEquals(_objNode("{'b':2}"),
                 _objNode("{'a':null,'b':2,'c':null}")
                 .removeNulls());
@@ -623,56 +589,20 @@ public class ObjectNodeTest
     @Test
     public void testPutWithJsonPointer() throws Exception
     {
+        final JsonNodeFactory f = MAPPER.getNodeFactory();
+        _verifyPut("{}", "/a/b/c", f.stringNode("test"), "{'a':{'b':{'c':'test'}}}");
+        // overwrite
+        _verifyPut("{'key':'old'}", "/key", f.stringNode("new"), "{'key':'new'}");
+        // null value
+        _verifyPut("{}", "/nullVal", null, "{'nullVal':null}");
+
+        // chaining
         ObjectNode root = MAPPER.createObjectNode();
-        JsonNode value = MAPPER.getNodeFactory().stringNode("test");
-
-        ObjectNode result = root.put(JsonPointer.compile("/a/b/c"), value);
-
-        assertSame(root, result);
-        assertEquals("test", root.at("/a/b/c").asString());
-    }
-
-    @Test
-    public void testPutWithJsonPointerOverwrite() throws Exception
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-        root.put("key", "old");
-
-        root.put(JsonPointer.compile("/key"),
-            MAPPER.getNodeFactory().stringNode("new"));
-
-        assertEquals("new", root.get("key").asString());
-    }
-
-    @Test
-    public void testPutWithJsonPointerChaining() throws Exception
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-        JsonNodeFactory f = MAPPER.getNodeFactory();
-
         root.put(JsonPointer.compile("/a"), f.stringNode("A"))
             .put(JsonPointer.compile("/b"), f.stringNode("B"));
+        assertEquals(MAPPER.readTree(a2q("{'a':'A','b':'B'}")), root);
 
-        assertEquals("A", root.get("a").asString());
-        assertEquals("B", root.get("b").asString());
-    }
-
-    @Test
-    public void testPutWithJsonPointerNullValue() throws Exception
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-
-        root.put(JsonPointer.compile("/nullVal"), null);
-
-        assertTrue(root.has("nullVal"));
-        assertTrue(root.get("nullVal").isNull());
-    }
-
-    @Test
-    public void testPutWithJsonPointerRootFails()
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-
+        // but root cannot be replaced
         JsonNodeException e = assertThrows(JsonNodeException.class,
             () -> root.put(JsonPointer.empty(), MAPPER.createObjectNode()));
         assertThat(e).hasMessageContaining("empty `JsonPointer`");
@@ -682,72 +612,27 @@ public class ObjectNodeTest
     @Test
     public void testPutWithJsonPointerArrayIndex() throws Exception
     {
-        ObjectNode root = MAPPER.createObjectNode();
-        // Pre-create array with element (array must already have enough elements)
-        root.withArray("/arr").add("placeholder");
+        final JsonNodeFactory f = MAPPER.getNodeFactory();
+        // (array must already have enough elements)
+        _verifyPut("{'arr':['placeholder']}", "/arr/0", f.stringNode("replaced"),
+                "{'arr':['replaced']}");
+        _verifyPut("{'data':{'items':['x','y']}}", "/data/items/1", f.stringNode("updated"),
+                "{'data':{'items':['x','updated']}}");
 
-        JsonNode value = MAPPER.getNodeFactory().stringNode("replaced");
-        root.put(JsonPointer.compile("/arr/0"), value);
-
-        assertEquals("replaced", root.at("/arr/0").asString());
-        assertEquals(1, root.at("/arr").size());
-        assertEquals("replaced", root.at("/arr").get(0).asString());
+        // ... but numeric segment is treated as property name unless parent is ArrayNode:
+        // directly on ObjectNode
+        _verifyPut("{}", "/0", f.stringNode("value"), "{'0':'value'}");
+        // when parent path is missing
+        _verifyPut("{}", "/arr/0", f.stringNode("value"), "{'arr':{'0':'value'}}");
+        // when parent is ObjectNode
+        _verifyPut("{'obj':{}}", "/obj/0", f.stringNode("value"), "{'obj':{'0':'value'}}");
     }
 
-    @Test
-    public void testPutWithJsonPointerNestedArrayIndex() throws Exception
+    private void _verifyPut(String doc, String ptr, JsonNode value, String expDoc) throws Exception
     {
-        ObjectNode root = MAPPER.createObjectNode();
-        // Create nested structure: {"data": {"items": ["x", "y"]}}
-        root.withArray("/data/items").add("x").add("y");
-
-        root.put(JsonPointer.compile("/data/items/1"),
-            MAPPER.getNodeFactory().stringNode("updated"));
-
-        assertEquals("updated", root.at("/data/items/1").asString());
-        assertEquals("x", root.at("/data/items/0").asString());
-        assertEquals(2, root.at("/data/items").size());
-    }
-
-    // [databind#3884]: numeric segment is treated as property name unless parent is ArrayNode
-    @Test
-    public void testPutWithNumericPropertyName() throws Exception
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-
-        // "/0" on ObjectNode: treat "0" as property name
-        root.put(JsonPointer.compile("/0"), MAPPER.getNodeFactory().stringNode("value"));
-
-        assertTrue(root.has("0"));
-        assertEquals("value", root.get("0").asString());
-    }
-
-    // [databind#3884]: numeric segment is treated as property name when parent path is missing
-    @Test
-    public void testPutArrayIndexWhenParentMissing() throws Exception
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-
-        // "/arr/0" with missing parent: treat "0" as property name -> {"arr":{"0":"value"}}
-        root.put(JsonPointer.compile("/arr/0"), MAPPER.getNodeFactory().stringNode("value"));
-
-        assertTrue(root.has("arr"));
-        assertTrue(root.get("arr").isObject());
-        assertEquals("value", root.at("/arr/0").asString());
-    }
-
-    // [databind#3884]: numeric segment is treated as property name when parent is ObjectNode
-    @Test
-    public void testPutNumericSegmentOnExistingObject() throws Exception
-    {
-        ObjectNode root = MAPPER.createObjectNode();
-        root.putObject("obj");
-
-        // "/obj/0" with ObjectNode parent: treat "0" as property name
-        root.put(JsonPointer.compile("/obj/0"), MAPPER.getNodeFactory().stringNode("value"));
-
-        assertTrue(root.get("obj").isObject());
-        assertEquals("value", root.at("/obj/0").asString());
+        ObjectNode root = (ObjectNode) MAPPER.readTree(a2q(doc));
+        assertSame(root, root.put(JsonPointer.compile(ptr), value));
+        assertEquals(MAPPER.readTree(a2q(expDoc)), root, "Put '"+ptr+"' on: "+doc);
     }
 
     private String _toString(JsonNode n) {

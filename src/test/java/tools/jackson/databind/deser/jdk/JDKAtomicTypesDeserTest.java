@@ -181,41 +181,17 @@ public class JDKAtomicTypesDeserTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testAtomicBoolean() throws Exception
+    public void atomicScalars() throws Exception
     {
-        AtomicBoolean b = MAPPER.readValue("true", AtomicBoolean.class);
-        assertTrue(b.get());
-    }
+        assertTrue(MAPPER.readValue("true", AtomicBoolean.class).get());
+        assertEquals(13, MAPPER.readValue("13", AtomicInteger.class).get());
+        assertEquals(12345678901L, MAPPER.readValue("12345678901", AtomicLong.class).get());
 
-    @Test
-    public void testAtomicInt() throws Exception
-    {
-        AtomicInteger value = MAPPER.readValue("13", AtomicInteger.class);
-        assertEquals(13, value.get());
-    }
-
-    @Test
-    public void testAtomicLong() throws Exception
-    {
-        AtomicLong value = MAPPER.readValue("12345678901", AtomicLong.class);
-        assertEquals(12345678901L, value.get());
-    }
-
-    // Coerced-from-String / coerced-from-Float paths went through
-    // `_parseLong` + `Long.intValue()`, silently truncating values above
-    // `Integer.MAX_VALUE`.
-    @Test
-    public void testAtomicLongFromStringAboveIntRange() throws Exception
-    {
-        AtomicLong value = MAPPER.readValue("\"9999999999\"", AtomicLong.class);
-        assertEquals(9999999999L, value.get());
-    }
-
-    @Test
-    public void testAtomicLongFromFloatAboveIntRange() throws Exception
-    {
-        AtomicLong value = MAPPER.readValue("12345678901.25", AtomicLong.class);
-        assertEquals(12345678901L, value.get());
+        // Coerced-from-String / coerced-from-Float paths went through
+        // `_parseLong` + `Long.intValue()`, silently truncating values above
+        // `Integer.MAX_VALUE`.
+        assertEquals(9999999999L, MAPPER.readValue("\"9999999999\"", AtomicLong.class).get());
+        assertEquals(12345678901L, MAPPER.readValue("12345678901.25", AtomicLong.class).get());
     }
 
     @Test
@@ -235,7 +211,7 @@ public class JDKAtomicTypesDeserTest
 
     // for [databind#811]
     @Test
-    public void testAbsentExclusion() throws Exception
+    public void absentExclusion() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_ABSENT))
@@ -244,50 +220,19 @@ public class JDKAtomicTypesDeserTest
                 mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
         assertEquals(a2q("{}"),
                 mapper.writeValueAsString(new SimpleWrapper(null)));
-    }
 
-    @Test
-    public void testSerPropInclusionAlways() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.ALWAYS))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonNull() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_NULL))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonAbsent() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_ABSENT))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonEmpty() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_EMPTY))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
+        // and with various content inclusion settings
+        for (JsonInclude.Include contentIncl : new JsonInclude.Include[] {
+                JsonInclude.Include.ALWAYS, JsonInclude.Include.NON_NULL,
+                JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_EMPTY
+        }) {
+            mapper = jsonMapperBuilder()
+                    .changeDefaultPropertyInclusion(
+                            i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, contentIncl))
+                    .build();
+            assertEquals(a2q("{'value':true}"),
+                    mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)), contentIncl.name());
+        }
     }
 
     // [databind#340]

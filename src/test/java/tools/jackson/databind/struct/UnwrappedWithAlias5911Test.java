@@ -40,14 +40,16 @@ public class UnwrappedWithAlias5911Test extends DatabindTestUtil {
             "{ \"a\": \"Hello\", \"b\": \"World!\" }", Outer.class);
         assertEquals("Hello", o.inner.c);
         assertEquals("World!", o.b);
-    }
 
-    @Test
-    void testPojoSecondAlias() throws Exception {
-        Outer o = MAPPER.readValue(
+        Outer o2 = MAPPER.readValue(
             "{ \"aa\": \"Hi\", \"b\": \"there\" }", Outer.class);
-        assertEquals("Hi", o.inner.c);
-        assertEquals("there", o.b);
+        assertEquals("Hi", o2.inner.c);
+        assertEquals("there", o2.b);
+
+        Outer o3 = MAPPER.readValue(
+            "{ \"c\": \"direct\", \"b\": \"x\" }", Outer.class);
+        assertEquals("direct", o3.inner.c);
+        assertEquals("x", o3.b);
     }
 
     static class CreatorInner {
@@ -71,11 +73,4 @@ public class UnwrappedWithAlias5911Test extends DatabindTestUtil {
         assertEquals("World!", o.b);
     }
 
-    @Test
-    void testPojoPrimaryName() throws Exception {
-        Outer o = MAPPER.readValue(
-            "{ \"c\": \"direct\", \"b\": \"x\" }", Outer.class);
-        assertEquals("direct", o.inner.c);
-        assertEquals("x", o.b);
-    }
 }

@@ -11,7 +11,7 @@ import tools.jackson.databind.testutil.DatabindTestUtil;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // [databind#2978]
 public class StdValueInstantiatorsTest
@@ -123,65 +123,33 @@ public class StdValueInstantiatorsTest
     }
 
     @Test
-    public void testJsonIntegerToDouble() throws Exception {
+    public void testJsonIntegerOrLongToDouble() throws Exception {
         Stuff a = MAPPER.readValue("5", Stuff.class);
         assertEquals(5, a.value);
-    }
-    
-    @Test
-    public void testJsonLongToDouble() throws Exception {
+
         assertTrue(LONG_TEST_VALUE > Integer.MAX_VALUE);
-        Stuff a = MAPPER.readValue(String.valueOf(LONG_TEST_VALUE), Stuff.class);
+        a = MAPPER.readValue(String.valueOf(LONG_TEST_VALUE), Stuff.class);
         assertEquals(LONG_TEST_VALUE, a.value);
     }
-    
+
     @Test
-    public void testJsonIntegerDeserializationPrefersInt() throws Exception {
-        A a = MAPPER.readValue("5", A.class);
-        assertEquals(1, a.creatorType);
-    }
-    
-    @Test
-    public void testJsonIntegerDeserializationPrefersLong() throws Exception {
-        B a = MAPPER.readValue("5", B.class);
-        assertEquals(2, a.creatorType);
-    }
-    
-    @Test
-    public void testJsonIntegerDeserializationPrefersBigInteger() throws Exception {
-        C a = MAPPER.readValue("5", C.class);
-        assertEquals(3, a.creatorType);
-    }
-    
-    @Test
-    public void testJsonLongDeserializationPrefersLong() throws Exception {
-        A2 a = MAPPER.readValue(String.valueOf(LONG_TEST_VALUE), A2.class);
-        assertEquals(2, a.creatorType);
-    }
-    
-    @Test
-    public void testJsonLongDeserializationPrefersBigInteger() throws Exception {
-        B2 a = MAPPER.readValue(String.valueOf(LONG_TEST_VALUE), B2.class);
-        assertEquals(3, a.creatorType);
+    public void testJsonIntegralCreatorPreference() throws Exception {
+        // JSON int: int > long > BigInteger
+        assertEquals(1, MAPPER.readValue("5", A.class).creatorType);
+        assertEquals(2, MAPPER.readValue("5", B.class).creatorType);
+        assertEquals(3, MAPPER.readValue("5", C.class).creatorType);
+
+        // JSON long: long > BigInteger
+        final String longJson = String.valueOf(LONG_TEST_VALUE);
+        assertEquals(2, MAPPER.readValue(longJson, A2.class).creatorType);
+        assertEquals(3, MAPPER.readValue(longJson, B2.class).creatorType);
     }
 
     @Test
-    public void testJsonIntegerIntoDoubleConstructorThrows() throws Exception {
-        try {
-            MAPPER.readValue("5", D.class);
-            fail("Should not pass");
-        } catch (ValueInstantiationException e) {
-            assertInstanceOf(IllegalArgumentException.class, e.getCause());
-            assertEquals("boo", e.getCause().getMessage());
-        }
-    }
-
-    @Test
-    public void testJsonLongIntoDoubleConstructorThrows() throws Exception {
-        try {
-            MAPPER.readValue(String.valueOf(LONG_TEST_VALUE), D.class);
-            fail("Should not pass");
-        } catch (ValueInstantiationException e) {
+    public void testJsonIntegralIntoDoubleConstructorThrows() throws Exception {
+        for (String json : new String[] { "5", String.valueOf(LONG_TEST_VALUE) }) {
+            ValueInstantiationException e = assertThrows(ValueInstantiationException.class,
+                    () -> MAPPER.readValue(json, D.class));
             assertInstanceOf(IllegalArgumentException.class, e.getCause());
             assertEquals("boo", e.getCause().getMessage());
         }

@@ -117,23 +117,17 @@ public class AccessorNamingStrategyTest extends DatabindTestUtil
             .build();
 
     @Test
-    public void testGetterNaming() throws Exception
+    public void testCustomAccessorNaming() throws Exception
     {
+        // Getters
         assertEquals(a2q("{'X':3,'Z':true}"),
                 ACCNAMING2800_MAPPER.writeValueAsString(new GetterBean2800_XZ()));
-    }
 
-    @Test
-    public void testSetterNaming() throws Exception
-    {
-        SetterBean2800_Y result = ACCNAMING2800_MAPPER.readValue(a2q("{'Y':42}"), SetterBean2800_Y.class);
-        assertEquals(42, result.yyy);
-    }
+        // Setters
+        SetterBean2800_Y setterResult = ACCNAMING2800_MAPPER.readValue(a2q("{'Y':42}"), SetterBean2800_Y.class);
+        assertEquals(42, setterResult.yyy);
 
-    @Test
-    public void testFieldNaming() throws Exception
-    {
-        // first serialization
+        // Fields: first serialization
         assertEquals(a2q("{'x':1}"),
                 ACCNAMING2800_MAPPER.writeValueAsString(new FieldBean2800_X()));
 
@@ -169,7 +163,7 @@ public class AccessorNamingStrategyTest extends DatabindTestUtil
      */
 
     @Test
-    public void testBaseAccessorCustomGetter() throws Exception
+    public void testBaseAccessorCustomPrefixes() throws Exception
     {
         // First: without customizations, see "y"
         ObjectMapper mapper = jsonMapperBuilder()
@@ -187,12 +181,9 @@ public class AccessorNamingStrategyTest extends DatabindTestUtil
                 .build();
         assertEquals(a2q("{'x':3,'z':true}"),
                 mapper.writeValueAsString(new GetterBean2800_XZ()));
-    }
 
-    @Test
-    public void testBaseAccessorCustomSetter() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // and same for setters
+        mapper = jsonMapperBuilder()
                 .accessorNaming(new DefaultAccessorNamingStrategy.Provider()
                         .withSetterPrefix("Put")
                 )

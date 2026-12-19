@@ -94,6 +94,11 @@ public class JDKFromStringDeserializer
         };
     }
 
+    /**
+     * Marker that {@code Locale.toString()} puts in front of script and extensions.
+     */
+    protected final static String LOCALE_EXT_MARKER = "_#";
+
     protected final int _kind;
 
     /*
@@ -290,6 +295,16 @@ public class JDKFromStringDeserializer
         if (newStyle) {
             return Locale.forLanguageTag(fullValue);
         }
+        // [databind#6638]: `Locale.toString()` puts script and extensions after "_#"
+        //   (like "zh_TW_#Hant"); Jackson 2.x wrote this for values and keys
+        final int extMarkerIx = fullValue.indexOf(LOCALE_EXT_MARKER);
+        // never at start: `toString()` is empty if no language or country
+        if (extMarkerIx > 0) {
+            Locale loc = _deserializeLocaleWithExt(fullValue, extMarkerIx);
+            if (loc != null) {
+                return loc;
+            }
+        }
         final String first = fullValue.substring(0, ix);
         final String rest = fullValue.substring(ix+1);
         ix = _firstHyphenOrUnderscore(rest);
@@ -297,6 +312,69 @@ public class JDKFromStringDeserializer
             return new Locale(first, rest);
         }
         return new Locale(first, rest.substring(0, ix), rest.substring(ix+1));
+    }
+
+    /**
+     * Helper method for decoding {@code Locale.toString()} output that has
+     * script and/or extensions: {@code language_COUNTRY[_variant]_#script},
+     * {@code ..._#script_extensions} or {@code ..._#extensions}.
+     *
+     * @return Locale decoded, or {@code null} if value is not well-formed
+     */
+    @SuppressWarnings("deprecation") // Locale constructors deprecated in JDK 19
+    private Locale _deserializeLocaleWithExt(String fullValue, int extMarkerIx)
+    {
+        final String base = fullValue.substring(0, extMarkerIx);
+        final String tail = fullValue.substring(extMarkerIx + LOCALE_EXT_MARKER.length());
+        String language = base;
+        String country = "";
+        String variant = "";
+        int ix = base.indexOf('_');
+        if (ix >= 0) {
+            language = base.substring(0, ix);
+            country = base.substring(ix+1);
+            ix = country.indexOf('_');
+            if (ix >= 0) {
+                variant = country.substring(ix+1);
+                country = country.substring(0, ix);
+            }
+        }
+        String script = "";
+        String extensions = tail;
+        ix = tail.indexOf('_');
+        if (ix >= 0) {
+            script = tail.substring(0, ix);
+            extensions = tail.substring(ix+1);
+        } else if (tail.indexOf('-') < 0) {
+            script = tail;
+            extensions = "";
+        }
+        if (script.isEmpty() && extensions.isEmpty()) {
+            return null;
+        }
+        try {
+            Locale.Builder b = new Locale.Builder()
+                    .setLanguage(language)
+                    .setRegion(country)
+                    .setVariant(variant)
+                    .setScript(script);
+            if (!extensions.isEmpty()) {
+                Locale withExt = new Locale.Builder().setLanguageTag("und-" + extensions).build();
+                // Must only have extensions: anything else would get silently dropped
+                if (!withExt.hasExtensions() || !withExt.stripExtensions().equals(Locale.ROOT)) {
+                    return null;
+                }
+                for (Character key : withExt.getExtensionKeys()) {
+                    b.setExtension(key, withExt.getExtension(key));
+                }
+            }
+            return b.build();
+        } catch (IllformedLocaleException e) {
+            // Variants that are not valid BCP 47 (like "TH" of "th_TH_TH_#u-nu-thai"):
+            // constructor accepts them, and adds extensions for JDK special cases
+            Locale loc = new Locale(language, country, variant);
+            return loc.toString().equals(fullValue) ? loc : null;
+        }
     }
 
     protected InetSocketAddress _inetSocketAddress(String host, int port) {

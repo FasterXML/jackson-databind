@@ -262,11 +262,10 @@ public class EnumSetDeserializer
     {
         final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
                 _failOnDuplicates);
-        int index = -1;
+        int index = 0;
         try {
             JsonToken t;
-            while ((t = p.nextToken()) != JsonToken.END_ARRAY) {
-                ++index;
+            for (; (t = p.nextToken()) != JsonToken.END_ARRAY; ++index) {
                 // What to do with nulls? Fail or ignore? Fail, for now (note: would fail if we
                 // passed it to EnumDeserializer, too, but in general nulls should never be passed
                 // to non-container deserializers)

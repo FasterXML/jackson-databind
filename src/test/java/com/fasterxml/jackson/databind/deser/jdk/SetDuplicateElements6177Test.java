@@ -180,6 +180,15 @@ class SetDuplicateElements6177Test extends DatabindTestUtil
     }
 
     @Test
+    void pathIndexWhenReadingNextEnumFails() {
+        ObjectReader reader = STRICT_READER.forType(new TypeReference<EnumSet<Color>>() { });
+        JsonMappingException e = assertThrows(JsonMappingException.class, () -> reader.readValue("[x]"));
+        assertEquals(0, e.getPath().get(0).getIndex());
+        e = assertThrows(JsonMappingException.class, () -> reader.readValue("[\"RED\",x]"));
+        assertEquals(1, e.getPath().get(0).getIndex());
+    }
+
+    @Test
     void duplicateAccordingToExistingSetsComparator() throws Exception {
         SortedSet<String> existing = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         existing.add("a");

@@ -255,6 +255,13 @@ public class StdConvertingDeserializer<T>
         return _delegateDeserializer.getKnownPropertyNames();
     }
 
+    // [databind#6689]: needed when unwrapping. NOTE: names of properties are intentionally
+    // not exposed, so that unwrapped converted value is still passed all unknown properties
+    @Override // @since 3.4
+    public boolean hasAnySetter() {
+        return (_delegateDeserializer != null) && _delegateDeserializer.hasAnySetter();
+    }
+
     /*
     /**********************************************************
     /* Null/empty/absent accessors

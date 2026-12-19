@@ -169,6 +169,12 @@ Versions: 3.x (for earlier see VERSION-2.x)
   (see [core#1925])
  (fix by @cowtowncoder, w/ Claude code)
 
+#6673: `InetAddress` serialization emits host name that deserialization
+  rejects (only IP literals accepted since #6058); now always serializes
+  the numeric host address so values round-trip
+ (reported by @nikita-nazarov)
+ (fix by @wangentong50-cmyk, w/ AI assistance)
+
 3.3.2 (not yet released)
 
 #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values

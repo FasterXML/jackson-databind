@@ -358,15 +358,18 @@ public class JDKTypeSerializationTest
     @Test
     public void testInetAddress() throws Exception
     {
-        // Default shape: textual form (host part of InetAddress.toString())
         InetAddress input = InetAddress.getByName("127.0.0.1");
         assertEquals(q("127.0.0.1"), MAPPER.writeValueAsString(input));
 
-        // Address carrying a host name (constructed WITHOUT a DNS lookup, via
-        // getByAddress()) still serializes the name in the default shape
+        // [databind#6673]: address carrying a host name (constructed WITHOUT
+        // a DNS lookup, via getByAddress()) serializes as the numeric
+        // address, not the name: deserialization only accepts IP literals
+        // ([databind#6058]), so the name would not round-trip
         InetAddress named = InetAddress.getByAddress("myhost.example.com",
                 new byte[] { 1, 2, 3, 4 });
-        assertEquals(q("myhost.example.com"), MAPPER.writeValueAsString(named));
+        assertEquals(q("1.2.3.4"), MAPPER.writeValueAsString(named));
+        assertEquals(named, MAPPER.readValue(
+                MAPPER.writeValueAsString(named), InetAddress.class));
 
         // NUMBER shape: numeric host address regardless of host name
         ObjectMapper mapper = jsonMapperBuilder()

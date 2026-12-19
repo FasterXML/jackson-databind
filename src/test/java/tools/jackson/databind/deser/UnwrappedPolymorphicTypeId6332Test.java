@@ -1,5 +1,8 @@
 package tools.jackson.databind.deser;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
@@ -15,9 +18,11 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // [databind#6332]: `@JsonUnwrapped` value of a polymorphic type with a property-based
 // type id. After #650, only names from `collectAllPropertyNamesTo(...)` were routed to
@@ -109,6 +114,38 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
         public Bird bird;
 
         public String note;
+    }
+
+    // [databind#6689]: any-setter only accepts names with prefix, but type id has none
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({ @JsonSubTypes.Type(value = Fish.class, name = "FISH") })
+    static class Swimmer {
+        @JsonAnySetter
+        public Map<String, Object> extra = new LinkedHashMap<>();
+    }
+
+    static class Fish extends Swimmer { }
+
+    static class NewFish {
+        @JsonUnwrapped(prefix = "fish_")
+        public Swimmer fish;
+
+        @JsonAnySetter
+        public Map<String, Object> other = new LinkedHashMap<>();
+    }
+
+    // and same, but with polymorphic value nested within another unwrapped value
+    static class Tank {
+        @JsonUnwrapped(prefix = "fish_")
+        public Swimmer fish;
+    }
+
+    static class NewTank {
+        @JsonUnwrapped(prefix = "tank_")
+        public Tank tank;
+
+        @JsonAnySetter
+        public Map<String, Object> other = new LinkedHashMap<>();
     }
 
     // Builder-based parent
@@ -241,6 +278,38 @@ class UnwrappedPolymorphicTypeId6332Test extends DatabindTestUtil
                         {"type":"DOG","name":"Rex","note":"hi","bogus":1}
                         """, BuiltDog.class));
         assertEquals("bogus", e.getPropertyName());
+    }
+
+    // [databind#6689]
+    @Test
+    void typeIdWithPrefixAndAnySetter() throws Exception
+    {
+        for (ObjectMapper mapper : new ObjectMapper[] { MAPPER, STRICT_MAPPER }) {
+            NewFish result = mapper.readValue("""
+                    {"kind":"FISH","fish_color":"red","note":"hi"}
+                    """, NewFish.class);
+            assertEquals(Fish.class, result.fish.getClass());
+            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6689Test`
+            assertTrue(result.fish.extra.containsValue("red"));
+            assertFalse(result.fish.extra.containsKey("kind"));
+            assertEquals(Map.of("note", "hi"), result.other);
+        }
+    }
+
+    // [databind#6689]
+    @Test
+    void typeIdWithPrefixAndAnySetterNested() throws Exception
+    {
+        for (ObjectMapper mapper : new ObjectMapper[] { MAPPER, STRICT_MAPPER }) {
+            NewTank result = mapper.readValue("""
+                    {"kind":"FISH","tank_fish_color":"red","note":"hi"}
+                    """, NewTank.class);
+            assertEquals(Fish.class, result.tank.fish.getClass());
+            // NOTE: prefix not (yet) removed for subtypes, see `UnwrappedPolymorphicPrefix6689Test`
+            assertTrue(result.tank.fish.extra.containsValue("red"));
+            assertFalse(result.tank.fish.extra.containsKey("kind"));
+            // NOTE: "note" not (yet) passed to outer any-setter: `UnwrappedNestedPrefix6689Test`
+        }
     }
 
     // Type id alone counts as unwrapped content: value is constructed, not left `null`

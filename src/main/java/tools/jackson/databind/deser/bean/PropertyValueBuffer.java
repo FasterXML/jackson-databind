@@ -478,8 +478,9 @@ public class PropertyValueBuffer
      */
     public void bufferAnyProperty(SettableAnyProperty prop, String propName,
             JsonParser p, DeserializationContext ctxt) throws JacksonException {
-        if (!prop.skipValue(p, ctxt, propName)) {
-            bufferAnyProperty(prop, propName, prop.deserialize(p, ctxt));
+        final String key = prop.findKeyOrSkip(p, ctxt, propName);
+        if (key != null) {
+            bufferAnyProperty(prop, key, prop.deserialize(p, ctxt));
         }
     }
 
@@ -503,8 +504,9 @@ public class PropertyValueBuffer
      */
     public void bufferAnyParameterProperty(SettableAnyProperty prop, String propName,
             JsonParser p, DeserializationContext ctxt) throws JacksonException {
-        if (!prop.skipValue(p, ctxt, propName)) {
-            bufferAnyParameterProperty(prop, propName, prop.deserialize(p, ctxt));
+        final String key = prop.findKeyOrSkip(p, ctxt, propName);
+        if (key != null) {
+            bufferAnyParameterProperty(prop, key, prop.deserialize(p, ctxt));
         }
     }
 

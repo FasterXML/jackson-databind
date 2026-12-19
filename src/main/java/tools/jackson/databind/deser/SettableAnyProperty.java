@@ -368,28 +368,28 @@ public abstract class SettableAnyProperty
     }
 
     /**
-     * Method called before deserializing value of property {@code propName} to check
-     * whether the value is to be skipped instead of being passed in: either because
+     * Method called before deserializing value of property {@code propName} to find
+     * key to use for it; or to skip the value instead of passing it in: either because
      * there is no key for it (see {@link #keyFor}) or the name is excluded by
      * {@code @JsonIgnoreProperties} / {@code @JsonIncludeProperties} declared on
      * the any-setter, in which case the value is skipped here, or because
      * it is an explicit {@code null} to skip (see {@link #skipOrFailOnNull}).
      *
-     * @return {@code true} if the value is to be skipped (and has been consumed);
-     *    {@code false} if it is to be deserialized and passed in
+     * @return Key to use if the value is to be deserialized and passed in;
+     *    {@code null} if it is to be skipped (and has been consumed)
      *
      * @since 3.4
      */
-    public boolean skipValue(JsonParser p, DeserializationContext ctxt, String propName)
+    public String findKeyOrSkip(JsonParser p, DeserializationContext ctxt, String propName)
         throws JacksonException
     {
         final String key = keyFor(propName);
         if ((key == null)
                 || ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(key))) {
             p.skipChildren();
-            return true;
+            return null;
         }
-        return skipOrFailOnNull(p, ctxt, propName);
+        return skipOrFailOnNull(p, ctxt, propName) ? null : key;
     }
 
     /**
@@ -438,10 +438,10 @@ public abstract class SettableAnyProperty
         throws JacksonException
     {
         try {
-            if (skipValue(p, ctxt, propName)) {
+            propName = findKeyOrSkip(p, ctxt, propName);
+            if (propName == null) {
                 return;
             }
-            propName = keyFor(propName);
             Object key = (_keyDeserializer == null) ? propName
                     : _keyDeserializer.deserializeKey(propName, ctxt);
             set(ctxt, instance, key, deserialize(p, ctxt));

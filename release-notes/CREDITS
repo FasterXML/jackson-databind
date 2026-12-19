@@ -1079,6 +1079,11 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
    as an `int`
   [3.3.2]
 
+Tyler Gregory (@typat)
+ * Reported, fixed #6638: `Locale` deserializer does not read `Locale.toString()` form
+   with script or extensions (`"zh_TW_#Hant"`), as written by 2.x
+  [3.3.2]
+
 @subingbo
  * Contributed fix for #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for
    `java.util.Date` (and similar) with `@JsonFormat` `shape = STRING`, `locale`

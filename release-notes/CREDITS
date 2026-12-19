@@ -1001,4 +1001,4 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 Tyler Gregory (@typat)
  * Reported, fixed #6638: `Locale` deserializer does not read `Locale.toString()` form
    with script or extensions (`"zh_TW_#Hant"`), as written by 2.x
-  [3.1.11]
+  [3.3.2]

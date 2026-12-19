@@ -52,24 +52,18 @@ public class JsonNodeBooleanValueTest
     }
 
     @Test
-    public void booleanValueFailFromNonNumberScalars()
+    public void booleanValueFailFromNonNumber()
     {
         _assertFailBooleanValueForNonBoolean(NODES.binaryNode(new byte[3]));
         _assertFailBooleanValueForNonBoolean(NODES.stringNode("123"));
         _assertFailBooleanValueForNonBoolean(NODES.rawValueNode(new RawValue("abc")));
         _assertFailBooleanValueForNonBoolean(NODES.pojoNode(new AtomicInteger(1)));
-    }
 
-    @Test
-    public void booleanValueFailFromStructural()
-    {
+        // Structural types
         _assertFailBooleanValueForNonBoolean(NODES.arrayNode(3));
         _assertFailBooleanValueForNonBoolean(NODES.objectNode());
-    }
 
-    @Test
-    public void booleanValueFailFromNonNumberMisc()
-    {
+        // Misc other (null, missing)
         _assertFailBooleanValueForNonBoolean(NODES.nullNode());
         _assertFailBooleanValueForNonBoolean(NODES.missingNode());
     }
@@ -112,7 +106,7 @@ public class JsonNodeBooleanValueTest
     }
 
     @Test
-    public void asBooleanFromNonNumberScalars()
+    public void asBooleanFromNonNumber()
     {
         _assertFailAsBooleanForNonBoolean(NODES.binaryNode(new byte[3]));
 
@@ -124,17 +118,12 @@ public class JsonNodeBooleanValueTest
         _assertFailAsBooleanForNonBoolean(NODES.rawValueNode(new RawValue("true")));
         // POJONode can also succeed but only from `Boolean`
         _assertFailAsBooleanForNonBoolean(NODES.pojoNode(Long.valueOf(3)));
-    }
-    @Test
-    public void asBooleanFailFromStructural()
-    {
+
+        // Structural types
         _assertFailAsBooleanForNonBoolean(NODES.arrayNode(3));
         _assertFailAsBooleanForNonBoolean(NODES.objectNode());
-    }
 
-    @Test
-    public void asBooleanFromNonNumberMisc()
-    {
+        // Misc other (null, missing)
         // Null ok
         assertEquals(false, NODES.nullNode().asBoolean());
         assertEquals(true, NODES.nullNode().asBoolean(true));

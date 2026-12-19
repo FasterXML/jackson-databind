@@ -11,6 +11,7 @@ import java.time.format.SignStyle;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 
 public class YearMonthKeyDeserializer extends Jsr310KeyDeserializer {
     public static final YearMonthKeyDeserializer INSTANCE = new YearMonthKeyDeserializer();
@@ -29,7 +30,8 @@ public class YearMonthKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            return YearMonth.parse(key, FORMATTER);
+            YearMonth result = IsoDateTimeParser.parseYearMonth(key);
+            return (result != null) ? result : YearMonth.parse(key, FORMATTER);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, YearMonth.class, e, key);
         }

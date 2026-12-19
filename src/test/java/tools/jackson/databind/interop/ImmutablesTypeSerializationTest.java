@@ -425,93 +425,45 @@ public class ImmutablesTypeSerializationTest
     /**********************************************************
      */
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void testImmutablesSimpleDeserialization() throws IOException {
-        Account expected = ImmutableAccount.builder()
-                .id(1L)
-                .name("foo")
-                .build();
-        Account actual = MAPPER.readValue("{\"id\": 1,\"name\":\"foo\"}", Account.class);
-        assertEquals(expected, actual);
+    public void testImmutablesSimple() throws IOException {
+        Account expected = _account(1L, "foo");
+        assertEquals(expected, MAPPER.readValue("{\"id\": 1,\"name\":\"foo\"}", Account.class));
+        // and round-trip
+        assertEquals(expected, MAPPER.readValue(MAPPER.writeValueAsString(expected), Account.class));
     }
 
     @Test
-    public void testImmutablesSimpleRoundTrip() throws IOException {
-        Account original = ImmutableAccount.builder()
-                .id(1L)
-                .name("foo")
-                .build();
-        String json = MAPPER.writeValueAsString(original);
-        Account deserialized = MAPPER.readValue(json, Account.class);
-        assertEquals(original, deserialized);
+    public void testImmutablesSimpleGeneric() throws IOException {
+        final TypeReference<Key<Account>> type = new TypeReference<Key<Account>>() {};
+        Key<Account> expected = _key(_account(1L, "foo"));
+        assertEquals(expected, MAPPER.readValue("{\"id\":{\"id\": 1,\"name\":\"foo\"}}", type));
+        // and round-trip
+        assertEquals(expected, MAPPER.readValue(MAPPER.writeValueAsString(expected), type));
     }
 
     @Test
-    public void testImmutablesSimpleGenericDeserialization() throws IOException {
-        Key<Account> expected = ImmutableKey.<Account>builder()
-                .id(ImmutableAccount.builder()
-                        .id(1L)
-                        .name("foo")
-                        .build())
-                .build();
-        Key<Account> actual = MAPPER.readValue(
-                "{\"id\":{\"id\": 1,\"name\":\"foo\"}}",
-                new TypeReference<Key<Account>>() {});
-        assertEquals(expected, actual);
-    }
-
-    @Test
-    public void testImmutablesSimpleGenericRoundTrip() throws IOException {
-        Key<Account> original = ImmutableKey.<Account>builder()
-                .id(ImmutableAccount.builder()
-                        .id(1L)
-                        .name("foo")
-                        .build())
-                .build();
-        String json = MAPPER.writeValueAsString(original);
-        Key<Account> deserialized = MAPPER.readValue(json, new TypeReference<Key<Account>>() {});
-        assertEquals(original, deserialized);
-    }
-
-    @Test
-    public void testImmutablesMultipleTypeParametersDeserialization() throws IOException {
+    public void testImmutablesMultipleTypeParameters() throws IOException {
+        final TypeReference<Entry<Key<Account>, Account>> type =
+                new TypeReference<Entry<Key<Account>, Account>>() {};
         Entry<Key<Account>, Account> expected = ImmutableEntry.<Key<Account>, Account>builder()
-                .key(ImmutableKey.<Account>builder()
-                        .id(ImmutableAccount.builder()
-                                .id(1L)
-                                .name("foo")
-                                .build())
-                        .build())
-                .value(ImmutableAccount.builder()
-                        .id(2L)
-                        .name("bar")
-                        .build())
+                .key(_key(_account(1L, "foo")))
+                .value(_account(2L, "bar"))
                 .build();
-        Entry<Key<Account>, Account> actual = MAPPER.readValue(
+        assertEquals(expected, MAPPER.readValue(
                 "{\"key\":{\"id\":{\"id\": 1,\"name\":\"foo\"}},\"value\":{\"id\":2,\"name\":\"bar\"}}",
-                new TypeReference<Entry<Key<Account>, Account>>() {});
-        assertEquals(expected, actual);
+                type));
+        // and round-trip
+        assertEquals(expected, MAPPER.readValue(MAPPER.writeValueAsString(expected), type));
     }
 
-    @Test
-    public void testImmutablesMultipleTypeParametersRoundTrip() throws IOException {
-        Entry<Key<Account>, Account> original = ImmutableEntry.<Key<Account>, Account>builder()
-                .key(ImmutableKey.<Account>builder()
-                        .id(ImmutableAccount.builder()
-                                .id(1L)
-                                .name("foo")
-                                .build())
-                        .build())
-                .value(ImmutableAccount.builder()
-                        .id(2L)
-                        .name("bar")
-                        .build())
-                .build();
-        String json = MAPPER.writeValueAsString(original);
-        Entry<Key<Account>, Account> deserialized = MAPPER.readValue(
-                json, new TypeReference<Entry<Key<Account>, Account>>() {});
-        assertEquals(original, deserialized);
+    private static Account _account(long id, String name) {
+        return ImmutableAccount.builder().id(id).name(name).build();
+    }
+
+    private static Key<Account> _key(Account id) {
+        return ImmutableKey.<Account>builder().id(id).build();
     }
 }

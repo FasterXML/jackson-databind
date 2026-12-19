@@ -385,20 +385,9 @@ public class ThrowableDeserializer
                     handlePropertyNotInView(p, ctxt, propName, activeView);
                     continue;
                 }
+                // [databind#6542]: pending values are applied only after the loop, so
+                // they are not lost if a duplicate "message" re-instantiates `throwable`
                 throwable = _instantiate(ctxt, hasStringCreator, p.getValueAsString());
-                // any pending values?
-                if (pending != null) {
-                    for (int i = 0, len = pendingIx; i < len; i += 2) {
-                        SettableBeanProperty prop = (SettableBeanProperty)pending[i];
-                        Object value = pending[i+1];
-                        // Skip null values for properties that don't accept them
-                        if (value == null && _shouldSkipNullValue(prop.getName())) {
-                            continue;
-                        }
-                        prop.set(ctxt, throwable, value);
-                    }
-                    pending = null;
-                }
                 continue;
             }
 

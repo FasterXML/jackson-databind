@@ -5,6 +5,7 @@ import java.io.StringReader;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
@@ -228,34 +229,17 @@ public class SimpleModuleTest extends DatabindTestUtil
                 .build();
         final String DOC = "{\"str\":\"ab\",\"num\":2}";
 
-        try {
-            mapper.readValue(DOC, CustomBean.class);
-            fail("Should have caused an exception");
-        } catch (DatabindException e) {
-            verifyException(e, "Unrecognized property");
-        }
+        // Verify with all input source variations
+        _verifyUnrecognized(() -> mapper.readValue(DOC, CustomBean.class));
+        _verifyUnrecognized(() -> mapper.readValue(new StringReader(DOC), CustomBean.class));
+        _verifyUnrecognized(() -> mapper.readValue(utf8Bytes(DOC), CustomBean.class));
+        _verifyUnrecognized(() -> mapper.readValue(new ByteArrayInputStream(utf8Bytes(DOC)),
+                CustomBean.class));
+    }
 
-        // And then other variations
-        try {
-            mapper.readValue(new StringReader(DOC), CustomBean.class);
-            fail("Should have caused an exception");
-        } catch (DatabindException e) {
-            verifyException(e, "Unrecognized property");
-        }
-
-        try {
-            mapper.readValue(utf8Bytes(DOC), CustomBean.class);
-            fail("Should have caused an exception");
-        } catch (DatabindException e) {
-            verifyException(e, "Unrecognized property");
-        }
-
-        try {
-            mapper.readValue(new ByteArrayInputStream(utf8Bytes(DOC)), CustomBean.class);
-            fail("Should have caused an exception");
-        } catch (DatabindException e) {
-            verifyException(e, "Unrecognized property");
-        }
+    private void _verifyUnrecognized(Executable read) {
+        DatabindException e = assertThrows(DatabindException.class, read);
+        verifyException(e, "Unrecognized property");
     }
 
     /**
@@ -271,20 +255,14 @@ public class SimpleModuleTest extends DatabindTestUtil
                 .build();
 
         // first: serialization failure:
-        try {
-            mapper.writeValueAsString(new CustomBean("foo", 3));
-            fail("Should have caused an exception");
-        } catch (DatabindException e) {
-            verifyException(e, "No serializer found");
-        }
+        DatabindException e = assertThrows(DatabindException.class,
+                () -> mapper.writeValueAsString(new CustomBean("foo", 3)));
+        verifyException(e, "No serializer found");
 
         // and with another write call for test coverage
-        try {
-            mapper.writeValueAsBytes(new CustomBean("foo", 3));
-            fail("Should have caused an exception");
-        } catch (DatabindException e) {
-            verifyException(e, "No serializer found");
-        }
+        e = assertThrows(DatabindException.class,
+                () -> mapper.writeValueAsBytes(new CustomBean("foo", 3)));
+        verifyException(e, "No serializer found");
     }
 
     /*
@@ -294,7 +272,7 @@ public class SimpleModuleTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleBeanSerializer() throws Exception
+    public void testSimpleSerializers() throws Exception
     {
         SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
         mod.addSerializer(new CustomBeanSerializer());
@@ -302,28 +280,22 @@ public class SimpleModuleTest extends DatabindTestUtil
                 .addModule(mod)
                 .build();
         assertEquals(q("abcde|5"), mapper.writeValueAsString(new CustomBean("abcde", 5)));
-    }
 
-    @Test
-    public void testSimpleEnumSerializer() throws Exception
-    {
-        SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
+        // Enum serializer
+        mod = new SimpleModule("test", Version.unknownVersion());
         mod.addSerializer(new SimpleEnumSerializer());
         // for fun, call "multi-module" registration
-        ObjectMapper mapper = JsonMapper.builder()
+        mapper = JsonMapper.builder()
                 .addModules(mod)
                 .build();
         assertEquals(q("b"), mapper.writeValueAsString(SimpleEnum.B));
-    }
 
-    @Test
-    public void testSimpleInterfaceSerializer() throws Exception
-    {
-        SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
+        // Interface serializer
+        mod = new SimpleModule("test", Version.unknownVersion());
         mod.addSerializer(new BaseSerializer());
         // and another variant here too
         List<SimpleModule> mods = Arrays.asList(mod);
-        ObjectMapper mapper = JsonMapper.builder()
+        mapper = JsonMapper.builder()
                 .addModules(mods)
                 .build();
         assertEquals(q("Base:1"), mapper.writeValueAsString(new Impl1()));
@@ -337,7 +309,7 @@ public class SimpleModuleTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleBeanDeserializer() throws Exception
+    public void testSimpleDeserializers() throws Exception
     {
         SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
         mod.addDeserializer(CustomBean.class, new CustomBeanDeserializer());
@@ -347,14 +319,11 @@ public class SimpleModuleTest extends DatabindTestUtil
         CustomBean bean = mapper.readValue(q("xyz|3"), CustomBean.class);
         assertEquals("xyz", bean.str);
         assertEquals(3, bean.num);
-    }
 
-    @Test
-    public void testSimpleEnumDeserializer() throws Exception
-    {
-        SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
+        // Enum deserializer
+        mod = new SimpleModule("test", Version.unknownVersion());
         mod.addDeserializer(SimpleEnum.class, new SimpleEnumDeserializer());
-        ObjectMapper mapper = jsonMapperBuilder()
+        mapper = jsonMapperBuilder()
                 .addModule(mod)
                 .build();
         SimpleEnum result = mapper.readValue(q("a"), SimpleEnum.class);
@@ -525,96 +494,44 @@ public class SimpleModuleTest extends DatabindTestUtil
         assertEquals(0, mods.size());
     }
 
+    // [databind#3787]: if same (de)serializer registered more than once,
+    // only latest is kept
     @Test
     public void testAddSerializerTwiceThenOnlyLatestIsKept() throws Exception {
+        final Test3787Bean bean = new Test3787Bean();
+        // within one module
         SimpleModule module = new SimpleModule()
             .addSerializer(Test3787Bean.class, new Serializer3787A())
             .addSerializer(Test3787Bean.class, new Serializer3787B());
-        ObjectMapper objectMapper = JsonMapper.builder()
-                .addModule(module)
-                .build();
-        assertEquals("b-result", objectMapper.writeValueAsString(new Test3787Bean()));
-    }
+        assertEquals("b-result", _mapper(module).writeValueAsString(bean));
 
-    @Test
-    public void testAddModuleWithSerializerTwiceThenOnlyLatestIsKept() throws Exception {
+        // across modules: in either order
         SimpleModule firstModule = new SimpleModule()
             .addSerializer(Test3787Bean.class, new Serializer3787A());
         SimpleModule secondModule = new SimpleModule()
             .addSerializer(Test3787Bean.class, new Serializer3787B());
-        ObjectMapper objectMapper = JsonMapper.builder()
-                .addModule(firstModule)
-                .addModule(secondModule)
-                .build();
-        Test3787Bean obj = new Test3787Bean();
-
-        String result = objectMapper.writeValueAsString(obj);
-
-        assertEquals("b-result", result);
-    }
-
-    @Test
-    public void testAddModuleWithSerializerTwiceThenOnlyLatestIsKept_reverseOrder() throws Exception {
-        SimpleModule firstModule = new SimpleModule()
-            .addSerializer(Test3787Bean.class, new Serializer3787A());
-        SimpleModule secondModule = new SimpleModule()
-            .addSerializer(Test3787Bean.class, new Serializer3787B());
-        ObjectMapper objectMapper = JsonMapper.builder()
-                .addModule(secondModule)
-                .addModule(firstModule)
-                .build();
-
-        assertEquals("a-result", objectMapper.writeValueAsString(new Test3787Bean()));
+        assertEquals("b-result", _mapper(firstModule, secondModule).writeValueAsString(bean));
+        assertEquals("a-result", _mapper(secondModule, firstModule).writeValueAsString(bean));
     }
 
     @Test
     public void testAddDeserializerTwiceThenOnlyLatestIsKept() throws Exception {
+        final String DOC = "{\"value\" : \"I am C\"}";
+        // within one module
         SimpleModule module = new SimpleModule();
         module.addDeserializer(Test3787Bean.class, new Deserializer3787A())
             .addDeserializer(Test3787Bean.class, new Deserializer3787B());
-        ObjectMapper objectMapper = JsonMapper.builder()
-                .addModule(module)
-                .build();
+        assertEquals("I am B", _mapper(module).readValue(DOC, Test3787Bean.class).value);
 
-        Test3787Bean result = objectMapper.readValue(
-            "{\"value\" : \"I am C\"}", Test3787Bean.class);
-
-        assertEquals("I am B", result.value);
-    }
-
-    @Test
-    public void testAddModuleWithDeserializerTwiceThenOnlyLatestIsKept() throws Exception {
+        // across modules: in either order
         SimpleModule firstModule = new SimpleModule()
             .addDeserializer(Test3787Bean.class, new Deserializer3787A());
         SimpleModule secondModule = new SimpleModule()
             .addDeserializer(Test3787Bean.class, new Deserializer3787B());
-        ObjectMapper objectMapper = JsonMapper.builder()
-                .addModule(firstModule)
-                .addModule(secondModule)
-                .build();
-
-        Test3787Bean result = objectMapper.readValue(
-            "{\"value\" : \"I am C\"}", Test3787Bean.class);
-
-        assertEquals("I am B", result.value);
-    }
-
-    @Test
-    public void testAddModuleWithDeserializerTwiceThenOnlyLatestIsKept_reverseOrder() throws Exception
-    {
-        SimpleModule firstModule = new SimpleModule()
-            .addDeserializer(Test3787Bean.class, new Deserializer3787A());
-        SimpleModule secondModule = new SimpleModule()
-            .addDeserializer(Test3787Bean.class, new Deserializer3787B());
-        ObjectMapper objectMapper = JsonMapper.builder()
-            .addModule(secondModule)
-            .addModule(firstModule)
-            .build();
-
-        Test3787Bean result = objectMapper.readValue(
-            "{\"value\" : \"I am C\"}", Test3787Bean.class);
-        
-        assertEquals("I am A", result.value);
+        assertEquals("I am B",
+                _mapper(firstModule, secondModule).readValue(DOC, Test3787Bean.class).value);
+        assertEquals("I am A",
+                _mapper(secondModule, firstModule).readValue(DOC, Test3787Bean.class).value);
     }
 
     // For [databind#5063]
@@ -625,6 +542,12 @@ public class SimpleModuleTest extends DatabindTestUtil
                 .addModule(new Module5063B())
                 .build();
         assertEquals(2, _registeredModules(mapper).size());
+    }
+
+    private ObjectMapper _mapper(JacksonModule... modules) {
+        return JsonMapper.builder()
+                .addModules(modules)
+                .build();
     }
 
     private List<JacksonModule> _registeredModules(ObjectMapper mapper) {

@@ -38,30 +38,42 @@ public class BufferRecyclersDatabindTest extends DatabindTestUtil
     // // Parsers with RecyclerPools:
 
     @Test
-    void testParserWithThreadLocalPool() throws Exception {
+    void testWithThreadLocalPool() throws Exception {
         _testParser(JsonRecyclerPools.threadLocalPool());
+
+        _testGenerator(JsonRecyclerPools.threadLocalPool());
     }
 
     @Test
-    void testParserWithNopLocalPool() throws Exception {
+    void testWithNopLocalPool() throws Exception {
         _testParser(JsonRecyclerPools.nonRecyclingPool());
+
+        _testGenerator(JsonRecyclerPools.nonRecyclingPool());
     }
 
     @Test
-    void testParserWithDequeuPool() throws Exception {
+    void testWithDequeuPool() throws Exception {
         _testParser(JsonRecyclerPools.newConcurrentDequePool());
         _testParser(JsonRecyclerPools.sharedConcurrentDequePool());
+
+        _testGenerator(JsonRecyclerPools.newConcurrentDequePool());
+        _testGenerator(JsonRecyclerPools.sharedConcurrentDequePool());
     }
 
     @Test
-    void testParserWithBoundedPool() throws Exception {
+    void testWithBoundedPool() throws Exception {
         _testParser(JsonRecyclerPools.newBoundedPool(5));
         _testParser(JsonRecyclerPools.sharedBoundedPool());
+
+        _testGenerator(JsonRecyclerPools.newBoundedPool(5));
+        _testGenerator(JsonRecyclerPools.sharedBoundedPool());
     }
 
     @Test
-    void testParserWithHybridPool() throws Exception {
+    void testWithHybridPool() throws Exception {
         _testParser(new HybridTestPool());
+
+        _testGenerator(new HybridTestPool());
     }
 
     private void _testParser(RecyclerPool<BufferRecycler> pool) throws Exception
@@ -86,33 +98,6 @@ public class BufferRecyclersDatabindTest extends DatabindTestUtil
     }
 
     // // Generators with RecyclerPools:
-
-    @Test
-    void testGeneratorWithThreadLocalPool() throws Exception {
-        _testGenerator(JsonRecyclerPools.threadLocalPool());
-    }
-
-    @Test
-    void testGeneratorWithNopLocalPool() throws Exception {
-        _testGenerator(JsonRecyclerPools.nonRecyclingPool());
-    }
-
-    @Test
-    void testGeneratorWithDequeuPool() throws Exception {
-        _testGenerator(JsonRecyclerPools.newConcurrentDequePool());
-        _testGenerator(JsonRecyclerPools.sharedConcurrentDequePool());
-    }
-
-    @Test
-    void testGeneratorWithBoundedPool() throws Exception {
-        _testGenerator(JsonRecyclerPools.newBoundedPool(5));
-        _testGenerator(JsonRecyclerPools.sharedBoundedPool());
-    }
-
-    @Test
-    void testGeneratorWithHybridPool() throws Exception {
-        _testGenerator(new HybridTestPool());
-    }
 
     private void _testGenerator(RecyclerPool<BufferRecycler> pool) throws Exception
     {

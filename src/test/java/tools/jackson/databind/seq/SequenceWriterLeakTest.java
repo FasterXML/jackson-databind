@@ -2,10 +2,13 @@ package tools.jackson.databind.seq;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.ThrowingConsumer;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.StreamWriteFeature;
@@ -61,48 +64,15 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
     private final Object VALUE = Map.of("a", 1);
 
     @Test
-    public void mapperWriteValueClosesOnInitFailure() throws Exception
+    public void outputClosedOnInitFailure() throws Exception
     {
-        CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.writeValue(out, VALUE));
-        assertTrue(out.closed, "OutputStream should have been closed by failed writeValue()");
-    }
-
-    @Test
-    public void writerWriteValueClosesOnInitFailure() throws Exception
-    {
-        CloseTrackingWriter w = new CloseTrackingWriter();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.writer().writeValue(w, VALUE));
-        assertTrue(w.closed, "Writer should have been closed by failed writeValue()");
-    }
-
-    @Test
-    public void writeValuesClosesOnInitFailure() throws Exception
-    {
-        CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.writer().writeValues(out));
-        assertTrue(out.closed, "OutputStream should have been closed by failed writeValues()");
-    }
-
-    @Test
-    public void writeValuesAsArrayClosesOnInitFailure() throws Exception
-    {
-        CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.writer().writeValuesAsArray(out));
-        assertTrue(out.closed, "OutputStream should have been closed by failed writeValuesAsArray()");
-    }
-
-    @Test
-    public void writeValuesAsArrayToWriterClosesOnInitFailure() throws Exception
-    {
-        CloseTrackingWriter w = new CloseTrackingWriter();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.writer().writeValuesAsArray(w));
-        assertTrue(w.closed, "Writer should have been closed by failed writeValuesAsArray()");
+        _verifyStreamClosed("ObjectMapper.writeValue()", out -> FAILING_MAPPER.writeValue(out, VALUE));
+        _verifyWriterClosed("ObjectWriter.writeValue()", w -> FAILING_MAPPER.writer().writeValue(w, VALUE));
+        _verifyStreamClosed("writeValues()", out -> FAILING_MAPPER.writer().writeValues(out));
+        _verifyStreamClosed("writeValuesAsArray()", out -> FAILING_MAPPER.writer().writeValuesAsArray(out));
+        _verifyWriterClosed("writeValuesAsArray()", w -> FAILING_MAPPER.writer().writeValuesAsArray(w));
+        _verifyStreamClosed("ObjectMapper.createGenerator()", out -> FAILING_MAPPER.createGenerator(out));
+        _verifyStreamClosed("ObjectWriter.createGenerator()", out -> FAILING_MAPPER.writer().createGenerator(out));
     }
 
     // But a caller-supplied generator is neither initialized nor closed by us
@@ -117,22 +87,16 @@ public class SequenceWriterLeakTest extends DatabindTestUtil
         }
     }
 
-    @Test
-    public void mapperCreateGeneratorClosesOnInitFailure() throws Exception
-    {
+    private void _verifyStreamClosed(String desc, ThrowingConsumer<OutputStream> call) {
         CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.createGenerator(out));
-        assertTrue(out.closed, "OutputStream should have been closed by failed createGenerator()");
+        assertThrows(IllegalStateException.class, () -> call.accept(out), desc);
+        assertTrue(out.closed, "OutputStream should have been closed by failed "+desc);
     }
 
-    @Test
-    public void writerCreateGeneratorClosesOnInitFailure() throws Exception
-    {
-        CloseTrackingOutputStream out = new CloseTrackingOutputStream();
-        assertThrows(IllegalStateException.class,
-                () -> FAILING_MAPPER.writer().createGenerator(out));
-        assertTrue(out.closed, "OutputStream should have been closed by failed createGenerator()");
+    private void _verifyWriterClosed(String desc, ThrowingConsumer<Writer> call) {
+        CloseTrackingWriter w = new CloseTrackingWriter();
+        assertThrows(IllegalStateException.class, () -> call.accept(w), desc);
+        assertTrue(w.closed, "Writer should have been closed by failed "+desc);
     }
 
     // Not `Instantiatable`, so used as-is (no per-generator copy)

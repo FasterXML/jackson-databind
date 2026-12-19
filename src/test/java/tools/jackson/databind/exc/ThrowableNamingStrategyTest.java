@@ -50,26 +50,21 @@ public class ThrowableNamingStrategyTest extends DatabindTestUtil
     // "localized_message" is skipped (like "localizedMessage" is with default naming),
     // not reported as an unknown property
     @Test
-    public void localizedMessageSkippedUnderSnakeCase() throws Exception {
+    public void localizedMessageSkipped() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
                 .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
-        String json = """
-                {"message":"the msg","localized_message":"the msg"}""";
-        SnakeException ex = mapper.readValue(json, SnakeException.class);
+        SnakeException ex = mapper.readValue("""
+                {"message":"the msg","localized_message":"the msg"}""", SnakeException.class);
         assertEquals("the msg", ex.getMessage());
-    }
 
-    // Control: same input with default naming has always worked
-    @Test
-    public void localizedMessageSkippedWithDefaultNaming() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
+        // Control: same input with default naming has always worked
+        mapper = jsonMapperBuilder()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
-        String json = """
-                {"message":"the msg","localizedMessage":"the msg"}""";
-        SnakeException ex = mapper.readValue(json, SnakeException.class);
+        ex = mapper.readValue("""
+                {"message":"the msg","localizedMessage":"the msg"}""", SnakeException.class);
         assertEquals("the msg", ex.getMessage());
     }
 
@@ -101,22 +96,16 @@ public class ThrowableNamingStrategyTest extends DatabindTestUtil
     // mapper-level strategy: names stay canonical, so "stackTrace" (not
     // "stack_trace") is the one that must be recognized
     @Test
-    public void classLevelOptOutBeatsMapperStrategy() throws Exception {
-        String json = """
-                {"message":"the msg","stackTrace":null,"cause":null}""";
-        OptOutException ex = SNAKE_MAPPER.readValue(json, OptOutException.class);
+    public void classLevelStrategy() throws Exception {
+        OptOutException ex = SNAKE_MAPPER.readValue("""
+                {"message":"the msg","stackTrace":null,"cause":null}""", OptOutException.class);
         assertEquals("the msg", ex.getMessage());
         assertNull(ex.getCause());
-    }
 
-    // ...and class-level `@JsonNaming` applies even with no mapper-level strategy
-    @Test
-    public void classLevelStrategyAppliesWithoutMapperStrategy() throws Exception {
-        ObjectMapper plain = newJsonMapper();
-        String json = """
-                {"message":"the msg","stack_trace":null,"cause":null}""";
-        OptInException ex = plain.readValue(json, OptInException.class);
-        assertEquals("the msg", ex.getMessage());
-        assertNull(ex.getCause());
+        // ...and class-level `@JsonNaming` applies even with no mapper-level strategy
+        OptInException ex2 = newJsonMapper().readValue("""
+                {"message":"the msg","stack_trace":null,"cause":null}""", OptInException.class);
+        assertEquals("the msg", ex2.getMessage());
+        assertNull(ex2.getCause());
     }
 }

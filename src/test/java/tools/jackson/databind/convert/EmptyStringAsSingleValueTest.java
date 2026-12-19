@@ -58,143 +58,40 @@ public class EmptyStringAsSingleValueTest
             })
             .build();
 
+    private final static TypeReference<List<String>> LIST_OF_STRING = new TypeReference<>() {};
+    private final static TypeReference<List<StringWrapper>> LIST_OF_WRAPPER = new TypeReference<>() {};
+
+    // NO coercion: empty or blank String input becomes the single element, both via
+    // StringCollectionDeserializer / StringArrayDeserializer (for `String` elements)
+    // and via normal CollectionDeserializer / ObjectArrayDeserializer (for `StringWrapper`)
     @Test
-    public void testEmptyToList() throws Exception {
-        // NO coercion + empty string input + StringCollectionDeserializer
-        assertEquals(Collections.singletonList(""),
-                NORMAL_MAPPER.readValue("\"\"", new TypeReference<List<String>>() {}));
+    public void testEmptyOrBlankAsSingleValue() throws Exception {
+        for (String str : new String[] { "", " " }) {
+            final String json = q(str);
+            assertEquals(Collections.singletonList(str),
+                    NORMAL_MAPPER.readValue(json, LIST_OF_STRING));
+            assertEquals(Collections.singletonList(new StringWrapper(str)),
+                    NORMAL_MAPPER.readValue(json, LIST_OF_WRAPPER));
+            assertArrayEquals(new String[] { str },
+                    NORMAL_MAPPER.readValue(json, String[].class));
+            assertArrayEquals(new StringWrapper[] { new StringWrapper(str) },
+                    NORMAL_MAPPER.readValue(json, StringWrapper[].class));
+        }
     }
 
+    // YES coercion: empty or blank String input, as well as empty Array,
+    // become empty List / array
     @Test
-    public void testEmptyToListWrapper() throws Exception {
-        // NO coercion + empty string input + normal CollectionDeserializer
-        assertEquals(Collections.singletonList(new StringWrapper("")),
-                NORMAL_MAPPER.readValue("\"\"", new TypeReference<List<StringWrapper>>() {}));
-    }
-
-    @Test
-    public void testCoercedEmptyToList() throws Exception {
-        // YES coercion + empty string input + StringCollectionDeserializer
-        assertEquals(Collections.emptyList(), COERCION_MAPPER.readValue("\"\"",
-                new TypeReference<List<String>>() {}));
-    }
-
-    @Test
-    public void testCoercedEmptyToListWrapper() throws Exception {
-        // YES coercion + empty string input + normal CollectionDeserializer
-        assertEquals(Collections.emptyList(),
-                COERCION_MAPPER.readValue("\"\"", new TypeReference<List<StringWrapper>>() {}));
-    }
-
-    @Test
-    public void testCoercedListToList() throws Exception {
-        // YES coercion + empty LIST input + StringCollectionDeserializer
-        assertEquals(Collections.emptyList(),
-                COERCION_MAPPER.readValue("[]", new TypeReference<List<String>>() {}));
-    }
-
-    @Test
-    public void testCoercedListToListWrapper() throws Exception {
-        // YES coercion + empty LIST input + normal CollectionDeserializer
-        assertEquals(Collections.emptyList(),
-                COERCION_MAPPER.readValue("[]", new TypeReference<List<StringWrapper>>() {}));
-    }
-
-    @Test
-    public void testBlankToList() throws Exception {
-        // NO coercion + empty string input + StringCollectionDeserializer
-        assertEquals(Collections.singletonList(" "),
-                NORMAL_MAPPER.readValue("\" \"", new TypeReference<List<String>>() {}));
-    }
-
-    @Test
-    public void testBlankToListWrapper() throws Exception {
-        // NO coercion + empty string input + normal CollectionDeserializer
-        assertEquals(Collections.singletonList(new StringWrapper(" ")),
-                NORMAL_MAPPER.readValue("\" \"", new TypeReference<List<StringWrapper>>() {}));
-    }
-
-    @Test
-    public void testCoercedBlankToList() throws Exception {
-        // YES coercion + empty string input + StringCollectionDeserializer
-        assertEquals(Collections.emptyList(),
-                COERCION_MAPPER.readValue("\" \"", new TypeReference<List<String>>() {}));
-    }
-
-    @Test
-    public void testCoercedBlankToListWrapper() throws Exception {
-        // YES coercion + empty string input + normal CollectionDeserializer
-        assertEquals(Collections.emptyList(),
-                COERCION_MAPPER.readValue("\" \"", new TypeReference<List<StringWrapper>>() {}));
-    }
-
-    @Test
-    public void testEmptyToArray() throws Exception {
-        // NO coercion + empty string input + StringCollectionDeserializer
-        assertArrayEquals(new String[]{""},
-                NORMAL_MAPPER.readValue("\"\"", new TypeReference<String[]>() {}));
-    }
-
-    @Test
-    public void testEmptyToArrayWrapper() throws Exception {
-        // NO coercion + empty string input + normal CollectionDeserializer
-        assertArrayEquals(new StringWrapper[]{new StringWrapper("")},
-                NORMAL_MAPPER.readValue("\"\"", new TypeReference<StringWrapper[]>() {}));
-    }
-
-    @Test
-    public void testCoercedEmptyToArray() throws Exception {
-        // YES coercion + empty string input + StringCollectionDeserializer
-        assertArrayEquals(new String[0], COERCION_MAPPER.readValue("\"\"",
-                new TypeReference<String[]>() {}));
-    }
-
-    @Test
-    public void testCoercedEmptyToArrayWrapper() throws Exception {
-        // YES coercion + empty string input + normal CollectionDeserializer
-        assertArrayEquals(new StringWrapper[0],
-                COERCION_MAPPER.readValue("\"\"", new TypeReference<StringWrapper[]>() {}));
-    }
-
-    @Test
-    public void testCoercedListToArray() throws Exception {
-        // YES coercion + empty LIST input + StringCollectionDeserializer
-        assertArrayEquals(new String[0],
-                COERCION_MAPPER.readValue("[]", new TypeReference<String[]>() {}));
-    }
-
-    @Test
-    public void testCoercedListToArrayWrapper() throws Exception {
-        // YES coercion + empty LIST input + normal CollectionDeserializer
-        assertArrayEquals(new StringWrapper[0],
-                COERCION_MAPPER.readValue("[]", new TypeReference<StringWrapper[]>() {}));
-    }
-
-    @Test
-    public void testBlankToArray() throws Exception {
-        // NO coercion + empty string input + StringCollectionDeserializer
-        assertArrayEquals(new String[]{" "},
-                NORMAL_MAPPER.readValue("\" \"", new TypeReference<String[]>() {}));
-    }
-
-    @Test
-    public void testBlankToArrayWrapper() throws Exception {
-        // NO coercion + empty string input + normal CollectionDeserializer
-        assertArrayEquals(new StringWrapper[]{new StringWrapper(" ")},
-                NORMAL_MAPPER.readValue("\" \"", new TypeReference<StringWrapper[]>() {}));
-    }
-
-    @Test
-    public void testCoercedBlankToArray() throws Exception {
-        // YES coercion + empty string input + StringCollectionDeserializer
-        assertArrayEquals(new String[0],
-                COERCION_MAPPER.readValue("\" \"", new TypeReference<String[]>() {}));
-    }
-
-    @Test
-    public void testCoercedBlankToArrayWrapper() throws Exception {
-        // YES coercion + empty string input + normal CollectionDeserializer
-        assertArrayEquals(new StringWrapper[0],
-                COERCION_MAPPER.readValue("\" \"", new TypeReference<StringWrapper[]>() {}));
+    public void testCoercedEmptyOrBlankAsEmpty() throws Exception {
+        for (String json : new String[] { q(""), q(" "), "[]" }) {
+            assertEquals(Collections.emptyList(),
+                    COERCION_MAPPER.readValue(json, LIST_OF_STRING));
+            assertEquals(Collections.emptyList(),
+                    COERCION_MAPPER.readValue(json, LIST_OF_WRAPPER));
+            assertArrayEquals(new String[0],
+                    COERCION_MAPPER.readValue(json, String[].class));
+            assertArrayEquals(new StringWrapper[0],
+                    COERCION_MAPPER.readValue(json, StringWrapper[].class));
+        }
     }
 }

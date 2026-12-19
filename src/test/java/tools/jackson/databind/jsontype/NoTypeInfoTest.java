@@ -226,6 +226,11 @@ class NoTypeInfoTest extends DatabindTestUtil
 
     private final ObjectMapper MAPPER = newJsonMapper();
 
+    // Default polymorphic type id property for Value1654
+    private final static String TYPE_ID = "'@type':'"
+            + Value1654.class.getName().substring(Value1654.class.getName().lastIndexOf('.') + 1)
+            + "'";
+
     // no override, default polymorphic type id
     @Test
     void withoutNoTypeElementOverrideSerAndDeserCollection() throws Exception {
@@ -233,56 +238,41 @@ class NoTypeInfoTest extends DatabindTestUtil
                 new Value1654(1),
                 new Value1654(2)
         ));
-        String typeId = Value1654.class.getName();
-        typeId = "'@type':'" + typeId.substring(typeId.lastIndexOf('.') + 1) + "'";
-        assertEquals(a2q("{'values':[{"+typeId+",'x':1},{"+typeId+",'x':2}]}"), json);
+        assertEquals(a2q("{'values':[{"+TYPE_ID+",'x':1},{"+TYPE_ID+",'x':2}]}"), json);
 
         Value1654TypedContainer result = MAPPER.readValue(json, Value1654TypedContainer.class);
         assertEquals(2, result.values.size());
         assertEquals(2, result.values.get(1).x);
     }
 
-    // override, no polymorphic type id, serialization
+    // override, no polymorphic type id, serialization and deserialization
     @Test
-    void withNoTypeInfoDefaultSerCollection() throws Exception {
+    void withNoTypeInfoDefaultSerAndDeserCollection() throws Exception {
         Value1654UntypedContainer cont = new Value1654UntypedContainer(
                 new Value1654(3),
                 new Value1654(7)
         );
-        assertEquals(a2q("{'values':[{'x':3},{'x':7}]}"),
-                MAPPER.writeValueAsString(cont));
-    }
+        final String noTypeJson = a2q("{'values':[{'x':3},{'x':7}]}");
+        assertEquals(noTypeJson, MAPPER.writeValueAsString(cont));
 
-    // override, no polymorphic type id, deserialization
-    @Test
-    void withNoTypeInfoDefaultDeserCollection() throws Exception {
-        final String noTypeJson = a2q(
-                "{'values':[{'x':3},{'x':7}]}"
-        );
         Value1654UntypedContainer unResult = MAPPER.readValue(noTypeJson,
                 Value1654UntypedContainer.class);
         assertEquals(2, unResult.values.size());
         assertEquals(7, unResult.values.get(1).x);
     }
 
-    // override, no polymorphic type id, custom serialization
+    // override, no polymorphic type id, custom serialization and deserialization
     @Test
-    void withNoTypeInfoOverrideSerCollection() throws Exception {
+    void withNoTypeInfoOverrideSerAndDeserCollection() throws Exception {
         Value1654UsingCustomSerDeserUntypedContainer cont = new Value1654UsingCustomSerDeserUntypedContainer(
                 new Value1654(1),
                 new Value1654(2)
         );
         assertEquals(a2q("{'values':[{'v':1},{'v':2}]}"),
                 MAPPER.writeValueAsString(cont));
-    }
 
-    // override, no polymorphic type id, custom deserialization
-    @Test
-    void withNoTypeInfoOverrideDeserCollection() throws Exception {
-        final String noTypeJson = a2q(
-                "{'values':[{'v':3},{'v':7}]}"
-        );
-        Value1654UsingCustomSerDeserUntypedContainer unResult = MAPPER.readValue(noTypeJson,
+        Value1654UsingCustomSerDeserUntypedContainer unResult = MAPPER.readValue(
+                a2q("{'values':[{'v':3},{'v':7}]}"),
                 Value1654UsingCustomSerDeserUntypedContainer.class);
         assertEquals(2, unResult.values.size());
         assertEquals(3, unResult.values.get(0).x);
@@ -291,22 +281,17 @@ class NoTypeInfoTest extends DatabindTestUtil
 
     // // And then validation for individual value, not in Container
 
-    // override, no polymorphic type id, custom serialization
+    // override, no polymorphic type id, custom serialization and deserialization
     @Test
-    void singleWithNoTypeInfoOverrideSer() throws Exception {
+    void singleWithNoTypeInfoOverrideSerAndDeser() throws Exception {
         SingleValue1654UsingCustomSerDeserUntyped wrapper = new SingleValue1654UsingCustomSerDeserUntyped(
                 new Value1654(42));
-        assertEquals(a2q("{'value':{'v':42}}"),
-                MAPPER.writeValueAsString(wrapper));
-    }
+        final String noTypeJson = a2q("{'value':{'v':42}}");
+        assertEquals(noTypeJson, MAPPER.writeValueAsString(wrapper));
 
-    // override, no polymorphic type id, custom deserialization
-    @Test
-    void singleWithNoTypeInfoOverrideDeser() throws Exception {
-        String noTypeJson = a2q("{'value':{'v':42}}");
         SingleValue1654UsingCustomSerDeserUntyped result = MAPPER.readValue(noTypeJson,
                 SingleValue1654UsingCustomSerDeserUntyped.class);
-        assertEquals(42,result.value.x);
+        assertEquals(42, result.value.x);
     }
 
     /*
@@ -318,86 +303,39 @@ class NoTypeInfoTest extends DatabindTestUtil
     // no override, default polymorphic type id for Map values
     @Test
     void withoutNoTypeElementOverrideSerAndDeserMap() throws Exception {
-        Map<String, Value1654> map = new LinkedHashMap<>();
-        map.put("first", new Value1654(1));
-        map.put("second", new Value1654(2));
-
-        String json = MAPPER.writeValueAsString(new Value1654TypedMapContainer(map));
-        String typeId = Value1654.class.getName();
-        typeId = "'@type':'" + typeId.substring(typeId.lastIndexOf('.') + 1) + "'";
-        assertEquals(a2q("{'values':{'first':{"+typeId+",'x':1},'second':{"+typeId+",'x':2}}}"), json);
+        String json = MAPPER.writeValueAsString(new Value1654TypedMapContainer(_map(1, 2)));
+        assertEquals(a2q("{'values':{'first':{"+TYPE_ID+",'x':1},'second':{"+TYPE_ID+",'x':2}}}"), json);
 
         Value1654TypedMapContainer result = MAPPER.readValue(json, Value1654TypedMapContainer.class);
         assertEquals(2, result.values.size());
         assertEquals(2, result.values.get("second").x);
     }
 
-    // override, no polymorphic type id for Map values, serialization
+    // override, no polymorphic type id for Map values, serialization and deserialization
     @Test
-    void withNoTypeInfoDefaultSerMap() throws Exception {
-        Map<String, Value1654> map = new LinkedHashMap<>();
-        map.put("first", new Value1654(3));
-        map.put("second", new Value1654(7));
+    void withNoTypeInfoDefaultSerAndDeserMap() throws Exception {
+        final String noTypeJson = a2q("{'values':{'first':{'x':3},'second':{'x':7}}}");
+        assertEquals(noTypeJson,
+                MAPPER.writeValueAsString(new Value1654UntypedMapContainer(_map(3, 7))));
 
-        Value1654UntypedMapContainer cont = new Value1654UntypedMapContainer(map);
-        assertEquals(a2q("{'values':{'first':{'x':3},'second':{'x':7}}}"),
-                MAPPER.writeValueAsString(cont));
-    }
-
-    // override, no polymorphic type id for Map values, deserialization
-    @Test
-    void withNoTypeInfoDefaultDeserMap() throws Exception {
-        final String noTypeJson = a2q(
-                "{'values':{'first':{'x':3},'second':{'x':7}}}"
-        );
         Value1654UntypedMapContainer unResult = MAPPER.readValue(noTypeJson,
                 Value1654UntypedMapContainer.class);
         assertEquals(2, unResult.values.size());
         assertEquals(7, unResult.values.get("second").x);
     }
 
-    // override, no polymorphic type id for Map values, custom serialization
+    // override, no polymorphic type id for Map values, custom serialization and deserialization
     @Test
-    void withNoTypeInfoOverrideSerMap() throws Exception {
-        Map<String, Value1654> map = new LinkedHashMap<>();
-        map.put("first", new Value1654(1));
-        map.put("second", new Value1654(2));
-
-        Value1654UsingCustomSerDeserUntypedMapContainer cont =
-                new Value1654UsingCustomSerDeserUntypedMapContainer(map);
+    void withNoTypeInfoOverrideSerAndDeserMap() throws Exception {
         assertEquals(a2q("{'values':{'first':{'v':1},'second':{'v':2}}}"),
-                MAPPER.writeValueAsString(cont));
-    }
+                MAPPER.writeValueAsString(new Value1654UsingCustomSerDeserUntypedMapContainer(_map(1, 2))));
 
-    // override, no polymorphic type id for Map values, custom deserialization
-    @Test
-    void withNoTypeInfoOverrideDeserMap() throws Exception {
-        final String noTypeJson = a2q(
-                "{'values':{'first':{'v':3},'second':{'v':7}}}"
-        );
-        Value1654UsingCustomSerDeserUntypedMapContainer unResult = MAPPER.readValue(noTypeJson,
+        Value1654UsingCustomSerDeserUntypedMapContainer unResult = MAPPER.readValue(
+                a2q("{'values':{'first':{'v':3},'second':{'v':7}}}"),
                 Value1654UsingCustomSerDeserUntypedMapContainer.class);
         assertEquals(2, unResult.values.size());
         assertEquals(3, unResult.values.get("first").x);
         assertEquals(7, unResult.values.get("second").x);
-    }
-
-    // override, no polymorphic type id, custom serialization (single Map value)
-    @Test
-    void singleWithNoTypeInfoOverrideSerMap() throws Exception {
-        SingleValue1654UsingCustomSerDeserUntyped wrapper = new SingleValue1654UsingCustomSerDeserUntyped(
-                new Value1654(42));
-        assertEquals(a2q("{'value':{'v':42}}"),
-                MAPPER.writeValueAsString(wrapper));
-    }
-
-    // override, no polymorphic type id, custom deserialization (single Map value)
-    @Test
-    void singleWithNoTypeInfoOverrideDeserMap() throws Exception {
-        String noTypeJson = a2q("{'value':{'v':42}}");
-        SingleValue1654UsingCustomSerDeserUntyped result = MAPPER.readValue(noTypeJson,
-                SingleValue1654UsingCustomSerDeserUntyped.class);
-        assertEquals(42,result.value.x);
     }
 
     /*
@@ -411,44 +349,34 @@ class NoTypeInfoTest extends DatabindTestUtil
     void withoutNoTypeElementOverrideSerAndDeserOptional() throws Exception {
         Value1654TypedOptionalContainer cont = new Value1654TypedOptionalContainer(new Value1654(42));
         String json = MAPPER.writeValueAsString(cont);
-        String typeId = Value1654.class.getName();
-        typeId = "'@type':'" + typeId.substring(typeId.lastIndexOf('.') + 1) + "'";
-        assertEquals(a2q("{'value':{"+typeId+",'x':42}}"), json);
+        assertEquals(a2q("{'value':{"+TYPE_ID+",'x':42}}"), json);
 
         Value1654TypedOptionalContainer result = MAPPER.readValue(json, Value1654TypedOptionalContainer.class);
         assertTrue(result.value.isPresent());
         assertEquals(42, result.value.get().x);
     }
 
-    // override, no polymorphic type id for Optional, serialization
+    // override, no polymorphic type id for Optional, serialization and deserialization
     @Test
-    void withNoTypeInfoDefaultSerOptional() throws Exception {
+    void withNoTypeInfoDefaultSerAndDeserOptional() throws Exception {
+        final String noTypeJson = a2q("{'value':{'x':42}}");
         Value1654UntypedOptionalContainer cont = new Value1654UntypedOptionalContainer(new Value1654(42));
-        assertEquals(a2q("{'value':{'x':42}}"), MAPPER.writeValueAsString(cont));
-    }
+        assertEquals(noTypeJson, MAPPER.writeValueAsString(cont));
 
-    // override, no polymorphic type id for Optional, deserialization
-    @Test
-    void withNoTypeInfoDefaultDeserOptional() throws Exception {
-        String noTypeJson = a2q("{'value':{'x':42}}");
         Value1654UntypedOptionalContainer result = MAPPER.readValue(noTypeJson,
                 Value1654UntypedOptionalContainer.class);
         assertTrue(result.value.isPresent());
         assertEquals(42, result.value.get().x);
     }
 
-    // override, no polymorphic type id for Optional, custom serialization
+    // override, no polymorphic type id for Optional, custom serialization and deserialization
     @Test
-    void withNoTypeInfoOverrideSerOptional() throws Exception {
+    void withNoTypeInfoOverrideSerAndDeserOptional() throws Exception {
+        final String noTypeJson = a2q("{'value':{'v':42}}");
         Value1654UsingCustomSerDeserUntypedOptionalContainer cont =
                 new Value1654UsingCustomSerDeserUntypedOptionalContainer(new Value1654(42));
-        assertEquals(a2q("{'value':{'v':42}}"), MAPPER.writeValueAsString(cont));
-    }
+        assertEquals(noTypeJson, MAPPER.writeValueAsString(cont));
 
-    // override, no polymorphic type id for Optional, custom deserialization
-    @Test
-    void withNoTypeInfoOverrideDeserOptional() throws Exception {
-        String noTypeJson = a2q("{'value':{'v':42}}");
         Value1654UsingCustomSerDeserUntypedOptionalContainer result = MAPPER.readValue(noTypeJson,
                 Value1654UsingCustomSerDeserUntypedOptionalContainer.class);
         assertTrue(result.value.isPresent());
@@ -460,29 +388,30 @@ class NoTypeInfoTest extends DatabindTestUtil
     void withoutNoTypeElementOverrideSerAndDeserAtomicRef() throws Exception {
         Value1654TypedAtomicRefContainer cont = new Value1654TypedAtomicRefContainer(new Value1654(42));
         String json = MAPPER.writeValueAsString(cont);
-        String typeId = Value1654.class.getName();
-        typeId = "'@type':'" + typeId.substring(typeId.lastIndexOf('.') + 1) + "'";
-        assertEquals(a2q("{'value':{"+typeId+",'x':42}}"), json);
+        assertEquals(a2q("{'value':{"+TYPE_ID+",'x':42}}"), json);
 
         Value1654TypedAtomicRefContainer result = MAPPER.readValue(json, Value1654TypedAtomicRefContainer.class);
         assertEquals(42, result.value.get().x);
     }
 
-    // override, no polymorphic type id for AtomicReference, custom serialization
+    // override, no polymorphic type id for AtomicReference, custom serialization and deserialization
     @Test
-    void withNoTypeInfoOverrideSerAtomicRef() throws Exception {
+    void withNoTypeInfoOverrideSerAndDeserAtomicRef() throws Exception {
+        final String noTypeJson = a2q("{'value':{'v':42}}");
         Value1654UsingCustomSerDeserUntypedAtomicRefContainer cont =
                 new Value1654UsingCustomSerDeserUntypedAtomicRefContainer(new Value1654(42));
-        assertEquals(a2q("{'value':{'v':42}}"), MAPPER.writeValueAsString(cont));
-    }
+        assertEquals(noTypeJson, MAPPER.writeValueAsString(cont));
 
-    // override, no polymorphic type id for AtomicReference, custom deserialization
-    @Test
-    void withNoTypeInfoOverrideDeserAtomicRef() throws Exception {
-        String noTypeJson = a2q("{'value':{'v':42}}");
         Value1654UsingCustomSerDeserUntypedAtomicRefContainer result = MAPPER.readValue(noTypeJson,
                 Value1654UsingCustomSerDeserUntypedAtomicRefContainer.class);
         assertEquals(42, result.value.get().x);
+    }
+
+    private static Map<String, Value1654> _map(int first, int second) {
+        Map<String, Value1654> map = new LinkedHashMap<>();
+        map.put("first", new Value1654(first));
+        map.put("second", new Value1654(second));
+        return map;
     }
 
     /*

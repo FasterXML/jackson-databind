@@ -8,11 +8,12 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.type.LogicalType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static tools.jackson.databind.convert.CoercionTestUtil.coercionMapper;
+import static tools.jackson.databind.convert.CoercionTestUtil.verifyCoerceFail;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class CoerceStringToIntsTest
@@ -23,15 +24,11 @@ public class CoerceStringToIntsTest
             .build()
             .reader();
 
-    private final ObjectMapper MAPPER_TO_EMPTY = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.String, CoercionAction.AsEmpty))
-        .build();
+    private final ObjectMapper MAPPER_TO_EMPTY = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.String, CoercionAction.AsEmpty);
 
-    private final ObjectMapper MAPPER_TRY_CONVERT = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.String, CoercionAction.TryConvert))
-        .build();
+    private final ObjectMapper MAPPER_TRY_CONVERT = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.String, CoercionAction.TryConvert);
 
     private final ObjectMapper MAPPER_TO_NULL = jsonMapperBuilder()
             // 08-Jan-2025, tatu: Need to allow null-to-int coercion for some tests
@@ -40,10 +37,8 @@ public class CoerceStringToIntsTest
             cfg.setCoercion(CoercionInputShape.String, CoercionAction.AsNull))
         .build();
 
-    private final ObjectMapper MAPPER_TO_FAIL = jsonMapperBuilder()
-            .withCoercionConfig(LogicalType.Integer, cfg ->
-            cfg.setCoercion(CoercionInputShape.String, CoercionAction.Fail))
-        .build();
+    private final ObjectMapper MAPPER_TO_FAIL = coercionMapper(LogicalType.Integer,
+            CoercionInputShape.String, CoercionAction.Fail);
 
     /*
     /********************************************************
@@ -83,35 +78,35 @@ public class CoerceStringToIntsTest
     @Test
     public void testLegacyFailStringToInt() throws Exception
     {
-        _verifyCoerceFail(READER_LEGACY_FAIL, Integer.class, q("52"), "java.lang.Integer");
-        _verifyCoerceFail(READER_LEGACY_FAIL, Integer.TYPE, q("37"), "int");
-        _verifyCoerceFail(READER_LEGACY_FAIL, IntWrapper.class, "{\"i\":\"19\" }", "int");
-        _verifyCoerceFail(READER_LEGACY_FAIL, int[].class, "[ \"-128\" ]", "element of `int[]`");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Integer.class, q("52"), "java.lang.Integer");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Integer.TYPE, q("37"), "int");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", IntWrapper.class, "{\"i\":\"19\" }", "int");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", int[].class, "[ \"-128\" ]", "element of `int[]`");
     }
 
     @Test
     public void testLegacyFailStringToLong() throws Exception
     {
-        _verifyCoerceFail(READER_LEGACY_FAIL, Long.class, q("55"));
-        _verifyCoerceFail(READER_LEGACY_FAIL, Long.TYPE, q("-25"));
-        _verifyCoerceFail(READER_LEGACY_FAIL, LongWrapper.class, "{\"l\": \"77\" }");
-        _verifyCoerceFail(READER_LEGACY_FAIL, long[].class, "[ \"136\" ]", "element of `long[]`");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Long.class, q("55"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Long.TYPE, q("-25"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", LongWrapper.class, "{\"l\": \"77\" }");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", long[].class, "[ \"136\" ]", "element of `long[]`");
     }
 
     @Test
     public void testLegacyFailStringToOther() throws Exception
     {
-        _verifyCoerceFail(READER_LEGACY_FAIL, Short.class, q("50"));
-        _verifyCoerceFail(READER_LEGACY_FAIL, Short.TYPE, q("-255"));
-        _verifyCoerceFail(READER_LEGACY_FAIL, short[].class, "[ \"-126\" ]", "element of `short[]`");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Short.class, q("50"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Short.TYPE, q("-255"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", short[].class, "[ \"-126\" ]", "element of `short[]`");
 
-        _verifyCoerceFail(READER_LEGACY_FAIL, Byte.class, q("60"));
-        _verifyCoerceFail(READER_LEGACY_FAIL, Byte.TYPE, q("-25"));
-        _verifyCoerceFail(READER_LEGACY_FAIL, byte[].class, "[ \"-13\" ]", "element of `byte[]`");
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Byte.class, q("60"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", Byte.TYPE, q("-25"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", byte[].class, "[ \"-13\" ]", "element of `byte[]`");
 
-        _verifyCoerceFail(READER_LEGACY_FAIL, BigInteger.class, q("25236"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", BigInteger.class, q("25236"));
 
-        _verifyCoerceFail(READER_LEGACY_FAIL, AtomicLong.class, q("25236"));
+        verifyCoerceFail(READER_LEGACY_FAIL, "String", AtomicLong.class, q("25236"));
     }
 
     /*
@@ -253,60 +248,25 @@ public class CoerceStringToIntsTest
     @Test
     public void testCoerceConfigFailFromString() throws Exception
     {
-        _verifyCoerceFail(MAPPER_TO_FAIL, Integer.class, q("15"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, Integer.TYPE, q("15"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, IntWrapper.class, "{\"i\":\"-225\" }", "int");
-        _verifyCoerceFail(MAPPER_TO_FAIL, int[].class, "[ \"256\" ]", "element of `int[]`");
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Integer.class, q("15"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Integer.TYPE, q("15"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", IntWrapper.class, "{\"i\":\"-225\" }", "int");
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", int[].class, "[ \"256\" ]", "element of `int[]`");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Long.class, q("738"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, Long.TYPE, q("-99"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, LongWrapper.class, "{\"l\": \"77\" }");
-        _verifyCoerceFail(MAPPER_TO_FAIL, long[].class, "[ \"-135\" ]", "element of `long[]`");
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Long.class, q("738"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Long.TYPE, q("-99"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", LongWrapper.class, "{\"l\": \"77\" }");
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", long[].class, "[ \"-135\" ]", "element of `long[]`");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Short.class, q("-19"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, Short.TYPE, q("25"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, short[].class, "[ \"-135\" ]", "element of `short[]`");
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Short.class, q("-19"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Short.TYPE, q("25"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", short[].class, "[ \"-135\" ]", "element of `short[]`");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, Byte.class, q("15"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, Byte.TYPE, q("-25"));
-        _verifyCoerceFail(MAPPER_TO_FAIL, byte[].class, "[ \"-1379\" ]", "element of `byte[]`");
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Byte.class, q("15"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", Byte.TYPE, q("-25"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", byte[].class, "[ \"-1379\" ]", "element of `byte[]`");
 
-        _verifyCoerceFail(MAPPER_TO_FAIL, BigInteger.class, q("25236256"));
+        verifyCoerceFail(MAPPER_TO_FAIL, "String", BigInteger.class, q("25236256"));
     }
 
-    /*
-    /********************************************************
-    /* Helper methods
-    /********************************************************
-     */
-
-    private void _verifyCoerceFail(ObjectMapper m, Class<?> targetType,
-            String doc) throws Exception
-    {
-        _verifyCoerceFail(m.reader(), targetType, doc, targetType.getName());
-    }
-
-    private void _verifyCoerceFail(ObjectMapper m, Class<?> targetType,
-            String doc, String targetTypeDesc) throws Exception
-    {
-        _verifyCoerceFail(m.reader(), targetType, doc, targetTypeDesc);
-    }
-
-    private void _verifyCoerceFail(ObjectReader r, Class<?> targetType,
-            String doc) throws Exception
-    {
-        _verifyCoerceFail(r, targetType, doc, targetType.getName());
-    }
-
-    private void _verifyCoerceFail(ObjectReader r, Class<?> targetType,
-            String doc, String targetTypeDesc) throws Exception
-    {
-        try {
-            r.forType(targetType).readValue(doc);
-            fail("Should not accept String for "+targetType.getName()+" by default");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot coerce String");
-            verifyException(e, targetTypeDesc);
-        }
-    }
 }

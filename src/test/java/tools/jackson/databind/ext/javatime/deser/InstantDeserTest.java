@@ -4,7 +4,6 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.Temporal;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 
@@ -15,12 +14,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.exc.StreamConstraintsException;
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.DateTimeFeature;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 import tools.jackson.databind.ext.javatime.MockObjectConfiguration;
@@ -33,7 +30,6 @@ public class InstantDeserTest extends DateTimeTestBase
 {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_INSTANT;
     private static final String CUSTOM_PATTERN = "yyyy-MM-dd HH:mm:ss";
-    private final TypeReference<Map<String, Instant>> MAP_TYPE_REF = new TypeReference<Map<String, Instant>>() { };
 
     static class Wrapper {
         @JsonFormat(
@@ -94,134 +90,56 @@ public class InstantDeserTest extends DateTimeTestBase
      */
     
     @Test
-    public void testDeserializationAsFloat01() throws Exception {
-        assertEquals(Instant.ofEpochSecond(0L),
-                READER.readValue("0.000000000"));
-    }
-
-    @Test
-    public void testDeserializationAsFloat02() throws Exception {
+    public void testDeserializationAsFloat() throws Exception {
+        assertEquals(Instant.ofEpochSecond(0L), READER.readValue("0.000000000"));
         assertEquals(Instant.ofEpochSecond(123456789L, 183917322),
                 READER.readValue("123456789.183917322"));
-    }
-
-    @Test
-    public void testDeserializationAsFloat03() throws Exception
-    {
         Instant date = Instant.now();
-        Instant value = READER.readValue(
-                DecimalUtils.toDecimal(date.getEpochSecond(), date.getNano()));
-        assertEquals(date, value);
+        assertEquals(date, READER.readValue(
+                DecimalUtils.toDecimal(date.getEpochSecond(), date.getNano())));
     }
 
-    /**
-     * Test the upper-bound of Instant.
-     */
     @Test
-    public void testDeserializationAsFloatEdgeCase01() throws Exception
+    public void testDeserializationAsFloatEdgeCases() throws Exception
     {
-        String input = Instant.MAX.getEpochSecond() + ".999999999";
-        Instant value = READER.readValue(input);
-        assertEquals(value, Instant.MAX);
-        assertEquals(Instant.MAX.getEpochSecond(), value.getEpochSecond());
+        // upper-bound of Instant
+        Instant value = READER.readValue(Instant.MAX.getEpochSecond() + ".999999999");
+        assertEquals(Instant.MAX, value);
         assertEquals(999999999, value.getNano());
-    }
 
-    /**
-     * Test the lower-bound of Instant.
-     */
-    @Test
-    public void testDeserializationAsFloatEdgeCase02() throws Exception
-    {
-        String input = Instant.MIN.getEpochSecond() + ".0";
-        Instant value = READER.readValue(input);
-        assertEquals(value, Instant.MIN);
-        assertEquals(Instant.MIN.getEpochSecond(), value.getEpochSecond());
+        // lower-bound of Instant
+        value = READER.readValue(Instant.MIN.getEpochSecond() + ".0");
+        assertEquals(Instant.MIN, value);
         assertEquals(0, value.getNano());
-    }
 
-    @Test
-    public void testDeserializationAsFloatEdgeCase03() throws Exception
-    {
-        // Instant can't go this low
-        String input = Instant.MIN.getEpochSecond() + ".1";
-        assertThrows(DateTimeParseException.class, () -> READER.readValue(input));
-    }
+        // Instant can't go this low; nor 1ns beyond the upper/lower bound
+        for (String input : new String[] {
+                Instant.MIN.getEpochSecond() + ".1",
+                (Instant.MAX.getEpochSecond() + 1) + ".0",
+                (Instant.MIN.getEpochSecond() - 1) + ".0" }) {
+            assertThrows(DateTimeParseException.class, () -> READER.readValue(input), input);
+        }
 
-    /*
-     * InstantDeserializer currently uses BigDecimal.longValue() which has surprising behavior
-     * for numbers outside the range of Long.  Numbers less than 1e64 will result in the lower 64 bits.
-     * Numbers at or above 1e64 will always result in zero.
-     */
-    @Test
-    public void testDeserializationAsFloatEdgeCase04() throws Exception
-    {
-        // 1ns beyond the upper-bound of Instant.
-        String input = (Instant.MAX.getEpochSecond() + 1) + ".0";
-        assertThrows(DateTimeParseException.class, () -> READER.readValue(input));
-    }
-
-    @Test
-    public void testDeserializationAsFloatEdgeCase05() throws Exception
-    {
-        // 1ns beyond the lower-bound of Instant.
-        String input = (Instant.MIN.getEpochSecond() - 1) + ".0";
-        assertThrows(DateTimeParseException.class, () -> READER.readValue(input));
-    }
-
-    @Test
-    public void testDeserializationAsFloatEdgeCase06() throws Exception
-    {
-        // Into the positive zone where everything becomes zero.
-        Instant value = READER.readValue("1e64");
-        assertEquals(0, value.getEpochSecond());
-    }
-
-    @Test
-    public void testDeserializationAsFloatEdgeCase07() throws Exception
-    {
-        // Into the negative zone where everything becomes zero.
-        Instant value = READER.readValue("-1e64");
-        assertEquals(0, value.getEpochSecond());
+        // InstantDeserializer currently uses BigDecimal.longValue() which has surprising behavior
+        // for numbers outside the range of Long.  Numbers less than 1e64 will result in the lower 64 bits.
+        // Numbers at or above 1e64 will always result in zero.
+        for (String input : new String[] { "1e64", "-1e64" }) {
+            assertEquals(0, READER.<Instant>readValue(input).getEpochSecond(), input);
+        }
     }
 
     /**
-     * Numbers with very large exponents can take a long time, but still result in zero.
+     * Numbers with very large (positive or negative) exponents can take a long time,
+     * but still result in zero.
      * https://github.com/FasterXML/jackson-databind/issues/2141
      */
-    @Timeout(value = 200, unit = TimeUnit.MILLISECONDS)
+    @Timeout(value = 800, unit = TimeUnit.MILLISECONDS)
     @Test
-    public void testDeserializationAsFloatEdgeCase08() throws Exception
+    public void testDeserializationAsFloatLargeExponents() throws Exception
     {
-        Instant value = READER.readValue("1e10000000");
-        assertEquals(0, value.getEpochSecond());
-    }
-
-    @Timeout(value = 200, unit = TimeUnit.MILLISECONDS)
-    @Test
-    public void testDeserializationAsFloatEdgeCase09() throws Exception
-    {
-        Instant value = READER.readValue("-1e10000000");
-        assertEquals(0, value.getEpochSecond());
-    }
-
-    /**
-     * Same for large negative exponents.
-     */
-    @Timeout(value = 200, unit = TimeUnit.MILLISECONDS)
-    @Test
-    public void testDeserializationAsFloatEdgeCase10() throws Exception
-    {
-        Instant value = READER.readValue("1e-10000000");
-        assertEquals(0, value.getEpochSecond());
-    }
-
-    @Timeout(value = 200, unit = TimeUnit.MILLISECONDS)
-    @Test
-    public void testDeserializationAsFloatEdgeCase11() throws Exception
-    {
-        Instant value = READER.readValue("-1e-10000000");
-        assertEquals(0, value.getEpochSecond());
+        for (String input : new String[] { "1e10000000", "-1e10000000", "1e-10000000", "-1e-10000000" }) {
+            assertEquals(0, READER.<Instant>readValue(input).getEpochSecond(), input);
+        }
     }
 
     /*
@@ -231,100 +149,37 @@ public class InstantDeserTest extends DateTimeTestBase
      */
     
     @Test
-    public void testDeserializationAsInt01Nanoseconds() throws Exception
+    public void testDeserializationAsIntNanoseconds() throws Exception
     {
-        Instant date = Instant.ofEpochSecond(0L);
-        Instant value = READER
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("0");
-        assertEquals(date, value);
-    }
+        final ObjectReader r = READER.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(Instant.ofEpochSecond(0L), r.readValue("0"));
+        assertEquals(Instant.ofEpochSecond(123456789L), r.readValue("123456789"));
 
-    @Test
-    public void testDeserializationAsInt02Nanoseconds() throws Exception
-    {
-        final long ts = 123456789L;
-        Instant date = Instant.ofEpochSecond(ts);
-        Instant value = READER
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(String.valueOf(ts));
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationAsInt03Nanoseconds() throws Exception
-    {
         Instant date = Instant.now();
         date = date.minus(date.getNano(), ChronoUnit.NANOS);
+        assertEquals(date, r.readValue(Long.toString(date.getEpochSecond())));
 
-        Instant value = READER
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(Long.toString(date.getEpochSecond()));
-        assertEquals(date, value);
+        WrapperWithReadTimestampsAsNanosEnabled actual = MAPPER
+                .readerFor(WrapperWithReadTimestampsAsNanosEnabled.class)
+                .readValue(a2q("{'value':" + date.getEpochSecond() + "}"));
+        assertEquals(date, actual.value);
     }
 
     @Test
-    public void testDeserializationAsInt04Nanoseconds() throws Exception
+    public void testDeserializationAsIntMilliseconds() throws Exception
     {
-        ObjectReader reader = MAPPER.readerFor(WrapperWithReadTimestampsAsNanosEnabled.class);
+        final ObjectReader r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(Instant.ofEpochSecond(0L), r.readValue("0"));
+        assertEquals(Instant.ofEpochSecond(123456789L, 422000000), r.readValue("123456789422"));
+
         Instant date = Instant.now();
         date = date.minus(date.getNano(), ChronoUnit.NANOS);
-        WrapperWithReadTimestampsAsNanosEnabled expected =
-            new WrapperWithReadTimestampsAsNanosEnabled(date);
-        WrapperWithReadTimestampsAsNanosEnabled actual = reader.readValue(
-            a2q("{'value':" + date.getEpochSecond() + "}"));
-        assertEquals(expected.value, actual.value);
-    }
+        assertEquals(date, r.readValue(Long.toString(date.toEpochMilli())));
 
-    /*
-    /**********************************************************************
-    /* Basic deserialization from Integer (long) value, as milliseconds
-    /**********************************************************************
-     */
-
-    @Test
-    public void testDeserializationAsInt01Milliseconds() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(0L);
-        Instant value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("0");
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationAsInt02Milliseconds() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 422000000);
-        Instant value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("123456789422");
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationAsInt03Milliseconds() throws Exception
-    {
-        Instant date = Instant.now();
-        date = date.minus(date.getNano(), ChronoUnit.NANOS);
-
-        Instant value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(Long.toString(date.toEpochMilli()));
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationAsInt04Milliseconds() throws Exception
-    {
-        ObjectReader reader = MAPPER.readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        Instant date = Instant.now();
-        date = date.minus(date.getNano(), ChronoUnit.NANOS);
-        WrapperWithReadTimestampsAsNanosDisabled expected =
-            new WrapperWithReadTimestampsAsNanosDisabled(date);
-        WrapperWithReadTimestampsAsNanosDisabled actual = reader.readValue(
-            a2q("{'value':" + date.toEpochMilli() + "}"));
-        assertEquals(expected.value, actual.value);
+        WrapperWithReadTimestampsAsNanosDisabled actual = MAPPER
+                .readerFor(WrapperWithReadTimestampsAsNanosDisabled.class)
+                .readValue(a2q("{'value':" + date.toEpochMilli() + "}"));
+        assertEquals(date, actual.value);
     }
 
     @Test
@@ -353,28 +208,12 @@ public class InstantDeserTest extends DateTimeTestBase
      */
     
     @Test
-    public void testDeserializationAsString01() throws Exception
+    public void testDeserializationAsString() throws Exception
     {
-        Instant date = Instant.ofEpochSecond(0L);
-        Instant value = READER.readValue('"' + FORMATTER.format(date) + '"');
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationAsString02() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 183917322);
-        Instant value = READER.readValue('"' + FORMATTER.format(date) + '"');
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationAsString03() throws Exception
-    {
-        Instant date = Instant.now();
-
-        Instant value = READER.readValue('"' + FORMATTER.format(date) + '"');
-        assertEquals(date, value);
+        for (Instant date : new Instant[] { Instant.ofEpochSecond(0L),
+                Instant.ofEpochSecond(123456789L, 183917322), Instant.now() }) {
+            assertEquals(date, READER.readValue('"' + FORMATTER.format(date) + '"'));
+        }
     }
 
     /*
@@ -384,62 +223,28 @@ public class InstantDeserTest extends DateTimeTestBase
      */
     
     @Test
-    public void testDeserializationWithTypeInfo01() throws Exception
+    public void testDeserializationWithTypeInfo() throws Exception
     {
-        Instant date = Instant.ofEpochSecond(123456789L, 183917322);
-        ObjectMapper m = newMapperBuilder()
+        final String prefix = "[\"" + Instant.class.getName() + "\",";
+        final ObjectReader r = newMapperBuilder()
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + Instant.class.getName() + "\",123456789.183917322]", Temporal.class
-                );
-        assertInstanceOf(Instant.class, value, "The value should be an Instant.");
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo02() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 0);
-        ObjectMapper m = newMapperBuilder()
-                .enable(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + Instant.class.getName() + "\",123456789]", Temporal.class
-                );
-        assertInstanceOf(Instant.class, value, "The value should be an Instant.");
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo03() throws Exception
-    {
-        Instant date = Instant.ofEpochSecond(123456789L, 422000000);
-        ObjectMapper m = newMapperBuilder()
-                .disable(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + Instant.class.getName() + "\",123456789422]", Temporal.class
-                );
-
-        assertInstanceOf(Instant.class, value, "The value should be an Instant.");
-        assertEquals(date, value);
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo04() throws Exception
-    {
+                .build()
+                .readerFor(Temporal.class);
+        _verifyTyped(Instant.ofEpochSecond(123456789L, 183917322),
+                r, prefix + "123456789.183917322]");
+        _verifyTyped(Instant.ofEpochSecond(123456789L, 0),
+                r.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS), prefix + "123456789]");
+        _verifyTyped(Instant.ofEpochSecond(123456789L, 422000000),
+                r.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS), prefix + "123456789422]");
         Instant date = Instant.now();
-        ObjectMapper m = newMapperBuilder()
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + Instant.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]", Temporal.class
-                );
-        assertInstanceOf(Instant.class, value, "The value should be an Instant.");
-        assertEquals(date, value);
+        _verifyTyped(date, r, prefix + "\"" + FORMATTER.format(date) + "\"]");
+    }
+
+    private void _verifyTyped(Instant exp, ObjectReader r, String json) throws Exception
+    {
+        Temporal value = r.readValue(json);
+        assertInstanceOf(Instant.class, value, json);
+        assertEquals(exp, value, json);
     }
 
     /*
@@ -488,64 +293,18 @@ public class InstantDeserTest extends DateTimeTestBase
 
     // [jackson-modules-java8#18]
     @Test
-    public void testDeserializationFromStringWithZeroZoneOffset01() throws Exception {
+    public void testDeserializationFromStringWithZeroZoneOffset() throws Exception {
         Instant date = Instant.now();
-        String json = formatWithZeroZoneOffset(date, "+00:00");
-        Instant result = READER.readValue(json);
-        assertEquals(date, result);
-    }
-
-    @Test
-    public void testDeserializationFromStringWithZeroZoneOffset02() throws Exception {
-        Instant date = Instant.now();
-        String json = formatWithZeroZoneOffset(date, "+0000");
-        Instant result = READER.readValue(json);
-        assertEquals(date, result);
-    }
-
-    @Test
-    public void testDeserializationFromStringWithZeroZoneOffset03() throws Exception {
-        Instant date = Instant.now();
-        String json = formatWithZeroZoneOffset(date, "+00");
-        Instant result = READER.readValue(json);
-        assertEquals(date, result);
-    }
-
-    @Test
-    public void testDeserializationFromStringWithZeroZoneOffset04() throws Exception {
-        assumeInstantCanParseOffsets();
-        Instant date = Instant.now();
-        String json = formatWithZeroZoneOffset(date, "+00:30");
-        Instant result = READER.readValue(json);
-        assertNotEquals(date, result);
-    }
-
-    @Test
-    public void testDeserializationFromStringWithZeroZoneOffset05() throws Exception {
-        assumeInstantCanParseOffsets();
-        Instant date = Instant.now();
-        String json = formatWithZeroZoneOffset(date, "+01:30");
-        Instant result = READER.readValue(json);
-        assertNotEquals(date, result);
-    }
-
-    @Test
-    public void testDeserializationFromStringWithZeroZoneOffset06() throws Exception {
-        assumeInstantCanParseOffsets();
-        Instant date = Instant.now();
-        String json = formatWithZeroZoneOffset(date, "-00:00");
-        Instant result = READER.readValue(json);
-        assertEquals(date, result);
+        for (String offset : new String[] { "+00:00", "+0000", "+00", "-00:00" }) {
+            assertEquals(date, READER.readValue(formatWithZeroZoneOffset(date, offset)), offset);
+        }
+        for (String offset : new String[] { "+00:30", "+01:30" }) {
+            assertNotEquals(date, READER.readValue(formatWithZeroZoneOffset(date, offset)), offset);
+        }
     }
 
     private String formatWithZeroZoneOffset(Instant date, String offset){
         return '"' + FORMATTER.format(date).replaceFirst("Z$", offset) + '"';
-    }
-
-    private static void assumeInstantCanParseOffsets() {
-        // 27-Jan-2025, tatu: We are on JDK 17 so true always
-        // DateTimeFormatter.ISO_INSTANT didn't handle offsets until JDK 12+.
-        ;
     }
 
     /*
@@ -598,43 +357,10 @@ public class InstantDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString() throws Exception {
-
-        String key = "duration";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String dateValAsNullStr = null;
-        String dateValAsEmptyStr = "";
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, dateValAsNullStr));
-        Map<String, Duration> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        Duration actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, dateValAsEmptyStr));
-        Map<String, Duration> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        Duration actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(null, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "instant";
-        final ObjectMapper mapper = mapperBuilder()
-                .withConfigOverride(Instant.class,
-                        o -> o.setFormat(JsonFormat.Value.forLeniency(false)))
-                .build();
-
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, Instant> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        assertThrows(MismatchedInputException.class, () -> objectReader.readValue(valueFromEmptyStr));
+    public void testDeserializeNullAndEmptyString() throws Exception
+    {
+        verifyLenientNullAndEmptyString(Instant.class);
+        verifyStrictNullAndEmptyString(Instant.class);
     }
     
     /*
@@ -643,34 +369,16 @@ public class InstantDeserTest extends DateTimeTestBase
     /************************************************************************
     */
     @Test
-    public void testISO8601ColonlessRegexFindsOffset() {
-        Matcher matcher = ISO8601_COLONLESS_OFFSET_REGEX.matcher("2000-01-01T12:00+0100");
-
-        assertTrue(matcher.find(), "Matcher finds +0100 as an colonless offset");
-        assertEquals(matcher.group(), "+0100", "Matcher groups +0100 as an colonless offset");
-    }
-
-    @Test
-    public void testISO8601ColonlessRegexFindsOffsetWithTZ() {
-        Matcher matcher = ISO8601_COLONLESS_OFFSET_REGEX.matcher("2000-01-01T12:00+0100[Europe/Paris]");
-
-        assertTrue(matcher.find(), "Matcher finds +0100 as an colonless offset");
-        assertEquals(matcher.group(), "+0100", "Matcher groups +0100 as an colonless offset");
-    }
-
-    @Test
-    public void testISO8601ColonlessRegexDoesNotAffectNegativeYears() {
+    public void testISO8601ColonlessRegex() {
+        // finds +0100 as a colonless offset (also with TZ, negative years)
+        for (String input : new String[] { "2000-01-01T12:00+0100",
+                "2000-01-01T12:00+0100[Europe/Paris]", "-2000-01-01T12:00+0100[Europe/Paris]" }) {
+            Matcher matcher = ISO8601_COLONLESS_OFFSET_REGEX.matcher(input);
+            assertTrue(matcher.find(), "Matcher finds +0100 as an colonless offset in: "+input);
+            assertEquals("+0100", matcher.group(), "Matcher groups +0100 as an colonless offset in: "+input);
+        }
         Matcher matcher = ISO8601_COLONLESS_OFFSET_REGEX.matcher("-2000-01-01T12:00+01:00[Europe/Paris]");
-
         assertFalse(matcher.find(), "Matcher does not find -2000 (years) as an offset without colon");
-    }
-
-    @Test
-    public void testISO8601ColonlessRegexDoesNotAffectNegativeYearsWithColonless() {
-        Matcher matcher = ISO8601_COLONLESS_OFFSET_REGEX.matcher("-2000-01-01T12:00+0100[Europe/Paris]");
-
-        assertTrue(matcher.find(), "Matcher finds +0100 as an colonless offset");
-        assertEquals(matcher.group(), "+0100", "Matcher groups +0100 as an colonless offset");
     }
 
     // [databind#6133]: StreamReadConstraints should limit numeric string lengths

@@ -81,13 +81,10 @@ public class AlwaysWriteSubSecondDigitsTest extends DateTimeTestBase
     @Test
     public void testZonedDateTime() throws Exception
     {
-        ZonedDateTime value = ZonedDateTime.parse("2017-09-14T04:28:48+02:00[Europe/Budapest]");
-        assertEquals(q("2017-09-14T04:28:48.000+02:00"), MAPPER.writeValueAsString(value));
-    }
+        assertEquals(q("2017-09-14T04:28:48.000+02:00"), MAPPER.writeValueAsString(
+                ZonedDateTime.parse("2017-09-14T04:28:48+02:00[Europe/Budapest]")));
 
-    @Test
-    public void testZonedDateTimeWithZoneId() throws Exception
-    {
+        // and with Zone Id
         ObjectMapper mapper = newMapperBuilder()
                 .enable(DateTimeFeature.ALWAYS_WRITE_SUBSECOND_DIGITS)
                 .enable(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
@@ -137,27 +134,21 @@ public class AlwaysWriteSubSecondDigitsTest extends DateTimeTestBase
                 MAPPER.writeValueAsString(new Wrapper(OffsetDateTime.parse("2017-09-14T04:28:48Z"))));
     }
 
-    // ... nor a default formatter passed to the serializer by the caller
+    // ... nor a default formatter passed to the serializer by the caller,
+    // including on the separate "write with Zone Id" path
     @Test
     public void testCallerProvidedDefaultFormatterWins() throws Exception
     {
         DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy_MM_dd'X'HH:mm:ss");
+        ZonedDateTime value = ZonedDateTime.parse("2017-09-14T04:28:48+02:00[Europe/Budapest]");
         ObjectMapper mapper = newMapperBuilder()
                 .addModule(new SimpleModule()
                         .addSerializer(new ZonedDateTimeSerializer(df)))
                 .enable(DateTimeFeature.ALWAYS_WRITE_SUBSECOND_DIGITS)
                 .build();
-        assertEquals(q("2017_09_14X04:28:48"), mapper.writeValueAsString(
-                ZonedDateTime.parse("2017-09-14T04:28:48+02:00[Europe/Budapest]")));
-    }
+        assertEquals(q("2017_09_14X04:28:48"), mapper.writeValueAsString(value));
 
-    // ... including on the separate "write with Zone Id" path
-    @Test
-    public void testCallerProvidedDefaultFormatterWithZoneId() throws Exception
-    {
-        DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy_MM_dd'X'HH:mm:ss");
-        ZonedDateTime value = ZonedDateTime.parse("2017-09-14T04:28:48+02:00[Europe/Budapest]");
-        ObjectMapper mapper = newMapperBuilder()
+        mapper = newMapperBuilder()
                 .addModule(new SimpleModule()
                         .addSerializer(new ZonedDateTimeSerializer(df)))
                 .enable(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)

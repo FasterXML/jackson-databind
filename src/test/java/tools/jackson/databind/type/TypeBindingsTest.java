@@ -46,7 +46,7 @@ public class TypeBindingsTest extends DatabindTestUtil
     private final TypeFactory DEFAULT_TF = defaultTypeFactory();
 
     @Test
-    public void testInnerType() throws Exception
+    public void testInnerAndRecursiveType() throws Exception
     {
         JavaType type = DEFAULT_TF.constructType(InnerGenericTyping.InnerClass.class);
         assertEquals(MapType.class, type.getClass());
@@ -56,14 +56,10 @@ public class TypeBindingsTest extends DatabindTestUtil
         assertEquals(Collection.class, valueType.getRawClass());
         JavaType vt2 = valueType.getContentType();
         assertEquals(Object.class, vt2.getRawClass());
-    }
 
-    // for [databind#76]
-    @Test
-    public void testRecursiveType()
-    {
-        JavaType type = DEFAULT_TF.constructType(HashTree.class);
-        assertNotNull(type);
+        // for [databind#76]
+        JavaType type2 = DEFAULT_TF.constructType(HashTree.class);
+        assertNotNull(type2);
     }
 
     @Test

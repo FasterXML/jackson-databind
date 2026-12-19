@@ -32,7 +32,6 @@ import com.fasterxml.jackson.annotation.OptBoolean;
 
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
@@ -61,7 +60,6 @@ public class LocalDateTimeDeserTest
         .build()
         .readerFor(LocalDateTime.class);
 
-    private final TypeReference<Map<String, LocalDateTime>> MAP_TYPE_REF = new TypeReference<Map<String, LocalDateTime>>() { };
 
     final static class StrictWrapper {
         @JsonFormat(pattern="yyyy-MM-dd HH:mm",
@@ -117,100 +115,39 @@ public class LocalDateTimeDeserTest
      */
 
     @Test
-    public void testDeserializationAsTimestamp01()
+    public void testDeserializationAsTimestamp() throws Exception
     {
-        LocalDateTime value = READER.readValue("[1986,1,17,15,43]");
-        LocalDateTime time = LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43);
-        assertEquals(time, value, "The value is not correct.");
-    }
+        assertEquals(LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43),
+                READER.readValue("[1986,1,17,15,43]"));
+        assertEquals(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57),
+                READER.readValue("[2013,8,21,9,22,57]"));
 
-    @Test
-    public void testDeserializationAsTimestamp02()
-    {
-        LocalDateTime value = READER.readValue("[2013,8,21,9,22,57]");
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57);
-        assertEquals(time, value, "The value is not correct.");
-    }
+        ObjectReader r = READER.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57),
+                r.readValue("[2013,8,21,9,22,0,57]"));
+        assertEquals(LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837),
+                r.readValue("[2005,11,5,22,31,5,829837]"));
 
-    @Test
-    public void testDeserializationAsTimestamp03Nanoseconds()
-    {
-        ObjectReader r = READER
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        LocalDateTime value = r.readValue("[2013,8,21,9,22,0,57]");
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57);
-        assertEquals(time, value, "The value is not correct.");
-    }
+        r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57000000),
+                r.readValue("[2013,8,21,9,22,0,57]"));
+        // values beyond millis taken as nanos
+        assertEquals(LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837),
+                r.readValue("[2005,11,5,22,31,5,829837]"));
+        assertEquals(LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829000000),
+                r.readValue("[2005,11,5,22,31,5,829]"));
 
-    @Test
-    public void testDeserializationAsTimestamp03Milliseconds()
-    {
-        ObjectReader r = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        LocalDateTime value = r.readValue("[2013,8,21,9,22,0,57]");
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57000000);
-        assertEquals(time, value, "The value is not correct.");
-    }
+        // and via per-property `@JsonFormat` overrides
+        WrapperWithReadTimestampsAsNanosEnabled actual = MAPPER
+                .readerFor(WrapperWithReadTimestampsAsNanosEnabled.class)
+                .readValue(a2q("{'value':[2013,8,21,9,22,0,57]}"));
+        assertEquals(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57), actual.value);
 
-    @Test
-    public void testDeserializationAsTimestamp04Nanoseconds()
-    {
-        ObjectReader r = MAPPER.readerFor(LocalDateTime.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        LocalDateTime value = r.readValue("[2005,11,5,22,31,5,829837]");
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp04Milliseconds01()
-    {
-        ObjectReader r = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        LocalDateTime value = r.readValue("[2005,11,5,22,31,5,829837]");
-
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp04Milliseconds02()
-    {
-        ObjectReader r = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        LocalDateTime value = r.readValue("[2005,11,5,22,31,5,829]");
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829000000);
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp05Nanoseconds() throws Exception
-    {
-        ObjectReader r = MAPPER.readerFor(WrapperWithReadTimestampsAsNanosEnabled.class);
-        WrapperWithReadTimestampsAsNanosEnabled actual =
-            r.readValue(a2q("{'value':[2013,8,21,9,22,0,57]}"));
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57);
-        assertEquals(time, actual.value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp05Milliseconds01() throws Exception
-    {
-        ObjectReader r = MAPPER.readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        WrapperWithReadTimestampsAsNanosDisabled actual =
-            r.readValue(a2q("{'value':[2013,8,21,9,22,0,57]}"));
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57000000);
-        assertEquals(time, actual.value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp05Milliseconds02() throws Exception
-    {
-        ObjectReader r = MAPPER.readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        WrapperWithReadTimestampsAsNanosDisabled actual =
-            r.readValue(a2q("{'value':[2013,8,21,9,22,0,4257]}"));
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 4257);
-        assertEquals(time, actual.value, "The value is not correct.");
+        r = MAPPER.readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
+        WrapperWithReadTimestampsAsNanosDisabled actual2 = r.readValue(a2q("{'value':[2013,8,21,9,22,0,57]}"));
+        assertEquals(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 57000000), actual2.value);
+        actual2 = r.readValue(a2q("{'value':[2013,8,21,9,22,0,4257]}"));
+        assertEquals(LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 0, 4257), actual2.value);
     }
 
     /*
@@ -220,31 +157,17 @@ public class LocalDateTimeDeserTest
      */
     
     @Test
-    public void testDeserializationAsString01()
+    public void testDeserializationAsString()
     {
-        LocalDateTime exp = LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43);
-        LocalDateTime value = READER.readValue(q(exp.toString()));
-        assertEquals(exp, value, "The value is not correct.");
-
+        for (LocalDateTime exp : new LocalDateTime[] {
+                LocalDateTime.of(1986, Month.JANUARY, 17, 15, 43),
+                LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57),
+                LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837) }) {
+            assertEquals(exp, READER.readValue(q(exp.toString())));
+        }
         assertEquals(LocalDateTime.of(2000, Month.JANUARY, 1, 12, 0),
                 READER.readValue(q("2000-01-01T12:00")),
                 "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString02()
-    {
-        LocalDateTime time = LocalDateTime.of(2013, Month.AUGUST, 21, 9, 22, 57);
-        LocalDateTime value = MAPPER.readValue(q(time.toString()), LocalDateTime.class);
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsString03()
-    {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        LocalDateTime value = MAPPER.readValue(q(time.toString()), LocalDateTime.class);
-        assertEquals(time, value, "The value is not correct.");
     }
 
     /*
@@ -324,48 +247,11 @@ public class LocalDateTimeDeserTest
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString()
+    public void testDeserializeNullAndEmptyString() throws Exception
     {
-        String key = "datetime";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String dateValAsNullStr = null;
-        String dateValAsEmptyStr = "";
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, dateValAsNullStr));
-        Map<String, LocalDateTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        LocalDateTime actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, dateValAsEmptyStr));
-        Map<String, LocalDateTime> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        LocalDateTime actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(actualDateFromNullStr, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "datetime";
-        final ObjectReader objectReader = STRICT_MAPPER.readerFor(MAP_TYPE_REF);
-        final String dateValAsNullStr = null;
-
-        // even with strict, null value should be deserialized without throwing an exception
-        String valueFromNullStr = STRICT_MAPPER.writeValueAsString(asMap(key, dateValAsNullStr));
-        Map<String, LocalDateTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String dateValAsEmptyStr = "";
-        // TODO: nothing stops us from writing an empty string, maybe there should be a check there too?
-        String valueFromEmptyStr = STRICT_MAPPER.writeValueAsString(asMap("date", dateValAsEmptyStr));
-        // with strict, deserializing an empty string is not permitted
-        try {
-            objectReader.readValue(valueFromEmptyStr);
-            fail("Should nae pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize instance of `java.time.LocalDateTime` out of ");
-        }
+        verifyLenientNullAndEmptyString(LocalDateTime.class);
+        MismatchedInputException e = verifyStrictNullAndEmptyString(STRICT_MAPPER, LocalDateTime.class);
+        verifyException(e, "Cannot deserialize instance of `java.time.LocalDateTime` out of ");
     }
 
     /*
@@ -375,40 +261,24 @@ public class LocalDateTimeDeserTest
      */
 
     @Test
-    public void testDeserializationAsArrayDisabled() throws Throwable
+    public void testDeserializationAsArray() throws Throwable
     {
-        try {
-            READER.readValue("[\"2000-01-01T12:00\"]");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Unexpected token (VALUE_STRING) within Array");
-        }
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled() throws Throwable
-    {
-        // works even without the feature enabled
+        // disabled by default
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue("[\"2000-01-01T12:00\"]"));
+        verifyException(e, "Unexpected token (VALUE_STRING) within Array");
+        // empty array works even without the feature enabled
         assertNull(READER.readValue("[]"));
-    }
 
-    @Test
-    public void testDeserializationAsArrayEnabled() throws Throwable
-    {
+        // but may be enabled
         LocalDateTime value = READER
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .readValue("[\"2000-01-01T12:00\"]");
-        assertEquals(LocalDateTime.of(2000, 1, 1, 12, 0, 0, 0),
-                value, "The value is not correct.");
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled() throws Throwable
-    {
-        LocalDateTime value = READER
+        assertEquals(LocalDateTime.of(2000, 1, 1, 12, 0, 0, 0), value);
+        assertNull(READER
                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                .with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-               .readValue("[]");
-        assertNull(value);
+               .readValue("[]"));
     }
 
     /*
@@ -418,48 +288,27 @@ public class LocalDateTimeDeserTest
      */
     
     @Test
-    public void testDeserializationWithTypeInfo01() throws Exception
+    public void testDeserializationWithTypeInfo() throws Exception
     {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        final ObjectMapper m = newMapperBuilder()
+        final String prefix = "[\"" + LocalDateTime.class.getName() + "\",";
+        final ObjectReader r = newMapperBuilder()
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + LocalDateTime.class.getName() + "\",[2005,11,5,22,31,5,829837]]");
-        assertInstanceOf(LocalDateTime.class, value, "The value should be a LocalDateTime.");
-        assertEquals(time, value, "The value is not correct.");
+                .build()
+                .readerFor(Temporal.class);
+        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
+        _verifyTyped(time, r.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                prefix + "[2005,11,5,22,31,5,829837]]");
+        _verifyTyped(LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 422000000),
+                r.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                prefix + "[2005,11,5,22,31,5,422]]");
+        _verifyTyped(time, r, prefix + "\"" + time.toString() + "\"]");
     }
 
-    @Test
-    public void testDeserializationWithTypeInfo02() throws Exception
+    private void _verifyTyped(LocalDateTime exp, ObjectReader r, String json) throws Exception
     {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 422000000);
-
-        final ObjectMapper m = newMapperBuilder()
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readerFor(Temporal.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + LocalDateTime.class.getName() + "\",[2005,11,5,22,31,5,422]]");
-        assertInstanceOf(LocalDateTime.class, value, "The value should be a LocalDateTime.");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo03() throws Exception
-    {
-        LocalDateTime time = LocalDateTime.of(2005, Month.NOVEMBER, 5, 22, 31, 5, 829837);
-        final ObjectMapper m = newMapperBuilder().
-                addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = m.readValue(
-                "[\"" + LocalDateTime.class.getName() + "\",\"" + time.toString() + "\"]", Temporal.class
-        );
-        assertInstanceOf(LocalDateTime.class, value, "The value should be a LocalDateTime.");
-        assertEquals(time, value, "The value is not correct.");
+        Temporal value = r.readValue(json);
+        assertInstanceOf(LocalDateTime.class, value, json);
+        assertEquals(exp, value, json);
     }
 
     /*
@@ -588,33 +437,26 @@ public class LocalDateTimeDeserTest
     @Test
     public void testDeserializationCaseInsensitiveDisabled() throws Throwable
     {
-        final ObjectMapper mapper = newMapperBuilder()
+        ObjectReader reader = newMapperBuilder()
                 .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_VALUES, false)
                 .withConfigOverride(LocalDateTime.class, o -> o.setFormat(
                         JsonFormat.Value.forPattern("dd-MMM-yyyy HH:mm")))
-                .build();
-        ObjectReader reader = mapper.readerFor(LocalDateTime.class);
+                .build()
+                .readerFor(LocalDateTime.class);
         expectSuccess(reader, LocalDateTime.of(2000, Month.JANUARY, 1, 13, 45),
                 q("01-Jan-2000 13:45"));
-    }
 
-    @Test
-    public void testDeserializationCaseInsensitiveDisabled_InvalidDate() throws Throwable
-    {
-        final ObjectMapper mapper = newMapperBuilder()
+        // and with invalid date
+        final ObjectReader reader2 = newMapperBuilder()
                 .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_VALUES, false)
                 .withConfigOverride(LocalDateTime.class, o -> o.setFormat(
                         JsonFormat.Value.forPattern("dd-MMM-yyyy")))
-                .build();
-        ObjectReader reader = mapper.readerFor(LocalDateTime.class);
-        String[] jsons = new String[] {"'01-JAN-2000'", "'01-jan-2000'"};
-        for(String json : jsons) {
-            try {
-                reader.readValue(a2q(json));
-                fail("Should nae pass");
-            } catch (MismatchedInputException e) {
-                verifyException(e, "Failed to deserialize `java.time.LocalDateTime` (with format");
-            }
+                .build()
+                .readerFor(LocalDateTime.class);
+        for (String json : new String[] {"'01-JAN-2000'", "'01-jan-2000'"}) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> reader2.readValue(a2q(json)), json);
+            verifyException(e, "Failed to deserialize `java.time.LocalDateTime` (with format");
         }
     }
 
@@ -626,84 +468,32 @@ public class LocalDateTimeDeserTest
 
     // [modules-java8#148]: handle strict deserializaiton for date/time
     @Test
-    public void testStrictCustomFormatForInvalidFormat() throws Exception
+    public void testStrictCustomFormat() throws Exception
     {
         assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapper w =*/ MAPPER.readValue("{\"value\":\"2019-11-30 15:45\"}", StrictWrapper.class));
-    }
+            () -> MAPPER.readValue("{\"value\":\"2019-11-30 15:45\"}", StrictWrapper.class));
 
-    @Test
-    public void testStrictCustomFormatForInvalidFormatWithEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearOfEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-30 15:45\"}", StrictWrapperWithYearOfEra.class));
-    }
+        // with year-of-era
+        for (String value : new String[] { "2019-11-30 15:45", "2019-11-31 15:45 AD",
+                "2019-11-30 25:45 AD", "2019-11-31 25:45 AD" }) {
+            assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(a2q("{'value':'"+value+"'}"), StrictWrapperWithYearOfEra.class),
+                    value);
+        }
+        StrictWrapperWithYearOfEra w = MAPPER.readValue("{\"value\":\"2019-11-30 20:45 AD\"}",
+                StrictWrapperWithYearOfEra.class);
+        assertEquals(LocalDateTime.of(2019, 11, 30, 20, 45), w.value);
 
-    @Test
-    public void testStrictCustomFormatForInvalidDateWithEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearOfEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-31 15:45 AD\"}", StrictWrapperWithYearOfEra.class));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidTimeWithEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearOfEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-30 25:45 AD\"}", StrictWrapperWithYearOfEra.class));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidDateAndTimeWithEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearOfEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-31 25:45 AD\"}", StrictWrapperWithYearOfEra.class));
-
-    }
-
-    @Test
-    public void testStrictCustomFormatValidDateAndTimeWithEra() throws Exception
-    {
-        StrictWrapperWithYearOfEra w = MAPPER.readValue("{\"value\":\"2019-11-30 20:45 AD\"}", StrictWrapperWithYearOfEra.class);
-
-        assertEquals(w.value, LocalDateTime.of(2019, 11, 30, 20, 45));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidFormatWithoutEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearWithoutEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-30 15:45 AD\"}", StrictWrapperWithYearWithoutEra.class));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidTimeWithoutEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearWithoutEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-30 25:45\"}", StrictWrapperWithYearWithoutEra.class));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidDateWithoutEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearWithoutEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-31 15:45\"}", StrictWrapperWithYearWithoutEra.class));
-    }
-
-    @Test
-    public void testStrictCustomFormatForInvalidDateAndTimeWithoutEra() throws Exception
-    {
-        assertThrows(InvalidFormatException.class,
-            () -> /*StrictWrapperWithYearWithoutEra w =*/ MAPPER.readValue("{\"value\":\"2019-11-31 25:45\"}", StrictWrapperWithYearWithoutEra.class));
-    }
-
-    @Test
-    public void testStrictCustomFormatForValidDateAndTimeWithoutEra() throws Exception
-    {
-        StrictWrapperWithYearWithoutEra w = MAPPER.readValue("{\"value\":\"2019-11-30 20:45\"}",
+        // with year, without era
+        for (String value : new String[] { "2019-11-30 15:45 AD", "2019-11-30 25:45",
+                "2019-11-31 15:45", "2019-11-31 25:45" }) {
+            assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(a2q("{'value':'"+value+"'}"), StrictWrapperWithYearWithoutEra.class),
+                    value);
+        }
+        StrictWrapperWithYearWithoutEra w2 = MAPPER.readValue("{\"value\":\"2019-11-30 20:45\"}",
                 StrictWrapperWithYearWithoutEra.class);
-
-        assertEquals(w.value, LocalDateTime.of(2019, 11, 30, 20, 45));
+        assertEquals(LocalDateTime.of(2019, 11, 30, 20, 45), w2.value);
     }
 
     // [datatype-jsr310#124] Issue serializing and deserializing LocalDateTime.MAX and LocalDateTime.MIN

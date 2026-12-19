@@ -4,7 +4,6 @@ import java.time.OffsetTime;
 import java.time.ZoneOffset;
 import java.time.temporal.Temporal;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +11,6 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonFormat.Feature;
 import com.fasterxml.jackson.annotation.OptBoolean;
 
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.DeserializationFeature;
@@ -29,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.*;
 public class OffsetTimeDeserTest extends DateTimeTestBase
 {
 
-    private final TypeReference<Map<String, OffsetTime>> MAP_TYPE_REF = new TypeReference<Map<String, OffsetTime>>() { };
 
     // for [datatype-jsr310#45]
     static class  Pojo45s {
@@ -86,137 +83,56 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
     private final ObjectReader READER = MAPPER.readerFor(OffsetTime.class);
 
     @Test
-    public void testDeserializationAsTimestamp01() throws Exception
+    public void testDeserializationAsTimestamp() throws Exception
     {
-        OffsetTime time = OffsetTime.of(15, 43, 0, 0, ZoneOffset.of("+0300"));
-        OffsetTime value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-               .readValue("[15,43,\"+0300\"]");
+        final ZoneOffset Z_0630 = ZoneOffset.of("-0630");
+        final ZoneOffset Z_1100 = ZoneOffset.of("+1100");
+        ObjectReader r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(OffsetTime.of(15, 43, 0, 0, ZoneOffset.of("+0300")),
+                r.readValue("[15,43,\"+0300\"]"));
+        assertEquals(OffsetTime.of(9, 22, 0, 57000000, Z_0630),
+                r.readValue("[9,22,0,57,\"-06:30\"]"));
+        // values beyond millis taken as nanos
+        assertEquals(OffsetTime.of(22, 31, 5, 829837, Z_1100),
+                r.readValue("[22,31,5,829837,\"+11:00\"]"));
+        assertEquals(OffsetTime.of(22, 31, 5, 829000000, Z_1100),
+                r.readValue("[22,31,5,829,\"+11:00\"]"));
 
-        assertNotNull(value, "The value should not be null.");
-        assertEquals(time, value, "The value is not correct.");
-    }
+        assertEquals(OffsetTime.of(9, 22, 57, 0, Z_0630),
+                READER.readValue("[9,22,57,\"-06:30\"]"));
 
-    @Test
-    public void testDeserializationAsTimestamp02() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(9, 22, 57, 0, ZoneOffset.of("-0630"));
-        OffsetTime value = READER.readValue("[9,22,57,\"-06:30\"]");
+        r = READER.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(OffsetTime.of(9, 22, 0, 57, Z_0630),
+                r.readValue("[9,22,0,57,\"-06:30\"]"));
+        assertEquals(OffsetTime.of(22, 31, 5, 829837, Z_1100),
+                r.readValue("[22,31,5,829837,\"+11:00\"]"));
 
-        assertNotNull(value, "The value should not be null.");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp03Nanoseconds() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(9, 22, 0, 57, ZoneOffset.of("-0630"));
-        OffsetTime value = READER
+        // and via per-property `@JsonFormat` overrides (which win over reader setting)
+        WrapperWithReadTimestampsAsNanosEnabled actual = newMapper()
+                .readerFor(WrapperWithReadTimestampsAsNanosEnabled.class)
                 .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-               .readValue("[9,22,0,57,\"-06:30\"]");
+                .readValue(a2q("{'value':[9,22,0,57,'-06:30']}"));
+        assertEquals(OffsetTime.of(9, 22, 0, 57, Z_0630), actual.value);
 
-        assertNotNull(value, "The value should not be null.");
-        assertEquals(time, value, "The value is not correct.");
+        ObjectReader wr = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class)
+                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        WrapperWithReadTimestampsAsNanosDisabled actual2 = wr.readValue(a2q("{'value':[9,22,0,57,'-06:30']}"));
+        assertEquals(OffsetTime.of(9, 22, 0, 57000000, Z_0630), actual2.value);
+        actual2 = wr.readValue(a2q("{'value':[9,22,0,4257,'-06:30']}"));
+        assertEquals(OffsetTime.of(9, 22, 0, 4257, Z_0630), actual2.value);
     }
 
     @Test
-    public void testDeserializationAsTimestamp03Milliseconds() throws Exception {
-        OffsetTime time = OffsetTime.of(9, 22, 0, 57000000, ZoneOffset.of("-0630"));
-        OffsetTime value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-               .readValue("[9,22,0,57,\"-06:30\"]");
-
-        assertNotNull(value, "The value should not be null.");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp04Nanoseconds() throws Exception {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-        OffsetTime value = READER
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-               .readValue("[22,31,5,829837,\"+11:00\"]");
-
-        assertNotNull(value, "The value should not be null.");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp04Milliseconds01() throws Exception
+    public void testDeserializationBadOrCorruptOffset() throws Exception
     {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-        OffsetTime value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-               .readValue("[22,31,5,829837,\"+11:00\"]");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp04Milliseconds02() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829000000, ZoneOffset.of("+1100"));
-        OffsetTime value = READER
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-               .readValue("[22,31,5,829,\"+11:00\"]");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp05Nanoseconds() throws Exception
-    {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosEnabled.class);
-        OffsetTime time = OffsetTime.of(9, 22, 0, 57, ZoneOffset.of("-0630"));
-        WrapperWithReadTimestampsAsNanosEnabled actual = reader
-            .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-            .readValue(a2q("{'value':[9,22,0,57,'-06:30']}"));
-
-        assertNotNull(actual, "The value should not be null.");
-        assertEquals(time, actual.value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp05Milliseconds01() throws Exception
-    {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        OffsetTime time = OffsetTime.of(9, 22, 0, 57000000, ZoneOffset.of("-0630"));
-        WrapperWithReadTimestampsAsNanosDisabled actual = reader
-            .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-            .readValue(a2q("{'value':[9,22,0,57,'-06:30']}"));
-
-        assertNotNull(actual, "The value should not be null.");
-        assertEquals(time, actual.value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationAsTimestamp05Milliseconds02() throws Exception
-    {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        OffsetTime time = OffsetTime.of(9, 22, 0, 4257, ZoneOffset.of("-0630"));
-        WrapperWithReadTimestampsAsNanosDisabled actual = reader
-            .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-            .readValue(a2q("{'value':[9,22,0,4257,'-06:30']}"));
-
-        assertNotNull(actual, "The value should not be null.");
-        assertEquals(time, actual.value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationBadOffset() throws Exception
-    {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        DatabindException de = assertThrows(DatabindException.class, () -> reader
-            .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-            .readValue(a2q("{'value':[9,22,0,4257,'-25:30']}")));
+        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class)
+                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        DatabindException de = assertThrows(DatabindException.class,
+                () -> reader.readValue(a2q("{'value':[9,22,0,4257,'-25:30']}")));
         assertThat(de).hasMessageContaining("value -25 is not in the range -18 to 18");
-    }
 
-    @Test
-    public void testDeserializationCorruptOffset() throws Exception
-    {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        DatabindException de = assertThrows(DatabindException.class, () -> reader
-            .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-            .readValue(a2q("{'value':[9,22,0,4257,'corrupt-offset']}")));
+        de = assertThrows(DatabindException.class,
+                () -> reader.readValue(a2q("{'value':[9,22,0,4257,'corrupt-offset']}")));
         assertThat(de).hasMessageContaining("Invalid ID for ZoneOffset, invalid format: corrupt-offset");
     }
 
@@ -251,51 +167,27 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
     }
 
     @Test
-    public void testDeserializationWithTypeInfo01() throws Exception
+    public void testDeserializationWithTypeInfo() throws Exception
     {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-
-        final ObjectMapper mapper = newMapperBuilder()
+        final String prefix = "[\"" + OffsetTime.class.getName() + "\",";
+        final ObjectReader r = newMapperBuilder()
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = mapper.readerFor(Temporal.class)
-                .with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue(
-                "[\"" + OffsetTime.class.getName() + "\",[22,31,5,829837,\"+11:00\"]]");
-        assertInstanceOf(OffsetTime.class, value, "The value should be a OffsetTime.");
-        assertEquals(time, value, "The value is not correct.");
+                .build()
+                .readerFor(Temporal.class);
+        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
+        _verifyTyped(time, r.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                prefix + "[22,31,5,829837,\"+11:00\"]]");
+        _verifyTyped(OffsetTime.of(22, 31, 5, 422000000, ZoneOffset.of("+1100")),
+                r.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS),
+                prefix + "[22,31,5,422,\"+11:00\"]]");
+        _verifyTyped(time, r, prefix + "\"" + time.toString() + "\"]");
     }
 
-    @Test
-    public void testDeserializationWithTypeInfo02() throws Exception
+    private void _verifyTyped(OffsetTime exp, ObjectReader r, String json) throws Exception
     {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 422000000, ZoneOffset.of("+1100"));
-
-        final ObjectMapper mapper = newMapperBuilder()
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = mapper.readerFor(Temporal.class)
-                .without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .readValue("[\"" + OffsetTime.class.getName() + "\",[22,31,5,422,\"+11:00\"]]");
-
-        assertNotNull(value, "The value should not be null.");
-        assertInstanceOf(OffsetTime.class, value, "The value should be a OffsetTime.");
-        assertEquals(time, value, "The value is not correct.");
-    }
-
-    @Test
-    public void testDeserializationWithTypeInfo03() throws Exception
-    {
-        OffsetTime time = OffsetTime.of(22, 31, 5, 829837, ZoneOffset.of("+1100"));
-
-        final ObjectMapper mapper = newMapperBuilder()
-                .addMixIn(Temporal.class, MockObjectConfiguration.class)
-                .build();
-        Temporal value = mapper.readValue(
-                "[\"" + OffsetTime.class.getName() + "\",\"" + time.toString() + "\"]", Temporal.class
-        );
-        assertInstanceOf(OffsetTime.class, value, "The value should be a OffsetTime.");
-        assertEquals(time, value, "The value is not correct.");
+        Temporal value = r.readValue(json);
+        assertInstanceOf(OffsetTime.class, value, json);
+        assertEquals(exp, value, json);
     }
 
     // for [datatype-jsr310#45]
@@ -311,39 +203,22 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
     }
 
     @Test
-    public void testDeserializationAsArrayDisabled() throws Throwable
+    public void testDeserializationAsArray() throws Throwable
     {
-        try {
-            READER.readValue(a2q("['12:00Z']"));
-    	        fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
-            // not the greatest error message...
-            verifyException(e, "Unexpected token (VALUE_STRING) within Array, expected");
-        }
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled() throws Throwable
-    {
-        // works even without the feature enabled
+        // disabled by default; not the greatest error message...
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue(a2q("['12:00Z']")));
+        verifyException(e, "Unexpected token (VALUE_STRING) within Array, expected");
+        // empty array works even without the feature enabled
         assertNull(READER.readValue(a2q("[]")));
-    }
 
-    @Test
-    public void testDeserializationAsArrayEnabled() throws Throwable
-    {
+        // but may be enabled
         OffsetTime value = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-    			.readValue(a2q("['12:00Z']"));
+                .readValue(a2q("['12:00Z']"));
         assertEquals(OffsetTime.of(12, 0, 0, 0, ZoneOffset.UTC), value);
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled() throws Throwable
-    {
-        OffsetTime value = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS,
+        assertNull(READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS,
                     DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-            .readValue("[]");
-        assertNull(value);
+            .readValue("[]"));
     }
 
     /*
@@ -353,40 +228,10 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString() throws Exception {
-
-        String key = "OffsetTime";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, OffsetTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        OffsetTime actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        Map<String, OffsetTime> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        OffsetTime actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(null, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "OffsetTime";
-        final ObjectMapper mapper = mapperBuilder()
-                .withConfigOverride(OffsetTime.class,
-                        o -> o.setFormat(JsonFormat.Value.forLeniency(false)))
-                .build();
-
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, OffsetTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        assertThrows(MismatchedInputException.class, () -> objectReader.readValue(valueFromEmptyStr));
+    public void testDeserializeNullAndEmptyString() throws Exception
+    {
+        verifyLenientNullAndEmptyString(OffsetTime.class);
+        verifyStrictNullAndEmptyString(OffsetTime.class);
     }
 
     /*
@@ -408,11 +253,7 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
         expected = OffsetTime.of(10, 15, 30, 0, ZoneOffset.UTC);
         result = reader.readValue(a2q("{'value':'10:15:30Z'}"));
         assertEquals(expected, result.value);
-    }
 
-    @Test
-    public void testStrictCustomPatternInvalidFormat() throws Exception
-    {
         // The strict wrapper expects HH:mmXXX format, so full timestamp should fail
         assertThrows(MismatchedInputException.class,
                 () -> MAPPER.readValue("{\"value\":\"15:30:45+02:00\"}", StrictWrapper.class));
@@ -441,16 +282,9 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
         result = reader.with(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .readValue("[10,30,45,123456789,\"+02:00\"]");
         assertEquals(123000000, result.getNano(), "Nanoseconds from array should be truncated to milliseconds");
-    }
-
-    @Test
-    public void testDeserializationTruncateToMillisAlreadyTruncated() throws Exception
-    {
-        ObjectReader reader = MAPPER.readerFor(OffsetTime.class)
-                .with(DateTimeFeature.TRUNCATE_TO_MSECS_ON_READ);
 
         // Value already at millisecond precision should remain unchanged
-        OffsetTime result = reader.readValue("\"10:30:45.123+02:00\"");
+        result = reader.readValue("\"10:30:45.123+02:00\"");
         assertEquals(123000000, result.getNano());
     }
 
@@ -465,34 +299,18 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
     {
         // OffsetTime cannot be deserialized from a standalone integer
         // (needs timezone info)
-        try {
-            READER.readValue("12345");
-            fail("Should not accept integer for OffsetTime");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "raw timestamp");
-        }
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue("12345"));
+        verifyException(e, "raw timestamp");
     }
 
     @Test
     public void testDeserializationFromArrayMissingTimeZone() throws Exception
     {
-        // Array with numeric values but missing timezone string at the end
-        try {
-            READER.readValue("[10,30,45,123]");
-            fail("Should fail when timezone string is missing");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Expected string for TimeZone");
-        }
-    }
-
-    @Test
-    public void testDeserializationFromArrayMissingTimeZoneMinimal() throws Exception
-    {
-        // Array with just hour and minute but no timezone
-        try {
-            READER.readValue("[10,30]");
-            fail("Should fail when timezone string is missing");
-        } catch (MismatchedInputException e) {
+        // Array with numeric values (or just hour and minute) but missing timezone string at the end
+        for (String json : new String[] { "[10,30,45,123]", "[10,30]" }) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> READER.readValue(json), json);
             verifyException(e, "Expected string for TimeZone");
         }
     }

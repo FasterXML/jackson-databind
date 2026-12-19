@@ -3,13 +3,10 @@ package tools.jackson.databind.ext.javatime.deser;
 import java.io.IOException;
 import java.time.Month;
 import java.time.YearMonth;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
@@ -25,62 +22,35 @@ public class YearMonthDeserTest extends DateTimeTestBase
 {
     private final ObjectMapper MAPPER = newMapper();
     private final ObjectReader READER = MAPPER.readerFor(YearMonth.class);
-    private final TypeReference<Map<String, YearMonth>> MAP_TYPE_REF = new TypeReference<Map<String, YearMonth>>() { };
 
     @Test
-    public void testDeserializationAsString01() throws Exception
+    public void testDeserializationAsString() throws Exception
     {
-        final YearMonth value = read("'2000-01'");
-        assertEquals(YearMonth.of(2000, Month.JANUARY), value,
-                "The value is not correct");
+        assertEquals(YearMonth.of(2000, Month.JANUARY), read("'2000-01'"));
+
+        InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                () -> read(q("notayearmonth")));
+        verifyException(e, "could not be parsed");
     }
 
     @Test
-    public void testBadDeserializationAsString01() throws Exception
+    public void testDeserializationAsArray() throws Exception
     {
-        try {
-            read(q("notayearmonth"));
-            fail("expected DateTimeParseException");
-        } catch (InvalidFormatException e) {
-            verifyException(e, "could not be parsed");
-        }
-    }
-
-    @Test
-    public void testDeserializationAsArrayDisabled() throws Exception
-    {
-        try {
-            read("['2000-01']");
-            fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
-            verifyException(e,
+        // disabled by default
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> read("['2000-01']"));
+        verifyException(e,
 "Unexpected token (`JsonToken.VALUE_STRING`), expected `JsonToken.VALUE_NUMBER_INT`");
-        }
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled() throws Exception
-    {
-        // works even without the feature enabled
+        // empty array works even without the feature enabled
         assertNull(read("[]"));
-    }
 
-    @Test
-    public void testDeserializationAsArrayEnabled() throws Exception
-    {
+        // but may be enabled
         YearMonth value = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .readValue(a2q("['2000-01']"));
-        assertEquals(YearMonth.of(2000, Month.JANUARY), value,
-                "The value is not correct");
-    }
-
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled() throws Exception
-    {
-        YearMonth value = READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS,
+        assertEquals(YearMonth.of(2000, Month.JANUARY), value);
+        assertNull(READER.with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS,
                 DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-            .readValue( "[]");
-        assertNull(value);
+            .readValue( "[]"));
     }
 
     // [modules-java8#249]
@@ -102,41 +72,10 @@ public class YearMonthDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString() throws Exception {
-
-        String key = "yearMonth";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String dateValAsEmptyStr = "";
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, YearMonth> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        YearMonth actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, dateValAsEmptyStr));
-        Map<String, YearMonth> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        YearMonth actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertNull(actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "YearMonth";
-        final ObjectMapper mapper = mapperBuilder()
-                .withConfigOverride(YearMonth.class,
-                        o -> o.setFormat(JsonFormat.Value.forLeniency(false)))
-                .build();
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, YearMonth> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap("date", ""));
-        assertThrows(MismatchedInputException.class, () -> objectReader.readValue(valueFromEmptyStr));
+    public void testDeserializeNullAndEmptyString() throws Exception
+    {
+        verifyLenientNullAndEmptyString(YearMonth.class);
+        verifyStrictNullAndEmptyString(YearMonth.class);
     }
 
     private YearMonth read(final String json) throws IOException {

@@ -915,6 +915,7 @@ public class BeanDeserializerFactory
         ArrayList<BeanPropertyDefinition> result = new ArrayList<BeanPropertyDefinition>(
                 Math.max(4, propDefsIn.size()));
         HashMap<Class<?>,Boolean> ignoredTypes = new HashMap<Class<?>,Boolean>();
+        Set<String> ignoredAliases = new HashSet<>();
         // These are all valid setters, but we do need to introspect bit more
         for (BeanPropertyDefinition property : propDefsIn) {
             String name = property.getName();
@@ -922,17 +923,28 @@ public class BeanDeserializerFactory
             if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
                 continue;
             }
-            if (!property.hasConstructorParameter()) { // never skip constructor params
-                Class<?> rawPropertyType = property.getRawPrimaryType();
-                // Some types are declared as ignorable as well
-                if ((rawPropertyType != null)
-                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
-                    // important: make ignorable, to avoid errors if value is actually seen
-                    builder.addIgnorable(name);
-                    continue;
+            Class<?> rawPropertyType = property.getRawPrimaryType();
+            // Some types are declared as ignorable as well
+            // (including Creator properties: registering name as ignorable gets Creator
+            // property marked as such, see `BeanDeserializerBase.resolve()`)
+            if ((rawPropertyType != null)
+                    && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
+                // important: make ignorable, to avoid errors if value is actually seen
+                builder.addIgnorable(name);
+                for (PropertyName alias : property.findAliases()) {
+                    ignoredAliases.add(alias.getSimpleName());
                 }
+                continue;
             }
             result.add(property);
+        }
+        // [databind#6361]: value may be seen under an alias too; must not be passed to
+        // "any setter" or reported as unknown. But actual property name has precedence
+        for (BeanPropertyDefinition property : result) {
+            ignoredAliases.remove(property.getName());
+        }
+        for (String alias : ignoredAliases) {
+            builder.addIgnorable(alias);
         }
         return result;
     }

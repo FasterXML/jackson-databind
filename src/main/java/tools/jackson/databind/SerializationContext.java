@@ -1559,7 +1559,12 @@ public abstract class SerializationContext
         // [databind#3284]: Configure zero-offset format based on DateTimeFeature
         if (df instanceof StdDateFormat sdf
                 && isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET)) {
-            df = sdf.withZeroOffsetAsZ(false);
+            StdDateFormat sdf2 = sdf.withZeroOffsetAsZ(false);
+            // [databind#6534]: Sub-classes may override formatting: must not replace
+            // with plain `StdDateFormat`
+            if (sdf2.getClass() == sdf.getClass()) {
+                df = sdf2;
+            }
         }
 
         _dateFormat = df;

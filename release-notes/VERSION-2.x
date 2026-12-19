@@ -22,6 +22,10 @@ Project: jackson-databind
 #6463: `TypeFactory.constructSpecializedType()` throws `IndexOutOfBoundsException`
   for a raw nested type argument in the subtype's supertype
  (reported, fixed by @Marti2203)
+#6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral values
+  outside of `int` range
+ (reported by @sagarrsharmaa)
+ (fix by @cowtowncoder, w/ Claude code)
 #6515: `JsonNode.at(JsonPointer)`, `withObject(JsonPointer)` and `withArray(JsonPointer)`
   fail with `StackOverflowError` for very deep pointers
  (fix by @pjfanning)
@@ -33,8 +37,29 @@ Project: jackson-databind
   `BasicPolymorphicTypeValidator.Builder.allowIfSubTypeIsKnownSafe()`; make
   `DefaultBaseTypeLimitingValidator.UnsafeBaseTypes` public
  (fix by @cowtowncoder, w/ Claude code)
+#6648: `RawValue` with a `String` value writes nothing under polymorphic typing
+ (reported, fixed by @Marti2203)
+#6651: Merging duplicate properties into a `List` loses an earlier `null` value
+ (reported, fixed by @Marti2203)
+#6652: Integral input uses the delegating creator even when a `long` creator exists
+ (reported, fixed by @Marti2203)
+#6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for a `null` key
+  in a non-`HashMap` Map
+ (reported, fixed by @Marti2203)
+#6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+ (reported, fixed by @Marti2203)
+#6656: `NamedType.setName()` leaves the cached `hashCode` stale
+ (reported, fixed by @Marti2203)
+#6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
+  `@JsonIncludeProperties` to `null`-keyed Map entry
+ (fix by @cowtowncoder, w/ Claude code)
 
-2.23.1 (not yet released)
+2.23.2 (not yet released)
+
+#6644: Reduce stack frames per nesting level in `BeanDeserializer`
+ (fix by @cowtowncoder, w/ Claude code)
+
+2.23.1 (12-Dec-2026)
 
 #6422: `MapperFeature.BLOCK_UNSAFE_POLYMORPHIC_BASE_TYPES` not applied to legacy
   `ObjectMapper.enableDefaultTyping()`
@@ -188,7 +213,7 @@ Project: jackson-databind
  (requested by @SaiKrishna369)
  (contributed by Lee Jiwon)
 
-2.21.10 (not yet released)
+2.21.10 (12-Dec-2026)
 
 #6482: Avoid re-buffering content read from `TokenBuffer` into another `TokenBuffer`
   [CVE-2026-142546]
@@ -582,7 +607,7 @@ No changes since 2.19.2
 #5069: Add copy-constructor for `MappingIterator`
  (contributed by @wrongwrong)
 
-2.18.13 (not yet released)
+2.18.13 (12-Dec-2026)
 
 #6315: Map key deserializers should apply same type checks as bean deserializers
  (reported by @ab310013)

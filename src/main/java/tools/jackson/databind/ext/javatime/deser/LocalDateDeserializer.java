@@ -31,6 +31,7 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -84,7 +85,10 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            LocalDate result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, LocalDateDeserializer.class, IsoDateTimeParser::parseLocalDate)
+                    : null;
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -173,6 +177,11 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
         final DateTimeFormatter format = _formatter;
         try {
             if (format == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                LocalDate result = IsoDateTimeParser.parseLocalDate(string);
+                if (result != null) {
+                    return result;
+                }
                 // JavaScript by default includes time in JSON serialized Dates (UTC/ISO instant format).
                 if (string.length() > 10 && string.charAt(10) == 'T') {
                     if (isLenient()) {

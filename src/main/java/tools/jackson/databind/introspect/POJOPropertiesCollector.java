@@ -1522,6 +1522,32 @@ ctor.creator()));
     protected List<BeanPropertyDefinition> _resolveInjectableProperties(
             Map<String, POJOPropertyBuilder> props)
     {
+        // Creator parameters may have gotten injection annotation merged from Field,
+        // Method of the property: if so, Creator parameter has precedence, but
+        // Field, Method is still to be used for injection, under name of the property
+        Map<AnnotatedMember, PropertyName> displaced = null;
+        if (!_forSerialization && (_creatorProperties != null)) {
+            for (POJOPropertyBuilder creatorProperty : _creatorProperties) {
+                if (creatorProperty == null) {
+                    continue;
+                }
+                final AnnotatedParameter parameter = creatorProperty.getConstructorParameter();
+                final AnnotatedMember m = creatorProperty.findInjectionMember();
+                if ((parameter == null) || (m instanceof AnnotatedParameter)) {
+                    continue;
+                }
+                JacksonInject.Value injection = _annotationIntrospector.findInjectableValue(_config, parameter);
+                if (injection != null) {
+                    if (m != null) {
+                        if (displaced == null) {
+                            displaced = new HashMap<>();
+                        }
+                        displaced.put(m, creatorProperty.getFullName());
+                    }
+                    creatorProperty.setInjection(injection, parameter);
+                }
+            }
+        }
         // Common case: nothing annotated for value injection
         if (_injectableCandidates == null) {
             return Collections.emptyList();
@@ -1555,7 +1581,11 @@ ctor.creator()));
             // Not mutator of any property (or of one that has another injection
             // definition): need injection-only definition
             if (prop == null) {
-                prop = _constructInjectionOnlyProperty(m);
+                PropertyName name = (displaced == null) ? null : displaced.get(m);
+                if (name == null) {
+                    name = _propNameFromSimple(m.getName());
+                }
+                prop = _constructInjectionOnlyProperty(m, name);
             }
             result.add(prop);
         }
@@ -1563,9 +1593,9 @@ ctor.creator()));
     }
 
     // @since 3.4
-    private POJOPropertyBuilder _constructInjectionOnlyProperty(AnnotatedMember m)
+    private POJOPropertyBuilder _constructInjectionOnlyProperty(AnnotatedMember m,
+            PropertyName name)
     {
-        final PropertyName name = _propNameFromSimple(m.getName());
         final POJOPropertyBuilder prop = new POJOPropertyBuilder(_config,
                 _annotationIntrospector, _forSerialization, name);
         if (m instanceof AnnotatedField f) {
@@ -1973,6 +2003,11 @@ ctor.creator()));
                 }
                 // replace the creatorProperty too, if there is one
                 if (_replaceCreatorProperty(_creatorProperties, prop)) {
+                    // [databind#6695]: but if merged into existing property, that is
+                    // the one to retain
+                    if (old != null) {
+                        _replaceCreatorProperty(_creatorProperties, old);
+                    }
                     // [databind#2001]: New name of property was ignored previously? Remove from ignored
                     // 01-May-2018, tatu: I have a feeling this will need to be revisited at some point,
                     //   to avoid removing some types of removals, possibly. But will do for now.

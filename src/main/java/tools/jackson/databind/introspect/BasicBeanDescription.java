@@ -313,6 +313,7 @@ public class BasicBeanDescription extends BeanDescription
         return null;
     }
 
+    @Deprecated // since 3.4
     @Override
     public Map<Object, AnnotatedMember> findInjectables() {
         if (_propCollector != null) {

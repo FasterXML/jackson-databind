@@ -487,6 +487,7 @@ public class TestInjectables extends DatabindTestUtil
     /**********************************************************************
      */
 
+    @SuppressWarnings("deprecation") // findInjectables()
     @Test
     void injectablePropertiesIncludedInProperties() throws Exception
     {
@@ -515,6 +516,7 @@ public class TestInjectables extends DatabindTestUtil
         assertSame(beanDesc.findProperties().get(0), beanDesc.findInjectableProperties().get(0));
     }
 
+    @SuppressWarnings("deprecation") // findInjectables()
     @Test
     void injectionOnlyPropertiesNotIncludedInProperties() throws Exception
     {
@@ -537,6 +539,7 @@ public class TestInjectables extends DatabindTestUtil
     }
 
     // Injected via Creator, not Field: also when Field is explicitly renamed
+    @SuppressWarnings("deprecation") // findInjectables()
     @Test
     void creatorPropertyWithInjection() throws Exception
     {

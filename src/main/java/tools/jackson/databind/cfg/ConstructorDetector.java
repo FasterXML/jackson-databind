@@ -9,6 +9,9 @@ import tools.jackson.databind.util.ClassUtil;
  * constructor(s) to use as "Creators" for POJOs.
  * Defines the API for handlers, a pre-defined set of standard instances
  * and methods for constructing alternative configurations.
+ *<p>
+ * For constructor visibility configuration, see
+ * {@link MapperBuilder#changeDefaultVisibility}.
  *
  * @since 2.12
  */

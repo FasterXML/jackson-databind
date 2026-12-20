@@ -29,37 +29,29 @@ public class ContainerTypesTest
     private final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void testExplicitCollectionType() throws Exception
+    public void testCollectionTypes() throws Exception
     {
         JavaType t = MAPPER.getTypeFactory()
                 .constructCollectionType(LongList.class, Long.class);
         assertEquals(LongList.class, t.getRawClass());
         assertEquals(Long.class, t.getContentType().getRawClass());
-    }
 
-    @Test
-    public void testImplicitCollectionType() throws Exception
-    {
-        JavaType t = MAPPER.getTypeFactory()
+        JavaType t2 = MAPPER.getTypeFactory()
                 .constructParametricType(List.class, Long.class);
-        assertEquals(CollectionType.class, t.getClass());
-        assertEquals(List.class, t.getRawClass());
-        assertEquals(Long.class, t.getContentType().getRawClass());
-    }
+        assertEquals(CollectionType.class, t2.getClass());
+        assertEquals(List.class, t2.getRawClass());
+        assertEquals(Long.class, t2.getContentType().getRawClass());
 
-    // [databind#1725]
-    @Test
-    public void testMissingCollectionType() throws Exception
-    {
+        // [databind#1725]
         TypeFactory tf = MAPPER.getTypeFactory().withCache(new SimpleLookupCache<Object,JavaType>(4, 8));
-        JavaType t = tf.constructParametricType(List.class, HashMap.class);
-        assertEquals(CollectionType.class, t.getClass());
-        assertEquals(List.class, t.getRawClass());
-        assertEquals(HashMap.class, t.getContentType().getRawClass());
+        JavaType t3 = tf.constructParametricType(List.class, HashMap.class);
+        assertEquals(CollectionType.class, t3.getClass());
+        assertEquals(List.class, t3.getRawClass());
+        assertEquals(HashMap.class, t3.getContentType().getRawClass());
     }
 
     @Test
-    public void testExplicitMapType() throws Exception
+    public void testMapTypes() throws Exception
     {
         JavaType t = MAPPER.getTypeFactory()
                 .constructMapType(StringLongMap.class,
@@ -67,16 +59,12 @@ public class ContainerTypesTest
         assertEquals(StringLongMap.class, t.getRawClass());
         assertEquals(String.class, t.getKeyType().getRawClass());
         assertEquals(Long.class, t.getContentType().getRawClass());
-    }
 
-    @Test
-    public void testImplicitMapType() throws Exception
-    {
-        JavaType t = MAPPER.getTypeFactory()
+        JavaType t2 = MAPPER.getTypeFactory()
                 .constructParametricType(Map.class, Long.class, Boolean.class);
-        assertEquals(MapType.class, t.getClass());
-        assertEquals(Long.class, t.getKeyType().getRawClass());
-        assertEquals(Boolean.class, t.getContentType().getRawClass());
+        assertEquals(MapType.class, t2.getClass());
+        assertEquals(Long.class, t2.getKeyType().getRawClass());
+        assertEquals(Boolean.class, t2.getContentType().getRawClass());
     }
 
     /*

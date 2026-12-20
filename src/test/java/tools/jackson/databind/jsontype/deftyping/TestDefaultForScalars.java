@@ -61,13 +61,17 @@ public class TestDefaultForScalars
      * nulls never have type information)
      */
     @Test
-    public void testNumericScalars() throws Exception
+    public void testNumericAndMiscScalars() throws Exception
     {
         // no typing for Integer, Double, yes for others
         assertEquals("[123]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Object[] { Integer.valueOf(123) }));
         assertEquals("[[\"java.lang.Long\",37]]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Object[] { Long.valueOf(37) }));
         assertEquals("[0.25]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Object[] { Double.valueOf(0.25) }));
         assertEquals("[[\"java.lang.Float\",0.5]]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Object[] { Float.valueOf(0.5f) }));
+
+        // no typing for Strings, booleans either
+        assertEquals("[\"abc\"]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Object[] { "abc" }));
+        assertEquals("[true,null,false]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Boolean[] { true, null, false }));
     }
 
     @Test
@@ -87,14 +91,6 @@ public class TestDefaultForScalars
         assertEquals(1, result.length);
         assertInstanceOf(Calendar.class, result[0]);
         assertEquals(ts, ((Calendar) result[0]).getTimeInMillis());
-    }
-
-    @Test
-    public void testMiscScalars() throws Exception
-    {
-        // no typing for Strings, booleans
-        assertEquals("[\"abc\"]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Object[] { "abc" }));
-        assertEquals("[true,null,false]", DEFAULT_TYPING_MAPPER.writeValueAsString(new Boolean[] { true, null, false }));
     }
 
     /**

@@ -6,6 +6,8 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import tools.jackson.databind.ObjectMapper;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import static tools.jackson.databind.testutil.DatabindTestUtil.a2q;
@@ -139,81 +141,37 @@ public class JsonCreatorModeForEnum3566Test
     /**********************************************************
      */
 
-    // FAILS <---- enum with both `JsonCreator.Mode.DELEGATING` and `JsonCreator.Mode.PROPERTIES`
-
     @Test
-    public void testEnumACreatorModeDelegating() throws Exception {
-        EnumA enum1 = newJsonMapper()
-            .readerFor(EnumA.class)
-            .readValue(a2q("'AType'"));
+    public void testEnumCreatorModes() throws Exception {
+        ObjectMapper mapper = newJsonMapper();
+        // DELEGATING: enum with both `JsonCreator.Mode.DELEGATING` and `JsonCreator.Mode.PROPERTIES`
+        // (used to fail), and with only `JsonCreator.Mode.DELEGATING`
+        assertEquals(EnumA.A, mapper.readerFor(EnumA.class).readValue(a2q("'AType'")));
+        assertEquals(EnumB.A, mapper.readerFor(EnumB.class).readValue(a2q("'AType'")));
 
-        assertEquals(EnumA.A, enum1);
-    }
-
-    // SUCCESS <---- enum with only `JsonCreator.Mode.DELEGATING`
-    @Test
-    public void testEnumBCreatorModeDelegating() throws Exception {
-        EnumB enum1 = newJsonMapper()
-            .readerFor(EnumB.class)
-            .readValue(a2q("'AType'"));
-
-        assertEquals(EnumB.A, enum1);
-    }
-
-    // SUCCESS
-    @Test
-    public void testEnumACreatorModeProperties() throws Exception {
-        EnumA enum1 = newJsonMapper()
-            .readerFor(EnumA.class)
-            .readValue(a2q("{'type':'AType'}"));
-
-        assertEquals(EnumA.A, enum1);
-    }
-
-    // SUCCESS
-    @Test
-    public void testEnumCCreatorModeProperties() throws Exception {
-        EnumC enum1 = newJsonMapper()
-            .readerFor(EnumC.class)
-            .readValue(a2q("{'type':'AType'}"));
-
-        assertEquals(EnumC.A, enum1);
-    }
-
-    // SUCCESS
-    @Test
-    public void testPojoCreatorModeProperties() throws Exception {
-        PojoA pojo1 = newJsonMapper()
-            .readValue(a2q("{'type':'properties'}"), PojoA.class);
-
-        assertEquals("properties", pojo1.name);
-    }
-
-    // SUCCESS
-    @Test
-    public void testPojoCreatorModeDelegating() throws Exception {
-        PojoA pojo1 = newJsonMapper()
-            .readValue(a2q("'properties'"), PojoA.class);
-
-        assertEquals("properties", pojo1.name);
+        // PROPERTIES
+        assertEquals(EnumA.A, mapper.readerFor(EnumA.class).readValue(a2q("{'type':'AType'}")));
+        assertEquals(EnumC.A, mapper.readerFor(EnumC.class).readValue(a2q("{'type':'AType'}")));
     }
 
     @Test
-    public void testDelegatingCreatorEnumWrapper() throws Exception {
-        DelegatingCreatorEnumWrapper wrapper = newJsonMapper()
+    public void testPojoCreatorModes() throws Exception {
+        ObjectMapper mapper = newJsonMapper();
+        assertEquals("properties", mapper.readValue(a2q("{'type':'properties'}"), PojoA.class).name);
+        assertEquals("properties", mapper.readValue(a2q("'properties'"), PojoA.class).name);
+    }
+
+    @Test
+    public void testCreatorEnumWrappers() throws Exception {
+        ObjectMapper mapper = newJsonMapper();
+        DelegatingCreatorEnumWrapper wrapper = mapper
             .readValue(a2q("{'enumA':'AType', 'enumB': 'BType'}"), DelegatingCreatorEnumWrapper.class);
-
         assertEquals(EnumA.A, wrapper.enumA);
         assertEquals(EnumB.B, wrapper.enumB);
-    }
 
-    @Test
-    public void testPropertiesCreatorEnumWrapper() throws Exception {
-        PropertiesCreatorEnumWrapper wrapper = newJsonMapper()
+        PropertiesCreatorEnumWrapper wrapper2 = mapper
             .readValue(a2q("{'enumA':{'type':'AType'}, 'enumC': {'type':'CType'}}"), PropertiesCreatorEnumWrapper.class);
-
-        assertEquals(EnumA.A, wrapper.enumA);
-        assertEquals(EnumC.C, wrapper.enumC);
+        assertEquals(EnumA.A, wrapper2.enumA);
+        assertEquals(EnumC.C, wrapper2.enumC);
     }
-
 }

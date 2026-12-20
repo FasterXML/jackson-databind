@@ -422,19 +422,16 @@ public class MapSerializationTest extends DatabindTestUtil
 
         assertEquals(a2q("{'@type':'mymap','id':'Test','NULL':null}"),
                 json);
-    }
 
-    // [databind#691]
-    @Test
-    public void testNullJsonInTypedMap691() throws Exception {
+        // [databind#691]
         Map<String, String> map = new HashMap<String, String>();
         map.put("NULL", null);
 
         ObjectMapper mapper = jsonMapperBuilder()
                 .addMixIn(Object.class, Mixin691.class)
                 .build();
-        String json = mapper.writeValueAsString(map);
-        assertEquals("{\"@class\":\"java.util.HashMap\",\"NULL\":null}", json);
+        String json2 = mapper.writeValueAsString(map);
+        assertEquals("{\"@class\":\"java.util.HashMap\",\"NULL\":null}", json2);
     }
 
     // [databind#1513]
@@ -499,57 +496,42 @@ public class MapSerializationTest extends DatabindTestUtil
 
     // [databind#2871]
     @Test
-    public void testClassAsKey() throws Exception {
+    public void testJsonKeyAndValue2871() throws Exception {
         Outer2871 outer = new Outer2871(new Inner2871("innerKey", "innerValue"));
         Map<Outer2871, String> map = Collections.singletonMap(outer, "value");
         String actual = MAPPER.writeValueAsString(map);
         assertEquals("{\"innerKey\":\"value\"}", actual);
-    }
 
-    // [databind#2871]
-    @Test
-    public void testClassAsValue() throws Exception {
+        // [databind#2871]
         Map<String, Outer2871> mapA = Collections.singletonMap("key", new Outer2871(new Inner2871("innerKey", "innerValue")));
-        String actual = MAPPER.writeValueAsString(mapA);
-        assertEquals("{\"key\":\"innerValue\"}", actual);
-    }
+        String actual2 = MAPPER.writeValueAsString(mapA);
+        assertEquals("{\"key\":\"innerValue\"}", actual2);
 
-    // [databind#2871]
-    @Test
-    public void testNoKeyOuter() throws Exception {
-        Map<String, NoKeyOuter> mapA = Collections.singletonMap("key", new NoKeyOuter(new Inner2871("innerKey", "innerValue")));
-        String actual = MAPPER.writeValueAsString(mapA);
-        assertEquals("{\"key\":\"innerValue\"}", actual);
+        // [databind#2871]
+        Map<String, NoKeyOuter> mapA2 = Collections.singletonMap("key", new NoKeyOuter(new Inner2871("innerKey", "innerValue")));
+        String actual3 = MAPPER.writeValueAsString(mapA2);
+        assertEquals("{\"key\":\"innerValue\"}", actual3);
     }
 
     // [databind#6240]
     @Test
-    public void testClassAsKeyWithGetter() throws Exception {
+    public void testJsonKeyAndValueGetters6240() throws Exception {
         OuterWithGetter6240 outer = new OuterWithGetter6240(new Inner2871("innerKey", "innerValue"));
         assertEquals("{\"innerKey\":\"value\"}",
                 MAPPER.writeValueAsString(Collections.singletonMap(outer, "value")));
-    }
 
-    // [databind#6240]
-    @Test
-    public void testClassAsValueWithGetter() throws Exception {
-        OuterWithGetter6240 outer = new OuterWithGetter6240(new Inner2871("innerKey", "innerValue"));
-        assertEquals("\"innerValue\"", MAPPER.writeValueAsString(outer));
+        // [databind#6240]
+        OuterWithGetter6240 outer2 = new OuterWithGetter6240(new Inner2871("innerKey", "innerValue"));
+        assertEquals("\"innerValue\"", MAPPER.writeValueAsString(outer2));
         assertEquals("{\"key\":\"innerValue\"}",
-                MAPPER.writeValueAsString(Collections.singletonMap("key", outer)));
-    }
+                MAPPER.writeValueAsString(Collections.singletonMap("key", outer2)));
 
-    // [databind#6240]: disabled `@JsonValue` must not expose key getter as property
-    @Test
-    public void testKeyOnlyGetter() throws Exception {
+        // [databind#6240]: disabled `@JsonValue` must not expose key getter as property
         assertEquals("{\"name\":\"value\"}", MAPPER.writeValueAsString(new KeyOnlyGetter6240()));
         assertEquals("{\"a\":1}",
                 MAPPER.writeValueAsString(Collections.singletonMap(new KeyOnlyGetter6240(), 1)));
-    }
 
-    // [databind#6240]: disabled `@JsonKey` must not disable `@JsonValue`
-    @Test
-    public void testValueOnlyGetter() throws Exception {
+        // [databind#6240]: disabled `@JsonKey` must not disable `@JsonValue`
         assertEquals("\"a\"", MAPPER.writeValueAsString(new ValueOnlyGetter6240()));
     }
 

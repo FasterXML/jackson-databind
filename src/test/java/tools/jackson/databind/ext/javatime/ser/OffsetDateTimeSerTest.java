@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 import tools.jackson.databind.ext.javatime.MockObjectConfiguration;
@@ -41,102 +42,50 @@ public class OffsetDateTimeSerTest
     private ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerializationAsTimestamp01Nanoseconds() throws Exception
+    public void testSerializationAsTimestamp() throws Exception
     {
+        final ObjectWriter nanos = MAPPER.writer()
+                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        final ObjectWriter millis = MAPPER.writer()
+                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS);
+
         OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("0.0", value);
+        assertEquals("0.0", nanos.writeValueAsString(date));
+        assertEquals("0", millis.writeValueAsString(date));
+
+        date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
+        assertEquals("123456789.183917322", nanos.writeValueAsString(date));
+        assertEquals("123456789183", millis.writeValueAsString(date));
+
+        date = OffsetDateTime.now(Z3);
+        assertEquals(DecimalUtils.toDecimal(date.toEpochSecond(), date.getNano()),
+                nanos.writeValueAsString(date));
+        assertEquals(Long.toString(date.toInstant().toEpochMilli()), millis.writeValueAsString(date));
     }
 
     @Test
-    public void testSerializationAsTimestamp01Milliseconds() throws Exception
+    public void testSerializationAsString() throws Exception
     {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("0", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp02Nanoseconds() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("123456789.183917322", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp02Milliseconds() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals("123456789183", value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Nanoseconds() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals(DecimalUtils.toDecimal(date.toEpochSecond(), date.getNano()), value);
-    }
-
-    @Test
-    public void testSerializationAsTimestamp03Milliseconds() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        String value = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .writeValueAsString(date);
-        assertEquals(Long.toString(date.toInstant().toEpochMilli()), value);
-    }
-
-    @Test
-    public void testSerializationAsString01() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"'
-                + FORMATTER.withZone(Z1).format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString02() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"'
-                + FORMATTER.withZone(Z2).format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsString03() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        String value = MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"'
-                + FORMATTER.withZone(Z3).format(date) + '"', value);
+        final ZoneId[] zones = { Z1, Z2, Z3 };
+        final OffsetDateTime[] dates = {
+                OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1),
+                OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2),
+                OffsetDateTime.now(Z3) };
+        for (int i = 0; i < dates.length; ++i) {
+            final OffsetDateTime date = dates[i];
+            assertEquals(q(FORMATTER.withZone(zones[i]).format(date)),
+                    MAPPER.writer()
+                        .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                        .writeValueAsString(date));
+            // and with mapper time zone
+            assertEquals(q(FORMATTER.format(date)),
+                    newMapper().writer()
+                        .with(TimeZone.getTimeZone(zones[i]))
+                        .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                        .writeValueAsString(date));
+        }
     }
 
     // [modules-java#254]
@@ -157,44 +106,9 @@ public class OffsetDateTimeSerTest
     }
     
     @Test
-    public void testSerializationAsStringWithMapperTimeZone01() throws Exception
+    public void testSerializationWithTypeInfo() throws Exception
     {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(0L), Z1);
-        String value = newMapper()
-                .writer()
-                .with(TimeZone.getTimeZone(Z1))
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"' + FORMATTER.format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsStringWithMapperTimeZone02() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        String value = newMapper()
-                .writer()
-                .with(TimeZone.getTimeZone(Z2))
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"' + FORMATTER.format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationAsStringWithMapperTimeZone03() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        String value = newMapper()
-                .writer()
-                .with(TimeZone.getTimeZone(Z3))
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .writeValueAsString(date);
-        assertEquals('"' + FORMATTER.format(date) + '"', value);
-    }
-
-    @Test
-    public void testSerializationWithTypeInfo01() throws Exception
-    {
+        final String prefix = "[\"" + OffsetDateTime.class.getName() + "\",";
         OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
         String value = newMapperBuilder()
                 .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -202,76 +116,51 @@ public class OffsetDateTimeSerTest
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .build()
                 .writeValueAsString(date);
-        assertEquals("[\"" + OffsetDateTime.class.getName() + "\",123456789.183917322]", value);
-    }
+        assertEquals(prefix + "123456789.183917322]", value);
 
-    @Test
-    public void testSerializationWithTypeInfo02() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.ofInstant(Instant.ofEpochSecond(123456789L, 183917322), Z2);
-        String value = newMapperBuilder()
+        value = newMapperBuilder()
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .disable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
                 .build()
                 .writeValueAsString(date);
-        assertEquals("[\"" + OffsetDateTime.class.getName() + "\",123456789183]", value);
-    }
+        assertEquals(prefix + "123456789183]", value);
 
-    @Test
-    public void testSerializationWithTypeInfo03() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        ObjectMapper m = newMapperBuilder()
+        date = OffsetDateTime.now(Z3);
+        value = newMapperBuilder()
                 .addMixIn(Temporal.class, MockObjectConfiguration.class)
                 .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                .build();
-        String value = m.writeValueAsString(date);
-        assertEquals("[\"" + OffsetDateTime.class.getName() + "\",\""
-                    + FORMATTER.withZone(Z3).format(date) + "\"]", value);
-    }
+                .build()
+                .writeValueAsString(date);
+        assertEquals(prefix + "\"" + FORMATTER.withZone(Z3).format(date) + "\"]", value);
 
-    @Test
-    public void testSerializationWithTypeInfoAndMapperTimeZone() throws Exception
-    {
-        OffsetDateTime date = OffsetDateTime.now(Z3);
-        String value = newMapperBuilder()
+        // and with mapper time zone
+        value = newMapperBuilder()
             .addMixIn(Temporal.class, MockObjectConfiguration.class)
             .build()
             .writer()
             .with(TimeZone.getTimeZone(Z3))
             .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
             .writeValueAsString(date);
-
-        assertEquals("[\"" + OffsetDateTime.class.getName() + "\",\"" + FORMATTER.format(date) + "\"]", value);
+        assertEquals(prefix + "\"" + FORMATTER.format(date) + "\"]", value);
     }
 
     @Test
-    public void testSerializationAsStringWithDefaultTimeZoneAndContextTimeZoneOn() throws Exception {
+    public void testSerializationAsStringWithDefaultTimeZoneAndContextTimeZone() throws Exception {
+        final ObjectWriter w = MAPPER.writer()
+                .with(TimeZone.getTimeZone(Z2))
+                .without(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
+                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+        // We expect to have the date written with the ZoneId Z2 if enabled...
         OffsetDateTime date = OffsetDateTime.now(Z3);
-        String value = MAPPER.writer()
-                .with(TimeZone.getTimeZone(Z2))
-                .without(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .with(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE)
-                .writeValueAsString(date);
+        assertEquals(q(FORMATTER.format(date.atZoneSameInstant(Z2))),
+                w.with(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE).writeValueAsString(date));
 
-        // We expect to have the date written with the ZoneId Z2
-        assertEquals("\"" + FORMATTER.format(date.atZoneSameInstant(Z2)) + "\"", value);
-    }
-
-    @Test
-    public void testSerializationAsStringWithDefaultTimeZoneAndContextTimeZoneOff() throws Exception {
-        ZonedDateTime date = ZonedDateTime.now(Z3);
-        String value = MAPPER.writer()
-                .with(TimeZone.getTimeZone(Z2))
-                .without(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
-                .without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .without(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE)
-                .writeValueAsString(date);
-
-        // We expect to have the date written with the ZoneId Z3
-        assertEquals("\"" + FORMATTER.format(date) + "\"", value);
+        // ... and with the ZoneId Z3 if not
+        ZonedDateTime zdt = ZonedDateTime.now(Z3);
+        assertEquals(q(FORMATTER.format(zdt)),
+                w.without(DateTimeFeature.WRITE_DATES_WITH_CONTEXT_TIME_ZONE).writeValueAsString(zdt));
     }
 
     static class Pojo1 {

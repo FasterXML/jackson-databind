@@ -183,6 +183,15 @@ public enum MapperFeature
      * parameter names were not available as Implicit Names unless the external module
      * was explicitly registered (NOTE: there is no 3.x version of
      * {@code jackson-parameter-names} module).
+     * Names from {@code @java.beans.ConstructorProperties} are still used
+     * even if this feature is disabled (as of Jackson 3.3).
+     * <p>
+     * Note that this feature also affects serialization: when a constructor is
+     * auto-detected as a properties-based Creator, its parameters are considered
+     * Creator properties, and with {@link #SORT_CREATOR_PROPERTIES_FIRST} enabled
+     * (default), they are serialized before other properties.
+     * Disabling this feature may therefore change serialization property order;
+     * it can also be used to restore Jackson 2.x ordering.
      * <p>
      * Note that for constructor and factory method parameter names to be
      * available at runtime, classes must be compiled with the Java compiler
@@ -331,6 +340,10 @@ public enum MapperFeature
      * meaning that non-annotated
      * properties are not included views if there is no
      * {@link com.fasterxml.jackson.annotation.JsonView} annotation.
+     *<p>
+     * Note: enabled by
+     * {@link tools.jackson.databind.cfg.MapperBuilder#configureForJackson2()}
+     * (and so by {@code builderWithJackson2Defaults()}) to match 2.x behavior.
      */
     DEFAULT_VIEW_INCLUSION(false),
 
@@ -418,6 +431,10 @@ public enum MapperFeature
      * Note that there is additional performance overhead since incoming property
      * names need to be lower-cased before comparison, for cases where there are upper-case
      * letters. Overhead for names that are already lower-case should be negligible.
+     *<p>
+     * {@link java.util.Locale} used for lower-casing is {@link java.util.Locale#ROOT}
+     * by default: it may be changed with
+     * {@link tools.jackson.databind.cfg.MapperBuilder#propertyNameLocale}.
      *<p>
      * Feature is disabled by default.
      */
@@ -570,10 +587,22 @@ public enum MapperFeature
      * This ensures round-trip consistency: values that match the constructor defaults
      * are suppressed during serialization and restored by the constructor during
      * deserialization.
+     * As with per-class setting, a {@code null} value is written explicitly
+     * if the real default value is non-null (so that it round-trips); if the real
+     * default is {@code null}, nulls are suppressed.
+     * Note that if class-level inclusion overrides global {@code NON_DEFAULT} (for example,
+     * {@code @JsonInclude(NON_NULL)} on the class), per-property {@code NON_DEFAULT} for
+     * properties of that class uses static type-based defaults, and nulls are suppressed.
+     *<p>
+     * If the bean cannot be instantiated (for example, no default constructor is
+     * available), real defaults cannot be determined and handling falls back to that of
+     * the disabled case: static type-based defaults, plus suppression of
+     * values deemed "empty" by the serializer (for non-{@code Record} types).
+     * This applies to per-class {@code NON_DEFAULT} as well.
      *<p>
      * Feature is disabled by default for backwards-compatibility.
      *
-     * @since 3.2
+     * @since 3.2 (null handling changed in 3.3, no-default-bean handling in 3.3)
      */
     USE_REAL_INCLUDE_NON_DEFAULT(false),
 

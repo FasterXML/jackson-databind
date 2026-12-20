@@ -83,7 +83,7 @@ public class TestDefaultForEnums
     }
 
     @Test
-    public void testSimpleEnumsInObjectArray() throws Exception
+    public void testSimpleEnumsInObjectArrayAndField() throws Exception
     {
         // Typing is needed for enums
         String json = DEFTYPING_MAPPER.writeValueAsString(new Object[] { TestEnum.A });
@@ -93,12 +93,9 @@ public class TestDefaultForEnums
         Object[] value = DEFTYPING_MAPPER.readValue(json, Object[].class);
         assertEquals(1, value.length);
         assertSame(TestEnum.A, value[0]);
-    }
 
-    @Test
-    public void testSimpleEnumsAsField() throws Exception
-    {
-        String json = DEFTYPING_MAPPER.writeValueAsString(new EnumHolder(TestEnum.B));
+        // and same as "untyped" field
+        json = DEFTYPING_MAPPER.writeValueAsString(new EnumHolder(TestEnum.B));
         assertEquals("{\"value\":[\"tools.jackson.databind.jsontype.deftyping.TestDefaultForEnums$TestEnum\",\"B\"]}", json);
         EnumHolder holder = DEFTYPING_MAPPER.readValue(json, EnumHolder.class);
         assertSame(TestEnum.B, holder.value);

@@ -7,8 +7,6 @@ import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Path;
 import java.nio.file.spi.FileSystemProvider;
 import java.util.*;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
 import tools.jackson.core.*;
@@ -17,6 +15,7 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.deser.std.FromStringDeserializer;
 import tools.jackson.databind.type.LogicalType;
+import tools.jackson.databind.util.AccessPattern;
 import tools.jackson.databind.util.ClassUtil;
 
 /**
@@ -62,6 +61,11 @@ public class JDKFromStringDeserializer
     public final static int STD_CLASS = 5;
     public final static int STD_JAVA_TYPE = 6;
     public final static int STD_CURRENCY = 7;
+    /**
+     * @deprecated Since 3.3: no longer used, {@link java.util.regex.Pattern} values
+     *   are handled by {@link PatternDeserializer}
+     */
+    @Deprecated // since 3.3
     public final static int STD_PATTERN = 8;
     public final static int STD_LOCALE = 9;
     public final static int STD_CHARSET = 10;
@@ -78,7 +82,6 @@ public class JDKFromStringDeserializer
             Class.class,
             JavaType.class,
             Currency.class,
-            Pattern.class,
             Locale.class,
             Charset.class,
             TimeZone.class,
@@ -90,6 +93,11 @@ public class JDKFromStringDeserializer
             StringBuilder.class,
         };
     }
+
+    /**
+     * Marker that {@code Locale.toString()} puts in front of script and extensions.
+     */
+    protected final static String LOCALE_EXT_MARKER = "_#";
 
     protected final int _kind;
 
@@ -125,8 +133,6 @@ public class JDKFromStringDeserializer
             kind = STD_JAVA_TYPE;
         } else if (rawType == Currency.class) {
             kind = STD_CURRENCY;
-        } else if (rawType == Pattern.class) {
-            kind = STD_PATTERN;
         } else if (rawType == Locale.class) {
             kind = STD_LOCALE;
         } else if (rawType == Charset.class) {
@@ -189,13 +195,6 @@ public class JDKFromStringDeserializer
                 return ctxt.handleWeirdStringValue(_valueClass, value,
                         "Unrecognized currency");
             }
-        case STD_PATTERN:
-            try {
-                return Pattern.compile(value);
-            } catch (PatternSyntaxException e) {
-                return ctxt.handleWeirdStringValue(_valueClass, value,
-                        "Invalid Pattern, problem: "+e.getDescription());
-            }
         case STD_LOCALE:
             return _deserializeLocale(value, ctxt);
         case STD_CHARSET:
@@ -213,14 +212,21 @@ public class JDKFromStringDeserializer
             if (value.startsWith("[")) {
                 // bracketed IPv6 (with port number)
 
-                int i = value.lastIndexOf(']');
+                int i = value.indexOf(']');
                 if (i == -1) {
                     return ctxt.handleWeirdStringValue(_valueClass, value,
                             "Bracketed IPv6 address must contain closing bracket");
                 }
 
-                int j = value.indexOf(':', i);
-                int port = j > -1 ? Integer.parseInt(value.substring(j + 1)) : 0;
+                // closing bracket must be followed by nothing or by ":port"
+                int port = 0;
+                if (i + 1 < value.length()) {
+                    if (value.charAt(i + 1) != ':') {
+                        return ctxt.handleWeirdStringValue(_valueClass, value,
+                                "Bracketed IPv6 address must be followed by nothing or ':' and port number");
+                    }
+                    port = Integer.parseInt(value.substring(i + 2));
+                }
                 return _inetSocketAddress(value.substring(0, i + 1), port);
             }
             int ix = value.indexOf(':');
@@ -234,12 +240,6 @@ public class JDKFromStringDeserializer
         }
         VersionUtil.throwInternal();
         return null;
-    }
-
-    @Override
-    protected boolean _shouldTrim() {
-        // 04-Dec-2021, tatu: [databind#3299] Do not trim (trailing) white space:
-        return (_kind != STD_PATTERN);
     }
 
     @Override
@@ -295,6 +295,16 @@ public class JDKFromStringDeserializer
         if (newStyle) {
             return Locale.forLanguageTag(fullValue);
         }
+        // [databind#6638]: `Locale.toString()` puts script and extensions after "_#"
+        //   (like "zh_TW_#Hant"); Jackson 2.x wrote this for values and keys
+        final int extMarkerIx = fullValue.indexOf(LOCALE_EXT_MARKER);
+        // never at start: `toString()` is empty if no language or country
+        if (extMarkerIx > 0) {
+            Locale loc = _deserializeLocaleWithExt(fullValue, extMarkerIx);
+            if (loc != null) {
+                return loc;
+            }
+        }
         final String first = fullValue.substring(0, ix);
         final String rest = fullValue.substring(ix+1);
         ix = _firstHyphenOrUnderscore(rest);
@@ -302,6 +312,69 @@ public class JDKFromStringDeserializer
             return new Locale(first, rest);
         }
         return new Locale(first, rest.substring(0, ix), rest.substring(ix+1));
+    }
+
+    /**
+     * Helper method for decoding {@code Locale.toString()} output that has
+     * script and/or extensions: {@code language_COUNTRY[_variant]_#script},
+     * {@code ..._#script_extensions} or {@code ..._#extensions}.
+     *
+     * @return Locale decoded, or {@code null} if value is not well-formed
+     */
+    @SuppressWarnings("deprecation") // Locale constructors deprecated in JDK 19
+    private Locale _deserializeLocaleWithExt(String fullValue, int extMarkerIx)
+    {
+        final String base = fullValue.substring(0, extMarkerIx);
+        final String tail = fullValue.substring(extMarkerIx + LOCALE_EXT_MARKER.length());
+        String language = base;
+        String country = "";
+        String variant = "";
+        int ix = base.indexOf('_');
+        if (ix >= 0) {
+            language = base.substring(0, ix);
+            country = base.substring(ix+1);
+            ix = country.indexOf('_');
+            if (ix >= 0) {
+                variant = country.substring(ix+1);
+                country = country.substring(0, ix);
+            }
+        }
+        String script = "";
+        String extensions = tail;
+        ix = tail.indexOf('_');
+        if (ix >= 0) {
+            script = tail.substring(0, ix);
+            extensions = tail.substring(ix+1);
+        } else if (tail.indexOf('-') < 0) {
+            script = tail;
+            extensions = "";
+        }
+        if (script.isEmpty() && extensions.isEmpty()) {
+            return null;
+        }
+        try {
+            Locale.Builder b = new Locale.Builder()
+                    .setLanguage(language)
+                    .setRegion(country)
+                    .setVariant(variant)
+                    .setScript(script);
+            if (!extensions.isEmpty()) {
+                Locale withExt = new Locale.Builder().setLanguageTag("und-" + extensions).build();
+                // Must only have extensions: anything else would get silently dropped
+                if (!withExt.hasExtensions() || !withExt.stripExtensions().equals(Locale.ROOT)) {
+                    return null;
+                }
+                for (Character key : withExt.getExtensionKeys()) {
+                    b.setExtension(key, withExt.getExtension(key));
+                }
+            }
+            return b.build();
+        } catch (IllformedLocaleException e) {
+            // Variants that are not valid BCP 47 (like "TH" of "th_TH_TH_#u-nu-thai"):
+            // constructor accepts them, and adds extensions for JDK special cases
+            Locale loc = new Locale(language, country, variant);
+            return loc.toString().equals(fullValue) ? loc : null;
+        }
     }
 
     protected InetSocketAddress _inetSocketAddress(String host, int port) {
@@ -319,6 +392,11 @@ public class JDKFromStringDeserializer
 
         @Override
         public Object getEmptyValue(DeserializationContext ctxt) { return new StringBuilder(); }
+
+        // [databind#6437]: "empty" value is mutable, must not be shared
+        // (see StdScalarDeserializer.getEmptyAccessPattern())
+        @Override
+        public AccessPattern getEmptyAccessPattern() { return AccessPattern.DYNAMIC; }
 
         @Override
         public Object deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
@@ -346,6 +424,11 @@ public class JDKFromStringDeserializer
 
         @Override
         public Object getEmptyValue(DeserializationContext ctxt) { return new StringBuffer(); }
+
+        // [databind#6437]: "empty" value is mutable, must not be shared
+        // (see StdScalarDeserializer.getEmptyAccessPattern())
+        @Override
+        public AccessPattern getEmptyAccessPattern() { return AccessPattern.DYNAMIC; }
 
         @Override
         public Object deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException

@@ -317,15 +317,11 @@ public class JsonIncludeTest
     }
 
     @Test
-    public void testDefaultForEmptyList() throws Exception
+    public void testDefaultForEmptyContainers() throws Exception
     {
         assertEquals("{}", MAPPER.writeValueAsString(new ListBean()));
-    }
 
-    // NON_DEFAULT should work for arrays too
-    @Test
-    public void testNonEmptyDefaultArray() throws Exception
-    {
+        // NON_DEFAULT should work for arrays too
         assertEquals("{}", MAPPER.writeValueAsString(new ArrayBean()));
     }
 
@@ -439,7 +435,7 @@ public class JsonIncludeTest
 
     // for [databind#1327]
     @Test
-    public void test1327ClassDefaultsForEmpty() throws Exception {
+    public void test1327ClassDefaults() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
                 .build();
@@ -449,18 +445,15 @@ public class JsonIncludeTest
         if (jsonString.contains("myList")) {
             fail("Should not contain `myList`: "+jsonString);
         }
-    }
 
-    @Test
-    public void test1327ClassDefaultsForAlways() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
+        ObjectMapper mapper2 = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_EMPTY))
                 .build();
 
-        final String jsonString = mapper.writeValueAsString(new Issue1327BeanAlways());
+        final String jsonString2 = mapper2.writeValueAsString(new Issue1327BeanAlways());
 
-        if (!jsonString.contains("myList")) {
-            fail("Should contain `myList` with Include.ALWAYS: "+jsonString);
+        if (!jsonString2.contains("myList")) {
+            fail("Should contain `myList` with Include.ALWAYS: "+jsonString2);
         }
     }
 

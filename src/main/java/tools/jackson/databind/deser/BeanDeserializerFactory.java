@@ -425,6 +425,9 @@ public class BeanDeserializerFactory
                         ClassUtil.getTypeDescription(beanDescRef.getType()),
                         ClassUtil.name(propName)));
             }
+            // [databind#6410]: Object Id is metadata, not affected by Views
+            // (matters for Creator properties; others are replaced by `ObjectIdValueProperty`)
+            idProp.setViews(null);
             idType = idProp.getType();
             gen = new PropertyBasedObjectIdGenerator(objectIdInfo.getScope());
         } else {
@@ -736,17 +739,32 @@ public class BeanDeserializerFactory
             for (SettableBeanProperty prop : creatorProps) {
                 AnnotatedMember member = prop.getMember();
                 if (member != null && Boolean.TRUE.equals(ctxt.getAnnotationIntrospector().hasAnySetter(ctxt.getConfig(), member))) {
-                    return constructAnySetter(ctxt, beanDescRef, member);
+                    return _withAnySetterInclusion(ctxt, member,
+                            constructAnySetter(ctxt, beanDescRef, member));
                 }
             }
         }
         // else find the regular method/field level any-setter
         AnnotatedMember anySetter = beanDescRef.get().findAnySetterAccessor();
         if (anySetter != null) {
-            return constructAnySetter(ctxt, beanDescRef, anySetter);
+            return _withAnySetterInclusion(ctxt, anySetter,
+                    constructAnySetter(ctxt, beanDescRef, anySetter));
         }
         // not found, that's fine, too
         return null;
+    }
+
+    // [databind#6264]: apply `@JsonIgnoreProperties` / `@JsonIncludeProperties` declared
+    // on the any-setter itself to the property names it accepts.
+    private SettableAnyProperty _withAnySetterInclusion(DeserializationContext ctxt,
+            AnnotatedMember mutator, SettableAnyProperty anySetter)
+    {
+        if (anySetter == null) {
+            return null;
+        }
+        IgnorePropertiesUtil.Checker checker = IgnorePropertiesUtil.buildCheckerFor(
+                ctxt.getConfig(), mutator, false);
+        return (checker == null) ? anySetter : anySetter.withInclusionChecker(checker);
     }
 
     private boolean _isSetterlessType(Class<?> rawType) {
@@ -771,9 +789,7 @@ public class BeanDeserializerFactory
         ArrayList<BeanPropertyDefinition> result = new ArrayList<BeanPropertyDefinition>(
                 Math.max(4, propDefsIn.size()));
         HashMap<Class<?>,Boolean> ignoredTypes = new HashMap<Class<?>,Boolean>();
-        // [databind#6201]: fetched once; usually null/empty, in which case no checks needed
-        final Map<Object, AnnotatedMember> injectables = beanDescRef.get().findInjectables();
-        final boolean hasInjectables = (injectables != null) && !injectables.isEmpty();
+        Set<String> ignoredAliases = new HashSet<>();
         // These are all valid setters, but we do need to introspect bit more
         for (BeanPropertyDefinition property : propDefsIn) {
             String name = property.getName();
@@ -781,67 +797,58 @@ public class BeanDeserializerFactory
             if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
                 continue;
             }
-            if (!property.hasConstructorParameter()) { // never skip constructor params
-                // [databind#6201]: `@JacksonInject(useInput=OptBoolean.FALSE)` means value
-                // from input is to be ignored; drop the mutator so nothing can bind it
-                // (`ValueInjector` still assigns the injected value)
-                if (hasInjectables && _isInjectOnlyMutator(ctxt, injectables, property)) {
-                    // important: make ignorable, to avoid errors if value is actually seen;
-                    // aliases too, as they would otherwise have matched this property
-                    builder.addIgnorable(name);
-                    for (PropertyName alias : property.findAliases()) {
-                        builder.addIgnorable(alias.getSimpleName());
-                    }
-                    continue;
+            // [databind#6201]: `@JacksonInject(useInput=OptBoolean.FALSE)` on Field or
+            // Method means value from input is to be ignored: drop the property so
+            // nothing can bind it (`ValueInjector` still assigns the injected value).
+            // Creator properties handle this themselves.
+            if (!property.hasConstructorParameter() && _isInjectionOnly(property)) {
+                // important: make ignorable, to avoid errors if value is actually seen;
+                // aliases too, as they would otherwise have matched this property
+                builder.addIgnorable(name);
+                for (PropertyName alias : property.findAliases()) {
+                    ignoredAliases.add(alias.getSimpleName());
                 }
-                Class<?> rawPropertyType = property.getRawPrimaryType();
-                // Some types are declared as ignorable as well
-                if ((rawPropertyType != null)
-                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
-                    // important: make ignorable, to avoid errors if value is actually seen
-                    builder.addIgnorable(name);
-                    continue;
+                continue;
+            }
+            Class<?> rawPropertyType = property.getRawPrimaryType();
+            // Some types are declared as ignorable as well
+            // (including Creator properties: registering name as ignorable gets Creator
+            // property marked as such, see `BeanDeserializerBase.resolve()`)
+            if ((rawPropertyType != null)
+                    && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
+                // important: make ignorable, to avoid errors if value is actually seen
+                builder.addIgnorable(name);
+                for (PropertyName alias : property.findAliases()) {
+                    ignoredAliases.add(alias.getSimpleName());
                 }
+                continue;
             }
             result.add(property);
+        }
+        // [databind#6361]: value may be seen under an alias too; must not be passed to
+        // "any setter" or reported as unknown. But actual property name has precedence
+        for (BeanPropertyDefinition property : result) {
+            ignoredAliases.remove(property.getName());
+        }
+        for (String alias : ignoredAliases) {
+            builder.addIgnorable(alias);
         }
         return result;
     }
 
     /**
-     * Helper method for [databind#6201]: checks whether given property is backed by a
-     * Field or Setter annotated with {@code @JacksonInject(useInput = OptBoolean.FALSE)},
+     * Helper method for [databind#6201]: checks whether given property has a Field
+     * or Method annotated with {@code @JacksonInject(useInput = OptBoolean.FALSE)},
      * that is, one for which the value from input must be ignored in favor of the
      * injected value.
-     *<p>
-     * Creator properties enforce this themselves, via
-     * {@link tools.jackson.databind.deser.CreatorProperty#isInjectionOnly()}, and are
-     * excluded by the caller. Field- and Setter-backed properties have no equivalent
-     * check in the property loops, and since injection runs before properties are
-     * bound, a matching value from input would simply overwrite the injected one.
      *
-     * @since 3.3
+     * @since 3.4
      */
-    private boolean _isInjectOnlyMutator(DeserializationContext ctxt,
-            Map<Object, AnnotatedMember> injectables, BeanPropertyDefinition property)
+    private boolean _isInjectionOnly(BeanPropertyDefinition property)
     {
-        // Annotation may be on the Setter, or on a Field that was pruned from the property
-        // (not visible) and so is only reachable via injectables; match the latter by
-        // the implicit name
-        final AnnotatedMember setter = property.getSetter();
-        final AnnotatedMember field = property.getField();
-        final String implName = property.getInternalName();
-        for (AnnotatedMember m : injectables.values()) {
-            if (m.equals(setter) || m.equals(field)
-                    || ((m instanceof AnnotatedField) && m.getName().equals(implName))) {
-                JacksonInject.Value injectable = ctxt.getAnnotationIntrospector()
-                        .findInjectableValue(ctxt.getConfig(), m);
-                if ((injectable != null) && Boolean.FALSE.equals(injectable.getUseInput())) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        // [databind#6695]: property definition has injection definition
+        final JacksonInject.Value injection = property.findInjectionDefinition();
+        return (injection != null) && Boolean.FALSE.equals(injection.getUseInput());
     }
 
     /**
@@ -916,26 +923,17 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
     protected void addInjectables(DeserializationContext ctxt,
             BeanDescription.Supplier beanDescRef, BeanDeserializerBuilder builder)
     {
-        Map<Object, AnnotatedMember> raw = beanDescRef.get().findInjectables();
-        if (raw != null) {
-            final AnnotationIntrospector introspector = ctxt.getAnnotationIntrospector();
+        // [databind#6695]: use property definitions, to get logical property name
+        for (BeanPropertyDefinition propDef : beanDescRef.get().findInjectableProperties()) {
+            final JacksonInject.Value injection = propDef.findInjectionDefinition();
+            final AnnotatedMember m = propDef.findInjectionMember();
+            // For Methods need type of the (single) parameter, not return type
+            final JavaType type = (m instanceof AnnotatedMethod am)
+                    ? am.getParameterType(0) : m.getType();
 
-            for (Map.Entry<Object, AnnotatedMember> entry : raw.entrySet()) {
-                AnnotatedMember m = entry.getValue();
-                final JacksonInject.Value injectableValue = introspector.findInjectableValue(ctxt.getConfig(), m);
-                final Boolean optional, useInput;
-
-                if (injectableValue == null) {
-                    optional = useInput = null;
-                } else {
-                    optional = injectableValue.getOptional();
-                    useInput = injectableValue.getUseInput();
-                }
-
-                builder.addInjectable(PropertyName.construct(m.getName()),
-                        m.getType(),
-                        beanDescRef.getClassAnnotations(), m, entry.getKey(), optional, useInput);
-            }
+            builder.addInjectable(propDef.getFullName(), type,
+                    beanDescRef.getClassAnnotations(), m, injection.getId(),
+                    injection.getOptional(), injection.getUseInput());
         }
     }
 

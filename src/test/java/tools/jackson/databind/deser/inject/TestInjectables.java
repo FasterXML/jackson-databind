@@ -1,10 +1,18 @@
 package tools.jackson.databind.deser.inject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.databind.*;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.introspect.AnnotatedField;
+import tools.jackson.databind.introspect.AnnotatedMethod;
+import tools.jackson.databind.introspect.AnnotatedParameter;
+import tools.jackson.databind.introspect.BeanPropertyDefinition;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -91,6 +99,124 @@ public class TestInjectables extends DatabindTestUtil
         }
     }
 
+    // [databind#6695]: injectable Fields, Methods wrt logical properties
+
+    static class PrivateFieldBean {
+        @JacksonInject("v")
+        private String value;
+    }
+
+    static class PublicFieldBean {
+        @JacksonInject("v")
+        public String value;
+    }
+
+    static class UseInputTrueFieldBean {
+        @JacksonInject(value = "v", useInput = OptBoolean.TRUE)
+        public String value;
+    }
+
+    static class SetterBean {
+        String _value;
+
+        @JacksonInject("v")
+        public void setValue(String v) { _value = v; }
+    }
+
+    static class NonSetterMethodBean {
+        String _value;
+
+        @JacksonInject("v")
+        public void inject(String v) { _value = v; }
+    }
+
+    static class RenamedFieldBean {
+        @JacksonInject("v")
+        @JsonProperty("renamed")
+        private String value;
+    }
+
+    static class IgnoredFieldBean {
+        @JacksonInject("v")
+        @JsonIgnore
+        public String value;
+    }
+
+    static class FieldWithSetterBean {
+        @JacksonInject("v")
+        private String value;
+
+        public void setValue(String v) { value = v + "/setter"; }
+    }
+
+    static class FieldWithGetterBean {
+        @JacksonInject("v")
+        private String value;
+
+        public String getValue() { return value; }
+    }
+
+    static class SnakeCaseBean {
+        @JacksonInject("v")
+        public String someValue;
+    }
+
+    // Field and Creator parameter with same injection id: Creator has precedence
+    static class FieldAndCreatorBean {
+        @JacksonInject("v")
+        String value;
+
+        @JsonCreator
+        FieldAndCreatorBean(@JacksonInject("v") @JsonProperty("value") String value) {
+            this.value = value;
+        }
+    }
+
+    // As above, but with Field that needs renaming to be linked with Creator parameter
+    static class RenamedFieldAndCreatorBean {
+        @JacksonInject("v")
+        @JsonProperty("value")
+        String _value;
+
+        @JsonCreator
+        RenamedFieldAndCreatorBean(@JacksonInject("v") @JsonProperty("value") String v) {
+            _value = v;
+        }
+    }
+
+    // Field and Creator parameter of same property, but with different injection ids
+    static class FieldAndCreatorDifferentIdsBean {
+        @JacksonInject("f")
+        @JsonProperty("value")
+        String _value;
+
+        @JsonCreator
+        FieldAndCreatorDifferentIdsBean(@JacksonInject("c") @JsonProperty("value") String v) {
+            _value = v;
+        }
+    }
+
+    // Records names of properties for which injectable values are requested
+    static class RecordingInjectableValues extends InjectableValues.Std
+    {
+        private static final long serialVersionUID = 1L;
+
+        final List<String> propertyNames = new ArrayList<>();
+
+        final List<Class<?>> propertyTypes = new ArrayList<>();
+
+        @Override
+        public Object findInjectableValue(DeserializationContext ctxt, Object valueId,
+                BeanProperty forProperty, Object beanInstance,
+                Boolean optional, Boolean useInput)
+        {
+            propertyNames.add(forProperty.getName());
+            propertyTypes.add(forProperty.getType().getRawClass());
+            return super.findInjectableValue(ctxt, valueId, forProperty, beanInstance,
+                    optional, useInput);
+        }
+    }
+
     /*
     /**********************************************************
     /* Unit tests
@@ -98,6 +224,15 @@ public class TestInjectables extends DatabindTestUtil
      */
 
     private final ObjectMapper MAPPER = newJsonMapper();
+
+    // [databind#6695]
+    private final ObjectMapper STRICT_MAPPER = jsonMapperBuilder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
+    private final ObjectMapper SNAKE_CASE_MAPPER = jsonMapperBuilder()
+            .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+            .build();
 
     @Test
     public void testSimple() throws Exception
@@ -180,5 +315,290 @@ public class TestInjectables extends DatabindTestUtil
                 .readValue("{\"value\":28}");
         assertEquals(28, bean.value);
         assertEquals("Injected!", bean.injected);
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, [databind#6695]: injection without property
+    /**********************************************************************
+     */
+
+    // Non-visible Field: injected, but not a property to bind
+    @Test
+    void privateFieldInjectedButNotBound() throws Exception
+    {
+        PrivateFieldBean bean = _reader(PrivateFieldBean.class).readValue("{}");
+        assertEquals("injected", bean.value);
+
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> _reader(PrivateFieldBean.class).readValue("""
+                        {"value":"input"}
+                        """));
+    }
+
+    // Method that is not a setter: injected, but not a property to bind
+    @Test
+    void nonSetterMethodInjectedButNotBound() throws Exception
+    {
+        NonSetterMethodBean bean = _reader(NonSetterMethodBean.class).readValue("{}");
+        assertEquals("injected", bean._value);
+
+        assertThrows(UnrecognizedPropertyException.class,
+                () -> _reader(NonSetterMethodBean.class).readValue("""
+                        {"inject":"input"}
+                        """));
+    }
+
+    // Ignored Field is still injected: input value ignored
+    @Test
+    void ignoredFieldInjected() throws Exception
+    {
+        IgnoredFieldBean bean = _reader(IgnoredFieldBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("injected", bean.value);
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, [databind#6695]: injection with property
+    /**********************************************************************
+     */
+
+    @Test
+    void publicFieldInjectedAndBound() throws Exception
+    {
+        PublicFieldBean bean = _reader(PublicFieldBean.class).readValue("{}");
+        assertEquals("injected", bean.value);
+
+        bean = _reader(PublicFieldBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean.value);
+    }
+
+    @Test
+    void useInputTrueField() throws Exception
+    {
+        UseInputTrueFieldBean bean = _reader(UseInputTrueFieldBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean.value);
+    }
+
+    @Test
+    void setterInjectedAndBound() throws Exception
+    {
+        SetterBean bean = _reader(SetterBean.class).readValue("{}");
+        assertEquals("injected", bean._value);
+
+        bean = _reader(SetterBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean._value);
+    }
+
+    @Test
+    void renamedFieldInjectedAndBound() throws Exception
+    {
+        RenamedFieldBean bean = _reader(RenamedFieldBean.class).readValue("{}");
+        assertEquals("injected", bean.value);
+
+        bean = _reader(RenamedFieldBean.class).readValue("""
+                {"renamed":"input"}
+                """);
+        assertEquals("input", bean.value);
+    }
+
+    // Injection directly via annotated Field, binding via Setter
+    @Test
+    void fieldWithSetter() throws Exception
+    {
+        FieldWithSetterBean bean = _reader(FieldWithSetterBean.class).readValue("{}");
+        assertEquals("injected", bean.value);
+
+        bean = _reader(FieldWithSetterBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input/setter", bean.value);
+    }
+
+    // Field "pulled in" as mutator due to visible Getter
+    @Test
+    void fieldWithGetter() throws Exception
+    {
+        FieldWithGetterBean bean = _reader(FieldWithGetterBean.class).readValue("{}");
+        assertEquals("injected", bean.value);
+
+        bean = _reader(FieldWithGetterBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean.value);
+    }
+
+    @Test
+    void fieldWithNamingStrategy() throws Exception
+    {
+        SnakeCaseBean bean = _reader(SNAKE_CASE_MAPPER, SnakeCaseBean.class,
+                new RecordingInjectableValues()).readValue("{}");
+        assertEquals("injected", bean.someValue);
+
+        bean = _reader(SNAKE_CASE_MAPPER, SnakeCaseBean.class,
+                new RecordingInjectableValues()).readValue("""
+                {"some_value":"input"}
+                """);
+        assertEquals("input", bean.someValue);
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, [databind#6695]: name of property passed to `InjectableValues`
+    /**********************************************************************
+     */
+
+    @Test
+    void propertyNamesForInjection() throws Exception
+    {
+        assertEquals(List.of("value"), _injectedNames(STRICT_MAPPER, PrivateFieldBean.class));
+        assertEquals(List.of("value"), _injectedNames(STRICT_MAPPER, PublicFieldBean.class));
+        assertEquals(List.of("value"), _injectedNames(STRICT_MAPPER, SetterBean.class));
+        assertEquals(List.of("inject"), _injectedNames(STRICT_MAPPER, NonSetterMethodBean.class));
+        assertEquals(List.of("renamed"), _injectedNames(STRICT_MAPPER, RenamedFieldBean.class));
+        assertEquals(List.of("value"), _injectedNames(STRICT_MAPPER, IgnoredFieldBean.class));
+        assertEquals(List.of("value"), _injectedNames(STRICT_MAPPER, FieldWithSetterBean.class));
+        assertEquals(List.of("some_value"), _injectedNames(SNAKE_CASE_MAPPER, SnakeCaseBean.class));
+    }
+
+    // Type is that of value to inject: for Methods, parameter (not return) type
+    @Test
+    void propertyTypesForInjection() throws Exception
+    {
+        for (Class<?> type : List.of(PrivateFieldBean.class, PublicFieldBean.class,
+                SetterBean.class, NonSetterMethodBean.class)) {
+            RecordingInjectableValues injectables = new RecordingInjectableValues();
+            _reader(STRICT_MAPPER, type, injectables).readValue("{}");
+            assertEquals(List.of(String.class), injectables.propertyTypes, type.getName());
+        }
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, [databind#6695]: introspection
+    /**********************************************************************
+     */
+
+    @Test
+    void injectablePropertiesIncludedInProperties() throws Exception
+    {
+        for (Class<?> type : List.of(PublicFieldBean.class, SetterBean.class,
+                FieldWithSetterBean.class, FieldWithGetterBean.class)) {
+            BeanDescription beanDesc = _introspect(type);
+            List<BeanPropertyDefinition> injectables = beanDesc.findInjectableProperties();
+            assertEquals(1, injectables.size(), type.getName());
+            BeanPropertyDefinition prop = injectables.get(0);
+            assertEquals("value", prop.getName());
+            assertEquals("v", prop.findInjectionDefinition().getId());
+            assertSame(beanDesc.findInjectables().get("v"), prop.findInjectionMember());
+
+            // is one of regular properties
+            assertEquals(1, beanDesc.findProperties().size());
+            assertSame(beanDesc.findProperties().get(0), prop);
+        }
+        // Injection directly via Field, even with Setter
+        assertInstanceOf(AnnotatedField.class, _introspect(FieldWithSetterBean.class)
+                .findInjectableProperties().get(0).findInjectionMember());
+
+        // Renaming should work too
+        BeanDescription beanDesc = _introspect(RenamedFieldBean.class);
+        assertEquals(1, beanDesc.findInjectableProperties().size());
+        assertEquals("renamed", beanDesc.findInjectableProperties().get(0).getName());
+        assertSame(beanDesc.findProperties().get(0), beanDesc.findInjectableProperties().get(0));
+    }
+
+    @Test
+    void injectionOnlyPropertiesNotIncludedInProperties() throws Exception
+    {
+        for (Class<?> type : List.of(PrivateFieldBean.class, IgnoredFieldBean.class)) {
+            BeanDescription beanDesc = _introspect(type);
+            assertEquals(0, beanDesc.findProperties().size(), type.getName());
+            List<BeanPropertyDefinition> injectables = beanDesc.findInjectableProperties();
+            assertEquals(1, injectables.size(), type.getName());
+            BeanPropertyDefinition prop = injectables.get(0);
+            assertEquals("value", prop.getName());
+            assertEquals("v", prop.findInjectionDefinition().getId());
+            assertSame(beanDesc.findInjectables().get("v"), prop.findInjectionMember());
+        }
+        BeanDescription beanDesc = _introspect(NonSetterMethodBean.class);
+        assertEquals(0, beanDesc.findProperties().size());
+        assertEquals(1, beanDesc.findInjectableProperties().size());
+        BeanPropertyDefinition prop = beanDesc.findInjectableProperties().get(0);
+        assertEquals("inject", prop.getName());
+        assertInstanceOf(AnnotatedMethod.class, prop.findInjectionMember());
+    }
+
+    // Injected via Creator, not Field: also when Field is explicitly renamed
+    @Test
+    void creatorPropertyWithInjection() throws Exception
+    {
+        for (Class<?> type : List.of(FieldAndCreatorBean.class,
+                RenamedFieldAndCreatorBean.class)) {
+            BeanDescription beanDesc = _introspect(type);
+            assertEquals(0, beanDesc.findInjectableProperties().size(), type.getName());
+            assertEquals(0, beanDesc.findInjectables().size(), type.getName());
+
+            assertEquals(1, beanDesc.findProperties().size(), type.getName());
+            BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
+            assertEquals("v", prop.findInjectionDefinition().getId());
+            assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+        }
+    }
+
+    // Creator parameter has precedence for the property; Field still injected
+    @Test
+    void creatorPropertyAndFieldWithDifferentInjectionIds() throws Exception
+    {
+        BeanDescription beanDesc = _introspect(FieldAndCreatorDifferentIdsBean.class);
+        assertEquals(1, beanDesc.findProperties().size());
+        BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
+        assertEquals("c", prop.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+
+        assertEquals(1, beanDesc.findInjectableProperties().size());
+        BeanPropertyDefinition injectable = beanDesc.findInjectableProperties().get(0);
+        assertNotSame(prop, injectable);
+        assertEquals("f", injectable.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedField.class, injectable.findInjectionMember());
+    }
+
+    @Test
+    void noInjectionForRegularProperties() throws Exception
+    {
+        BeanDescription beanDesc = _introspect(Point.class);
+        assertEquals(0, beanDesc.findInjectableProperties().size());
+        assertEquals(2, beanDesc.findProperties().size());
+        for (BeanPropertyDefinition prop : beanDesc.findProperties()) {
+            assertNull(prop.findInjectionDefinition());
+            assertNull(prop.findInjectionMember());
+        }
+    }
+
+    private ObjectReader _reader(ObjectMapper mapper, Class<?> type,
+            RecordingInjectableValues injectables) {
+        return mapper.readerFor(type).with(injectables.addValue("v", "injected"));
+    }
+
+    private ObjectReader _reader(Class<?> type) {
+        return _reader(STRICT_MAPPER, type, new RecordingInjectableValues());
+    }
+
+    private BeanDescription _introspect(Class<?> type) {
+        return ObjectMapperTestAccess.beanDescriptionForDeser(STRICT_MAPPER, type);
+    }
+
+    private List<String> _injectedNames(ObjectMapper mapper, Class<?> type) throws Exception
+    {
+        RecordingInjectableValues injectables = new RecordingInjectableValues();
+        _reader(mapper, type, injectables).readValue("{}");
+        return injectables.propertyNames;
     }
 }

@@ -60,6 +60,8 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
             Collection<NamedType> subtypes)
     {
         boolean ignoreCase = ctxt.isEnabled(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES);
+        // [databind#6553]: Locale for property names
+        final Locale nameLocale = ctxt.getConfig().getPropertyNameLocale();
 
         int nextProperty = 0;
         Map<BitSet, String> fingerprints = new HashMap<>();
@@ -78,7 +80,7 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
             for (BeanPropertyDefinition property : properties) {
                 String name = property.getName();
                 if (ignoreCase) {
-                    name = name.toLowerCase(Locale.ROOT);
+                    name = name.toLowerCase(nameLocale);
                 }
                 Integer bitIndex = propertyBitIndex.get(name);
                 if (bitIndex == null) {
@@ -89,7 +91,7 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
                 for (PropertyName alias : property.findAliases()) {
                     String simpleName = alias.getSimpleName();
                     if (ignoreCase) {
-                        simpleName = simpleName.toLowerCase(Locale.ROOT);
+                        simpleName = simpleName.toLowerCase(nameLocale);
                     }
                     // but do not override entries (in case alias overlaps a regular name;
                     // is this even legal?)
@@ -144,10 +146,11 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
         // the deserializer to use
         final TokenBuffer tb = ctxt.bufferForInputBuffering(p);
         boolean ignoreCase = ctxt.isEnabled(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES);
+        final Locale nameLocale = ctxt.getConfig().getPropertyNameLocale();
 
         for (; t == JsonToken.PROPERTY_NAME; t = p.nextToken()) {
             String name = p.currentName();
-            if (ignoreCase) name = name.toLowerCase(Locale.ROOT);
+            if (ignoreCase) name = name.toLowerCase(nameLocale);
 
             tb.copyCurrentStructure(p);
 
@@ -167,6 +170,54 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
                 "Cannot deduce unique subtype of %s (%d candidates match)",
                 ClassUtil.getTypeDescription(_baseType), candidates.size());
         return _deserializeTypedUsingDefaultImpl(p, ctxt, tb, msgToReportIfDefaultImplFailsToo);
+    }
+
+    /*
+    /**********************************************************
+    /* [databind#6563]: no type ids from input, ever
+    /**********************************************************
+     */
+
+    // Deduction does not use type ids: so unlike "as-property" handling, must not
+    // read one from "wrapper array" or native type id, but only deduce from properties
+    // (or use `defaultImpl` for non-Object input)
+
+    @Override
+    public Object deserializeTypedFromAny(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    public Object deserializeTypedFromArray(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    public Object deserializeTypedFromScalar(JsonParser p, DeserializationContext ctxt) throws JacksonException {
+        return deserializeTypedFromObject(p, ctxt);
+    }
+
+    @Override
+    protected Object _deserializeTypedUsingDefaultImpl(JsonParser p,
+            DeserializationContext ctxt, TokenBuffer tb, String priorFailureMsg)
+        throws JacksonException
+    {
+        // Base implementation would read "wrapper array" type id: must not;
+        // otherwise handle same way (but must skip Array if returning `null`)
+        if (!hasDefaultImpl() && p.isExpectedStartArrayToken()) {
+            // "nullifying" deserializer, if FAIL_ON_INVALID_SUBTYPE disabled
+            ValueDeserializer<Object> deser = _findDefaultImplDeserializer(ctxt);
+            if (deser == null) {
+                JavaType t = _handleMissingTypeId(ctxt, priorFailureMsg);
+                if (t == null) {
+                    p.skipChildren();
+                    return null;
+                }
+                deser = ctxt.findContextualValueDeserializer(t, _property);
+            }
+            return deser.deserialize(p, ctxt);
+        }
+        return super._deserializeTypedUsingDefaultImpl(p, ctxt, tb, priorFailureMsg);
     }
 
     // Keep only fingerprints containing this property

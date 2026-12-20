@@ -293,28 +293,10 @@ public class MapDeserializer
     public void resolve(DeserializationContext ctxt)
     {
         // May need to resolve types for delegate- and/or property-based creators:
-        if (_valueInstantiator.canCreateUsingDelegate()) {
-            JavaType delegateType = _valueInstantiator.getDelegateType(ctxt.getConfig());
-            if (delegateType == null) {
-                ctxt.reportBadDefinition(_containerType, String.format(
-                        "Invalid delegate-creator definition for %s: value instantiator (%s) returned true for 'canCreateUsingDelegate()', but null for 'getDelegateType()'",
-                        _containerType,
-                        _valueInstantiator.getClass().getName()));
-            }
-            // Theoretically should be able to get CreatorProperty for delegate
-            // parameter to pass; but things get tricky because DelegateCreator
-            // may contain injectable values. So, for now, let's pass nothing.
-            _delegateDeserializer = findDeserializer(ctxt, delegateType, null);
-        } else if (_valueInstantiator.canCreateUsingArrayDelegate()) {
-            JavaType delegateType = _valueInstantiator.getArrayDelegateType(ctxt.getConfig());
-            if (delegateType == null) {
-                ctxt.reportBadDefinition(_containerType, String.format(
-                        "Invalid delegate-creator definition for %s: value instantiator (%s) returned true for 'canCreateUsingArrayDelegate()', but null for 'getArrayDelegateType()'",
-                        _containerType,
-                        _valueInstantiator.getClass().getName()));
-            }
-            _delegateDeserializer = findDeserializer(ctxt, delegateType, null);
-        }
+        // Theoretically should be able to get CreatorProperty for delegate
+        // parameter to pass; but things get tricky because DelegateCreator
+        // may contain injectable values. So, for now, let's pass nothing.
+        _delegateDeserializer = _findDelegateDeserializer(ctxt, _valueInstantiator, null);
         if (_valueInstantiator.canCreateFromObjectWith()) {
             SettableBeanProperty[] creatorProps = _valueInstantiator.getFromObjectArguments(ctxt.getConfig());
             _propertyBasedCreator = PropertyBasedCreator.construct(ctxt, _valueInstantiator, creatorProps,
@@ -346,10 +328,12 @@ public class MapDeserializer
             valueDeser = findConvertingContentDeserializer(ctxt, property, valueDeser);
         }
         final JavaType vt = _containerType.getContentType();
+        // [databind#5742]: content nulls of property only apply to immediate content
+        final BeanProperty contentProp = _contentProperty(ctxt, property, vt);
         if (valueDeser == null) {
-            valueDeser = ctxt.findContextualValueDeserializer(vt, property);
+            valueDeser = ctxt.findContextualValueDeserializer(vt, contentProp);
         } else { // if directly assigned, probably not yet contextual, so:
-            valueDeser = ctxt.handleSecondaryContextualization(valueDeser, property, vt);
+            valueDeser = ctxt.handleSecondaryContextualization(valueDeser, contentProp, vt);
         }
         TypeDeserializer vtd = _valueTypeDeserializer;
         if (vtd != null) {
@@ -358,7 +342,8 @@ public class MapDeserializer
         Set<String> ignored = _ignorableProperties;
         Set<String> included = _includableProperties;
         AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-        if (_neitherNull(intr, property)) {
+        // NOTE: any-setters apply same rules via `IgnorePropertiesUtil.buildCheckerFor()`
+        if (property != null) {
             AnnotatedMember member = property.getMember();
             if (member != null) {
                 final DeserializationConfig config = ctxt.getConfig();
@@ -536,6 +521,9 @@ public class MapDeserializer
 
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = _valueDeserializer.getObjectIdReader(ctxt) != null;
+        // [databind#6651]: earlier `null` is a duplicate too, but only need to
+        // check for that once one has been added
+        boolean nullAdded = false;
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(),
                     result);
@@ -584,9 +572,14 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
+                    final boolean nullDup = nullAdded && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if (oldValue != null) {
+                    if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
+                    }
+                    if (value == null) {
+                        nullAdded = _checkDupSquash
+                                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
                     }
                 }
             } catch (UnresolvedForwardReference reference) {
@@ -623,6 +616,9 @@ public class MapDeserializer
 
         MapReferringAccumulator referringAccumulator = null;
         boolean useObjectId = (_valueDeserializer.getObjectIdReader(ctxt) != null);
+        // [databind#6651]: earlier `null` is a duplicate too, but only need to
+        // check for that once one has been added
+        boolean nullAdded = false;
         if (useObjectId) {
             referringAccumulator = new MapReferringAccumulator(_containerType.getContentType().getRawClass(), result);
         }
@@ -656,9 +652,14 @@ public class MapDeserializer
                 if (useObjectId) {
                     referringAccumulator.put(key, value);
                 } else {
+                    final boolean nullDup = nullAdded && result.containsKey(key);
                     Object oldValue = result.put(key, value);
-                    if (oldValue != null) {
+                    if ((oldValue != null) || nullDup) {
                         _squashDups(ctxt, result, key, oldValue, value);
+                    }
+                    if (value == null) {
+                        nullAdded = _checkDupSquash
+                                && ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
                     }
                 }
             } catch (UnresolvedForwardReference reference) {
@@ -679,6 +680,7 @@ public class MapDeserializer
         final PropertyBasedCreator creator = _propertyBasedCreator;
         // null -> no ObjectIdReader for Maps (yet?)
         PropertyValueBuffer buffer = creator.startBuilding(p, ctxt, null, false);
+        final Class<?> activeView = ctxt.getActiveView();
 
         String key;
         if (p.isExpectedStartObjectToken()) {
@@ -702,6 +704,11 @@ public class MapDeserializer
             // creator property?
             SettableBeanProperty prop = creator.findCreatorProperty(key);
             if (prop != null) {
+                // [databind#6261]: honor active view, same as for POJO creator properties
+                if ((activeView != null) && !prop.visibleInView(activeView)) {
+                    p.skipChildren();
+                    continue;
+                }
                 // Last property to set?
                 if (buffer.assignParameter(prop, prop.deserialize(p, ctxt))) {
                     p.nextToken(); // from value to END_OBJECT or PROPERTY_NAME

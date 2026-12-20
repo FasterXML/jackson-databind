@@ -290,6 +290,24 @@ public abstract class BeanDescription
     public abstract Map<Object, AnnotatedMember> findInjectables();
 
     /**
+     * Method for finding definitions of properties for which value injection is to be
+     * done via Field or Method (but not ones injected via Creator parameters): one for
+     * each entry of {@link #findInjectables()}, in same order.
+     * These are either actual properties (also included in {@link #findProperties()}),
+     * or, for injectable Fields and Methods that are not mutators of any property,
+     * injection-only definitions.
+     * In both cases {@link BeanPropertyDefinition#findInjectionDefinition()} and
+     * {@link BeanPropertyDefinition#findInjectionMember()} return non-{@code null} values.
+     *
+     * @return Property definitions with value injection; never {@code null}
+     *
+     * @since 3.4
+     */
+    public List<BeanPropertyDefinition> findInjectableProperties() {
+        return Collections.emptyList();
+    }
+
+    /**
      * Method called to create a "default instance" of the bean, currently
      * only needed for obtaining default field values which may be used for
      * suppressing serialization of fields that have "not changed".

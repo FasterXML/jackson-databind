@@ -228,32 +228,19 @@ public class TestWithGenerics extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testWrapperWithGetter() throws Exception
+    public void testWrapperPolymorphicType() throws Exception
     {
         Dog dog = new Dog("Fluffy", 3);
-        String json = MAPPER.writeValueAsString(new ContainerWithGetter<Animal>(dog));
-        if (json.indexOf("\"object-type\":\"doggy\"") < 0) {
-            fail("polymorphic type not kept, result == "+json+"; should contain 'object-type':'...'");
-        }
+        // explicit type first (before serializers for runtime type get cached)
+        _assertDoggyType(MAPPER.writerFor(MAPPER.getTypeFactory().constructParametricType(ContainerWithGetter.class,
+                Animal.class)).writeValueAsString(new ContainerWithGetter<Animal>(dog)));
+        // then with getter
+        _assertDoggyType(MAPPER.writeValueAsString(new ContainerWithGetter<Animal>(dog)));
+        // and field
+        _assertDoggyType(MAPPER.writeValueAsString(new ContainerWithField<Animal>(dog)));
     }
 
-    @Test
-    public void testWrapperWithField() throws Exception
-    {
-        Dog dog = new Dog("Fluffy", 3);
-        String json = MAPPER.writeValueAsString(new ContainerWithField<Animal>(dog));
-        if (json.indexOf("\"object-type\":\"doggy\"") < 0) {
-            fail("polymorphic type not kept, result == "+json+"; should contain 'object-type':'...'");
-        }
-    }
-
-    @Test
-    public void testWrapperWithExplicitType() throws Exception
-    {
-        Dog dog = new Dog("Fluffy", 3);
-        ContainerWithGetter<Animal> c2 = new ContainerWithGetter<Animal>(dog);
-        String json = MAPPER.writerFor(MAPPER.getTypeFactory().constructParametricType(ContainerWithGetter.class,
-                Animal.class)).writeValueAsString(c2);
+    private void _assertDoggyType(String json) {
         if (json.indexOf("\"object-type\":\"doggy\"") < 0) {
             fail("polymorphic type not kept, result == "+json+"; should contain 'object-type':'...'");
         }
@@ -341,7 +328,7 @@ public class TestWithGenerics extends DatabindTestUtil
 
     // [databind#1735]
     @Test
-    public void testSimpleTypeCheck1735() throws Exception
+    public void testTypeCheck1735() throws Exception
     {
         final String NEF_CLASS = Nefarious1735.class.getName();
         InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
@@ -350,13 +337,9 @@ public class TestWithGenerics extends DatabindTestUtil
                         Wrapper1735.class));
         verifyException(e, "could not resolve type id");
         verifyException(e, "not a subtype");
-    }
 
-    // [databind#1735]
-    @Test
-    public void testNestedTypeCheck1735() throws Exception
-    {
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+        // and nested
+        e = assertThrows(InvalidTypeIdException.class,
                 () -> MAPPER.readValue(a2q(
                         "{'w':{'type':'java.util.HashMap<java.lang.String,java.lang.String>'}}"),
                         Wrapper1735.class));

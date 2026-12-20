@@ -251,6 +251,17 @@ public final class ClassUtil
         return (cls == CLS_OBJECT) || cls.isPrimitive();
     }
 
+    /**
+     * Whether given type is one that all array types are assignable to:
+     * {@code Object}, {@code Serializable} or {@code Cloneable}.
+     *
+     * @since 3.1.8
+     */
+    public static boolean isArraySuperType(Class<?> cls) {
+        return (cls == CLS_OBJECT) || (cls == java.io.Serializable.class)
+                || (cls == Cloneable.class);
+    }
+
     public static boolean hasClass(Object inst, Class<?> raw) {
         // 10-Nov-2016, tatu: Could use `Class.isInstance()` if we didn't care
         //    about being exactly that type
@@ -317,8 +328,19 @@ public final class ClassUtil
      */
     public static Throwable getRootCause(Throwable t)
     {
+        // [databind#6654]: cause chain may contain a cycle; detect it by
+        // advancing a second reference at half the speed
+        Throwable slow = t;
+        boolean advanceSlow = false;
         while (t.getCause() != null) {
             t = t.getCause();
+            if (t == slow) { // cycle: no root, return last distinct one seen
+                break;
+            }
+            if (advanceSlow) {
+                slow = slow.getCause();
+            }
+            advanceSlow = !advanceSlow;
         }
         return t;
     }

@@ -321,6 +321,14 @@ public class BasicBeanDescription extends BeanDescription
         return Collections.emptyMap();
     }
 
+    @Override // since 3.4
+    public List<BeanPropertyDefinition> findInjectableProperties() {
+        if (_propCollector != null) {
+            return _propCollector.getInjectableProperties();
+        }
+        return Collections.emptyList();
+    }
+
     @Override
     public List<AnnotatedConstructor> getConstructors() {
         return _classInfo.getConstructors();

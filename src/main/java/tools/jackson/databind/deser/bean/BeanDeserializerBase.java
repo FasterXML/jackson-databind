@@ -2,7 +2,6 @@ package tools.jackson.databind.deser.bean;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -172,13 +171,14 @@ public abstract class BeanDeserializerBase
     protected final boolean _needViewProcesing;
 
     /**
-     * For Record types: accessors of Record components (by component index),
-     * used for update; {@code null} for other types (and if Record components
-     * are not accessible).
+     * For Record types with a non-canonical property-based Creator: index of
+     * the Record component linked to each Creator parameter (by Creator index;
+     * {@code -1} if none), for Record "update".
+     * {@code null} for canonical constructor (indexes match) and other types.
      *
      * @since 3.4
      */
-    protected final Method[] _recordAccessors;
+    protected final int[] _recordComponentIndexes;
 
     /**
      * We may also have one or more back reference fields (usually
@@ -314,7 +314,7 @@ public abstract class BeanDeserializerBase
         _serializationShape = beanDescRef.findExpectedFormat(_beanType.getRawClass()).getShape();
 
         _needViewProcesing = hasViews;
-        _recordAccessors = builder.getRecordAccessors();
+        _recordComponentIndexes = builder.getRecordComponentIndexes();
         // [databind#6219]: view processing only needed if a view is active,
         // which is checked per-call
         _vanillaProcessing = !_nonStandardCreation
@@ -352,7 +352,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
-        _recordAccessors = src._recordAccessors;
+        _recordComponentIndexes = src._recordComponentIndexes;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
@@ -392,7 +392,7 @@ public abstract class BeanDeserializerBase
         _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
 
         _needViewProcesing = src._needViewProcesing;
-        _recordAccessors = src._recordAccessors;
+        _recordComponentIndexes = src._recordComponentIndexes;
         _serializationShape = src._serializationShape;
 
         // probably adds a twist, so:
@@ -421,7 +421,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
-        _recordAccessors = src._recordAccessors;
+        _recordComponentIndexes = src._recordComponentIndexes;
         _serializationShape = src._serializationShape;
 
         // then actual changes:
@@ -472,7 +472,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
-        _recordAccessors = src._recordAccessors;
+        _recordComponentIndexes = src._recordComponentIndexes;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;
@@ -509,7 +509,7 @@ public abstract class BeanDeserializerBase
         _nonStandardCreation = src._nonStandardCreation;
         _unwrappedPropertyHandler = src._unwrappedPropertyHandler;
         _needViewProcesing = src._needViewProcesing;
-        _recordAccessors = src._recordAccessors;
+        _recordComponentIndexes = src._recordComponentIndexes;
         _serializationShape = src._serializationShape;
 
         _vanillaProcessing = src._vanillaProcessing;

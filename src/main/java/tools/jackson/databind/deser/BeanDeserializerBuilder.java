@@ -1,6 +1,5 @@
 package tools.jackson.databind.deser;
 
-import java.lang.reflect.Method;
 import java.util.*;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -123,11 +122,14 @@ public class BeanDeserializerBuilder
     protected JsonPOJOBuilder.Value _builderConfig;
 
     /**
-     * For Record types: accessors of Record components (by component index).
+     * For Record types with a non-canonical property-based Creator: index of
+     * the Record component linked to each Creator parameter (by Creator index;
+     * {@code -1} if none), for Record "update".
+     * {@code null} for canonical constructor (indexes match) and other types.
      *
      * @since 3.4
      */
-    protected Method[] _recordAccessors;
+    protected int[] _recordComponentIndexes;
 
     /*
     /**********************************************************************
@@ -169,7 +171,7 @@ public class BeanDeserializerBuilder
 
         _buildMethod = src._buildMethod;
         _builderConfig = src._builderConfig;
-        _recordAccessors = src._recordAccessors;
+        _recordComponentIndexes = src._recordComponentIndexes;
     }
 
     private static HashMap<String, SettableBeanProperty> _copy(HashMap<String, SettableBeanProperty> src) {
@@ -305,8 +307,8 @@ public class BeanDeserializerBuilder
     /**
      * @since 3.4
      */
-    public void setRecordAccessors(Method[] accessors) {
-        _recordAccessors = accessors;
+    public void setRecordComponentIndexes(int[] indexes) {
+        _recordComponentIndexes = indexes;
     }
 
     public void setAnySetter(SettableAnyProperty s)
@@ -369,15 +371,15 @@ public class BeanDeserializerBuilder
         return _properties.remove(name.getSimpleName());
     }
 
-    public SettableAnyProperty getAnySetter() {
-        return _anySetter;
-    }
-
     /**
      * @since 3.4
      */
-    public Method[] getRecordAccessors() {
-        return _recordAccessors;
+    public int[] getRecordComponentIndexes() {
+        return _recordComponentIndexes;
+    }
+
+    public SettableAnyProperty getAnySetter() {
+        return _anySetter;
     }
 
     public ValueInstantiator getValueInstantiator() {

@@ -77,6 +77,11 @@ public class TypeNameIdResolver extends TypeIdResolverBase
         }
         final boolean caseInsensitive = config.isEnabled(MapperFeature.ACCEPT_CASE_INSENSITIVE_VALUES);
 
+        // [databind#6704]: names registered on the base type, collected once so that
+        // building the class-to-id map stays linear in the number of subtypes
+        final Map<Class<?>, String> registeredNames = forSer
+                ? _registeredSubtypeNames(config, baseType) : null;
+
         if (subtypes != null) {
             for (NamedType t : subtypes) {
                 // no name? Need to figure out default; for now, let's just
@@ -87,7 +92,7 @@ public class TypeNameIdResolver extends TypeIdResolverBase
                     // [databind#6704]: a name registered on the base type with @JsonSubTypes
                     // wins over the @JsonTypeName of the class, so that serialization writes
                     // the same type id that deserialization looks up
-                    final String registered = _registeredSubtypeName(config, baseType, cls);
+                    final String registered = registeredNames.get(cls);
                     if (registered != null) {
                         id = registered;
                     }
@@ -113,23 +118,28 @@ public class TypeNameIdResolver extends TypeIdResolverBase
         return new TypeNameIdResolver(baseType, typeToId, idToType, caseInsensitive);
     }
 
-    private static String _registeredSubtypeName(MapperConfig<?> config, JavaType baseType, Class<?> cls)
+    private static Map<Class<?>, String> _registeredSubtypeNames(MapperConfig<?> config,
+            JavaType baseType)
     {
         final AnnotationIntrospector ai = config.getAnnotationIntrospector();
         if (ai == null) {
-            return null;
+            return Collections.emptyMap();
         }
         final AnnotatedClass baseAnnotated = config.classIntrospectorInstance()
                 .introspectClassAnnotations(baseType);
         final List<NamedType> subtypes = ai.findSubtypes(config, baseAnnotated);
-        if (subtypes != null) {
-            for (NamedType nt : subtypes) {
-                if (nt.getType() == cls && nt.hasName()) {
-                    return nt.getName();
-                }
+        if (subtypes == null || subtypes.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        final Map<Class<?>, String> names = new HashMap<>(subtypes.size());
+        for (NamedType nt : subtypes) {
+            // a class may be registered under several names; the first one is the
+            // canonical id used for writing, the rest are read-only aliases
+            if (nt.hasName()) {
+                names.putIfAbsent(nt.getType(), nt.getName());
             }
         }
-        return null;
+        return names;
     }
 
     @Override

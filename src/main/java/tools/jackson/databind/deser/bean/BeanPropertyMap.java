@@ -51,6 +51,23 @@ public class BeanPropertyMap
     private int[] _placeholders;
 
     /**
+     * Names of properties that {@code _placeholders} are for, aligned with it.
+     *
+     * @since 3.4
+     */
+    private String[] _placeholderNames;
+
+    /**
+     * Properties in order that positional ("as-array") representation has, if
+     * there are placeholders ({@code null} if none): entries of {@code _propsInOrder}
+     * with {@code null} for each placeholder. Kept in sync with {@code _propsInOrder}
+     * since array is retained by as-array deserializers.
+     *
+     * @since 3.4
+     */
+    private SettableBeanProperty[] _positionalProps;
+
+    /**
      * Configuration of alias mappings, if any (`null` if none),
      * aligned with properties in <code>_propsInOrder</code>
      */
@@ -121,7 +138,7 @@ public class BeanPropertyMap
 
         // 16-May-2016, tatu: Alas, not enough to just change flag, need to re-init as well.
         _propsInOrder = Arrays.copyOf(base._propsInOrder, base._propsInOrder.length);
-        _placeholders = base._placeholders;
+        _assignPlaceholders(base._placeholders, base._placeholderNames);
 //        init(Arrays.asList(_propsInOrder));
     }
 
@@ -159,15 +176,47 @@ public class BeanPropertyMap
      * {@code @JsonProperty(access = READ_ONLY)}): needed when reading POJO from
      * positional ("as-array") representation, to skip values of such properties.
      *
-     * @param placeholders Positions of placeholders: each expressed as number of
+     * @param positions Positions of placeholders: each expressed as number of
      *    properties of this map that precede the placeholder, in ascending order
+     * @param names Names of properties placeholders are for, aligned with
+     *    {@code positions}
      *
      * @since 3.4
      */
-    public BeanPropertyMap withPlaceholders(int[] placeholders) {
-        BeanPropertyMap result = new BeanPropertyMap(this, _caseInsensitive);
-        result._placeholders = placeholders;
-        return result;
+    public BeanPropertyMap withPlaceholders(int[] positions, String[] names) {
+        return new BeanPropertyMap(this, _caseInsensitive)
+                ._assignPlaceholders(positions, names);
+    }
+
+    /**
+     * Mutant factory method that constructs a new instance without placeholders
+     * (see {@link #withPlaceholders}) of properties with specified names (or, ones
+     * not included), if any; if none, returns {@code this}.
+     *
+     * @since 3.4
+     */
+    public BeanPropertyMap withoutPlaceholders(Collection<String> toExclude,
+            Collection<String> toInclude)
+    {
+        if (_placeholders == null) {
+            return this;
+        }
+        final int len = _placeholders.length;
+        final int[] positions = new int[len];
+        final String[] names = new String[len];
+        int count = 0;
+        for (int i = 0; i < len; ++i) {
+            if (!IgnorePropertiesUtil.shouldIgnore(_placeholderNames[i], toExclude, toInclude)) {
+                positions[count] = _placeholders[i];
+                names[count++] = _placeholderNames[i];
+            }
+        }
+        if (count == len) {
+            return this;
+        }
+        return new BeanPropertyMap(this, _caseInsensitive)._assignPlaceholders(
+                (count == 0) ? null : Arrays.copyOf(positions, count),
+                (count == 0) ? null : Arrays.copyOf(names, count));
     }
 
     /**
@@ -189,7 +238,7 @@ public class BeanPropertyMap
                 ArrayList<SettableBeanProperty> newProps = new ArrayList<>(Arrays.asList(_propsInOrder));
                 newProps.set(i, newProp);
                 return new BeanPropertyMap(newProps, _aliasDefs,
-                        _locale, _caseInsensitive, false)._assignPlaceholders(_placeholders);
+                        _locale, _caseInsensitive, false)._assignPlaceholders(_placeholders, _placeholderNames);
             }
         }
 
@@ -202,7 +251,7 @@ public class BeanPropertyMap
         PropertyName[][] newAliases = (_aliasDefs == null) ? null
                 : Arrays.copyOf(_aliasDefs, _aliasDefs.length + 1);
         return new BeanPropertyMap(newProps, newAliases, _locale, _caseInsensitive, false)
-                ._assignPlaceholders(_placeholders);
+                ._assignPlaceholders(_placeholders, _placeholderNames);
     }
 
     /**
@@ -242,7 +291,7 @@ public class BeanPropertyMap
 
         // !!! 18-Nov-2017, tatu: Should try recreating PropertyNameMatcher here but...
         return new BeanPropertyMap(newProps, _aliasDefs, _locale, _caseInsensitive, false)
-                ._assignPlaceholders(_placeholders)
+                ._assignPlaceholders(_placeholders, _placeholderNames)
                 .initMatcher(ctxt.tokenStreamFactory());
     }
 
@@ -310,12 +359,30 @@ public class BeanPropertyMap
             }
         }
         return new BeanPropertyMap(newProps, newAliases, _locale, _caseInsensitive, false)
-                ._assignPlaceholders(newPlaceholders);
+                ._assignPlaceholders(newPlaceholders, _placeholderNames);
     }
 
     // @since 3.4
-    private BeanPropertyMap _assignPlaceholders(int[] placeholders) {
-        _placeholders = placeholders;
+    private BeanPropertyMap _assignPlaceholders(int[] positions, String[] names)
+    {
+        _placeholders = positions;
+        _placeholderNames = names;
+        if (positions == null) {
+            _positionalProps = null;
+            return this;
+        }
+        final int len = _propsInOrder.length;
+        final SettableBeanProperty[] result = new SettableBeanProperty[len + positions.length];
+        int placeholderIx = 0;
+        int outIx = 0;
+        for (int i = 0; i < len; ++i) {
+            while ((placeholderIx < positions.length) && (positions[placeholderIx] <= i)) {
+                ++placeholderIx;
+                ++outIx;
+            }
+            result[outIx++] = _propsInOrder[i];
+        }
+        _positionalProps = result;
         return this;
     }
 
@@ -347,24 +414,18 @@ public class BeanPropertyMap
         for (int i = 0, end = _propsInOrder.length; i < end; ++i) {
             if (_propsInOrder[i] == oldProp) {
                 _propsInOrder[i] = newProp;
+                if (_positionalProps != null) {
+                    for (int j = i; j < _positionalProps.length; ++j) {
+                        if (_positionalProps[j] == oldProp) {
+                            _positionalProps[j] = newProp;
+                            break;
+                        }
+                    }
+                }
                 return;
             }
         }
         throw new NoSuchElementException("No entry '"+oldProp.getName()+"' found, can't replace");
-    }
-
-    // @since 3.4
-    private void _removedBeforePlaceholders(int index) {
-        if (_placeholders != null) {
-            // copy since array may be shared with other instances
-            final int[] placeholders = _placeholders.clone();
-            for (int i = 0; i < placeholders.length; ++i) {
-                if (placeholders[i] > index) {
-                    --placeholders[i];
-                }
-            }
-            _placeholders = placeholders;
-        }
     }
 
     /**
@@ -380,10 +441,11 @@ public class BeanPropertyMap
         ArrayList<PropertyName[]> aliases = (_aliasDefs != null)
                 ? new ArrayList<PropertyName[]>(len) : null;
         boolean found = false;
+        int removedIx = -1;
         for (int i = 0; i < len; ++i) {
             if (!found && _propsInOrder[i].getName().equals(key)) {
                 found = true;
-                _removedBeforePlaceholders(i);
+                removedIx = i;
                 continue;
             }
             props.add(_propsInOrder[i]);
@@ -397,6 +459,16 @@ public class BeanPropertyMap
         _propsInOrder = props.toArray(new SettableBeanProperty[0]);
         if (aliases != null) {
             _aliasDefs = aliases.toArray(new PropertyName[0][]);
+        }
+        if (_placeholders != null) {
+            // copy since array may be shared with other instances
+            final int[] positions = _placeholders.clone();
+            for (int i = 0; i < positions.length; ++i) {
+                if (positions[i] > removedIx) {
+                    --positions[i];
+                }
+            }
+            _assignPlaceholders(positions, _placeholderNames);
         }
     }
 
@@ -515,21 +587,7 @@ public class BeanPropertyMap
      * @since 3.4
      */
     public SettableBeanProperty[] getPositionalProperties() {
-        if (_placeholders == null) {
-            return _propsInOrder;
-        }
-        final int len = _propsInOrder.length;
-        final SettableBeanProperty[] result = new SettableBeanProperty[len + _placeholders.length];
-        int placeholderIx = 0;
-        int outIx = 0;
-        for (int i = 0; i < len; ++i) {
-            while ((placeholderIx < _placeholders.length) && (_placeholders[placeholderIx] <= i)) {
-                ++placeholderIx;
-                ++outIx;
-            }
-            result[outIx++] = _propsInOrder[i];
-        }
-        return result;
+        return (_positionalProps == null) ? _propsInOrder : _positionalProps;
     }
 
     /*

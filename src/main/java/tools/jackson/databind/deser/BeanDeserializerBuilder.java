@@ -66,6 +66,13 @@ public class BeanDeserializerBuilder
     protected List<Integer> _positionalPlaceholders;
 
     /**
+     * Names of properties that {@link #_positionalPlaceholders} are for.
+     *
+     * @since 3.4
+     */
+    protected List<String> _positionalPlaceholderNames;
+
+    /**
      * Parameters of the primary properties-based Creator, if any.
      *
      * @since 2.18
@@ -156,6 +163,7 @@ public class BeanDeserializerBuilder
         // let's make copy of properties
         _properties.putAll(src._properties);
         _positionalPlaceholders = _copy(src._positionalPlaceholders);
+        _positionalPlaceholderNames = _copy(src._positionalPlaceholderNames);
         _injectables = _copy(src._injectables);
         _backRefProperties = _copy(src._backRefProperties);
         // Hmmh. Should we create defensive copies here? For now, not yet
@@ -223,17 +231,20 @@ public class BeanDeserializerBuilder
      *<p>
      * Placeholders need to be added in order.
      *
+     * @param name Name of the property placeholder is for
      * @param precedingPropertyCount Number of (deserializable) properties that
      *    precede the placeholder
      *
      * @since 3.4
      */
-    public void addPositionalPlaceholder(int precedingPropertyCount)
+    public void addPositionalPlaceholder(String name, int precedingPropertyCount)
     {
         if (_positionalPlaceholders == null) {
             _positionalPlaceholders = new ArrayList<>();
+            _positionalPlaceholderNames = new ArrayList<>();
         }
         _positionalPlaceholders.add(precedingPropertyCount);
+        _positionalPlaceholderNames.add(name);
     }
 
     /**
@@ -636,7 +647,8 @@ public class BeanDeserializerBuilder
             for (int i = 0; i < placeholders.length; ++i) {
                 placeholders[i] = _positionalPlaceholders.get(i);
             }
-            propMap = propMap.withPlaceholders(placeholders);
+            propMap = propMap.withPlaceholders(placeholders,
+                    _positionalPlaceholderNames.toArray(new String[0]));
         }
         return propMap;
     }

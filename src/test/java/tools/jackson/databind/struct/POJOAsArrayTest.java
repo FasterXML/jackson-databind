@@ -530,18 +530,6 @@ public class POJOAsArrayTest extends DatabindTestUtil
     }
 
     @JsonFormat(shape = JsonFormat.Shape.ARRAY)
-    @JsonPropertyOrder({ "a", "b", "c", "d" })
-    static class GetterOnlyAsArray6701 {
-        public String getA() { return "A"; }
-
-        public String b = "B";
-
-        public String c = "C";
-
-        public String getD() { return "D"; }
-    }
-
-    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
     @JsonPropertyOrder({ "a", "b", "c" })
     @JsonIgnoreProperties(value = "b", allowGetters = true)
     static class IgnoredAllowGettersAsArray6701 {
@@ -581,6 +569,47 @@ public class POJOAsArrayTest extends DatabindTestUtil
     static class ReadOnlyAsArrayWrapper6701 {
         @JsonIgnoreProperties("a")
         public ReadOnlyFieldAsArray6701 value = new ReadOnlyFieldAsArray6701();
+    }
+
+    static class ReadOnlyIgnoredAsArrayWrapper6701 {
+        @JsonIgnoreProperties("b")
+        public ReadOnlyFieldAsArray6701 value = new ReadOnlyFieldAsArray6701();
+    }
+
+    static class ReadOnlyNotIncludedAsArrayWrapper6701 {
+        @JsonIncludeProperties({ "a", "c" })
+        public ReadOnlyFieldAsArray6701 value = new ReadOnlyFieldAsArray6701();
+    }
+
+    @JsonIgnoreType
+    static class IgnoredType6701 { }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "a", "b", "c" })
+    static class ReadOnlyIgnoredTypeAsArray6701 {
+        public String a = "A";
+
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        public IgnoredType6701 getB() { return new IgnoredType6701(); }
+
+        public String c = "C";
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "id", "size", "holder", "name" })
+    static class CyclicReadOnlyAsArray6701 {
+        public int id;
+
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        public int size = 7;
+
+        public CyclicHolder6701 holder;
+
+        public String name;
+    }
+
+    static class CyclicHolder6701 {
+        public CyclicReadOnlyAsArray6701 node;
     }
 
     private final static ObjectMapper MAPPER = newJsonMapper();
@@ -1096,20 +1125,6 @@ public class POJOAsArrayTest extends DatabindTestUtil
 
     // [databind#6701]
     @Test
-    public void getterOnlyPropertiesSkippedByPosition() throws Exception
-    {
-        assertEquals("""
-                ["A","B","C","D"]""", MAPPER.writeValueAsString(new GetterOnlyAsArray6701()));
-        // including structured values
-        GetterOnlyAsArray6701 result = MAPPER.readValue("""
-                [{"x":[1]},"2","3",[4]]
-                """, GetterOnlyAsArray6701.class);
-        assertEquals("2", result.b);
-        assertEquals("3", result.c);
-    }
-
-    // [databind#6701]
-    @Test
     public void ignoredPropertySkippedByPositionOnlyIfSerialized() throws Exception
     {
         assertEquals("""
@@ -1157,5 +1172,53 @@ public class POJOAsArrayTest extends DatabindTestUtil
         assertEquals("A", result.value.a);
         assertEquals("B", result.value.b);
         assertEquals("3", result.value.c);
+    }
+
+    // [databind#6701]: but not if per-property ignorals remove it from serialization
+    @Test
+    public void readOnlyPropertyNotSkippedIfIgnoredByProperty() throws Exception
+    {
+        assertEquals("""
+                {"value":["A","C"]}""", MAPPER.writeValueAsString(new ReadOnlyIgnoredAsArrayWrapper6701()));
+        ReadOnlyFieldAsArray6701 result = MAPPER.readValue("""
+                {"value":["1","3"]}
+                """, ReadOnlyIgnoredAsArrayWrapper6701.class).value;
+        assertEquals("1", result.a);
+        assertEquals("3", result.c);
+
+        assertEquals("""
+                {"value":["A","C"]}""", MAPPER.writeValueAsString(new ReadOnlyNotIncludedAsArrayWrapper6701()));
+        result = MAPPER.readValue("""
+                {"value":["1","3"]}
+                """, ReadOnlyNotIncludedAsArrayWrapper6701.class).value;
+        assertEquals("1", result.a);
+        assertEquals("3", result.c);
+    }
+
+    // [databind#6701]: nor if type is ignorable
+    @Test
+    public void readOnlyPropertyNotSkippedIfTypeIgnored() throws Exception
+    {
+        assertEquals("""
+                ["A","C"]""", MAPPER.writeValueAsString(new ReadOnlyIgnoredTypeAsArray6701()));
+        ReadOnlyIgnoredTypeAsArray6701 result = MAPPER.readValue("""
+                ["1","3"]
+                """, ReadOnlyIgnoredTypeAsArray6701.class);
+        assertEquals("1", result.a);
+        assertEquals("3", result.c);
+    }
+
+    // [databind#6701]
+    @Test
+    public void readOnlyPropertySkippedByPositionWithCyclicType() throws Exception
+    {
+        CyclicReadOnlyAsArray6701 result = MAPPER.readValue("""
+                [1,99,{"node":[2,99,null,"n2"]},"n1"]
+                """, CyclicReadOnlyAsArray6701.class);
+        assertEquals(1, result.id);
+        assertEquals(7, result.size);
+        assertEquals("n1", result.name);
+        assertEquals(2, result.holder.node.id);
+        assertEquals("n2", result.holder.node.name);
     }
 }

@@ -1082,6 +1082,15 @@ Working alternatives:
                 || !Objects.equals(newNamesToInclude, prevNamesToInclude)) {
             contextual = contextual.withByNameInclusion(newNamesToIgnore, newNamesToInclude);
         }
+        // [databind#6701]: placeholders are for properties that are serialized, need
+        // to remove if no longer
+        final BeanPropertyMap props = contextual._beanProperties;
+        final BeanPropertyMap newProps = props.withoutPlaceholders(
+                ignorals.findIgnoredForSerialization(),
+                intr.findPropertyInclusionByName(config, accessor).getIncluded());
+        if (newProps != props) {
+            contextual = contextual.withBeanProperties(newProps);
+        }
         return contextual;
     }
 

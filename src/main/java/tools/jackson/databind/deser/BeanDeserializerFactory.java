@@ -835,45 +835,69 @@ public class BeanDeserializerFactory
 
     /**
      * Helper method for [databind#6701]: adds placeholders for properties that are
-     * serialized but for which there is no deserializable property (ones with
-     * {@code @JsonProperty(access = READ_ONLY)}, with only a getter, or for which
-     * value is only injected), so that their values can be skipped when POJO is
-     * read from positional ("as-array") representation.
+     * serialized but explicitly prevented from being deserialized (ones with
+     * {@code @JsonProperty(access = READ_ONLY)}, ones ignored for deserialization
+     * only, and ones for which value is only injected), so that their values can be
+     * skipped when POJO is read from positional ("as-array") representation.
      *
      * @since 3.4
      */
     private void _addPositionalPlaceholders(DeserializationContext ctxt,
             BeanDescription beanDesc, BeanDeserializerBuilder builder)
     {
-        Set<String> ignored = null;
+        final DeserializationConfig config = ctxt.getConfig();
+        // Can not reliably know what gets serialized in these cases
+        if (_factoryConfig.hasDeserializerModifiers()
+                || config.isEnabled(MapperFeature.REQUIRE_SETTERS_FOR_GETTERS)) {
+            return;
+        }
+        Set<String> ignoredForDeser = null;
+        Set<String> ignoredForSer = null;
         Set<String> included = null;
         HashMap<Class<?>,Boolean> ignoredTypes = null;
         int propertyCount = 0;
 
         for (BeanPropertyDefinition propDef : beanDesc.findProperties()) {
+            final String name = propDef.getName();
             if (builder.findProperty(propDef.getFullName()) != null) {
                 ++propertyCount;
                 continue;
             }
-            // Not deserializable: but is it serialized?
-            if (ignoredTypes == null) {
+            if (ignoredForDeser == null) {
                 ignoredTypes = new HashMap<>();
+                ignoredForDeser = beanDesc.getIgnoredPropertyNames();
                 JsonIgnoreProperties.Value ignorals = beanDesc.getPropertyIgnorals();
-                ignored = (ignorals == null) ? Collections.emptySet()
+                ignoredForSer = (ignorals == null) ? Collections.emptySet()
                         : ignorals.findIgnoredForSerialization();
-                JsonIncludeProperties.Value inclusions = ctxt.getConfig()
-                        .getDefaultPropertyInclusions(beanDesc.getBeanClass(),
-                                beanDesc.getClassInfo());
+                JsonIncludeProperties.Value inclusions = config.getDefaultPropertyInclusions(
+                        beanDesc.getBeanClass(), beanDesc.getClassInfo());
                 included = (inclusions == null) ? null : inclusions.getIncluded();
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propDef.getName(), ignored, included)) {
+            // First: must be explicitly prevented from being deserialized
+            if (propDef.hasConstructorParameter()
+                    || !(ignoredForDeser.contains(name) || _isInjectionOnly(propDef))) {
                 continue;
             }
-            final Class<?> rawType = propDef.getRawPrimaryType();
-            if ((rawType != null) && isIgnorableType(ctxt, propDef, rawType, ignoredTypes)) {
+            // And then: must be serialized
+            if (IgnorePropertiesUtil.shouldIgnore(name, ignoredForSer, included)
+                    || propDef.isTypeId()) {
                 continue;
             }
-            builder.addPositionalPlaceholder(propertyCount);
+            final AnnotatedMember accessor = propDef.getAccessor();
+            if (accessor == null) {
+                // Setter only: not serialized. But `READ_ONLY` has all mutators
+                // (including Fields) removed: assume there is an accessor
+                if (propDef.hasSetter()) {
+                    continue;
+                }
+            } else if (isIgnorableType(ctxt, propDef, accessor.getRawType(), ignoredTypes)) {
+                continue;
+            }
+            AnnotationIntrospector.ReferenceProperty refType = propDef.findReferenceType();
+            if ((refType != null) && refType.isBackReference()) {
+                continue;
+            }
+            builder.addPositionalPlaceholder(name, propertyCount);
         }
     }
 

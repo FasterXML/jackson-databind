@@ -278,6 +278,18 @@ public class TestInjectables extends DatabindTestUtil
         public String title = "";
     }
 
+    // [databind#6701]: not serialized, so has no position
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "tenant", "title" })
+    static class InjectOnlySetterOnlyAsArrayBean {
+        String _tenant = "unset";
+
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        public void setTenant(String t) { _tenant = t; }
+
+        public String title = "";
+    }
+
     @JsonDeserialize(builder = InjectOnlyBuiltBean.Builder.class)
     static class InjectOnlyBuiltBean {
         public final String tenant, title;
@@ -834,6 +846,18 @@ public class TestInjectables extends DatabindTestUtil
                 ["from-input","x"]
                 """, InjectOnlyFirstAsArrayBean.class);
         assertEquals("injected", bean.tenant);
+        assertEquals("x", bean.title);
+    }
+
+    // [databind#6701]: but only if serialized
+    @Test
+    void injectOnlyAsArrayNotSerialized() throws Exception {
+        assertEquals("""
+                [""]""", INJECT_ONLY_MAPPER.writeValueAsString(new InjectOnlySetterOnlyAsArrayBean()));
+        InjectOnlySetterOnlyAsArrayBean bean = INJECT_ONLY_MAPPER.readValue("""
+                ["x"]
+                """, InjectOnlySetterOnlyAsArrayBean.class);
+        assertEquals("injected", bean._tenant);
         assertEquals("x", bean.title);
     }
 

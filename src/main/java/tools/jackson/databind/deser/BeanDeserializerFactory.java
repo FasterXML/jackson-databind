@@ -801,22 +801,18 @@ public class BeanDeserializerFactory
             // Method means value from input is to be ignored: drop the property so
             // nothing can bind it (`ValueInjector` still assigns the injected value).
             // Creator properties handle this themselves.
-            if (!property.hasConstructorParameter() && _isInjectionOnly(property)) {
+            boolean drop = !property.hasConstructorParameter() && _isInjectionOnly(property);
+            if (!drop) {
+                Class<?> rawPropertyType = property.getRawPrimaryType();
+                // Some types are declared as ignorable as well
+                // (including Creator properties: registering name as ignorable gets Creator
+                // property marked as such, see `BeanDeserializerBase.resolve()`)
+                drop = (rawPropertyType != null)
+                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes);
+            }
+            if (drop) {
                 // important: make ignorable, to avoid errors if value is actually seen;
                 // aliases too, as they would otherwise have matched this property
-                builder.addIgnorable(name);
-                for (PropertyName alias : property.findAliases()) {
-                    ignoredAliases.add(alias.getSimpleName());
-                }
-                continue;
-            }
-            Class<?> rawPropertyType = property.getRawPrimaryType();
-            // Some types are declared as ignorable as well
-            // (including Creator properties: registering name as ignorable gets Creator
-            // property marked as such, see `BeanDeserializerBase.resolve()`)
-            if ((rawPropertyType != null)
-                    && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
-                // important: make ignorable, to avoid errors if value is actually seen
                 builder.addIgnorable(name);
                 for (PropertyName alias : property.findAliases()) {
                     ignoredAliases.add(alias.getSimpleName());
@@ -846,9 +842,8 @@ public class BeanDeserializerFactory
      */
     private boolean _isInjectionOnly(BeanPropertyDefinition property)
     {
-        // [databind#6695]: property definition has injection definition
         final JacksonInject.Value injection = property.findInjectionDefinition();
-        return (injection != null) && Boolean.FALSE.equals(injection.getUseInput());
+        return (injection != null) && !injection.willUseInput(true);
     }
 
     /**

@@ -35,40 +35,6 @@ public class IgnorePropertiesUtil
     }
 
     /**
-     * Variant of {@link #shouldIgnore} that matches given name case-insensitively
-     * (using same lower-casing as case-insensitive property name matching), for names
-     * from input that did not match any property.
-     *
-     * @since 3.4
-     */
-    public static boolean shouldIgnoreCaseInsensitive(String name,
-            Collection<String> toIgnore, Collection<String> toInclude, Locale locale)
-    {
-        if (toIgnore == null && toInclude == null) {
-            return false;
-        }
-        final String lcName = name.toLowerCase(locale);
-        if ((toInclude != null) && !_containsCaseInsensitive(toInclude, name, lcName, locale)) {
-            return true;
-        }
-        return (toIgnore != null) && _containsCaseInsensitive(toIgnore, name, lcName, locale);
-    }
-
-    private static boolean _containsCaseInsensitive(Collection<String> names,
-            String name, String lcName, Locale locale)
-    {
-        if (names.contains(name)) {
-            return true;
-        }
-        for (String n : names) {
-            if (lcName.equals(n.toLowerCase(locale))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * Factory method for creating and return a {@link Checker} instance if (and only if)
      * one needed.
      *
@@ -83,6 +49,36 @@ public class IgnorePropertiesUtil
             return null;
         }
         return Checker.construct(toIgnore, toInclude);
+    }
+
+    /**
+     * Factory method for creating and returning a {@link Checker} instance, if (and only if)
+     * one is needed, for matching names case-insensitively: given names are lower-cased
+     * and names passed to {@link Checker#shouldIgnore} MUST be lower-cased as well
+     * (using same {@code Locale}).
+     *
+     * @param toIgnore Set of property names to ignore (may be null)
+     * @param toInclude Set of only property names to include (if null, undefined)
+     * @param locale Locale to use for lower-casing names
+     *
+     * @return Checker, if validity checks are needed; {@code null} otherwise
+     *
+     * @since 3.4
+     */
+    public static Checker buildCaseInsensitiveCheckerIfNeeded(Collection<String> toIgnore,
+            Collection<String> toInclude, Locale locale) {
+        return buildCheckerIfNeeded(_lowerCase(toIgnore, locale), _lowerCase(toInclude, locale));
+    }
+
+    private static Set<String> _lowerCase(Collection<String> names, Locale locale) {
+        if (names == null) {
+            return null;
+        }
+        Set<String> result = new HashSet<>();
+        for (String name : names) {
+            result.add(name.toLowerCase(locale));
+        }
+        return result;
     }
 
     /**

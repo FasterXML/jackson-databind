@@ -120,6 +120,16 @@ public class TestInjectables extends DatabindTestUtil
         public String value;
     }
 
+    static class UseInputTrueDelegatingBean {
+        @JacksonInject(value = "v", useInput = OptBoolean.TRUE)
+        public String value;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        UseInputTrueDelegatingBean(Map<String, Object> props) {
+            value = (String) props.get("value");
+        }
+    }
+
     static class UseInputTrueSetterBean {
         String _value;
 
@@ -519,6 +529,26 @@ public class TestInjectables extends DatabindTestUtil
 
         bean = _reader(UseInputTrueFieldBean.class).readValue("{}");
         assertEquals("injected", bean.value);
+    }
+
+    // Existing value not to be overwritten when updating
+    @Test
+    void useInputTrueFieldWhenUpdating() throws Exception
+    {
+        UseInputTrueFieldBean bean = new UseInputTrueFieldBean();
+        bean.value = "existing";
+        _reader(UseInputTrueFieldBean.class).withValueToUpdate(bean).readValue("{}");
+        assertEquals("existing", bean.value);
+    }
+
+    // Nor value assigned by delegating Creator
+    @Test
+    void useInputTrueFieldWithDelegatingCreator() throws Exception
+    {
+        UseInputTrueDelegatingBean bean = _reader(UseInputTrueDelegatingBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean.value);
     }
 
     @Test

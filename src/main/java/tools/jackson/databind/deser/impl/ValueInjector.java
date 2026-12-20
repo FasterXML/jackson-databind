@@ -34,39 +34,13 @@ public class ValueInjector
      */
     protected final Boolean _useInput;
 
-    /**
-     * Whether injection is known to be done before values from input are assigned:
-     * if so, with {@code useInput} of {@code TRUE} value can be injected, to be
-     * overwritten by value from input (if any). If not (or not known), injection
-     * is skipped in that case, to avoid overwriting value from input.
-     *
-     * @since 3.4
-     */
-    protected final boolean _injectBeforeInput;
-
-    /**
-     * @deprecated Since 3.4 use constructor that takes {@code injectBeforeInput}:
-     *    this one is equivalent to passing {@code false}
-     */
-    @Deprecated // since 3.4
     public ValueInjector(PropertyName propName, JavaType type,
             AnnotatedMember mutator, Object valueId, Boolean optional, Boolean useInput)
-    {
-        this(propName, type, mutator, valueId, optional, useInput, false);
-    }
-
-    /**
-     * @since 3.4
-     */
-    public ValueInjector(PropertyName propName, JavaType type,
-            AnnotatedMember mutator, Object valueId, Boolean optional, Boolean useInput,
-            boolean injectBeforeInput)
     {
         super(propName, type, null, mutator, PropertyMetadata.STD_OPTIONAL);
         _valueId = valueId;
         _optional = optional;
         _useInput = useInput;
-        _injectBeforeInput = injectBeforeInput;
     }
 
     public Object findValue(DeserializationContext context, Object beanInstance)
@@ -78,6 +52,22 @@ public class ValueInjector
     public void inject(DeserializationContext context, Object beanInstance)
         throws JacksonException
     {
+        inject(context, beanInstance, false);
+    }
+
+    /**
+     * @param beforeInput Whether injection is done before any of values from input
+     *    are assigned ({@code true}) or not (or not known): if so, with {@code useInput}
+     *    of {@code TRUE} value can be injected, to be overwritten by value from input,
+     *    if any. If not, injection is skipped in that case, to avoid overwriting
+     *    value from input.
+     *
+     * @since 3.4
+     */
+    public void inject(DeserializationContext context, Object beanInstance,
+            boolean beforeInput)
+        throws JacksonException
+    {
         final Object value = findValue(context, beanInstance);
 
         if (value == null) {
@@ -87,9 +77,7 @@ public class ValueInjector
                                 _valueId, getName()),
                         _valueId, null, beanInstance);
             }
-        } else if (_injectBeforeInput || !Boolean.TRUE.equals(_useInput)) {
-            // With `useInput` of TRUE value from input has precedence: can only inject
-            // if input value (if any) is assigned after injection
+        } else if (beforeInput || !Boolean.TRUE.equals(_useInput)) {
             _member.setValue(beanInstance, value);
         }
     }

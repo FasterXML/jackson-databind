@@ -1527,24 +1527,34 @@ ctor.creator()));
         // Field, Method is still to be used for injection, under name of the property
         Map<AnnotatedMember, PropertyName> displaced = null;
         if (!_forSerialization && (_creatorProperties != null)) {
-            for (POJOPropertyBuilder creatorProperty : _creatorProperties) {
-                if (creatorProperty == null) {
+            for (POJOPropertyBuilder prop : props.values()) {
+                final AnnotatedParameter parameter = prop.getConstructorParameter();
+                if (parameter == null) {
                     continue;
                 }
-                final AnnotatedParameter parameter = creatorProperty.getConstructorParameter();
-                final AnnotatedMember m = creatorProperty.findInjectionMember();
-                if ((parameter == null) || (m instanceof AnnotatedParameter)) {
-                    continue;
-                }
-                JacksonInject.Value injection = _annotationIntrospector.findInjectableValue(_config, parameter);
-                if (injection != null) {
+                final AnnotatedMember m = prop.findInjectionMember();
+                JacksonInject.Value injection = prop.findInjectionDefinition();
+                if (!(m instanceof AnnotatedParameter)) {
+                    injection = _annotationIntrospector.findInjectableValue(_config, parameter);
+                    if (injection == null) {
+                        continue;
+                    }
                     if (m != null) {
                         if (displaced == null) {
                             displaced = new HashMap<>();
                         }
-                        displaced.put(m, creatorProperty.getFullName());
+                        displaced.put(m, prop.getFullName());
                     }
-                    creatorProperty.setInjection(injection, parameter);
+                    prop.setInjection(injection, parameter);
+                }
+                // Creator properties may refer to a property that has since been
+                // renamed and merged into this one: needs same definition
+                final int ix = parameter.getIndex();
+                if (ix < _creatorProperties.size()) {
+                    final POJOPropertyBuilder creatorProperty = _creatorProperties.get(ix);
+                    if ((creatorProperty != null) && (creatorProperty != prop)) {
+                        creatorProperty.setInjection(injection, parameter);
+                    }
                 }
             }
         }
@@ -2003,11 +2013,6 @@ ctor.creator()));
                 }
                 // replace the creatorProperty too, if there is one
                 if (_replaceCreatorProperty(_creatorProperties, prop)) {
-                    // [databind#6695]: but if merged into existing property, that is
-                    // the one to retain
-                    if (old != null) {
-                        _replaceCreatorProperty(_creatorProperties, old);
-                    }
                     // [databind#2001]: New name of property was ignored previously? Remove from ignored
                     // 01-May-2018, tatu: I have a feeling this will need to be revisited at some point,
                     //   to avoid removing some types of removals, possibly. But will do for now.

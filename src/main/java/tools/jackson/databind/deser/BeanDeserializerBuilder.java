@@ -252,12 +252,7 @@ public class BeanDeserializerBuilder
                 _handleBadAccess(e);
             }
         }
-        // With property-based Creator, values are injected only after values from input
-        // have been assigned; otherwise right after instance is created
-        final boolean injectBeforeInput = (_valueInstantiator != null)
-                && !_valueInstantiator.canCreateFromObjectWith();
-        _injectables.add(new ValueInjector(propName, propType, member, valueId, optional, useInput,
-                injectBeforeInput));
+        _injectables.add(new ValueInjector(propName, propType, member, valueId, optional, useInput));
     }
 
     /**

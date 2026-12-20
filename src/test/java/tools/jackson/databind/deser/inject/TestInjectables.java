@@ -205,7 +205,6 @@ public class TestInjectables extends DatabindTestUtil
         }
     }
 
-    // Field and Creator parameter of same property, but with different injection ids
     // Creator parameter gets injection annotation merged from Field
     static class InjectableFieldAndPlainCreatorBean {
         @JacksonInject("v")
@@ -220,6 +219,7 @@ public class TestInjectables extends DatabindTestUtil
         }
     }
 
+    // Field and Creator parameter of same property, but with different injection ids
     static class FieldAndCreatorDifferentIdsBean {
         @JacksonInject("f")
         @JsonProperty("value")

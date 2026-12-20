@@ -1522,42 +1522,8 @@ ctor.creator()));
     protected List<BeanPropertyDefinition> _resolveInjectableProperties(
             Map<String, POJOPropertyBuilder> props)
     {
-        // Creator parameters may have gotten injection annotation merged from Field,
-        // Method of the property: if so, Creator parameter has precedence, but
-        // Field, Method is still to be used for injection, under name of the property
-        Map<AnnotatedMember, PropertyName> displaced = null;
-        if (!_forSerialization && (_creatorProperties != null)) {
-            for (POJOPropertyBuilder prop : props.values()) {
-                final AnnotatedParameter parameter = prop.getConstructorParameter();
-                if (parameter == null) {
-                    continue;
-                }
-                final AnnotatedMember m = prop.findInjectionMember();
-                JacksonInject.Value injection = prop.findInjectionDefinition();
-                if (!(m instanceof AnnotatedParameter)) {
-                    injection = _annotationIntrospector.findInjectableValue(_config, parameter);
-                    if (injection == null) {
-                        continue;
-                    }
-                    if (m != null) {
-                        if (displaced == null) {
-                            displaced = new HashMap<>();
-                        }
-                        displaced.put(m, prop.getFullName());
-                    }
-                    prop.setInjection(injection, parameter);
-                }
-                // Creator properties may refer to a property that has since been
-                // renamed and merged into this one: needs same definition
-                final int ix = parameter.getIndex();
-                if (ix < _creatorProperties.size()) {
-                    final POJOPropertyBuilder creatorProperty = _creatorProperties.get(ix);
-                    if ((creatorProperty != null) && (creatorProperty != prop)) {
-                        creatorProperty.setInjection(injection, parameter);
-                    }
-                }
-            }
-        }
+        // First: Creator parameters have precedence
+        final Map<AnnotatedMember, PropertyName> displaced = _resolveCreatorInjections(props);
         // Common case: nothing annotated for value injection
         if (_injectableCandidates == null) {
             return Collections.emptyList();
@@ -1600,6 +1566,55 @@ ctor.creator()));
             result.add(prop);
         }
         return result;
+    }
+
+    /**
+     * Method called to resolve injection definitions of properties with Creator
+     * parameter, after annotations have been merged: Creator parameter may have gotten
+     * injection annotation from Field or Method of the property. If so, Creator
+     * parameter has precedence, but Field, Method is still to be used for injection,
+     * under name of the property.
+     *
+     * @return Fields, Methods for which injection definition of property was replaced
+     *    by that of Creator parameter, with name of the property; {@code null} if none
+     *
+     * @since 3.4
+     */
+    private Map<AnnotatedMember, PropertyName> _resolveCreatorInjections(
+            Map<String, POJOPropertyBuilder> props)
+    {
+        if (_forSerialization || (_creatorProperties == null) || _creatorProperties.isEmpty()) {
+            return null;
+        }
+        Map<AnnotatedMember, PropertyName> displaced = null;
+        for (POJOPropertyBuilder prop : props.values()) {
+            final AnnotatedParameter parameter = prop.getConstructorParameter();
+            if (parameter == null) {
+                continue;
+            }
+            final AnnotatedMember m = prop.findInjectionMember();
+            JacksonInject.Value injection = prop.findInjectionDefinition();
+            if (!(m instanceof AnnotatedParameter)) {
+                injection = _annotationIntrospector.findInjectableValue(_config, parameter);
+                if (injection == null) {
+                    continue;
+                }
+                if (m != null) {
+                    if (displaced == null) {
+                        displaced = new HashMap<>();
+                    }
+                    displaced.put(m, prop.getFullName());
+                }
+                prop.setInjection(injection, parameter);
+            }
+            // Creator properties (indexed by parameter) may refer to a property that
+            // has since been renamed and merged into this one: needs same definition
+            final POJOPropertyBuilder creatorProperty = _creatorProperties.get(parameter.getIndex());
+            if (creatorProperty != prop) {
+                creatorProperty.setInjection(injection, parameter);
+            }
+        }
+        return displaced;
     }
 
     // @since 3.4

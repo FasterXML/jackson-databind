@@ -58,6 +58,14 @@ public class BeanDeserializerBuilder
         = new LinkedHashMap<String, SettableBeanProperty>();
 
     /**
+     * Positions of placeholders for properties that are serialized but can not
+     * be deserialized, if any; see {@link #addPositionalPlaceholder}.
+     *
+     * @since 3.4
+     */
+    protected List<Integer> _positionalPlaceholders;
+
+    /**
      * Parameters of the primary properties-based Creator, if any.
      *
      * @since 2.18
@@ -147,6 +155,7 @@ public class BeanDeserializerBuilder
 
         // let's make copy of properties
         _properties.putAll(src._properties);
+        _positionalPlaceholders = _copy(src._positionalPlaceholders);
         _injectables = _copy(src._injectables);
         _backRefProperties = _copy(src._backRefProperties);
         // Hmmh. Should we create defensive copies here? For now, not yet
@@ -204,6 +213,27 @@ public class BeanDeserializerBuilder
             throw new IllegalArgumentException("Duplicate property '"+prop.getName()
             +"' for "+_beanDescRef.getType());
         }
+    }
+
+    /**
+     * Method for adding a placeholder for a property that is serialized but can not
+     * be deserialized (like one with {@code @JsonProperty(access = READ_ONLY)}):
+     * needed when reading POJO from positional ("as-array") representation, to skip
+     * value of such property instead of binding it to the next property.
+     *<p>
+     * Placeholders need to be added in order.
+     *
+     * @param precedingPropertyCount Number of (deserializable) properties that
+     *    precede the placeholder
+     *
+     * @since 3.4
+     */
+    public void addPositionalPlaceholder(int precedingPropertyCount)
+    {
+        if (_positionalPlaceholders == null) {
+            _positionalPlaceholders = new ArrayList<>();
+        }
+        _positionalPlaceholders.add(precedingPropertyCount);
     }
 
     /**
@@ -599,7 +629,16 @@ public class BeanDeserializerBuilder
                 ? _config.isEnabled(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
                 : B.booleanValue();
 
-        return BeanPropertyMap.construct(_config, props, _collectAliases(props), caseInsensitive);
+        BeanPropertyMap propMap = BeanPropertyMap.construct(_config, props,
+                _collectAliases(props), caseInsensitive);
+        if (_positionalPlaceholders != null) {
+            final int[] placeholders = new int[_positionalPlaceholders.size()];
+            for (int i = 0; i < placeholders.length; ++i) {
+                placeholders[i] = _positionalPlaceholders.get(i);
+            }
+            propMap = propMap.withPlaceholders(placeholders);
+        }
+        return propMap;
     }
 
     protected PropertyName[][] _collectAliases(Collection<SettableBeanProperty> props)

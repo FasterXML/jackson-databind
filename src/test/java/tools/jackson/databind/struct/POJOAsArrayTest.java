@@ -516,6 +516,73 @@ public class POJOAsArrayTest extends DatabindTestUtil
     /*****************************************************
      */
 
+    // [databind#6701]: properties that are serialized but not deserialized
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "a", "b", "c" })
+    static class ReadOnlyFieldAsArray6701 {
+        public String a = "A";
+
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        public String b = "B";
+
+        public String c = "C";
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "a", "b", "c", "d" })
+    static class GetterOnlyAsArray6701 {
+        public String getA() { return "A"; }
+
+        public String b = "B";
+
+        public String c = "C";
+
+        public String getD() { return "D"; }
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "a", "b", "c" })
+    @JsonIgnoreProperties(value = "b", allowGetters = true)
+    static class IgnoredAllowGettersAsArray6701 {
+        public String a = "A";
+        public String b = "B";
+        public String c = "C";
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "a", "b", "c" })
+    @JsonIgnoreProperties("b")
+    static class IgnoredAsArray6701 {
+        public String a = "A";
+        public String b = "B";
+        public String c = "C";
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "a", "b", "c" })
+    static class ReadOnlyWithCreatorAsArray6701 {
+        final String a, c;
+
+        @JsonCreator
+        ReadOnlyWithCreatorAsArray6701(@JsonProperty("a") String a, @JsonProperty("c") String c) {
+            this.a = a;
+            this.c = c;
+        }
+
+        public String getA() { return a; }
+
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        public String getB() { return "B"; }
+
+        public String getC() { return c; }
+    }
+
+    static class ReadOnlyAsArrayWrapper6701 {
+        @JsonIgnoreProperties("a")
+        public ReadOnlyFieldAsArray6701 value = new ReadOnlyFieldAsArray6701();
+    }
+
     private final static ObjectMapper MAPPER = newJsonMapper();
 
     // 06-Jan-2025, tatu: NOTE! need to make sure Default View Inclusion
@@ -995,4 +1062,100 @@ public class POJOAsArrayTest extends DatabindTestUtil
         assertEquals(3, v3.c);
     }
 
+
+    // [databind#6701]
+    @Test
+    public void readOnlyPropertySkippedByPosition() throws Exception
+    {
+        assertEquals("""
+                ["A","B","C"]""", MAPPER.writeValueAsString(new ReadOnlyFieldAsArray6701()));
+        ReadOnlyFieldAsArray6701 result = MAPPER.readValue("""
+                ["1","2","3"]
+                """, ReadOnlyFieldAsArray6701.class);
+        assertEquals("1", result.a);
+        assertEquals("B", result.b);
+        assertEquals("3", result.c);
+
+        // fewer values is fine, still
+        result = MAPPER.readValue("""
+                ["1","2"]
+                """, ReadOnlyFieldAsArray6701.class);
+        assertEquals("1", result.a);
+        assertEquals("B", result.b);
+        assertEquals("C", result.c);
+
+        // but more is not (if checked)
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readerFor(ReadOnlyFieldAsArray6701.class)
+                    .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .readValue("""
+                        ["1","2","3","4"]
+                        """));
+        verifyException(e, "expected at most 3 properties");
+    }
+
+    // [databind#6701]
+    @Test
+    public void getterOnlyPropertiesSkippedByPosition() throws Exception
+    {
+        assertEquals("""
+                ["A","B","C","D"]""", MAPPER.writeValueAsString(new GetterOnlyAsArray6701()));
+        // including structured values
+        GetterOnlyAsArray6701 result = MAPPER.readValue("""
+                [{"x":[1]},"2","3",[4]]
+                """, GetterOnlyAsArray6701.class);
+        assertEquals("2", result.b);
+        assertEquals("3", result.c);
+    }
+
+    // [databind#6701]
+    @Test
+    public void ignoredPropertySkippedByPositionOnlyIfSerialized() throws Exception
+    {
+        assertEquals("""
+                ["A","B","C"]""", MAPPER.writeValueAsString(new IgnoredAllowGettersAsArray6701()));
+        IgnoredAllowGettersAsArray6701 result = MAPPER.readValue("""
+                ["1","2","3"]
+                """, IgnoredAllowGettersAsArray6701.class);
+        assertEquals("1", result.a);
+        assertEquals("B", result.b);
+        assertEquals("3", result.c);
+
+        // But if not serialized either, has no position
+        assertEquals("""
+                ["A","C"]""", MAPPER.writeValueAsString(new IgnoredAsArray6701()));
+        IgnoredAsArray6701 result2 = MAPPER.readValue("""
+                ["1","3"]
+                """, IgnoredAsArray6701.class);
+        assertEquals("1", result2.a);
+        assertEquals("B", result2.b);
+        assertEquals("3", result2.c);
+    }
+
+    // [databind#6701]
+    @Test
+    public void readOnlyPropertySkippedByPositionWithCreator() throws Exception
+    {
+        ReadOnlyWithCreatorAsArray6701 result = MAPPER.readValue("""
+                ["1","2","3"]
+                """, ReadOnlyWithCreatorAsArray6701.class);
+        assertEquals("1", result.a);
+        assertEquals("3", result.c);
+        assertEquals("""
+                ["1","B","3"]""", MAPPER.writeValueAsString(result));
+    }
+
+    // [databind#6701]
+    @Test
+    public void readOnlyPropertySkippedByPositionWithPropertyIgnorals() throws Exception
+    {
+        assertEquals("""
+                {"value":["B","C"]}""", MAPPER.writeValueAsString(new ReadOnlyAsArrayWrapper6701()));
+        ReadOnlyAsArrayWrapper6701 result = MAPPER.readValue("""
+                {"value":["2","3"]}
+                """, ReadOnlyAsArrayWrapper6701.class);
+        assertEquals("A", result.value.a);
+        assertEquals("B", result.value.b);
+        assertEquals("3", result.value.c);
+    }
 }

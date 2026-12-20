@@ -183,7 +183,7 @@ public class BuilderBasedDeserializer
     @Override
     protected BeanDeserializerBase asArrayDeserializer() {
         return new BeanAsArrayBuilderDeserializer(this, _targetType,
-                _beanProperties.getPrimaryProperties(),
+                _beanProperties.getPositionalProperties(),
                 _buildMethod);
     }
 

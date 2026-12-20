@@ -268,6 +268,16 @@ public class TestInjectables extends DatabindTestUtil
         public String tenant = "unset";
     }
 
+    // [databind#6701]
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "tenant", "title" })
+    static class InjectOnlyFirstAsArrayBean {
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        public String tenant = "unset";
+
+        public String title = "";
+    }
+
     @JsonDeserialize(builder = InjectOnlyBuiltBean.Builder.class)
     static class InjectOnlyBuiltBean {
         public final String tenant, title;
@@ -813,6 +823,16 @@ public class TestInjectables extends DatabindTestUtil
         InjectOnlyAsArrayBean bean = INJECT_ONLY_MAPPER.readValue("""
                 ["x","from-input"]
                 """, InjectOnlyAsArrayBean.class);
+        assertEquals("injected", bean.tenant);
+        assertEquals("x", bean.title);
+    }
+
+    // [databind#6701]: value for inject-only property to be skipped by position
+    @Test
+    void injectOnlyAsArrayNotLast() throws Exception {
+        InjectOnlyFirstAsArrayBean bean = INJECT_ONLY_MAPPER.readValue("""
+                ["from-input","x"]
+                """, InjectOnlyFirstAsArrayBean.class);
         assertEquals("injected", bean.tenant);
         assertEquals("x", bean.title);
     }

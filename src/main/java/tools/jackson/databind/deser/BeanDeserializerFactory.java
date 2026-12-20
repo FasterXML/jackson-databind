@@ -271,6 +271,7 @@ public class BeanDeserializerFactory
         deserBuilder.setValueInstantiator(valueInstantiator);
          // And then setters for deserializing from JSON Object
         addBeanProps(ctxt, beanDescRef, deserBuilder);
+        _addPositionalPlaceholders(ctxt, beanDescRef.get(), deserBuilder);
         addObjectIdReader(ctxt, beanDescRef, deserBuilder);
 
         // managed/back reference fields/setters need special handling... first part
@@ -830,6 +831,50 @@ public class BeanDeserializerFactory
             builder.addIgnorable(alias);
         }
         return result;
+    }
+
+    /**
+     * Helper method for [databind#6701]: adds placeholders for properties that are
+     * serialized but for which there is no deserializable property (ones with
+     * {@code @JsonProperty(access = READ_ONLY)}, with only a getter, or for which
+     * value is only injected), so that their values can be skipped when POJO is
+     * read from positional ("as-array") representation.
+     *
+     * @since 3.4
+     */
+    private void _addPositionalPlaceholders(DeserializationContext ctxt,
+            BeanDescription beanDesc, BeanDeserializerBuilder builder)
+    {
+        Set<String> ignored = null;
+        Set<String> included = null;
+        HashMap<Class<?>,Boolean> ignoredTypes = null;
+        int propertyCount = 0;
+
+        for (BeanPropertyDefinition propDef : beanDesc.findProperties()) {
+            if (builder.findProperty(propDef.getFullName()) != null) {
+                ++propertyCount;
+                continue;
+            }
+            // Not deserializable: but is it serialized?
+            if (ignoredTypes == null) {
+                ignoredTypes = new HashMap<>();
+                JsonIgnoreProperties.Value ignorals = beanDesc.getPropertyIgnorals();
+                ignored = (ignorals == null) ? Collections.emptySet()
+                        : ignorals.findIgnoredForSerialization();
+                JsonIncludeProperties.Value inclusions = ctxt.getConfig()
+                        .getDefaultPropertyInclusions(beanDesc.getBeanClass(),
+                                beanDesc.getClassInfo());
+                included = (inclusions == null) ? null : inclusions.getIncluded();
+            }
+            if (IgnorePropertiesUtil.shouldIgnore(propDef.getName(), ignored, included)) {
+                continue;
+            }
+            final Class<?> rawType = propDef.getRawPrimaryType();
+            if ((rawType != null) && isIgnorableType(ctxt, propDef, rawType, ignoredTypes)) {
+                continue;
+            }
+            builder.addPositionalPlaceholder(propertyCount);
+        }
     }
 
     /**

@@ -166,7 +166,7 @@ public class BeanDeserializer
 
     @Override
     protected BeanDeserializerBase asArrayDeserializer() {
-        return new BeanAsArrayDeserializer(this, _beanProperties.getPrimaryProperties());
+        return new BeanAsArrayDeserializer(this, _beanProperties.getPositionalProperties());
     }
 
     /*

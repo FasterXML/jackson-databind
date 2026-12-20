@@ -797,13 +797,22 @@ public class BeanDeserializerFactory
             if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
                 continue;
             }
-            Class<?> rawPropertyType = property.getRawPrimaryType();
-            // Some types are declared as ignorable as well
-            // (including Creator properties: registering name as ignorable gets Creator
-            // property marked as such, see `BeanDeserializerBase.resolve()`)
-            if ((rawPropertyType != null)
-                    && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
-                // important: make ignorable, to avoid errors if value is actually seen
+            // [databind#6201]: `@JacksonInject(useInput=OptBoolean.FALSE)` on Field or
+            // Method means value from input is to be ignored: drop the property so
+            // nothing can bind it (`ValueInjector` still assigns the injected value).
+            // Creator properties handle this themselves.
+            boolean drop = !property.hasConstructorParameter() && _isInjectionOnly(property);
+            if (!drop) {
+                Class<?> rawPropertyType = property.getRawPrimaryType();
+                // Some types are declared as ignorable as well
+                // (including Creator properties: registering name as ignorable gets Creator
+                // property marked as such, see `BeanDeserializerBase.resolve()`)
+                drop = (rawPropertyType != null)
+                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes);
+            }
+            if (drop) {
+                // important: make ignorable, to avoid errors if value is actually seen;
+                // aliases too, as they would otherwise have matched this property
                 builder.addIgnorable(name);
                 for (PropertyName alias : property.findAliases()) {
                     ignoredAliases.add(alias.getSimpleName());
@@ -821,6 +830,20 @@ public class BeanDeserializerFactory
             builder.addIgnorable(alias);
         }
         return result;
+    }
+
+    /**
+     * Helper method for [databind#6201]: checks whether given property has a Field
+     * or Method annotated with {@code @JacksonInject(useInput = OptBoolean.FALSE)},
+     * that is, one for which the value from input must be ignored in favor of the
+     * injected value.
+     *
+     * @since 3.4
+     */
+    private boolean _isInjectionOnly(BeanPropertyDefinition property)
+    {
+        final JacksonInject.Value injection = property.findInjectionDefinition();
+        return (injection != null) && !injection.willUseInput(true);
     }
 
     /**

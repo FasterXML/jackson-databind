@@ -1,13 +1,17 @@
 package tools.jackson.databind.deser.inject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.databind.*;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonPOJOBuilder;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.introspect.AnnotatedField;
 import tools.jackson.databind.introspect.AnnotatedMethod;
@@ -197,6 +201,98 @@ public class TestInjectables extends DatabindTestUtil
     }
 
     // Records names of properties for which injectable values are requested
+    // [databind#6201]: `useInput = OptBoolean.FALSE` must drop value from input for
+    // Field- and Setter-backed properties too, not just Creator ones
+    static class InjectOnlyFieldBean {
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        public String tenant = "unset";
+
+        public String title = "";
+    }
+
+    static class InjectOnlySetterBean {
+        String tenant = "unset";
+        public String title = "";
+
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        public void setTenant(String t) { tenant = t; }
+    }
+
+    // Annotation on Field, but binding would use the plain Setter
+    static class InjectOnlyFieldWithPlainSetterBean {
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        String tenant = "unset";
+
+        public String title = "";
+
+        public void setTenant(String t) { tenant = t; }
+    }
+
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder({ "title", "tenant" })
+    static class InjectOnlyAsArrayBean {
+        public String title = "";
+
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        public String tenant = "unset";
+    }
+
+    @JsonDeserialize(builder = InjectOnlyBuiltBean.Builder.class)
+    static class InjectOnlyBuiltBean {
+        public final String tenant, title;
+
+        InjectOnlyBuiltBean(String tenant, String title) {
+            this.tenant = tenant;
+            this.title = title;
+        }
+
+        @JsonPOJOBuilder(withPrefix = "set")
+        static class Builder {
+            @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+            public String tenant = "unset";
+
+            String title = "";
+
+            public Builder setTitle(String t) { title = t; return this; }
+
+            public InjectOnlyBuiltBean build() { return new InjectOnlyBuiltBean(tenant, title); }
+        }
+    }
+
+    static class InjectOnlyUnwrappedBean {
+        @JsonUnwrapped
+        public InjectOnlyFieldBean inner = new InjectOnlyFieldBean();
+    }
+
+    static class InjectOnlyAnySetterBean {
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        public String tenant = "unset";
+
+        public Map<String, Object> leftovers = new LinkedHashMap<>();
+
+        @JsonAnySetter
+        public void addLeftover(String name, Object value) { leftovers.put(name, value); }
+    }
+
+    static class InjectOnlyAliasBean {
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        @JsonAlias("tenantId")
+        public String tenant = "unset";
+
+        public String title = "";
+    }
+
+    static class InjectOnlyAliasAnySetterBean {
+        @JacksonInject(value = "tenant", useInput = OptBoolean.FALSE)
+        @JsonAlias("tenantId")
+        public String tenant = "unset";
+
+        public Map<String, Object> leftovers = new LinkedHashMap<>();
+
+        @JsonAnySetter
+        public void addLeftover(String name, Object value) { leftovers.put(name, value); }
+    }
+
     static class RecordingInjectableValues extends InjectableValues.Std
     {
         private static final long serialVersionUID = 1L;
@@ -233,6 +329,19 @@ public class TestInjectables extends DatabindTestUtil
     private final ObjectMapper SNAKE_CASE_MAPPER = jsonMapperBuilder()
             .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
             .build();
+
+    // [databind#6201]
+    private final ObjectMapper INJECT_ONLY_MAPPER = jsonMapperBuilder()
+            .injectableValues(new InjectableValues.Std().addValue("tenant", "injected"))
+            .build();
+
+    private final ObjectMapper INJECT_ONLY_STRICT_MAPPER = INJECT_ONLY_MAPPER.rebuild()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
+    private final String INJECT_ONLY_DOC = """
+            {"tenant":"from-input","title":"x"}
+            """;
 
     @Test
     public void testSimple() throws Exception
@@ -584,6 +693,99 @@ public class TestInjectables extends DatabindTestUtil
             assertNull(prop.findInjectionMember());
         }
     }
+
+    /*
+    /**********************************************************************
+    /* Test methods, [databind#6201]: `useInput = OptBoolean.FALSE` for Fields, Methods
+    /**********************************************************************
+     */
+
+    @Test
+    void injectOnlyField() throws Exception {
+        assertEquals("injected", INJECT_ONLY_MAPPER.readValue(INJECT_ONLY_DOC, InjectOnlyFieldBean.class).tenant);
+    }
+
+    @Test
+    void injectOnlySetter() throws Exception {
+        assertEquals("injected", INJECT_ONLY_MAPPER.readValue(INJECT_ONLY_DOC, InjectOnlySetterBean.class).tenant);
+    }
+
+    @Test
+    void injectOnlyFieldWithPlainSetter() throws Exception {
+        assertEquals("injected", INJECT_ONLY_MAPPER.readValue(INJECT_ONLY_DOC, InjectOnlyFieldWithPlainSetterBean.class).tenant);
+    }
+
+    @Test
+    void injectOnlyAsArray() throws Exception {
+        InjectOnlyAsArrayBean bean = INJECT_ONLY_MAPPER.readValue("""
+                ["x","from-input"]
+                """, InjectOnlyAsArrayBean.class);
+        assertEquals("injected", bean.tenant);
+        assertEquals("x", bean.title);
+    }
+
+    @Test
+    void injectOnlyWithBuilder() throws Exception {
+        assertEquals("injected", INJECT_ONLY_MAPPER.readValue(INJECT_ONLY_DOC, InjectOnlyBuiltBean.class).tenant);
+    }
+
+    @Test
+    void injectOnlyWhenUnwrapped() throws Exception {
+        assertEquals("injected", INJECT_ONLY_MAPPER.readValue(INJECT_ONLY_DOC, InjectOnlyUnwrappedBean.class).inner.tenant);
+    }
+
+    // Value from input must not reach the any-setter either
+    @Test
+    void injectOnlyWithAnySetter() throws Exception {
+        InjectOnlyAnySetterBean bean = INJECT_ONLY_MAPPER.readValue("""
+                {"tenant":"from-input"}
+                """, InjectOnlyAnySetterBean.class);
+        assertEquals("injected", bean.tenant);
+        assertEquals(0, bean.leftovers.size());
+    }
+
+    @Test
+    void injectOnlyWhenUpdating() throws Exception {
+        InjectOnlyFieldBean bean = INJECT_ONLY_MAPPER.readerForUpdating(new InjectOnlyFieldBean()).readValue(INJECT_ONLY_DOC);
+        assertEquals("injected", bean.tenant);
+    }
+
+    // Value from input under an alias must be dropped too
+    @Test
+    void injectOnlyWithAlias() throws Exception {
+        InjectOnlyAliasBean bean = INJECT_ONLY_STRICT_MAPPER.readValue("""
+                {"tenantId":"from-input","title":"x"}
+                """, InjectOnlyAliasBean.class);
+        assertEquals("injected", bean.tenant);
+        assertEquals("x", bean.title);
+    }
+
+    @Test
+    void injectOnlyWithAliasAndAnySetter() throws Exception {
+        InjectOnlyAliasAnySetterBean bean = INJECT_ONLY_MAPPER.readValue("""
+                {"tenantId":"from-input"}
+                """, InjectOnlyAliasAnySetterBean.class);
+        assertEquals("injected", bean.tenant);
+        assertEquals(0, bean.leftovers.size());
+    }
+
+    @Test
+    void injectOnlyCaseInsensitive() throws Exception {
+        ObjectMapper mapper = INJECT_ONLY_STRICT_MAPPER.rebuild()
+                .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+                .build();
+        InjectOnlyFieldBean bean = mapper.readValue("""
+                {"TENANT":"from-input","title":"x"}
+                """, InjectOnlyFieldBean.class);
+        assertEquals("injected", bean.tenant);
+        assertEquals("x", bean.title);
+    }
+
+    /*
+    /**********************************************************************
+    /* Helper methods
+    /**********************************************************************
+     */
 
     private ObjectReader _reader(ObjectMapper mapper, Class<?> type,
             RecordingInjectableValues injectables) {

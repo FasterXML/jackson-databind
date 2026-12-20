@@ -397,7 +397,7 @@ public class BuilderBasedDeserializer
             }
         }
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         if (_needViewProcesing) {
             Class<?> view = ctxt.getActiveView();
@@ -725,7 +725,7 @@ public class BuilderBasedDeserializer
         Object bean = _valueInstantiator.createUsingDefault(ctxt);
 
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
 
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;

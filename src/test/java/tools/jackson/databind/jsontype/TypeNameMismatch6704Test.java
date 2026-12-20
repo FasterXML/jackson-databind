@@ -37,4 +37,28 @@ public class TypeNameMismatch6704Test extends DatabindTestUtil
         Base result = MAPPER.readValue(json, Base.class);
         assertEquals(Impl.class, result.getClass());
     }
+
+    // A name registered programmatically already wins on both sides, and must stay
+    // that way: [databind#6704]
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME)
+    interface Plain { }
+
+    @JsonTypeName("plain-json-type-name")
+    static class PlainImpl implements Plain {
+        public String value;
+
+        public PlainImpl() { }
+    }
+
+    @Test
+    public void testProgrammaticRegistration() throws Exception
+    {
+        JsonMapper mapper = JsonMapper.builder()
+                .registerSubtypes(new NamedType(PlainImpl.class, "plain-registered"))
+                .build();
+        String json = mapper.writeValueAsString(new PlainImpl());
+        assertEquals(a2q("{'@type':'plain-registered','value':null}"), json);
+        Plain result = mapper.readValue(json, Plain.class);
+        assertEquals(PlainImpl.class, result.getClass());
+    }
 }

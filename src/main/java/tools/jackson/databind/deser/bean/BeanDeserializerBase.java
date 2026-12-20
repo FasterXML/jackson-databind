@@ -1074,20 +1074,20 @@ Working alternatives:
             newNamesToIgnore.addAll(namesToIgnore);
         }
 
+        final Set<String> namesToInclude = intr.findPropertyInclusionByName(config, accessor).getIncluded();
         final Set<String> prevNamesToInclude = contextual._includableProps;
         final Set<String> newNamesToInclude = IgnorePropertiesUtil.combineNamesToInclude(prevNamesToInclude,
-                intr.findPropertyInclusionByName(config, accessor).getIncluded());
+                namesToInclude);
 
         if (!Objects.equals(newNamesToIgnore, prevNamesToIgnore)
                 || !Objects.equals(newNamesToInclude, prevNamesToInclude)) {
             contextual = contextual.withByNameInclusion(newNamesToIgnore, newNamesToInclude);
         }
-        // [databind#6701]: placeholders are for properties that are serialized, need
-        // to remove if no longer
+        // [databind#6701]: placeholders are for properties that are serialized: need
+        // to remove ones for properties that no longer are
         final BeanPropertyMap props = contextual._beanProperties;
         final BeanPropertyMap newProps = props.withoutPlaceholders(
-                ignorals.findIgnoredForSerialization(),
-                intr.findPropertyInclusionByName(config, accessor).getIncluded());
+                ignorals.findIgnoredForSerialization(), namesToInclude);
         if (newProps != props) {
             contextual = contextual.withBeanProperties(newProps);
         }

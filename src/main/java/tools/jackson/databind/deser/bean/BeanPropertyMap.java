@@ -41,8 +41,8 @@ public class BeanPropertyMap
     private SettableBeanProperty[] _propsInOrder;
 
     /**
-     * Positions of placeholders for properties that are serialized but can not be
-     * deserialized (see {@link #withPlaceholders}), if any ({@code null} if none):
+     * Positions of placeholders (see {@link #withPlaceholders}), if any
+     * ({@code null} if none):
      * each expressed as number of entries of {@code _propsInOrder} that precede
      * the placeholder, in ascending order.
      *
@@ -172,9 +172,12 @@ public class BeanPropertyMap
 
     /**
      * Mutant factory method that constructs a new instance with placeholders for
-     * properties that are serialized but can not be deserialized (like ones with
-     * {@code @JsonProperty(access = READ_ONLY)}): needed when reading POJO from
-     * positional ("as-array") representation, to skip values of such properties.
+     * properties that are serialized but explicitly prevented from being
+     * deserialized (like ones with {@code @JsonProperty(access = READ_ONLY)}):
+     * needed when reading POJO from positional ("as-array") representation, to
+     * skip values of such properties.
+     *<p>
+     * NOTE: internal method, to be called by {@code BeanDeserializerBuilder} only.
      *
      * @param positions Positions of placeholders: each expressed as number of
      *    properties of this map that precede the placeholder, in ascending order
@@ -195,7 +198,7 @@ public class BeanPropertyMap
      *
      * @since 3.4
      */
-    public BeanPropertyMap withoutPlaceholders(Collection<String> toExclude,
+    BeanPropertyMap withoutPlaceholders(Collection<String> toExclude,
             Collection<String> toInclude)
     {
         if (_placeholders == null) {
@@ -324,18 +327,12 @@ public class BeanPropertyMap
         // [databind#5884]: Must also filter _aliasDefs to stay aligned with properties
         List<PropertyName[]> newAliasList = (_aliasDefs != null)
                 ? new ArrayList<PropertyName[]>(len) : null;
-        // Placeholders are positioned by number of preceding properties: must be
-        // kept aligned with properties retained
-        final int[] newPlaceholders = (_placeholders == null) ? null : _placeholders.clone();
-        int placeholderIx = 0;
+        // Placeholders are positioned by number of preceding properties: need
+        // number of properties retained before each original property
+        final int[] retainedBefore = new int[len + 1];
 
         for (int i = 0; i < len; ++i) {
-            if (newPlaceholders != null) {
-                while ((placeholderIx < newPlaceholders.length)
-                        && (_placeholders[placeholderIx] == i)) {
-                    newPlaceholders[placeholderIx++] = newProps.size();
-                }
-            }
+            retainedBefore[i] = newProps.size();
             SettableBeanProperty prop = _propsInOrder[i];
             // 23-Jul-2020, tatu: Earlier comment from 2.x suggested `prop` could be null,
             //    checked, skipped, if so... but no more null checks
@@ -353,9 +350,12 @@ public class BeanPropertyMap
         // should we try to re-index? Apparently no need
         // 17-Nov-2017, tatu: do NOT try to change indexes since this could lead to discrepancies
         //    (unless we actually copy property instances)
-        if (newPlaceholders != null) {
-            while (placeholderIx < newPlaceholders.length) {
-                newPlaceholders[placeholderIx++] = newProps.size();
+        int[] newPlaceholders = null;
+        if (_placeholders != null) {
+            retainedBefore[len] = newProps.size();
+            newPlaceholders = new int[_placeholders.length];
+            for (int i = 0; i < newPlaceholders.length; ++i) {
+                newPlaceholders[i] = retainedBefore[_placeholders[i]];
             }
         }
         return new BeanPropertyMap(newProps, newAliases, _locale, _caseInsensitive, false)
@@ -414,18 +414,25 @@ public class BeanPropertyMap
         for (int i = 0, end = _propsInOrder.length; i < end; ++i) {
             if (_propsInOrder[i] == oldProp) {
                 _propsInOrder[i] = newProp;
-                if (_positionalProps != null) {
-                    for (int j = i; j < _positionalProps.length; ++j) {
-                        if (_positionalProps[j] == oldProp) {
-                            _positionalProps[j] = newProp;
-                            break;
-                        }
-                    }
-                }
+                _replacePositional(oldProp, newProp, i);
                 return;
             }
         }
         throw new NoSuchElementException("No entry '"+oldProp.getName()+"' found, can't replace");
+    }
+
+    // @since 3.4
+    private void _replacePositional(SettableBeanProperty oldProp, SettableBeanProperty newProp,
+            int fromIndex)
+    {
+        if (_positionalProps != null) {
+            for (int i = fromIndex; i < _positionalProps.length; ++i) {
+                if (_positionalProps[i] == oldProp) {
+                    _positionalProps[i] = newProp;
+                    return;
+                }
+            }
+        }
     }
 
     /**
@@ -440,11 +447,9 @@ public class BeanPropertyMap
         // [databind#5884]: Must also update _aliasDefs to stay aligned with _propsInOrder
         ArrayList<PropertyName[]> aliases = (_aliasDefs != null)
                 ? new ArrayList<PropertyName[]>(len) : null;
-        boolean found = false;
         int removedIx = -1;
         for (int i = 0; i < len; ++i) {
-            if (!found && _propsInOrder[i].getName().equals(key)) {
-                found = true;
+            if ((removedIx < 0) && _propsInOrder[i].getName().equals(key)) {
                 removedIx = i;
                 continue;
             }
@@ -453,7 +458,7 @@ public class BeanPropertyMap
                 aliases.add(_aliasDefs[i]);
             }
         }
-        if (!found) {
+        if (removedIx < 0) {
             throw new NoSuchElementException("Internal error on `BeanPropertyMap.remove()`: no entry '"+propToRm.getName()+"' found, can't remove");
         }
         _propsInOrder = props.toArray(new SettableBeanProperty[0]);
@@ -581,12 +586,14 @@ public class BeanPropertyMap
      * Method that returns properties contained in this map in order that
      * positional ("as-array") representation of POJO has: same as
      * {@link #getPrimaryProperties()} except with {@code null} at position of each
-     * property that is serialized but can not be deserialized (placeholders; see
-     * {@link #withPlaceholders}), for which value is to be skipped.
+     * placeholder (see {@link #withPlaceholders}), for which value is to be skipped.
+     *<p>
+     * NOTE: like with {@link #getPrimaryProperties()}, array returned is not a copy:
+     * caller may retain it, and entries get updated by {@link #replace}.
      *
      * @since 3.4
      */
-    public SettableBeanProperty[] getPositionalProperties() {
+    SettableBeanProperty[] getPositionalProperties() {
         return (_positionalProps == null) ? _propsInOrder : _positionalProps;
     }
 

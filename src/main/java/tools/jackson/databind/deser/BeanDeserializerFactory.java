@@ -780,6 +780,9 @@ public class BeanDeserializerFactory
      * Helper method called to filter out explicit ignored properties,
      * as well as properties that have "ignorable types".
      * Note that this will not remove properties that have no setters.
+     *<p>
+     * NOTE: properties removed here that are still serialized need a placeholder
+     * for positional access: see {@code _addPositionalPlaceholders()}.
      */
     protected List<BeanPropertyDefinition> filterBeanProps(DeserializationContext ctxt,
             BeanDescription.Supplier beanDescRef, BeanDeserializerBuilder builder,

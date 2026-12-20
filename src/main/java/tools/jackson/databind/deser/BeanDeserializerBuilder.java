@@ -63,14 +63,14 @@ public class BeanDeserializerBuilder
      *
      * @since 3.4
      */
-    protected List<Integer> _positionalPlaceholders;
+    private List<Integer> _positionalPlaceholders;
 
     /**
      * Names of properties that {@link #_positionalPlaceholders} are for.
      *
      * @since 3.4
      */
-    protected List<String> _positionalPlaceholderNames;
+    private List<String> _positionalPlaceholderNames;
 
     /**
      * Parameters of the primary properties-based Creator, if any.
@@ -224,12 +224,13 @@ public class BeanDeserializerBuilder
     }
 
     /**
-     * Method for adding a placeholder for a property that is serialized but can not
-     * be deserialized (like one with {@code @JsonProperty(access = READ_ONLY)}):
-     * needed when reading POJO from positional ("as-array") representation, to skip
-     * value of such property instead of binding it to the next property.
+     * Method for adding a placeholder for a property that is serialized but
+     * explicitly prevented from being deserialized (like one with
+     * {@code @JsonProperty(access = READ_ONLY)}): needed when reading POJO from
+     * positional ("as-array") representation, to skip value of such property
+     * instead of binding it to the next property.
      *<p>
-     * Placeholders need to be added in order.
+     * Placeholders need to be added in order, after all properties have been added.
      *
      * @param name Name of the property placeholder is for
      * @param precedingPropertyCount Number of (deserializable) properties that
@@ -237,7 +238,7 @@ public class BeanDeserializerBuilder
      *
      * @since 3.4
      */
-    public void addPositionalPlaceholder(String name, int precedingPropertyCount)
+    void addPositionalPlaceholder(String name, int precedingPropertyCount)
     {
         if (_positionalPlaceholders == null) {
             _positionalPlaceholders = new ArrayList<>();

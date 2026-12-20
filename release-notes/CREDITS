@@ -676,6 +676,9 @@ Aysha Afrah Ziya (@aysha-afrah26)
  * Fixed #6179: Apply `StreamReadConstraints` number length limit when coercing
    String to `double`
   [3.2.3]
+ * Reported, fixed #6201: `@JacksonInject(useInput = OptBoolean.FALSE)` not honored
+   for Field/Setter properties
+  [3.4.0]
  * Fixed #6232: Validate `StreamReadConstraints` number length when coercing
    `StringNode` to number
   [3.2.4]
@@ -689,6 +692,9 @@ Aysha Afrah Ziya (@aysha-afrah26)
   [3.4.0]
  * Reported, fixed #6276: `@JsonApplyView` not honored for `@JsonUnwrapped` and
    `@JsonAnyGetter` properties
+  [3.4.0]
+ * Reported, fixed #6361: `@JsonIgnoreType` not honored for Creator properties
+   (including Record components)
   [3.4.0]
  * Reported, fixed #6492: `JsonProperty.Access.WRITE_ONLY` not honored for
    serialization when the annotated accessor is renamed
@@ -1053,6 +1059,10 @@ Shivam Srivastav (@iam-ssrivastav)
  * Reported #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for `java.util.Date`
    (and similar) with `@JsonFormat` `shape = STRING`, `locale` or `timezone`
   [3.4.0]
+ * Reported #6535: `JsonValueSerializer.serializeWithType` degrades
+   `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
+   `@JsonValue` types since 3.0.0
+  [3.4.0]
  * Reported #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
   [3.4.0]
  * Reported #6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`,
@@ -1095,4 +1105,10 @@ Tyler Gregory (@typat)
 
 @dpkass
  * Requested #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [3.4.0]
+
+@litoxe
+ * Contributed fix for #6535: `JsonValueSerializer.serializeWithType` degrades
+   `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
+   `@JsonValue` types since 3.0.0
   [3.4.0]

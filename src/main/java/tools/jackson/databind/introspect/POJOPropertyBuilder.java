@@ -4,6 +4,7 @@ import java.lang.reflect.Member;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.annotation.JacksonInject;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -82,6 +83,26 @@ public class POJOPropertyBuilder
      */
     protected boolean _unwrapped;
 
+    /**
+     * Definition of value injection for this property, if any: set if (and only if)
+     * one of mutators of this property is annotated to indicate value injection.
+     *
+     * @since 3.4
+     */
+    protected JacksonInject.Value _injection;
+
+    /**
+     * Mutator annotated to indicate value injection (if any), used for
+     * assigning injected value: {@code null} if (and only if) {@link #_injection} is.
+     *<p>
+     * NOTE: kept separate from accessor lists since annotated mutator may get removed
+     * from those (for example, non-visible Field with visible Setter), but is still
+     * to be used for injection.
+     *
+     * @since 3.4
+     */
+    protected AnnotatedMember _injectionMember;
+
     public POJOPropertyBuilder(MapperConfig<?> config, AnnotationIntrospector ai,
             boolean forSerialization, PropertyName internalName) {
         this(config, ai, forSerialization, internalName, internalName);
@@ -109,6 +130,8 @@ public class POJOPropertyBuilder
         _setters = src._setters;
         _forSerialization = src._forSerialization;
         _unwrapped = src._unwrapped;
+        _injection = src._injection;
+        _injectionMember = src._injectionMember;
     }
 
     /*
@@ -130,6 +153,20 @@ public class POJOPropertyBuilder
     }
 
     protected void markAsUnwrapped() { _unwrapped = true; }
+
+    /**
+     * Method called to specify value injection definition for this property
+     * (or, with {@code null}s, to remove it).
+     *
+     * @param injection Definition of value injection
+     * @param member Mutator to use for assigning injected value
+     *
+     * @since 3.4
+     */
+    protected void setInjection(JacksonInject.Value injection, AnnotatedMember member) {
+        _injection = injection;
+        _injectionMember = member;
+    }
 
     /*
     /**********************************************************
@@ -798,6 +835,25 @@ public class POJOPropertyBuilder
         return _hasAccessor(_fields, member) || _hasAccessor(_getters, member);
     }
 
+    /**
+     * @return {@code true} if given member is one of mutators (Constructor parameter,
+     *    Setter or Field) of this property
+     *
+     * @since 3.4
+     */
+    protected boolean _hasMutator(AnnotatedMember member) {
+        // Note: for parameters `getMember()` is the owner (Constructor, Factory method)
+        if (member instanceof AnnotatedParameter) {
+            for (Linked<AnnotatedParameter> node = _ctorParameters; node != null; node = node.next) {
+                if (node.value == member) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return _hasAccessor(_fields, member) || _hasAccessor(_setters, member);
+    }
+
     private boolean _hasAccessor(Linked<? extends AnnotatedMember> node,
             AnnotatedMember memberToMatch)
     {
@@ -880,6 +936,16 @@ public class POJOPropertyBuilder
         return (v == null) ? JsonInclude.Value.empty() : v;
     }
 
+    @Override // since 3.4
+    public JacksonInject.Value findInjectionDefinition() {
+        return _injection;
+    }
+
+    @Override // since 3.4
+    public AnnotatedMember findInjectionMember() {
+        return _injectionMember;
+    }
+
     // since 2.17
     @Override
     public List<PropertyName> findAliases() {
@@ -946,6 +1012,13 @@ public class POJOPropertyBuilder
         _ctorParameters = merge(_ctorParameters, src._ctorParameters);
         _getters= merge(_getters, src._getters);
         _setters = merge(_setters, src._setters);
+        // [databind#6695]: retain injection definition, with one for Creator parameter
+        // having precedence (over ones for Fields, Methods)
+        if ((src._injection != null)
+                && ((_injection == null) || (src._injectionMember instanceof AnnotatedParameter))) {
+            _injection = src._injection;
+            _injectionMember = src._injectionMember;
+        }
     }
 
     private static <T> Linked<T> merge(Linked<T> chain1, Linked<T> chain2)
@@ -1336,6 +1409,15 @@ public class POJOPropertyBuilder
         _explode(newNames, props, _getters);
         _explode(newNames, props, _setters);
         _explode(newNames, props, _ctorParameters);
+        // [databind#6695]: injection definition follows the mutator it came from
+        if (_injectionMember != null) {
+            for (POJOPropertyBuilder prop : props.values()) {
+                if (prop._hasMutator(_injectionMember)) {
+                    prop.setInjection(_injection, _injectionMember);
+                    break;
+                }
+            }
+        }
         return props.values();
     }
 

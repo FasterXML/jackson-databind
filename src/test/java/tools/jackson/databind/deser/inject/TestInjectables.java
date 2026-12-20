@@ -469,6 +469,18 @@ public class TestInjectables extends DatabindTestUtil
         assertEquals(List.of("some_value"), _injectedNames(SNAKE_CASE_MAPPER, SnakeCaseBean.class));
     }
 
+    // Type is that of value to inject: for Methods, parameter (not return) type
+    @Test
+    void propertyTypesForInjection() throws Exception
+    {
+        for (Class<?> type : List.of(PrivateFieldBean.class, PublicFieldBean.class,
+                SetterBean.class, NonSetterMethodBean.class)) {
+            RecordingInjectableValues injectables = new RecordingInjectableValues();
+            _reader(STRICT_MAPPER, type, injectables).readValue("{}");
+            assertEquals(List.of(String.class), injectables.propertyTypes, type.getName());
+        }
+    }
+
     /*
     /**********************************************************************
     /* Test methods, [databind#6695]: introspection
@@ -524,31 +536,21 @@ public class TestInjectables extends DatabindTestUtil
         assertInstanceOf(AnnotatedMethod.class, prop.findInjectionMember());
     }
 
+    // Injected via Creator, not Field: also when Field is explicitly renamed
     @Test
     void creatorPropertyWithInjection() throws Exception
     {
-        BeanDescription beanDesc = _introspect(FieldAndCreatorBean.class);
-        // Injected via Creator, not Field
-        assertEquals(0, beanDesc.findInjectableProperties().size());
-        assertEquals(0, beanDesc.findInjectables().size());
+        for (Class<?> type : List.of(FieldAndCreatorBean.class,
+                RenamedFieldAndCreatorBean.class)) {
+            BeanDescription beanDesc = _introspect(type);
+            assertEquals(0, beanDesc.findInjectableProperties().size(), type.getName());
+            assertEquals(0, beanDesc.findInjectables().size(), type.getName());
 
-        assertEquals(1, beanDesc.findProperties().size());
-        BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
-        assertEquals("v", prop.findInjectionDefinition().getId());
-        assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
-    }
-
-    @Test
-    void creatorPropertyWithInjectionAndRenamedField() throws Exception
-    {
-        BeanDescription beanDesc = _introspect(RenamedFieldAndCreatorBean.class);
-        assertEquals(0, beanDesc.findInjectableProperties().size());
-        assertEquals(0, beanDesc.findInjectables().size());
-
-        assertEquals(1, beanDesc.findProperties().size());
-        BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
-        assertEquals("v", prop.findInjectionDefinition().getId());
-        assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+            assertEquals(1, beanDesc.findProperties().size(), type.getName());
+            BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
+            assertEquals("v", prop.findInjectionDefinition().getId());
+            assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+        }
     }
 
     // Creator parameter has precedence for the property; Field still injected
@@ -591,18 +593,6 @@ public class TestInjectables extends DatabindTestUtil
 
     private BeanDescription _introspect(Class<?> type) {
         return ObjectMapperTestAccess.beanDescriptionForDeser(STRICT_MAPPER, type);
-    }
-
-    // Type is that of value to inject: for Methods, parameter (not return) type
-    @Test
-    void propertyTypesForInjection() throws Exception
-    {
-        for (Class<?> type : List.of(PrivateFieldBean.class, PublicFieldBean.class,
-                SetterBean.class, NonSetterMethodBean.class)) {
-            RecordingInjectableValues injectables = new RecordingInjectableValues();
-            _reader(STRICT_MAPPER, type, injectables).readValue("{}");
-            assertEquals(List.of(String.class), injectables.propertyTypes, type.getName());
-        }
     }
 
     private List<String> _injectedNames(ObjectMapper mapper, Class<?> type) throws Exception

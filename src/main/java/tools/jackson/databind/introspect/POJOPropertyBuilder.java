@@ -851,18 +851,7 @@ public class POJOPropertyBuilder
             }
             return false;
         }
-        // and for others need `equals()`: `AnnotatedMember`s are not canonical
-        for (Linked<AnnotatedField> node = _fields; node != null; node = node.next) {
-            if (node.value.equals(member)) {
-                return true;
-            }
-        }
-        for (Linked<AnnotatedMethod> node = _setters; node != null; node = node.next) {
-            if (node.value.equals(member)) {
-                return true;
-            }
-        }
-        return false;
+        return _hasAccessor(_fields, member) || _hasAccessor(_setters, member);
     }
 
     private boolean _hasAccessor(Linked<? extends AnnotatedMember> node,

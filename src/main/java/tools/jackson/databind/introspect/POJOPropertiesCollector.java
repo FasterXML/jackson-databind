@@ -191,7 +191,7 @@ public class POJOPropertiesCollector
      *
      * @since 3.4
      */
-    protected List<InjectableCandidate> _injectableCandidates;
+    protected LinkedHashMap<AnnotatedMember, JacksonInject.Value> _injectableCandidates;
 
     /**
      * Properties with value injection definition that got removed, being either
@@ -1496,9 +1496,9 @@ ctor.creator()));
             return;
         }
         if (_injectableCandidates == null) {
-            _injectableCandidates = new ArrayList<>();
+            _injectableCandidates = new LinkedHashMap<>();
         }
-        _injectableCandidates.add(new InjectableCandidate(injection, m));
+        _injectableCandidates.put(m, injection);
         for (POJOPropertyBuilder prop : props.values()) {
             if (prop._hasMutator(m)) {
                 // Note: Method overrides Field, if property has both
@@ -1569,12 +1569,7 @@ ctor.creator()));
         } else {
             prop.addSetter((AnnotatedMethod) m, name, false, false, false);
         }
-        for (InjectableCandidate candidate : _injectableCandidates) {
-            if (candidate.member().equals(m)) {
-                prop.setInjection(candidate.injection(), m);
-                break;
-            }
-        }
+        prop.setInjection(_injectableCandidates.get(m), m);
         return prop;
     }
 
@@ -1590,21 +1585,13 @@ ctor.creator()));
         }
     }
 
-    /**
-     * Field or Method annotated to indicate value injection, along with
-     * the injection definition.
-     *
-     * @since 3.4
-     */
-    protected record InjectableCandidate(JacksonInject.Value injection, AnnotatedMember member) { }
-
     protected void _addInjectables(Map<String, POJOPropertyBuilder> props)
     {
         // first fields, then methods, to allow overriding
         // [databind#6695]: found earlier, by `_findInjectables()`
         if (_injectableCandidates != null) {
-            for (InjectableCandidate candidate : _injectableCandidates) {
-                _doAddInjectable(candidate.injection(), candidate.member());
+            for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry : _injectableCandidates.entrySet()) {
+                _doAddInjectable(entry.getValue(), entry.getKey());
             }
         }
 

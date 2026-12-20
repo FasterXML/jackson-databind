@@ -123,6 +123,15 @@ public abstract class BeanDeserializerBase
     protected final BeanPropertyMap _beanProperties;
 
     /**
+     * Checker used for matching names from input against names to ignore (or
+     * include) when property names are matched case-insensitively;
+     * {@code null} if not, or if there are no names to check against.
+     *
+     * @since 3.4
+     */
+    protected final IgnorePropertiesUtil.Checker _caseInsensitiveIgnoreChecker;
+
+    /**
      * List of {@link ValueInjector}s, if any injectable values are
      * expected by the bean; otherwise null.
      * This includes injectors used for injecting values via setters
@@ -269,6 +278,7 @@ public abstract class BeanDeserializerBase
         _ignorableProps = ignorableProps;
         _ignoreAllUnknown = ignoreAllUnknown;
         _includableProps = includableProps;
+        _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
 
         _anySetter = builder.getAnySetter();
         List<ValueInjector> injectables = builder.getInjectables();
@@ -323,6 +333,7 @@ public abstract class BeanDeserializerBase
         _ignorableProps = src._ignorableProps;
         _ignoreAllUnknown = ignoreAllUnknown;
         _includableProps = src._includableProps;
+        _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
         _anySetter = src._anySetter;
         _injectables = src._injectables;
         _objectIdReader = src._objectIdReader;
@@ -366,6 +377,7 @@ public abstract class BeanDeserializerBase
         _unwrappedPropertyHandler = unwrapHandler;
         _propertyBasedCreator = propertyBasedCreator;
         _beanProperties = renamedProperties;
+        _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
 
         _needViewProcesing = src._needViewProcesing;
         _serializationShape = src._serializationShape;
@@ -416,6 +428,7 @@ public abstract class BeanDeserializerBase
             _vanillaProcessing = false;
         }
 
+        _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
         _externalTypeIdHandler = src._externalTypeIdHandler;
     }
 
@@ -453,6 +466,7 @@ public abstract class BeanDeserializerBase
         // 01-May-2016, tatu: [databind#1217]: Remove properties from mapping,
         //    to avoid them being deserialized
         _beanProperties = src._beanProperties.withoutProperties(ignorableProps, includableProps);
+        _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
 
         _externalTypeIdHandler = src._externalTypeIdHandler;
     }
@@ -472,6 +486,7 @@ public abstract class BeanDeserializerBase
         _ignorableProps = src._ignorableProps;
         _ignoreAllUnknown = src._ignoreAllUnknown;
         _includableProps = src._includableProps;
+        _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
         _anySetter = src._anySetter;
         _injectables = src._injectables;
         _objectIdReader = src._objectIdReader;
@@ -2031,6 +2046,36 @@ ClassUtil.getTypeDescription(ct));
     }
 
     /**
+     * Helper method for checking whether a property with given name from input,
+     * one that did not match any property, is to be ignored as per
+     * {@code @JsonIgnoreProperties}, {@code @JsonIncludeProperties} and other
+     * name-based ignorals.
+     *<p>
+     * With case-insensitive property matching, names are matched case-insensitively
+     * here too, the same way they would have matched properties. Which properties
+     * are removed is still decided by exact names.
+     *
+     * @since 3.4
+     */
+    protected final boolean _isIgnoredName(String propName) {
+        if (_caseInsensitiveIgnoreChecker != null) {
+            // same Locale as property name matching uses
+            return _caseInsensitiveIgnoreChecker.shouldIgnore(
+                    propName.toLowerCase(_beanProperties.getLocale()));
+        }
+        return IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps);
+    }
+
+    // @since 3.4
+    private IgnorePropertiesUtil.Checker _constructCaseInsensitiveIgnoreChecker() {
+        if (!_beanProperties.isCaseInsensitive()) {
+            return null;
+        }
+        return IgnorePropertiesUtil.buildCaseInsensitiveCheckerIfNeeded(_ignorableProps,
+                _includableProps, _beanProperties.getLocale());
+    }
+
+    /**
      * Helper method called for an unknown property, when using "vanilla"
      * processing.
      *
@@ -2042,7 +2087,7 @@ ClassUtil.getTypeDescription(ct));
             Object beanOrBuilder, String propName)
         throws JacksonException
     {
-        if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+        if (_isIgnoredName(propName)) {
             handleIgnoredProperty(p, ctxt, beanOrBuilder, propName);
         } else if (_anySetter != null) {
             if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
@@ -2120,7 +2165,7 @@ ClassUtil.getTypeDescription(ct));
             p.skipChildren();
             return;
         }
-        if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+        if (_isIgnoredName(propName)) {
             handleIgnoredProperty(p, ctxt, beanOrClass, propName);
             return;
         }

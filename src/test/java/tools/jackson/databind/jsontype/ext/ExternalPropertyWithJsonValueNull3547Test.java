@@ -51,33 +51,22 @@ public class ExternalPropertyWithJsonValueNull3547Test extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void serializeWithNonNullJsonValue() throws Exception {
+    public void serializeWithJsonValue() throws Exception {
         Container container = new Container();
         container.setValue(new FooType("foobar"));
-        String json = MAPPER.writeValueAsString(container);
         assertEquals(
             "{\"value\":\"foobar\",\"type\":\"" + FooType.class.getName() + "\"}",
-            json);
-    }
+            MAPPER.writeValueAsString(container));
 
-    // The type id must still be emitted even when the `@JsonValue` accessor returns null,
-    // as long as the containing bean itself is non-null.
-    @Test
-    public void serializeWithNullJsonValueShouldStillEmitTypeId() throws Exception {
-        Container container = new Container();
+        // The type id must still be emitted even when the `@JsonValue` accessor returns null,
+        // as long as the containing bean itself is non-null.
         container.setValue(new FooType()); // value bean present, but @JsonValue getter returns null
-        String json = MAPPER.writeValueAsString(container);
         assertEquals(
             "{\"value\":null,\"type\":\"" + FooType.class.getName() + "\"}",
-            json);
-    }
+            MAPPER.writeValueAsString(container));
 
-    // Sanity check: if the bean itself is null, no type id should be emitted.
-    @Test
-    public void serializeWithNullBean() throws Exception {
-        Container container = new Container();
-        String json = MAPPER.writeValueAsString(container);
-        assertEquals("{\"value\":null}", json);
+        // Sanity check: if the bean itself is null, no type id should be emitted.
+        assertEquals("{\"value\":null}", MAPPER.writeValueAsString(new Container()));
     }
 
     @Test
@@ -87,14 +76,11 @@ public class ExternalPropertyWithJsonValueNull3547Test extends DatabindTestUtil
         assertNotNull(container.value);
         assertInstanceOf(FooType.class, container.value);
         assertEquals("foobar", container.value.getValue());
-    }
 
-    @Test
-    public void roundtripWithNonNullJsonValue() throws Exception {
+        // and full round-trip
         Container in = new Container();
         in.setValue(new FooType("foobar"));
-        String json = MAPPER.writeValueAsString(in);
-        Container out = MAPPER.readValue(json, Container.class);
+        Container out = MAPPER.readValue(MAPPER.writeValueAsString(in), Container.class);
         assertInstanceOf(FooType.class, out.value);
         assertEquals("foobar", out.value.getValue());
     }

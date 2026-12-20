@@ -50,58 +50,35 @@ public class BaseTypeAsDefaultTest extends DatabindTestUtil
             .build();
 
     @Test
-    public void testPositiveForParent() throws Exception {
-        Object o = MAPPER_WITH_BASE.readerFor(Parent.class).readValue("{}");
-        assertEquals(o.getClass(), Parent.class);
+    public void testWithBaseTypeAsDefault() throws Exception {
+        _verifyRead(MAPPER_WITH_BASE, Parent.class, "{}", Parent.class);
+        _verifyRead(MAPPER_WITH_BASE, Child.class, "{}", Child.class);
+        _verifyRead(MAPPER_WITH_BASE, Parent.class,
+                "{\"@class\":\""+Child.class.getName()+"\"}", Child.class);
+        // should pass shouldn't it?
+        _verifyRead(MAPPER_WITH_BASE, AbstractParentWithDefault.class, "{}", ChildOfChild.class);
+        // with manual default
+        _verifyRead(MAPPER_WITH_BASE, ChildOfAbstract.class, "{}", ChildOfChild.class);
     }
 
-    @Test
-    public void testPositiveForChild() throws Exception {
-        Object o = MAPPER_WITH_BASE.readerFor(Child.class).readValue("{}");
-        assertEquals(o.getClass(), Child.class);
-    }
-
-    @Test
-    public void testNegativeForParent() throws Exception {
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> MAPPER_WITHOUT_BASE.readerFor(Parent.class).readValue("{}"));
-        verifyException(e, "missing type id property '@class'");
-    }
-
-    // 12-Mar-2023, tatu: As per [databind#2968] this should work like so, but
+    // 12-Mar-2023, tatu: As per [databind#2968] Child case should work like so, but
     //   alas fix for 2.x not directly portable to 3.0 so need to comment out
     @Test
-    public void testNegativeForChild() throws Exception {
-        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
-                () -> MAPPER_WITHOUT_BASE.readerFor(Child.class).readValue("{}"));
-        verifyException(e, "missing type id property '@class'");
+    public void testWithoutBaseTypeAsDefault() throws Exception {
+        for (Class<?> type : new Class<?>[] { Parent.class, Child.class }) {
+            InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                    () -> MAPPER_WITHOUT_BASE.readerFor(type).readValue("{}"),
+                    type.getSimpleName());
+            verifyException(e, "missing type id property '@class'");
+        }
+
+        // but ok if not requiring type id
+        _verifyRead(MAPPER_WITHOUT_BASE_OR_SUBTYPE_ID, Child.class, "{}", Child.class);
     }
 
-    @Test
-    public void testNegativeForChildWithoutRequiringTypeId() throws Exception {
-        Child child = MAPPER_WITHOUT_BASE_OR_SUBTYPE_ID.readerFor(Child.class).readValue("{}");
-
-        assertEquals(Child.class, child.getClass());
-    }
-
-    @Test
-    public void testConversionForAbstractWithDefault() throws Exception {
-        // should pass shouldn't it?
-        Object o = MAPPER_WITH_BASE.readerFor(AbstractParentWithDefault.class).readValue("{}");
-        assertEquals(o.getClass(), ChildOfChild.class);
-    }
-
-    @Test
-    public void testPositiveWithTypeSpecification() throws Exception {
-        Object o = MAPPER_WITH_BASE.readerFor(Parent.class)
-                .readValue("{\"@class\":\""+Child.class.getName()+"\"}");
-        assertEquals(o.getClass(), Child.class);
-    }
-
-    @Test
-    public void testPositiveWithManualDefault() throws Exception {
-        Object o = MAPPER_WITH_BASE.readerFor(ChildOfAbstract.class).readValue("{}");
-
-        assertEquals(o.getClass(), ChildOfChild.class);
+    private void _verifyRead(ObjectMapper mapper, Class<?> type, String json,
+            Class<?> expType) throws Exception {
+        Object o = mapper.readerFor(type).readValue(json);
+        assertEquals(expType, o.getClass(), "Reading "+type.getSimpleName()+" from "+json);
     }
 }

@@ -242,16 +242,12 @@ public class TestTypeModifiers extends DatabindTestUtil
         param = ((MapLikeType) type).getContentType();
         assertNotNull(param);
         assertSame(Integer.class, param.getRawClass());
-    }
 
-    @Test
-    public void testMapLikeTypeViaParametric() throws Exception
-    {
         // [databind#2796]: should refine with another call too
-        JavaType type = MAPPER_WITH_MODIFIER.getTypeFactory().constructParametricType(MapMarker.class,
+        type = MAPPER_WITH_MODIFIER.getTypeFactory().constructParametricType(MapMarker.class,
                 new Class<?>[] { String.class, Double.class });
         assertTrue(type.isMapLikeType());
-        JavaType param = ((MapLikeType) type).getKeyType();
+        param = ((MapLikeType) type).getKeyType();
         assertNotNull(param);
         assertSame(String.class, param.getRawClass());
 
@@ -282,30 +278,24 @@ public class TestTypeModifiers extends DatabindTestUtil
     }
 
     @Test
-    public void testCollectionLikeSerialization() throws Exception
+    public void testContainerLikeSerialization() throws Exception
     {
         assertEquals("[19]", MAPPER_WITH_MODIFIER.writeValueAsString(new MyCollectionLikeType(19)));
-    }
 
-    @Test
-    public void testMapLikeSerialization() throws Exception
-    {
         // Due to custom serializer, should get:
         assertEquals("{\"x\":\"xxx:3\"}", MAPPER_WITH_MODIFIER.writeValueAsString(new MyMapLikeType("x", 3)));
     }
 
     @Test
-    public void testCollectionLikeDeserialization() throws Exception
+    public void testContainerLikeDeserialization() throws Exception
     {
         MyMapLikeType result = MAPPER_WITH_MODIFIER.readValue("{\"a\":13}", MyMapLikeType.class);
         assertEquals("a", result.getKey());
         assertEquals(Integer.valueOf(13), result.getValue());
+
+        // and Collection-like
+        MyCollectionLikeType collResult = MAPPER_WITH_MODIFIER.readValue("[-37]", MyCollectionLikeType.class);
+        assertEquals(Integer.valueOf(-37), collResult.getValue());
     }
 
-    @Test
-    public void testMapLikeDeserialization() throws Exception
-    {
-        MyCollectionLikeType result = MAPPER_WITH_MODIFIER.readValue("[-37]", MyCollectionLikeType.class);
-        assertEquals(Integer.valueOf(-37), result.getValue());
-    }
 }

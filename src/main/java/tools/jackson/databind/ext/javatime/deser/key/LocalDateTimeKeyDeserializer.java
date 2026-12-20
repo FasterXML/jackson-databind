@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 
 public class LocalDateTimeKeyDeserializer extends Jsr310KeyDeserializer {
 
@@ -20,7 +21,8 @@ public class LocalDateTimeKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            return LocalDateTime.parse(key, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            LocalDateTime result = IsoDateTimeParser.parseLocalDateTime(key);
+            return (result != null) ? result : LocalDateTime.parse(key, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, LocalDateTime.class, e, key);
         }

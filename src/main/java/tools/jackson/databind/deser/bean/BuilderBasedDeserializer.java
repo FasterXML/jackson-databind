@@ -14,7 +14,6 @@ import tools.jackson.databind.deser.impl.ObjectIdReader;
 import tools.jackson.databind.deser.impl.UnwrappedPropertyHandler;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.util.ClassUtil;
-import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
@@ -543,7 +542,7 @@ public class BuilderBasedDeserializer
                 continue;
             }
             // Things marked as ignorable should not be passed to "any"-setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
@@ -776,14 +775,14 @@ public class BuilderBasedDeserializer
             // 29-Dec-2025: [databind#650] We can avoid buffering and passing to any props
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable,
             //    so that @JsonIgnore on outer getter doesn't block unwrapped inner property
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
                 continue;
             }
             // ignorable things should be ignored
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }
@@ -855,13 +854,13 @@ public class BuilderBasedDeserializer
             final String propName = p.currentName();
             p.nextToken();
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
                 continue;
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, builder, propName);
                 continue;
             }
@@ -950,13 +949,13 @@ public class BuilderBasedDeserializer
             //    inner property. Must match `deserializeWithUnwrapped()`, which this
             //    method delegates to once the Creator is complete -- otherwise the
             //    result would depend on JSON property order.
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
                 continue;
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
@@ -1041,7 +1040,7 @@ public class BuilderBasedDeserializer
             p.nextToken();
             // ignorable things should be ignored
             final String propName = p.currentName();
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }

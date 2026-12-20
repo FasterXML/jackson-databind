@@ -25,43 +25,21 @@ public class JavaUtilCollectionsTypesTest
 
     /*
     /**********************************************************
-    /* Unit tests, "empty" types
+    /* Unit tests, "empty" and "singleton" types
     /**********************************************************
      */
 
     @Test
-    public void testEmptyList() throws Exception {
+    public void emptyTypes() throws Exception {
         _verifyCollection(Collections.emptyList());
-    }
-
-    @Test
-    public void testEmptySet() throws Exception {
         _verifyCollection(Collections.emptySet());
-    }
-
-    @Test
-    public void testEmptyMap() throws Exception {
         _verifyMap(Collections.emptyMap());
     }
 
-    /*
-    /**********************************************************
-    /* Unit tests, "singleton" types
-    /**********************************************************
-     */
-
     @Test
-    public void testSingletonList() throws Exception {
+    public void singletonTypes() throws Exception {
         _verifyCollection(Collections.singletonList("TheOne"));
-    }
-
-    @Test
-    public void testSingletonSet() throws Exception {
         _verifyCollection(Collections.singleton("TheOne"));
-    }
-
-    @Test
-    public void testSingletonMap() throws Exception {
         _verifyMap(Collections.singletonMap("foo", "bar"));
     }
 
@@ -72,16 +50,13 @@ public class JavaUtilCollectionsTypesTest
      */
 
     @Test
-    public void testUnmodifiableList() throws Exception {
+    public void unmodifiableTypes() throws Exception {
         _verifyCollection(Collections.unmodifiableList(Arrays.asList("first", "second")));
-    }
+        _verifyCollection(Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("first", "second"))));
+        _verifyMap(Collections.unmodifiableMap(_stringMap()));
 
-    // [databind#2265]
-    @Test
-    public void testUnmodifiableListFromLinkedList() throws Exception {
-        final List<String> input = new LinkedList<>();
-        input.add("first");
-        input.add("second");
+        // [databind#2265]
+        final List<String> input = new LinkedList<>(List.of("first", "second"));
 
         // Can't use simple "_verifyCollection" as type may change; instead use
         // bit more flexible check:
@@ -92,22 +67,6 @@ public class JavaUtilCollectionsTypesTest
         assertEquals(Collections.unmodifiableList(new ArrayList<>(input)).getClass(), act.getClass());
     }
 
-    @Test
-    public void testUnmodifiableSet() throws Exception
-    {
-        Set<String> input = new LinkedHashSet<>(Arrays.asList("first", "second"));
-        _verifyCollection(Collections.unmodifiableSet(input));
-    }
-
-    @Test
-    public void testUnmodifiableMap() throws Exception
-    {
-        Map<String,String> input = new LinkedHashMap<>();
-        input.put("a", "b");
-        input.put("c", "d");
-        _verifyMap(Collections.unmodifiableMap(input));
-    }
-
     /*
     /**********************************************************
     /* Unit tests, "synchronized" types, [databind#3009]
@@ -116,7 +75,7 @@ public class JavaUtilCollectionsTypesTest
 
     // [databind#3009]
     @Test
-    public void testSynchronizedCollection() throws Exception
+    public void synchronizedTypes() throws Exception
     {
         // 07-Jan-2021, tatu: Some oddities, need to inline checking:
         final Collection<?> input = Collections.synchronizedCollection(
@@ -132,39 +91,19 @@ public class JavaUtilCollectionsTypesTest
         assertEquals(input.size(), output.size());
         assertEquals(new ArrayList<>(input),
                 new ArrayList<>(output));
-    }
 
-    // [databind#3009]
-    @Test
-    public void testSynchronizedSet() throws Exception {
-        Set<String> input = new LinkedHashSet<>(Arrays.asList("first", "second"));
-        _verifyCollection(Collections.synchronizedSet(input));
-    }
-
-    // [databind#3009]
-    @Test
-    public void testSynchronizedListRandomAccess() throws Exception {
-        _verifyCollection(Collections.synchronizedList(
-                Arrays.asList("first", "second")));
-    }
-
-    // [databind#3009]
-    @Test
-    public void testSynchronizedListLinked() throws Exception {
-        final List<String> linked = new LinkedList<>();
-        linked.add("first");
-        linked.add("second");
-        _verifyApproxCollection(Collections.synchronizedList(linked),
+        _verifyCollection(Collections.synchronizedSet(new LinkedHashSet<>(Arrays.asList("first", "second"))));
+        _verifyCollection(Collections.synchronizedList(Arrays.asList("first", "second")));
+        _verifyApproxCollection(Collections.synchronizedList(new LinkedList<>(List.of("first", "second"))),
                 List.class);
+        _verifyMap(Collections.synchronizedMap(_stringMap()));
     }
 
-    // [databind#3009]
-    @Test
-    public void testSynchronizedMap() throws Exception {
+    private static Map<String,String> _stringMap() {
         Map<String,String> input = new LinkedHashMap<>();
         input.put("a", "b");
         input.put("c", "d");
-        _verifyMap(Collections.synchronizedMap(input));
+        return input;
     }
 
     /*
@@ -174,7 +113,7 @@ public class JavaUtilCollectionsTypesTest
      */
 
     @Test
-    public void testArraysAsList() throws Exception
+    public void arraysAsList() throws Exception
     {
         // Here there are no semantics to preserve, so simply check that
         // contents remain the same

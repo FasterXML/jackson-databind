@@ -157,7 +157,10 @@ public class FloatNode
     }
 
     @Override
-    public boolean hasFractionalPart() { return _value != Math.round(_value); }
+    public boolean hasFractionalPart() {
+        // [databind#6493]: not `Math.round()`, result of which is limited to `int` range
+        return _value != Math.rint(_value);
+    }
 
     @Override
     public boolean inShortRange() {
@@ -166,12 +169,15 @@ public class FloatNode
 
     @Override
     public boolean inIntRange() {
-        return !isNaN() && (_value >= Integer.MIN_VALUE) && (_value <= Integer.MAX_VALUE);
+        // `Integer.MAX_VALUE` would round up to next power of two, so use exclusive bound.
+        // NaN fails both comparisons.
+        return (_value >= -0x1p31f) && (_value < 0x1p31f);
     }
 
     @Override
     public boolean inLongRange() {
-        return !isNaN() && (_value >= Long.MIN_VALUE) && (_value <= Long.MAX_VALUE);
+        // Exclusive upper bound, as with `inIntRange()`
+        return (_value >= -0x1p63f) && (_value < 0x1p63f);
     }
 
     /*

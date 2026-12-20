@@ -184,6 +184,35 @@ public class POJOPropertiesCollector
     protected LinkedHashMap<Object, AnnotatedMember> _injectables;
 
     /**
+     * Fields and Methods annotated to indicate value injection, along with
+     * injection definitions, in order they are found (Fields first, then Methods).
+     * Contains all candidates, including ones that will not end up in
+     * {@link #_injectables}.
+     *
+     * @since 3.4
+     */
+    protected LinkedHashMap<AnnotatedMember, JacksonInject.Value> _injectableCandidates;
+
+    /**
+     * Properties with value injection definition that got removed, being either
+     * not visible or ignored: retained since value injection is still to be done.
+     *
+     * @since 3.4
+     */
+    protected List<POJOPropertyBuilder> _removedInjectableProperties;
+
+    /**
+     * Definitions of properties for which value injection is to be done via Field
+     * or Method (but not ones for Creator parameters); in same order as
+     * {@link #_injectables}, with one entry for each of its entries.
+     * Either actual properties (included in {@link #_properties}) or, for injectable
+     * Fields and Methods that are not mutators of any, injection-only definitions.
+     *
+     * @since 3.4
+     */
+    protected List<BeanPropertyDefinition> _injectableProperties;
+
+    /**
      * Lazily accessed information about POJO format overrides
      */
     protected JsonFormat.Value _formatOverrides;
@@ -254,11 +283,36 @@ public class POJOPropertiesCollector
         return _potentialCreators;
     }
 
+    /**
+     * @deprecated Since 3.4 use {@link #getInjectableProperties()} instead
+     */
+    @Deprecated // since 3.4
     public Map<Object, AnnotatedMember> getInjectables() {
         if (!_collected) {
             collectAll();
         }
         return _injectables;
+    }
+
+    /**
+     * Accessor for definitions of properties for which value injection is to be done
+     * via Field or Method (but not ones injected via Creator parameters): either
+     * actual properties (also included in {@link #getProperties()}) or, for injectable
+     * Fields and Methods that are not mutators of any property, injection-only
+     * definitions. In both cases
+     * {@link BeanPropertyDefinition#findInjectionDefinition()} and
+     * {@link BeanPropertyDefinition#findInjectionMember()} return non-{@code null} values.
+     *
+     * @return Property definitions, one for each entry of {@link #getInjectables()}
+     *    (and in same order); never {@code null}
+     *
+     * @since 3.4
+     */
+    public List<BeanPropertyDefinition> getInjectableProperties() {
+        if (!_collected) {
+            collectAll();
+        }
+        return _injectableProperties;
     }
 
     /**
@@ -529,6 +583,10 @@ public class POJOPropertiesCollector
         if (_config.isEnabled(MapperFeature.FIX_FIELD_NAME_UPPER_CASE_PREFIX)) {
              _fixLeadingFieldNameCase(props);
         }
+        // [databind#6695]: find injectables, link with properties, before any of
+        // properties (or their accessors) are removed
+        _findInjectables(props);
+
         // Remove ignored properties, first; this MUST precede annotation merging
         // since logic relies on knowing exactly which accessor has which annotation
         _removeUnwantedProperties(props);
@@ -580,6 +638,8 @@ public class POJOPropertiesCollector
 
         // well, almost last: there's still ordering...
         _sortProperties(props);
+        // [databind#6695]: with properties complete, can resolve ones with injection
+        _injectableProperties = _resolveInjectableProperties(props);
         _properties = props;
         _collected = true;
     }
@@ -1397,19 +1457,155 @@ ctor.creator()));
         _property(props, implName).addSetter(m, pn, nameExplicit, visible, ignore);
     }
 
-    protected void _addInjectables(Map<String, POJOPropertyBuilder> props)
+    /**
+     * Method called to find Fields and Methods annotated to indicate value
+     * injection, and to add injection definitions in properties they are mutators
+     * of (if any); as well as in properties of Creator parameters similarly annotated.
+     *<p>
+     * Needs to be called before properties, accessors are removed, since annotated
+     * mutator need not be included by property (or property itself retained) for
+     * value injection to be done.
+     *
+     * @since 3.4
+     */
+    protected void _findInjectables(Map<String, POJOPropertyBuilder> props)
     {
         // first fields, then methods, to allow overriding
         for (AnnotatedField f : _classDef.fields()) {
-            _doAddInjectable(_annotationIntrospector.findInjectableValue(_config, f), f);
+            _addInjectableCandidate(props,
+                    _annotationIntrospector.findInjectableValue(_config, f), f);
         }
-
         for (AnnotatedMethod m : _classDef.memberMethods()) {
             // for now, only allow injection of a single arg (to be changed in future?)
             if (m.getParameterCount() != 1) {
                 continue;
             }
-            _doAddInjectable(_annotationIntrospector.findInjectableValue(_config, m), m);
+            _addInjectableCandidate(props,
+                    _annotationIntrospector.findInjectableValue(_config, m), m);
+        }
+        // and Creator parameters last: have precedence over Fields, Methods
+        if (_creatorProperties != null) {
+            for (POJOPropertyBuilder creatorProperty : _creatorProperties) {
+                if (creatorProperty == null) {
+                    continue;
+                }
+                final AnnotatedParameter parameter = creatorProperty.getConstructorParameter();
+                if (parameter == null) {
+                    continue;
+                }
+                JacksonInject.Value injection = _annotationIntrospector.findInjectableValue(_config, parameter);
+                if (injection != null) {
+                    creatorProperty.setInjection(injection, parameter);
+                }
+            }
+        }
+    }
+
+    // @since 3.4
+    private void _addInjectableCandidate(Map<String, POJOPropertyBuilder> props,
+            JacksonInject.Value injection, AnnotatedMember m)
+    {
+        if (injection == null) {
+            return;
+        }
+        if (_injectableCandidates == null) {
+            _injectableCandidates = new LinkedHashMap<>();
+        }
+        _injectableCandidates.put(m, injection);
+        for (POJOPropertyBuilder prop : props.values()) {
+            if (prop._hasMutator(m)) {
+                // Note: Method overrides Field, if property has both
+                prop.setInjection(injection, m);
+                break;
+            }
+        }
+    }
+
+    /**
+     * Method called (after properties are otherwise complete) to find definitions
+     * of properties for all Fields and Methods to use for value injection
+     * (see {@link #_injectables}).
+     *
+     * @since 3.4
+     */
+    protected List<BeanPropertyDefinition> _resolveInjectableProperties(
+            Map<String, POJOPropertyBuilder> props)
+    {
+        // Common case: nothing annotated for value injection
+        if (_injectableCandidates == null) {
+            return Collections.emptyList();
+        }
+        // First: find properties that have injection definition; but only retain
+        // definitions for Fields, Methods that are actually to be used
+        // Note: need to use `equals()`, as `AnnotatedMember`s are not canonical
+        final Map<AnnotatedMember, POJOPropertyBuilder> owners = new HashMap<>();
+        for (POJOPropertyBuilder prop : props.values()) {
+            final AnnotatedMember m = prop.findInjectionMember();
+            if ((m == null) || (m instanceof AnnotatedParameter)) {
+                continue;
+            }
+            if ((_injectables != null) && _injectables.containsValue(m)) {
+                owners.put(m, prop);
+            } else {
+                prop.setInjection(null, null);
+            }
+        }
+        if ((_injectables == null) || _injectables.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (_removedInjectableProperties != null) {
+            for (POJOPropertyBuilder prop : _removedInjectableProperties) {
+                owners.putIfAbsent(prop.findInjectionMember(), prop);
+            }
+        }
+        final List<BeanPropertyDefinition> result = new ArrayList<>(_injectables.size());
+        for (AnnotatedMember m : _injectables.values()) {
+            POJOPropertyBuilder prop = owners.get(m);
+            // Not mutator of any property (or of one that has another injection
+            // definition): need injection-only definition
+            if (prop == null) {
+                prop = _constructInjectionOnlyProperty(m);
+            }
+            result.add(prop);
+        }
+        return result;
+    }
+
+    // @since 3.4
+    private POJOPropertyBuilder _constructInjectionOnlyProperty(AnnotatedMember m)
+    {
+        final PropertyName name = _propNameFromSimple(m.getName());
+        final POJOPropertyBuilder prop = new POJOPropertyBuilder(_config,
+                _annotationIntrospector, _forSerialization, name);
+        if (m instanceof AnnotatedField f) {
+            prop.addField(f, name, false, false, false);
+        } else {
+            prop.addSetter((AnnotatedMethod) m, name, false, false, false);
+        }
+        prop.setInjection(_injectableCandidates.get(m), m);
+        return prop;
+    }
+
+    // @since 3.4
+    private void _retainRemovedInjectable(POJOPropertyBuilder prop)
+    {
+        final AnnotatedMember m = prop.findInjectionMember();
+        if ((m != null) && !(m instanceof AnnotatedParameter)) {
+            if (_removedInjectableProperties == null) {
+                _removedInjectableProperties = new ArrayList<>();
+            }
+            _removedInjectableProperties.add(prop);
+        }
+    }
+
+    protected void _addInjectables(Map<String, POJOPropertyBuilder> props)
+    {
+        // first fields, then methods, to allow overriding
+        // [databind#6695]: found earlier, by `_findInjectables()`
+        if (_injectableCandidates != null) {
+            for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry : _injectableCandidates.entrySet()) {
+                _doAddInjectable(entry.getValue(), entry.getKey());
+            }
         }
 
         // 21-Aug-2025, tatu: [databind#4218] avoid duplicate injectables
@@ -1573,6 +1769,7 @@ ctor.creator()));
             // First: if nothing visible, just remove altogether
             if (!prop.anyVisible()) {
                 it.remove();
+                _retainRemovedInjectable(prop);
                 continue;
             }
             // Otherwise, check ignorals
@@ -1596,6 +1793,7 @@ ctor.creator()));
                 //    only explicit inclusion by accessors OTHER than ones with ignoral marker
                 if (!prop.anyExplicitsWithoutIgnoral()) {
                     it.remove();
+                    _retainRemovedInjectable(prop);
                     _collectIgnorals(prop.getName());
                     continue;
                 }

@@ -62,7 +62,10 @@ public class ArrayBlockingQueueDeserializer
 
     /**
      * Fluent-factory method call to construct contextual instance.
+     *
+     * @deprecated Since 3.4 use (and override) overload that also takes {@code failOnDuplicates}
      */
+    @Deprecated
     @Override
     @SuppressWarnings("unchecked")
     protected ArrayBlockingQueueDeserializer withResolved(ValueDeserializer<?> dd,

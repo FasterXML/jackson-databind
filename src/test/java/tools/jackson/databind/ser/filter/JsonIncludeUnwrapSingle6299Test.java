@@ -193,7 +193,7 @@ public class JsonIncludeUnwrapSingle6299Test extends DatabindTestUtil
             .build();
 
     @Test
-    void filteredSingletonWrittenAsEmptyArray() throws Exception
+    void singletonUnwrapping() throws Exception
     {
         assertEquals("""
                 {"stringList":[],"stringSet":[],"objectList":[],"objectSet":[],"iterable":[],\
@@ -201,11 +201,7 @@ public class JsonIncludeUnwrapSingle6299Test extends DatabindTestUtil
                 "booleans":[],"shorts":[],"ints":[],"longs":[],"floats":[],"doubles":[],\
                 "after":1}""",
                 MAPPER.writeValueAsString(Containers.filtered()));
-    }
 
-    @Test
-    void retainedSingletonStillUnwrapped() throws Exception
-    {
         assertEquals("""
                 {"stringList":"a","stringSet":"b","objectList":"c","objectSet":"d","iterable":"e",\
                 "strings":"f","objects":"g","enums":"LARGE",\

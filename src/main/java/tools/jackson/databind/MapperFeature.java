@@ -183,6 +183,15 @@ public enum MapperFeature
      * parameter names were not available as Implicit Names unless the external module
      * was explicitly registered (NOTE: there is no 3.x version of
      * {@code jackson-parameter-names} module).
+     * Names from {@code @java.beans.ConstructorProperties} are still used
+     * even if this feature is disabled (as of Jackson 3.3).
+     * <p>
+     * Note that this feature also affects serialization: when a constructor is
+     * auto-detected as a properties-based Creator, its parameters are considered
+     * Creator properties, and with {@link #SORT_CREATOR_PROPERTIES_FIRST} enabled
+     * (default), they are serialized before other properties.
+     * Disabling this feature may therefore change serialization property order;
+     * it can also be used to restore Jackson 2.x ordering.
      * <p>
      * Note that for constructor and factory method parameter names to be
      * available at runtime, classes must be compiled with the Java compiler
@@ -422,6 +431,10 @@ public enum MapperFeature
      * Note that there is additional performance overhead since incoming property
      * names need to be lower-cased before comparison, for cases where there are upper-case
      * letters. Overhead for names that are already lower-case should be negligible.
+     *<p>
+     * {@link java.util.Locale} used for lower-casing is {@link java.util.Locale#ROOT}
+     * by default: it may be changed with
+     * {@link tools.jackson.databind.cfg.MapperBuilder#propertyNameLocale}.
      *<p>
      * Feature is disabled by default.
      */

@@ -5,6 +5,7 @@ import java.time.Duration;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 
 public class DurationKeyDeserializer extends Jsr310KeyDeserializer {
 
@@ -19,7 +20,8 @@ public class DurationKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            return Duration.parse(key);
+            Duration result = IsoDateTimeParser.parseDuration(key);
+            return (result != null) ? result : Duration.parse(key);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, Duration.class, e, key);
         }

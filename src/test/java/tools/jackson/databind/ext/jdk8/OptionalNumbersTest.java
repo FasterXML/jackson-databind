@@ -67,173 +67,136 @@ public class OptionalNumbersTest
 
     /*
     /**********************************************************
-    /* Test methods, OptionalInt
+    /* Test methods, basic handling
     /**********************************************************
      */
 
     @Test
-    public void testOptionalIntNull() throws Exception
+    public void testNullAbsentPresentAndInvalid() throws Exception
     {
-        assertFalse(MAPPER.readValue("null", OptionalInt.class).isPresent());
+        _verifyBasics(OptionalInt.class, OptionalInt[].class, OptionalInt.empty(), OptionalInt.of(5));
+        _verifyBasics(OptionalLong.class, OptionalLong[].class,
+                OptionalLong.empty(), OptionalLong.of(Long.MAX_VALUE));
+        _verifyBasics(OptionalDouble.class, OptionalDouble[].class,
+                OptionalDouble.empty(), OptionalDouble.of(Double.MIN_VALUE));
     }
 
     @Test
-    public void testOptionalIntAbsent() throws Exception
+    public void testCoerceFromString() throws Exception
     {
-        String json = MAPPER.writeValueAsString(OptionalInt.empty());
-        assertFalse(MAPPER.readValue(json, OptionalInt.class).isPresent());
-    }
-
-    @Test
-    public void testOptionalIntInArrayAbsent() throws Exception
-    {
-        OptionalInt[] ints = MAPPER.readValue("[null]", OptionalInt[].class);
-        assertEquals(1, ints.length);
-        assertNotNull(ints[0]);
-        assertFalse(ints[0].isPresent());
-    }
-
-    @Test
-    public void testOptionalIntPresent() throws Exception
-    {
-        assertEquals(5, MAPPER.readValue(MAPPER.writeValueAsBytes(OptionalInt.of(5)), OptionalInt.class).getAsInt());
-    }
-
-    @Test
-    public void testOptionalIntCoerceFromString() throws Exception
-    {
-        OptionalInt opt = MAPPER.readValue(q("123"), OptionalInt.class);
-        assertEquals(123, opt.getAsInt());
-        opt = MAPPER.readValue("\"\"", OptionalInt.class);
-        assertNotNull(opt);
-        assertFalse(opt.isPresent());
-
-        OptionalIntBean bean = MAPPER.readValue(a2q("{'value':null}"),
-                OptionalIntBean.class);
-        assertNotNull(bean.value);
-        assertFalse(bean.value.isPresent());
-
-        bean = MAPPER.readValue(a2q("{'value':'-37'}"), OptionalIntBean.class);
-        assertNotNull(bean.value);
-        assertEquals(-37L, bean.value.getAsInt());
-    }
-
-    @Test
-    public void testOptionalIntInvalid() throws Exception
-    {
-        try {
-            MAPPER.readValue("true", OptionalInt.class);
-            fail("Should fail");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.util.OptionalInt`");
-            verifyException(e, "from Boolean value (token");
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Test methods, OptionalLong
-    /**********************************************************
-     */
-
-    @Test
-    public void testOptionalLongNull() throws Exception
-    {
-        assertFalse(MAPPER.readValue("null", OptionalLong.class).isPresent());
-    }
-
-    @Test
-    public void testOptionalLongAbsent() throws Exception
-    {
-        assertFalse(MAPPER.readValue(MAPPER.writeValueAsBytes(OptionalLong.empty()),
-                OptionalLong.class).isPresent());
-    }
-
-    @Test
-    public void testOptionalLongInArrayAbsent() throws Exception
-    {
-        OptionalLong[] arr = MAPPER.readValue("[null]", OptionalLong[].class);
-        assertEquals(1, arr.length);
-        assertNotNull(arr[0]);
-        assertFalse(arr[0].isPresent());
-    }
-
-    @Test
-    public void testOptionalLongPresent() throws Exception
-    {
-        assertEquals(Long.MAX_VALUE, MAPPER.readValue(MAPPER.writeValueAsBytes(OptionalLong.of(Long.MAX_VALUE)), OptionalLong.class).getAsLong());
-    }
-
-    @Test
-    public void testOptionalLongBoundaryValues() throws Exception {
-        // Test with Long.MAX_VALUE
-        OptionalLongBean maxWrapper = new OptionalLongBean(OptionalLong.of(Long.MAX_VALUE));
-        String maxJson = MAPPER.writeValueAsString(maxWrapper);
-        OptionalLongBean maxResult = MAPPER.readValue(maxJson, OptionalLongBean.class);
-        assertTrue(maxResult.value.isPresent());
-        assertEquals(Long.MAX_VALUE, maxResult.value.getAsLong());
-
-        // Test with Long.MIN_VALUE
-        OptionalLongBean minWrapper = new OptionalLongBean(OptionalLong.of(Long.MIN_VALUE));
-        String minJson = MAPPER.writeValueAsString(minWrapper);
-        OptionalLongBean minResult = MAPPER.readValue(minJson, OptionalLongBean.class);
-        assertTrue(minResult.value.isPresent());
-        assertEquals(Long.MIN_VALUE, minResult.value.getAsLong());
-    }
-    
-    @Test
-    public void testOptionalLongCoerceFromString() throws Exception
-    {
-        OptionalLong opt = MAPPER.readValue(q("123"), OptionalLong.class);
-        assertEquals(123L, opt.getAsLong());
-
         // should coerce from empty String too (by default)
-        opt = MAPPER.readValue("\"\"", OptionalLong.class);
-        assertNotNull(opt);
-        assertFalse(opt.isPresent());
+        _verifyCoerce(OptionalInt.class, q("123"), OptionalInt.of(123), OptionalInt.empty());
+        _verifyCoerce(OptionalLong.class, q("123"), OptionalLong.of(123L), OptionalLong.empty());
+        _verifyCoerce(OptionalDouble.class, q("0.25"), OptionalDouble.of(0.25), OptionalDouble.empty());
 
-        OptionalLongBean bean = MAPPER.readValue(a2q("{'value':null}"),
-                OptionalLongBean.class);
-        assertNotNull(bean.value);
-        assertFalse(bean.value.isPresent());
+        // and as bean properties
+        assertEquals(OptionalInt.empty(),
+                MAPPER.readValue(a2q("{'value':null}"), OptionalIntBean.class).value);
+        assertEquals(OptionalInt.of(-37),
+                MAPPER.readValue(a2q("{'value':'-37'}"), OptionalIntBean.class).value);
+        assertEquals(OptionalLong.empty(),
+                MAPPER.readValue(a2q("{'value':null}"), OptionalLongBean.class).value);
+        assertEquals(OptionalLong.of(19L),
+                MAPPER.readValue(a2q("{'value':'19'}"), OptionalLongBean.class).value);
+        assertEquals(OptionalDouble.empty(),
+                MAPPER.readValue(a2q("{'value':null}"), OptionalDoubleBean.class).value);
+        assertEquals(OptionalDouble.of(0.5),
+                MAPPER.readValue(a2q("{'value':'0.5'}"), OptionalDoubleBean.class).value);
+    }
 
-        bean = MAPPER.readValue(a2q("{'value':'19'}"), OptionalLongBean.class);
-        assertNotNull(bean.value);
-        assertEquals(19L, bean.value.getAsLong());
+    private void _verifyBasics(Class<?> type, Class<?> arrayType, Object empty, Object present)
+        throws Exception
+    {
+        assertEquals(empty, MAPPER.readValue("null", type));
+        assertEquals(empty, MAPPER.readValue(MAPPER.writeValueAsString(empty), type));
+        Object[] arr = (Object[]) MAPPER.readValue("[null]", arrayType);
+        assertEquals(1, arr.length);
+        assertEquals(empty, arr[0]);
+        assertEquals(present, MAPPER.readValue(MAPPER.writeValueAsBytes(present), type));
+
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("true", type));
+        verifyException(e, "Cannot deserialize value of type `"+type.getName()+"`");
+        verifyException(e, "from Boolean value (token");
+        assertThrows(MismatchedInputException.class, () -> MAPPER.readValue("{}", type));
+    }
+
+    private void _verifyCoerce(Class<?> type, String json, Object expected, Object empty)
+        throws Exception
+    {
+        assertEquals(expected, MAPPER.readValue(json, type));
+        assertEquals(empty, MAPPER.readValue(q(""), type));
     }
 
     @Test
-    public void testOptionalLongSerializeFilter() throws Exception
+    public void testBoundaryValuesRoundTrip() throws Exception
+    {
+        for (int value : new int[] { Integer.MAX_VALUE, Integer.MIN_VALUE, 0 }) {
+            String json = MAPPER.writeValueAsString(new OptionalIntBean(value));
+            assertEquals(OptionalInt.of(value), MAPPER.readValue(json, OptionalIntBean.class).value);
+        }
+        for (long value : new long[] { Long.MAX_VALUE, Long.MIN_VALUE }) {
+            String json = MAPPER.writeValueAsString(new OptionalLongBean(OptionalLong.of(value)));
+            assertEquals(OptionalLong.of(value), MAPPER.readValue(json, OptionalLongBean.class).value);
+        }
+        for (double value : new double[] { Double.MAX_VALUE, Double.MIN_VALUE, 0.0 }) {
+            String json = MAPPER.writeValueAsString(new OptionalDoubleBean(value));
+            assertEquals(OptionalDouble.of(value), MAPPER.readValue(json, OptionalDoubleBean.class).value);
+        }
+        assertEquals(OptionalDouble.of(-0.0), MAPPER.readValue("-0.0", OptionalDouble.class));
+    }
+
+    @Test
+    public void testSerializeFilter() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
                 .build();
-        assertEquals(a2q("{'value':123}"),
-                mapper.writeValueAsString(new OptionalLongBean(123L)));
+        assertEquals(a2q("{'value':123}"), mapper.writeValueAsString(new OptionalIntBean(123)));
+        assertEquals(a2q("{'value':123}"), mapper.writeValueAsString(new OptionalLongBean(123L)));
+        assertEquals(a2q("{'value':1.5}"), mapper.writeValueAsString(new OptionalDoubleBean(1.5)));
         // absent is not strictly null so
-        assertEquals(a2q("{'value':null}"),
-                mapper.writeValueAsString(new OptionalLongBean()));
+        assertEquals(a2q("{'value':null}"), mapper.writeValueAsString(new OptionalIntBean()));
+        assertEquals(a2q("{'value':null}"), mapper.writeValueAsString(new OptionalLongBean()));
+        assertEquals(a2q("{'value':null}"), mapper.writeValueAsString(new OptionalDoubleBean()));
 
         // however:
         mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_ABSENT))
                 .build();
-        assertEquals(a2q("{'value':456}"),
-                mapper.writeValueAsString(new OptionalLongBean(456L)));
-        assertEquals(a2q("{}"),
-                mapper.writeValueAsString(new OptionalLongBean()));
+        assertEquals(a2q("{'value':456}"), mapper.writeValueAsString(new OptionalIntBean(456)));
+        assertEquals(a2q("{'value':456}"), mapper.writeValueAsString(new OptionalLongBean(456L)));
+        assertEquals(a2q("{'value':2.5}"), mapper.writeValueAsString(new OptionalDoubleBean(2.5)));
+        assertEquals(a2q("{}"), mapper.writeValueAsString(new OptionalIntBean()));
+        assertEquals(a2q("{}"), mapper.writeValueAsString(new OptionalLongBean()));
+        assertEquals(a2q("{}"), mapper.writeValueAsString(new OptionalDoubleBean()));
     }
 
     @Test
-    public void testOptionalLongInvalid() throws Exception
+    public void testUnwrapSingleValueArrays() throws Exception
     {
-        try {
-            MAPPER.readValue("true", OptionalLong.class);
-            fail("Should fail");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.util.OptionalLong`");
-            verifyException(e, "from Boolean value (token");
-        }
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .build();
+        assertEquals(OptionalInt.of(42), mapper.readValue("[42]", OptionalInt.class));
+        assertEquals(OptionalLong.of(99L), mapper.readValue("[99]", OptionalLong.class));
+        assertEquals(OptionalDouble.of(3.14), mapper.readValue("[3.14]", OptionalDouble.class));
+
+        // but not by default
+        assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("[42]", OptionalInt.class));
+        assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("[99]", OptionalLong.class));
+        assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("[3.14]", OptionalDouble.class));
+    }
+
+    @Test
+    public void testCoerceBetweenIntegralAndFloatingPoint() throws Exception
+    {
+        assertEquals(OptionalInt.of(2), MAPPER.readValue("2.0", OptionalInt.class));
+        assertEquals(OptionalLong.of(3L), MAPPER.readValue("3.0", OptionalLong.class));
+        assertEquals(OptionalDouble.of(42.0), MAPPER.readValue("42", OptionalDouble.class));
     }
 
     /*
@@ -241,56 +204,6 @@ public class OptionalNumbersTest
     /* Test methods, OptionalDouble
     /**********************************************************
      */
-
-    @Test
-    public void testOptionalDoubleNull() throws Exception
-    {
-        assertFalse(MAPPER.readValue("null", OptionalDouble.class).isPresent());
-    }
-
-    @Test
-    public void testOptionalDoubleAbsent() throws Exception
-    {
-        assertFalse(MAPPER.readValue(MAPPER.writeValueAsBytes(OptionalDouble.empty()),
-                OptionalDouble.class).isPresent());
-    }
-
-    @Test
-    public void testOptionalDoubleInArrayAbsent() throws Exception
-    {
-        OptionalDouble[] arr = MAPPER.readValue("[null]", OptionalDouble[].class);
-        assertEquals(1, arr.length);
-        assertNotNull(arr[0]);
-        assertFalse(arr[0].isPresent());
-    }
-
-    @Test
-    public void testOptionalDoublePresent() throws Exception
-    {
-        assertEquals(Double.MIN_VALUE,
-                MAPPER.readValue(MAPPER.writeValueAsBytes(OptionalDouble.of(Double.MIN_VALUE)), OptionalDouble.class).getAsDouble());
-    }
-
-    @Test
-    public void testOptionalDoubleCoerceFromString() throws Exception
-    {
-        OptionalDouble opt = MAPPER.readValue(q("0.25"), OptionalDouble.class);
-        assertEquals(0.25, opt.getAsDouble());
-
-        // should coerce from empty String too (by default)
-        opt = MAPPER.readValue("\"\"", OptionalDouble.class);
-        assertNotNull(opt);
-        assertFalse(opt.isPresent());
-
-        OptionalDoubleBean bean = MAPPER.readValue(a2q("{'value':null}"),
-                OptionalDoubleBean.class);
-        assertNotNull(bean.value);
-        assertFalse(bean.value.isPresent());
-
-        bean = MAPPER.readValue(a2q("{'value':'0.5'}"), OptionalDoubleBean.class);
-        assertNotNull(bean.value);
-        assertEquals(0.5, bean.value.getAsDouble());
-    }
 
     @Test
     public void testOptionalDoubleInArraySpecialValues() throws Exception
@@ -307,10 +220,17 @@ public class OptionalNumbersTest
                 OptionalDouble.of(2D)
         };
         assertArrayEquals(expected, actual);
+
+        // and as root values
+        assertEquals(OptionalDouble.of(Double.NaN), MAPPER.readValue(q("NaN"), OptionalDouble.class));
+        assertEquals(OptionalDouble.of(Double.POSITIVE_INFINITY),
+                MAPPER.readValue(q("Infinity"), OptionalDouble.class));
+        assertEquals(OptionalDouble.of(Double.NEGATIVE_INFINITY),
+                MAPPER.readValue(q("-Infinity"), OptionalDouble.class));
     }
 
     @Test
-    public void testOptionalDoubleInArraySpecialValuesWithoutCoercion() throws Exception
+    public void testOptionalDoubleSpecialValuesWithoutCoercion() throws Exception
     {
         OptionalDouble[] actual = MAPPER_WITHOUT_COERCION.readValue(
                 a2q("[null,'NaN','Infinity','-Infinity',1]"),
@@ -323,56 +243,18 @@ public class OptionalNumbersTest
                 OptionalDouble.of(1D)
         };
         assertArrayEquals(expected, actual);
-    }
 
-    @Test
-    public void testQuotedOptionalDoubleWithoutCoercion()
-    {
+        // but quoted regular numbers are not accepted
         assertThrows(MismatchedInputException.class,
                 () -> MAPPER_WITHOUT_COERCION.readValue(a2q("['1']"), OptionalDouble[].class));
-    }
 
-    @Test
-    public void testOptionalDoubleBeanSpecialValuesWithoutCoercion_null() throws Exception
-    {
-        OptionalDoubleBean bean = MAPPER_WITHOUT_COERCION.readValue(
-                a2q("{'value':null}"), OptionalDoubleBean.class);
-        assertEquals(OptionalDouble.empty(), bean.value);
-    }
-
-    @Test
-    public void testOptionalDoubleBeanSpecialValuesWithoutCoercion_nan() throws Exception
-    {
-        OptionalDoubleBean bean = MAPPER_WITHOUT_COERCION.readValue(
-                a2q("{'value':'NaN'}"), OptionalDoubleBean.class);
-        assertEquals(OptionalDouble.of(Double.NaN), bean.value);
-    }
-
-    @Test
-    public void testOptionalDoubleBeanSpecialValuesWithoutCoercion_positiveInfinity() throws Exception
-    {
-        OptionalDoubleBean bean = MAPPER_WITHOUT_COERCION.readValue(
-                a2q("{'value':'Infinity'}"), OptionalDoubleBean.class);
-        assertEquals(OptionalDouble.of(Double.POSITIVE_INFINITY), bean.value);
-    }
-
-    @Test
-    public void testOptionalDoubleBeanSpecialValuesWithoutCoercion_negativeInfinity() throws Exception
-    {
-        OptionalDoubleBean bean = MAPPER_WITHOUT_COERCION.readValue(
-                a2q("{'value':'-Infinity'}"), OptionalDoubleBean.class);
-        assertEquals(OptionalDouble.of(Double.NEGATIVE_INFINITY), bean.value);
-    }
-
-    @Test
-    public void testOptionalDoubleInvalid() throws Exception
-    {
-        try {
-            MAPPER.readValue("true", OptionalDouble.class);
-            fail("Should fail");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.util.OptionalDouble`");
-            verifyException(e, "from Boolean value (token");
+        // and same for bean properties
+        final String[] inputs = { "null", "'NaN'", "'Infinity'", "'-Infinity'" };
+        for (int i = 0; i < inputs.length; ++i) {
+            String json = inputs[i];
+            OptionalDoubleBean bean = MAPPER_WITHOUT_COERCION.readValue(
+                    a2q("{'value':"+json+"}"), OptionalDoubleBean.class);
+            assertEquals(expected[i], bean.value, "Input: "+json);
         }
     }
 
@@ -384,20 +266,11 @@ public class OptionalNumbersTest
 
     // [databind#6437]: empty OptionalInt/Long/Double are non-null constants
     @Test
-    public void optionalIntNullAccessPattern() throws Exception {
+    public void optionalNumberNullAccessPattern() throws Exception {
         _verifyConstantNull(OptionalInt.class, OptionalInt.empty(), OptionalIntHolder.class);
-    }
-
-    @Test
-    public void optionalLongNullAccessPattern() throws Exception {
         _verifyConstantNull(OptionalLong.class, OptionalLong.empty(), OptionalLongHolder.class);
-    }
-
-    @Test
-    public void optionalDoubleNullAccessPattern() throws Exception {
         _verifyConstantNull(OptionalDouble.class, OptionalDouble.empty(), OptionalDoubleHolder.class);
     }
-
     private void _verifyConstantNull(Class<?> type, Object empty,
             Class<? extends OptionalHolder> holderType) throws Exception
     {

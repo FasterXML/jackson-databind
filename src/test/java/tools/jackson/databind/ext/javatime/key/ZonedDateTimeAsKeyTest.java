@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 
@@ -38,51 +39,32 @@ public class ZonedDateTimeAsKeyTest extends DateTimeTestBase
     private final ObjectReader READER = MAPPER.readerFor(TYPE_REF);
 
     @Test
-    public void testSerialization0() throws Exception {
-        String value = MAPPER.writerFor(TYPE_REF).writeValueAsString(asMap(DATE_TIME_0, "test"));
-        assertEquals(mapAsString(DATE_TIME_0_STRING, "test"), value);
+    public void testSerialization() throws Exception {
+        ObjectWriter w = MAPPER.writerFor(TYPE_REF);
+        assertEquals(mapAsString(DATE_TIME_0_STRING, "test"), w.writeValueAsString(asMap(DATE_TIME_0, "test")));
+        assertEquals(mapAsString(DATE_TIME_1_STRING, "test"), w.writeValueAsString(asMap(DATE_TIME_1, "test")));
+        assertEquals(mapAsString(DATE_TIME_2_STRING, "test"), w.writeValueAsString(asMap(DATE_TIME_2, "test")));
     }
 
     @Test
-    public void testSerialization1() throws Exception {
-        String value = MAPPER.writerFor(TYPE_REF).writeValueAsString(asMap(DATE_TIME_1, "test"));
-        assertEquals(mapAsString(DATE_TIME_1_STRING, "test"), value);
-    }
-
-    @Test
-    public void testSerialization2() throws Exception {
-        String value = MAPPER.writerFor(TYPE_REF).writeValueAsString(asMap(DATE_TIME_2, "test"));
-        assertEquals(mapAsString(DATE_TIME_2_STRING, "test"), value);
-    }
-
-    @Test
-    public void testDeserialization0() throws Exception {
+    public void testDeserialization() throws Exception {
         assertEquals(asMap(DATE_TIME_0, "test"),
                 READER.readValue(mapAsString(DATE_TIME_0_STRING, "test")));
-    }
-
-    @Test
-    public void testDeserialization1() throws Exception {
         assertEquals(asMap(DATE_TIME_1, "test"),
                 READER.readValue(mapAsString(DATE_TIME_1_STRING, "test")));
-    }
-
-    @Test
-    public void testDeserialization2() throws Exception {
         assertEquals(asMap(DATE_TIME_2_OFFSET, "test"),
                 READER.readValue(mapAsString(DATE_TIME_2_STRING, "test")));
     }
 
     @Test
-    public void testSerializationToInstantWithNanos() throws Exception {
+    public void testSerializationToInstant() throws Exception {
+        // with nanos
         String value = mapperBuilder().enable(DateTimeFeature.WRITE_DATE_KEYS_AS_TIMESTAMPS).build()
             .writerFor(TYPE_REF).writeValueAsString(asMap(DATE_TIME_1, "test"));
         assertEquals(mapAsString(String.valueOf(DATE_TIME_1.toEpochSecond()) + '.' + DATE_TIME_1.getNano(), "test"), value);
-    }
 
-    @Test
-    public void testSerializationToInstantWithoutNanos() throws Exception {
-        String value = mapperBuilder().enable(DateTimeFeature.WRITE_DATE_KEYS_AS_TIMESTAMPS)
+        // without nanos
+        value = mapperBuilder().enable(DateTimeFeature.WRITE_DATE_KEYS_AS_TIMESTAMPS)
             .disable(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS).build()
             .writerFor(TYPE_REF).writeValueAsString(asMap(DATE_TIME_1, "test"));
         assertEquals(mapAsString(String.valueOf(DATE_TIME_1.toInstant().toEpochMilli()), "test"), value);

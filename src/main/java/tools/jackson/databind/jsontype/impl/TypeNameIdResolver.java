@@ -6,7 +6,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import tools.jackson.databind.AnnotationIntrospector;
 import tools.jackson.databind.DatabindContext;
+import tools.jackson.databind.introspect.AnnotatedClass;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.cfg.MapperConfig;
@@ -82,6 +84,13 @@ public class TypeNameIdResolver extends TypeIdResolverBase
                 Class<?> cls = t.getType();
                 String id = t.hasName() ? t.getName() : _defaultTypeId(cls);
                 if (forSer) {
+                    // [databind#6704]: a name registered on the base type with @JsonSubTypes
+                    // wins over the @JsonTypeName of the class, so that serialization writes
+                    // the same type id that deserialization looks up
+                    final String registered = _registeredSubtypeName(config, baseType, cls);
+                    if (registered != null) {
+                        id = registered;
+                    }
                     typeToId.put(cls.getName(), id);
                 }
                 if (forDeser) {
@@ -102,6 +111,25 @@ public class TypeNameIdResolver extends TypeIdResolverBase
             }
         }
         return new TypeNameIdResolver(baseType, typeToId, idToType, caseInsensitive);
+    }
+
+    private static String _registeredSubtypeName(MapperConfig<?> config, JavaType baseType, Class<?> cls)
+    {
+        final AnnotationIntrospector ai = config.getAnnotationIntrospector();
+        if (ai == null) {
+            return null;
+        }
+        final AnnotatedClass baseAnnotated = config.classIntrospectorInstance()
+                .introspectClassAnnotations(baseType);
+        final List<NamedType> subtypes = ai.findSubtypes(config, baseAnnotated);
+        if (subtypes != null) {
+            for (NamedType nt : subtypes) {
+                if (nt.getType() == cls && nt.hasName()) {
+                    return nt.getName();
+                }
+            }
+        }
+        return null;
     }
 
     @Override

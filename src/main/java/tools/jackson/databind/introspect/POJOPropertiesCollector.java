@@ -283,6 +283,10 @@ public class POJOPropertiesCollector
         return _potentialCreators;
     }
 
+    /**
+     * @deprecated Since 3.4 use {@link #getInjectableProperties()} instead
+     */
+    @Deprecated // since 3.4
     public Map<Object, AnnotatedMember> getInjectables() {
         if (!_collected) {
             collectAll();

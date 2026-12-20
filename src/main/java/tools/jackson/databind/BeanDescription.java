@@ -287,6 +287,15 @@ public abstract class BeanDescription
     /**********************************************************************
      */
 
+    /**
+     * Method for finding Fields and Methods to use for value injection (but not
+     * Creator parameters), keyed by injection id.
+     *
+     * @deprecated Since 3.4 use {@link #findInjectableProperties()} instead: injection
+     *    id is available via {@link BeanPropertyDefinition#findInjectionDefinition()},
+     *    member via {@link BeanPropertyDefinition#findInjectionMember()}.
+     */
+    @Deprecated // since 3.4
     public abstract Map<Object, AnnotatedMember> findInjectables();
 
     /**

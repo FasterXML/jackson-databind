@@ -44,6 +44,11 @@ public class ValueInjector
      */
     protected final boolean _injectBeforeInput;
 
+    /**
+     * @deprecated Since 3.4 use constructor that takes {@code injectBeforeInput}:
+     *    this one is equivalent to passing {@code false}
+     */
+    @Deprecated // since 3.4
     public ValueInjector(PropertyName propName, JavaType type,
             AnnotatedMember mutator, Object valueId, Boolean optional, Boolean useInput)
     {

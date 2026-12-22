@@ -266,50 +266,33 @@ public class BuilderErrorHandlingTest extends DatabindTestUtil
     @Test
     public void testFailingValidatingBuilderWithExceptionWrapping() throws Exception
     {
-        try {
-            MAPPER_WITH_WRAPPING.readValue(a2q("{'a':'1'}"), ValidatingValue.class);
-            fail("Expected an exception");
-        } catch (ValueInstantiationException e) {
-            verifyException(e, "Missing second");
-            assertInstanceOf(ValidatingValue.ValidationException.class, e.getCause());
-        }
-    }
+        final String json = a2q("{'a':'1'}");
+        ValueInstantiationException e = assertThrows(ValueInstantiationException.class,
+                () -> MAPPER_WITH_WRAPPING.readValue(json, ValidatingValue.class));
+        verifyException(e, "Missing second");
+        assertInstanceOf(ValidatingValue.ValidationException.class, e.getCause());
 
-    @Test
-    public void testFailingValidatingBuilderWithExceptionWrappingFromTree() throws Exception
-    {
-        try {
-            JsonNode tree = MAPPER_WITH_WRAPPING.readTree(a2q("{'a':'1'}"));
-            MAPPER_WITH_WRAPPING.treeToValue(tree, ValidatingValue.class);
-            fail("Expected an exception");
-        } catch (ValueInstantiationException e) {
-            verifyException(e, "Missing second");
-            assertInstanceOf(ValidatingValue.ValidationException.class, e.getCause());
-        }
+        // and same via tree
+        JsonNode tree = MAPPER_WITH_WRAPPING.readTree(json);
+        e = assertThrows(ValueInstantiationException.class,
+                () -> MAPPER_WITH_WRAPPING.treeToValue(tree, ValidatingValue.class));
+        verifyException(e, "Missing second");
+        assertInstanceOf(ValidatingValue.ValidationException.class, e.getCause());
     }
 
     @Test
     public void testFailingValidatingBuilderWithoutExceptionWrapping() throws Exception
     {
-        try {
-            MAPPER_NO_WRAPPING
-                    .readValue(a2q("{'a':'1'}"), ValidatingValue.class);
-            fail("Expected an exception");
-        } catch (ValidatingValue.ValidationException e) {
-            assertEquals("Missing second", e.getMessage());
-        }
-    }
+        final String json = a2q("{'a':'1'}");
+        ValidatingValue.ValidationException e = assertThrows(ValidatingValue.ValidationException.class,
+                () -> MAPPER_NO_WRAPPING.readValue(json, ValidatingValue.class));
+        assertEquals("Missing second", e.getMessage());
 
-    @Test
-    public void testFailingValidatingBuilderWithoutExceptionWrappingFromTree() throws Exception
-    {
-        try {
-            JsonNode tree = MAPPER_NO_WRAPPING.readTree(a2q("{'a':'1'}"));
-            MAPPER_NO_WRAPPING.treeToValue(tree, ValidatingValue.class);
-            fail("Expected an exception");
-        } catch (ValidatingValue.ValidationException e) {
-            assertEquals("Missing second", e.getMessage());
-        }
+        // and same via tree
+        JsonNode tree = MAPPER_NO_WRAPPING.readTree(json);
+        e = assertThrows(ValidatingValue.ValidationException.class,
+                () -> MAPPER_NO_WRAPPING.treeToValue(tree, ValidatingValue.class));
+        assertEquals("Missing second", e.getMessage());
     }
 
     // [databind#6219]

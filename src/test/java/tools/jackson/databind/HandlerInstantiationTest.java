@@ -231,49 +231,35 @@ public class HandlerInstantiationTest extends DatabindTestUtil
     /**********************************************************************
      */
 
+    private final JsonMapper MAPPER = jsonMapperBuilder()
+            .handlerInstantiator(new MyInstantiator("abc:"))
+            .build();
+
     @Test
-    public void testDeserializer() throws Exception
+    public void testDeserializerAndSerializer() throws Exception
     {
-        JsonMapper mapper = jsonMapperBuilder()
-                .handlerInstantiator(new MyInstantiator("abc:"))
-                .build();
-        MyBean result = mapper.readValue(q("123"), MyBean.class);
+        MyBean result = MAPPER.readValue(q("123"), MyBean.class);
         assertEquals("abc:123", result.value);
+        assertEquals(q("abc:456"), MAPPER.writeValueAsString(new MyBean("456")));
     }
 
     @Test
     public void testKeyDeserializer() throws Exception
     {
-        JsonMapper mapper = jsonMapperBuilder()
-                .handlerInstantiator(new MyInstantiator("abc:"))
-                .build();
-        MyMap map = mapper.readValue(a2q("{'a':'b'}"), MyMap.class);
+        MyMap map = MAPPER.readValue(a2q("{'a':'b'}"), MyMap.class);
         // easiest to test by just serializing...
-        assertEquals(a2q("{'KEY':'b'}"), mapper.writeValueAsString(map));
-    }
-
-    @Test
-    public void testSerializer() throws Exception
-    {
-        JsonMapper mapper = jsonMapperBuilder()
-                .handlerInstantiator(new MyInstantiator("xyz:"))
-                .build();
-        assertEquals(q("xyz:456"), mapper.writeValueAsString(new MyBean("456")));
+        assertEquals(a2q("{'KEY':'b'}"), MAPPER.writeValueAsString(map));
     }
 
     @Test
     public void testTypeIdResolver() throws Exception
     {
-        JsonMapper mapper = JsonMapper.builder()
-                .handlerInstantiator(new MyInstantiator("foobar"))
-                .build();
-        String json = mapper.writeValueAsString(new TypeIdBeanWrapper(new TypeIdBean(123)));
+        String json = MAPPER.writeValueAsString(new TypeIdBeanWrapper(new TypeIdBean(123)));
         // should now use our custom id scheme:
         assertEquals(a2q("{'bean':['!!!',{'x':123}]}"), json);
         // and bring it back too:
-        TypeIdBeanWrapper result = mapper.readValue(json, TypeIdBeanWrapper.class);
+        TypeIdBeanWrapper result = MAPPER.readValue(json, TypeIdBeanWrapper.class);
         TypeIdBean bean = result.bean;
         assertEquals(123, bean.x);
     }
-
 }

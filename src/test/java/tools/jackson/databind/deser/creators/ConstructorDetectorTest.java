@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 // Tests for [databind#1498], [databind#3241]
@@ -170,68 +171,25 @@ public class ConstructorDetectorTest extends DatabindTestUtil
      */
 
     @Test
-    public void test1ArgDefaultsToPropertiesNonAnnotated() throws Exception
+    public void test1ArgDefaultsToProperties() throws Exception
     {
-        SingleArgNotAnnotated value = MAPPER_PROPS.readValue(a2q("{'value' : 137 }"),
-                SingleArgNotAnnotated.class);
-        assertEquals(137, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesNonAnnotatedDecimal() throws Exception
-    {
-        SingleArgNotAnnotated value = MAPPER_PROPS.readValue(a2q("{'value' : 137.0 }"),
-            SingleArgNotAnnotated.class);
-        assertEquals(137, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesByte() throws Exception
-    {
-        SingleArgByte value = MAPPER_PROPS.readValue(a2q("{'value' : -99 }"),
-            SingleArgByte.class);
-        assertEquals(-99, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesShort() throws Exception
-    {
-        SingleArgShort value = MAPPER_PROPS.readValue(a2q("{'value' : 137 }"),
-            SingleArgShort.class);
-        assertEquals(137, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesLong() throws Exception
-    {
+        assertEquals(137, MAPPER_PROPS.readValue(a2q("{'value' : 137 }"),
+                SingleArgNotAnnotated.class).v);
+        assertEquals(137, MAPPER_PROPS.readValue(a2q("{'value' : 137.0 }"),
+                SingleArgNotAnnotated.class).v);
+        assertEquals(-99, MAPPER_PROPS.readValue(a2q("{'value' : -99 }"),
+                SingleArgByte.class).v);
+        assertEquals(137, MAPPER_PROPS.readValue(a2q("{'value' : 137 }"),
+                SingleArgShort.class).v);
         String val = Long.toString(Long.MAX_VALUE);
-        SingleArgLong value = MAPPER_PROPS.readValue(a2q("{'value' : " + val + " }"),
-            SingleArgLong.class);
-        assertEquals(Long.MAX_VALUE, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesFloat() throws Exception
-    {
-        SingleArgFloat value = MAPPER_PROPS.readValue(a2q("{'value' : 136.99 }"),
-            SingleArgFloat.class);
-        assertEquals(136.99f, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesDouble() throws Exception
-    {
-        SingleArgDouble value = MAPPER_PROPS.readValue(a2q("{'value' : 999999999999999999.99 }"),
-            SingleArgDouble.class);
-        assertEquals(999999999999999999.99, value.v);
-    }
-
-    @Test
-    public void test1ArgDefaultsToPropertiesNoMode() throws Exception
-    {
-        SingleArgNoMode value = MAPPER_PROPS.readValue(a2q("{'value' : 137 }"),
-                SingleArgNoMode.class);
-        assertEquals(137, value.v);
+        assertEquals(Long.MAX_VALUE, MAPPER_PROPS.readValue(a2q("{'value' : " + val + " }"),
+                SingleArgLong.class).v);
+        assertEquals(136.99f, MAPPER_PROPS.readValue(a2q("{'value' : 136.99 }"),
+                SingleArgFloat.class).v);
+        assertEquals(999999999999999999.99, MAPPER_PROPS.readValue(a2q("{'value' : 999999999999999999.99 }"),
+                SingleArgDouble.class).v);
+        assertEquals(137, MAPPER_PROPS.readValue(a2q("{'value' : 137 }"),
+                SingleArgNoMode.class).v);
     }
 
     // And specific test for original [databind#1498]
@@ -282,19 +240,15 @@ public class ConstructorDetectorTest extends DatabindTestUtil
      */
 
     @Test
-    public void test1ArgDefaultsToDelegatingNoAnnotation() throws Exception
+    public void test1ArgDefaultsToDelegating() throws Exception
     {
         // No annotation, should be fine?
         SingleArgNotAnnotated value = MAPPER_DELEGATING.readValue("1972", SingleArgNotAnnotated.class);
         assertEquals(1972, value.v);
-    }
 
-    @Test
-    public void test1ArgDefaultsToDelegatingNoMode() throws Exception
-    {
         // One with `@JsonCreator` no mode annotation (ok since indicated)
-        SingleArgNoMode value = MAPPER_DELEGATING.readValue(" 2812 ", SingleArgNoMode.class);
-        assertEquals(2812, value.v);
+        SingleArgNoMode value2 = MAPPER_DELEGATING.readValue(" 2812 ", SingleArgNoMode.class);
+        assertEquals(2812, value2.v);
     }
 
     /*
@@ -353,7 +307,7 @@ public class ConstructorDetectorTest extends DatabindTestUtil
     }
 
     @Test
-    public void test1ArgRequiresAnnotation() throws Exception
+    public void test1ArgOrMultiArgRequiresAnnotation() throws Exception
     {
         // First: if there is a 0-arg ctor, fine, must use that
         SingleArgNotAnnotated value = MAPPER_MUST_ANNOTATE.readValue("{ }",
@@ -361,21 +315,9 @@ public class ConstructorDetectorTest extends DatabindTestUtil
         assertEquals(new SingleArgNotAnnotated().v, value.v);
 
         // But if no such ctor, will fail
-        try {
-            MAPPER_MUST_ANNOTATE.readValue(" { } ", SingleArg1498.class);
-            fail("Should not pass");
-        } catch (InvalidDefinitionException e) {
-            verifyException(e, "no Creators, like default constructor");
-        }
-    }
-
-    @Test
-    public void testMultiArgRequiresAnnotation() throws Exception
-    {
-        try {
-            MAPPER_MUST_ANNOTATE.readValue(" { } ", TwoArgsNotAnnotated.class);
-            fail("Should not pass");
-        } catch (InvalidDefinitionException e) {
+        for (Class<?> type : new Class<?>[] { SingleArg1498.class, TwoArgsNotAnnotated.class }) {
+            InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
+                    () -> MAPPER_MUST_ANNOTATE.readValue(" { } ", type));
             verifyException(e, "no Creators, like default constructor");
         }
     }
@@ -398,23 +340,11 @@ public class ConstructorDetectorTest extends DatabindTestUtil
 
     // [databind#4860]
     @Test
-    public void testDeserialization4860PropsBased() throws Exception {
-        _test4680With(MAPPER_PROPS);
-    }
-
-    @Test
-    public void testDeserialization4860Delegating() throws Exception {
-        _test4680With(MAPPER_DELEGATING);
-    }
-
-    @Test
-    public void testDeserialization4860Default() throws Exception {
-        _test4680With(MAPPER_DEFAULT);
-    }
-
-    @Test
-    public void testDeserialization4860Explicit() throws Exception {
-        _test4680With(MAPPER_EXPLICIT);
+    public void testDeserialization4860() throws Exception {
+        for (ObjectMapper mapper : new ObjectMapper[] {
+                MAPPER_PROPS, MAPPER_DELEGATING, MAPPER_DEFAULT, MAPPER_EXPLICIT }) {
+            _test4680With(mapper);
+        }
     }
 
     private void _test4680With(ObjectMapper mapper) throws Exception

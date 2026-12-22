@@ -101,7 +101,7 @@ public class JsonNodeDoubleValueTest
     // from non-Numeric types
 
     @Test
-    public void failDoubleValueFromNonNumberScalar()
+    public void failDoubleValueFromNonNumber()
     {
         _assertDoubleValueFailForNonNumber(NODES.booleanNode(true));
         _assertDoubleValueFailForNonNumber(NODES.binaryNode(new byte[3]));
@@ -109,18 +109,12 @@ public class JsonNodeDoubleValueTest
         _assertDoubleValueFailForNonNumber(NODES.rawValueNode(new RawValue("abc")));
         _assertDoubleValueFailForNonNumber(NODES.pojoNode(Boolean.TRUE));
         _assertDoubleValueFailForNonNumber(NODES.pojoNode(3.8d));
-    }
 
-    @Test
-    public void failDoubleValueFromStructural()
-    {
+        // Structural types
         _assertDoubleValueFailForNonNumber(NODES.arrayNode(3));
         _assertDoubleValueFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void failDoubleValueFromMiscOther()
-    {
+        // Misc other (null, missing)
         _assertDoubleValueFailForNonNumber(NODES.nullNode());
         _assertDoubleValueFailForNonNumber(NODES.missingNode());
     }
@@ -204,7 +198,7 @@ public class JsonNodeDoubleValueTest
     // from non-Numeric types
 
     @Test
-    public void asDoubleFromNonNumberScalar()
+    public void asDoubleFromNonNumber()
     {
         // First, failing cases:
         _assertAsDoubleFailForNonNumber(NODES.booleanNode(true));
@@ -220,18 +214,12 @@ public class JsonNodeDoubleValueTest
         _assertAsDouble(0.5d, NODES.stringNode("0.5"));
         _assertAsDouble(2.5d, NODES.pojoNode(2.5d));
         _assertAsDouble(1e40, NODES.pojoNode(1e40));
-    }
 
-    @Test
-    public void asDoubleFromStructuralFail()
-    {
+        // Structural types
         _assertAsDoubleFailForNonNumber(NODES.arrayNode(3));
         _assertAsDoubleFailForNonNumber(NODES.objectNode());
-    }
 
-    @Test
-    public void asDoubleFromMiscOther()
-    {
+        // Misc other (null, missing)
         // Null node converts to 0.0d
         assertEquals(0.0d, NODES.nullNode().asDouble());
 

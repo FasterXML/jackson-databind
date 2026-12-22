@@ -394,10 +394,7 @@ public class PropertyBuilder
 
     protected Object _throwWrapped(Exception e, String propName, Object defaultBean)
     {
-        Throwable t = e;
-        while (t.getCause() != null) {
-            t = t.getCause();
-        }
+        final Throwable t = ClassUtil.getRootCause(e);
         ClassUtil.throwIfError(t);
         ClassUtil.throwIfRTE(t);
         throw new IllegalArgumentException("Failed to get property '"+propName+"' of default "+defaultBean.getClass().getName()+" instance");

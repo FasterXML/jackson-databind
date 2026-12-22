@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,6 +55,18 @@ class UnwrappedPropertyIgnoral6505Test {
                 """, PairHolder.class);
         assertEquals("y", result.child.other().a);
         assertNull(result.child.value());
+    }
+
+    @Test
+    void retainedUnwrappedPropertyStillMatchesCaseInsensitively() throws Exception {
+        PairHolder result = JsonMapper.builder()
+                .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build().readValue("""
+                {"child":{"A":"x","OTHER_A":"y"}}
+                """, PairHolder.class);
+        assertNull(result.child.value());
+        assertEquals("y", result.child.other().a);
     }
 
     // Flattened names of an ignored unwrapped property are skipped, not unknown

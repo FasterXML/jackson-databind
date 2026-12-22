@@ -510,6 +510,35 @@ public abstract class DeserializationContext
         }
     }
 
+    /**
+     * Specialized variant of {@link #withParser(JsonParser, Supplier)} that
+     * deserializes a value with the given deserializer, using the specified
+     * parser as the active parser for this context. Functionally equivalent to
+     *<pre>
+     *  ctxt.withParser(p, () -&gt; deser.deserialize(p, ctxt));
+     *</pre>
+     * but uses fewer stack frames, which matters when called once per nesting
+     * level (as with replaying of buffered polymorphic content).
+     *
+     * @param deser Deserializer to use
+     * @param parser Parser to expose through {@link #getParser()} during the operation,
+     *    and to pass to the deserializer
+     * @return Deserialized value
+     *
+     * @since 3.4
+     */
+    public final Object deserializeWithParser(ValueDeserializer<?> deser, JsonParser parser)
+        throws JacksonException
+    {
+        final JsonParser previous = _parser;
+        _parser = Objects.requireNonNull(parser, "parser");
+        try {
+            return deser.deserialize(parser, this);
+        } finally {
+            _parser = previous;
+        }
+    }
+
     public final Object findInjectableValue(Object valueId,
             BeanProperty forProperty, Object beanInstance, Boolean optional, Boolean useInput)
     {

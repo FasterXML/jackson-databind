@@ -76,20 +76,16 @@ class BeanDeserializerModifier4356Test
             .addModule(getSimpleModuleWithDeserializerModifier())
             .build();
 
-    @Test // passes
-    void mutableBeanUpdateBuilder() throws Exception {
-        MutableBean4356 recreatedBean = MAPPER.readValue("{\"a\": \"Some value\"}",
-                MutableBean4356.class);
-
-        assertEquals(CUSTOM_DESERIALIZER_VALUE, recreatedBean.getA());
-    }
-
-    // Fails without fix
     @Test
-    void immutableBeanUpdateBuilder() throws Exception {
-        ImmutableBean4356 recreatedBean = MAPPER.readValue("{\"a\": \"Some value\"}",
-                ImmutableBean4356.class);
+    void mutableAndImmutableBeanUpdateBuilder() throws Exception {
+        // passes
+        MutableBean4356 mutable = MAPPER.readValue("{\"a\": \"Some value\"}",
+                MutableBean4356.class);
+        assertEquals(CUSTOM_DESERIALIZER_VALUE, mutable.getA());
 
-        assertEquals(CUSTOM_DESERIALIZER_VALUE, recreatedBean.getA());
+        // Fails without fix
+        ImmutableBean4356 immutable = MAPPER.readValue("{\"a\": \"Some value\"}",
+                ImmutableBean4356.class);
+        assertEquals(CUSTOM_DESERIALIZER_VALUE, immutable.getA());
     }
 }

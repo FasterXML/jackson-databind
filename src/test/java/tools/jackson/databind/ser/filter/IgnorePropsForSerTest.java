@@ -126,29 +126,17 @@ public class IgnorePropsForSerTest
     }
 
     @Test
-    public void testIgnoreViaOnlyProps() throws Exception
+    public void testIgnoreViaProps() throws Exception
     {
         assertEquals("{\"value\":{\"x\":1}}",
                 MAPPER.writeValueAsString(new WrapperWithPropIgnore()));
-    }
 
-    // Also: should be fine even if nominal type is `java.lang.Object`
-    @Test
-    public void testIgnoreViaPropForUntyped() throws Exception
-    {
+        // Also: should be fine even if nominal type is `java.lang.Object`
         assertEquals("{\"value\":{\"z\":3}}",
                 MAPPER.writeValueAsString(new WrapperWithPropIgnoreUntyped()));
-    }
 
-    @Test
-    public void testIgnoreWithMapProperty() throws Exception
-    {
         assertEquals("{\"value\":{\"b\":2}}", MAPPER.writeValueAsString(new MapWrapper()));
-    }
 
-    @Test
-    public void testIgnoreViaPropsAndClass() throws Exception
-    {
         assertEquals("{\"value\":{\"y\":2}}",
                 MAPPER.writeValueAsString(new WrapperWithPropIgnore2()));
     }

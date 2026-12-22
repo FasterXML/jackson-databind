@@ -110,7 +110,7 @@ public class DateDeserializationTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testDateUtil() throws Exception
+    public void dateFromTimestamps() throws Exception
     {
         long now = 123456789L;
         java.util.Date value = new java.util.Date(now);
@@ -124,37 +124,15 @@ public class DateDeserializationTest
 
         assertEquals(value.getTime(), result.getTime(),
             "Date: expect "+value+" ("+value.getTime()+"), got "+result+" ("+result.getTime()+")");
-    }
 
-    @Test
-    public void testDateUtilWithStringTimestamp() throws Exception
-    {
-        long now = 1321992375446L;
-        /* Should be ok to pass as JSON String, as long
-         * as it is plain timestamp (all numbers, 64-bit)
-         */
-        String json = q(String.valueOf(now));
-        java.util.Date value = MAPPER.readValue(json, java.util.Date.class);
-        assertEquals(now, value.getTime());
-
+        // Should be ok to pass as JSON String, as long
+        // as it is plain timestamp (all numbers, 64-bit)
         // #267: should handle negative timestamps too; like 12 hours before 1.1.1970
-        long before = - (24 * 3600 * 1000L);
-        json = q(String.valueOf(before));
-        value = MAPPER.readValue(json, java.util.Date.class);
-        assertEquals(before, value.getTime());
-    }
-
-    @Test
-    public void testSignedStringTimestampViaObjectMapper() throws Exception
-    {
-        long before = -1383043669935L;
-        String json = q(String.valueOf(before));
-
-        Date date = MAPPER.readValue(json, Date.class);
-        assertEquals(before, date.getTime());
-
-        Calendar calendar = MAPPER.readValue(json, Calendar.class);
-        assertEquals(before, calendar.getTimeInMillis());
+        for (long ts : new long[] { 1321992375446L, - (24 * 3600 * 1000L), -1383043669935L }) {
+            String json = q(String.valueOf(ts));
+            assertEquals(ts, MAPPER.readValue(json, java.util.Date.class).getTime());
+            assertEquals(ts, MAPPER.readValue(json, Calendar.class).getTimeInMillis());
+        }
 
         assertThrows(InvalidFormatException.class,
                 () -> MAPPER.readValue(q("+1383043669935"), Date.class));
@@ -163,174 +141,65 @@ public class DateDeserializationTest
     }
 
     @Test
-    public void testDateUtilRFC1123() throws Exception
+    public void dateUtilRFC1123() throws Exception
     {
         DateFormat fmt = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US);
         // let's use an arbitrary value...
         String inputStr = "Sat, 17 Jan 2009 06:13:58 +0000";
         java.util.Date inputDate = fmt.parse(inputStr);
         assertEquals(inputDate, MAPPER.readValue("\""+inputStr+"\"", java.util.Date.class));
-    }
 
-    @Test
-    public void testDateUtilRFC1123OnNonUSLocales() throws Exception
-    {
+        // and should work with non-US default Locale too
         Locale old = Locale.getDefault();
         Locale.setDefault(Locale.GERMAN);
-        DateFormat fmt = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US);
-        // let's use an arbitrary value...
-        String inputStr = "Sat, 17 Jan 2009 06:13:58 +0000";
-        java.util.Date inputDate = fmt.parse(inputStr);
-        assertEquals(inputDate, MAPPER.readValue("\""+inputStr+"\"", java.util.Date.class));
-        Locale.setDefault(old);
+        try {
+            assertEquals(inputDate, MAPPER.readValue("\""+inputStr+"\"", java.util.Date.class));
+        } finally {
+            Locale.setDefault(old);
+        }
     }
 
     /**
-     * ISO8601 is supported as well
+     * ISO8601 is supported as well; verify fields in GMT
      */
     @Test
-    public void testDateUtilISO8601() throws Exception
+    public void dateUtilISO8601() throws Exception
     {
-        /* let's use simple baseline value, arbitrary date in GMT,
-         * using the standard notation
-         */
-        String inputStr = "1972-12-28T00:00:00.000+0000";
-        Date inputDate = MAPPER.readValue("\""+inputStr+"\"", java.util.Date.class);
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        c.setTime(inputDate);
-        assertEquals(1972, c.get(Calendar.YEAR));
-        assertEquals(Calendar.DECEMBER, c.get(Calendar.MONTH));
-        assertEquals(28, c.get(Calendar.DAY_OF_MONTH));
-
+        // let's use simple baseline value, arbitrary date in GMT,
+        // using the standard notation
+        _verifyGMT("1972-12-28T00:00:00.000+0000", 1972, Calendar.DECEMBER, 28, 0, 0, 0, 0);
         // And then the same, but using 'Z' as alias for +0000 (very common)
-        inputStr = "1972-12-28T00:00:00.000Z";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1972, c.get(Calendar.YEAR));
-        assertEquals(Calendar.DECEMBER, c.get(Calendar.MONTH));
-        assertEquals(28, c.get(Calendar.DAY_OF_MONTH));
-
+        _verifyGMT("1972-12-28T00:00:00.000Z", 1972, Calendar.DECEMBER, 28, 0, 0, 0, 0);
         // Same but using colon in timezone
-        inputStr = "1972-12-28T00:00:00.000+00:00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1972, c.get(Calendar.YEAR));
-        assertEquals(Calendar.DECEMBER, c.get(Calendar.MONTH));
-        assertEquals(28, c.get(Calendar.DAY_OF_MONTH));
-
+        _verifyGMT("1972-12-28T00:00:00.000+00:00", 1972, Calendar.DECEMBER, 28, 0, 0, 0, 0);
         // Same but only passing hour difference as timezone
-        inputStr = "1972-12-28T00:00:00.000+00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1972, c.get(Calendar.YEAR));
-        assertEquals(Calendar.DECEMBER, c.get(Calendar.MONTH));
-        assertEquals(28, c.get(Calendar.DAY_OF_MONTH));
+        _verifyGMT("1972-12-28T00:00:00.000+00", 1972, Calendar.DECEMBER, 28, 0, 0, 0, 0);
+        _verifyGMT("1984-11-30T00:00:00.000Z", 1984, Calendar.NOVEMBER, 30, 0, 0, 0, 0);
 
-        inputStr = "1984-11-30T00:00:00.000Z";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1984, c.get(Calendar.YEAR));
-        assertEquals(Calendar.NOVEMBER, c.get(Calendar.MONTH));
-        assertEquals(30, c.get(Calendar.DAY_OF_MONTH));
-    }
+        // ok, Zebra, no milliseconds
+        for (String inputStr : new String[] {
+               "2010-06-28T23:34:22Z",
+               "2010-06-28T23:34:22+0000",
+               "2010-06-28T23:34:22+00:00",
+               "2010-06-28T23:34:22+00",
+        }) {
+            _verifyGMT(inputStr, 2010, Calendar.JUNE, 28, 23, 34, 22, 0);
+        }
 
-    // [Databind#570]
-    @Test
-    public void testISO8601PartialMilliseconds() throws Exception
-    {
-        String inputStr;
-        Date inputDate;
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-
-        inputStr = "2014-10-03T18:00:00.6-05:00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(2014, c.get(Calendar.YEAR));
-        assertEquals(Calendar.OCTOBER, c.get(Calendar.MONTH));
-        assertEquals(3, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(600, c.get(Calendar.MILLISECOND));
-
-        inputStr = "2014-10-03T18:00:00.61-05:00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(2014, c.get(Calendar.YEAR));
-        assertEquals(Calendar.OCTOBER, c.get(Calendar.MONTH));
-        assertEquals(3, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(18 + 5, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(0, c.get(Calendar.MINUTE));
-        assertEquals(0, c.get(Calendar.SECOND));
-        assertEquals(610, c.get(Calendar.MILLISECOND));
-
-        inputStr = "1997-07-16T19:20:30.45+01:00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 1, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(20, c.get(Calendar.MINUTE));
-        assertEquals(30, c.get(Calendar.SECOND));
-        assertEquals(450, c.get(Calendar.MILLISECOND));
-
+        // [Databind#570]: partial milliseconds
+        _verifyGMT("2014-10-03T18:00:00.6-05:00", 2014, Calendar.OCTOBER, 3, 18 + 5, 0, 0, 600);
+        _verifyGMT("2014-10-03T18:00:00.61-05:00", 2014, Calendar.OCTOBER, 3, 18 + 5, 0, 0, 610);
+        _verifyGMT("1997-07-16T19:20:30.45+01:00", 1997, Calendar.JULY, 16, 19 - 1, 20, 30, 450);
         // 14-Sep-2015, tatu: Colon for timezone offset is optional, verify
-        inputStr = "1997-07-16T19:20:30.45+0100";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 1, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(20, c.get(Calendar.MINUTE));
-        assertEquals(30, c.get(Calendar.SECOND));
-        assertEquals(450, c.get(Calendar.MILLISECOND));
-
+        _verifyGMT("1997-07-16T19:20:30.45+0100", 1997, Calendar.JULY, 16, 19 - 1, 20, 30, 450);
         // plus may also just have hour part
-        inputStr = "1997-07-16T19:20:30.45+01";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 1, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(20, c.get(Calendar.MINUTE));
-        assertEquals(30, c.get(Calendar.SECOND));
-        assertEquals(450, c.get(Calendar.MILLISECOND));
-    }
+        _verifyGMT("1997-07-16T19:20:30.45+01", 1997, Calendar.JULY, 16, 19 - 1, 20, 30, 450);
 
-    // Also: minutes-part of offset need not be all zeroes: [databind#1788]
-    @Test
-    public void testISO8601FractionalTimezoneOffset() throws Exception
-    {
-        String inputStr = "1997-07-16T19:20:30.45+01:30";
-        java.util.Date inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 2, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(50, c.get(Calendar.MINUTE));
-        assertEquals(30, c.get(Calendar.SECOND));
-        assertEquals(450, c.get(Calendar.MILLISECOND));
-    }
+        // Also: minutes-part of offset need not be all zeroes: [databind#1788]
+        _verifyGMT("1997-07-16T19:20:30.45+01:30", 1997, Calendar.JULY, 16, 19 - 2, 50, 30, 450);
 
-    // [databind#1745]
-    @Test
-    public void testISO8601FractSecondsLong() throws Exception
-    {
-        String inputStr;
-        Date inputDate;
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-
-        inputStr = "2014-10-03T18:00:00.3456-05:00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(2014, c.get(Calendar.YEAR));
-        assertEquals(Calendar.OCTOBER, c.get(Calendar.MONTH));
-        assertEquals(3, c.get(Calendar.DAY_OF_MONTH));
-        // should truncate; not error or round
-        assertEquals(345, c.get(Calendar.MILLISECOND));
-
+        // [databind#1745]: should truncate; not error or round
+        _verifyGMT("2014-10-03T18:00:00.3456-05:00", 2014, Calendar.OCTOBER, 3, 18 + 5, 0, 0, 345);
         // But! Still limit to 9 digits (nanoseconds)
         try {
             MAPPER.readValue(q("2014-10-03T18:00:00.1234567890-05:00"), java.util.Date.class);
@@ -338,65 +207,38 @@ public class DateDeserializationTest
             verifyException(e, "invalid fractional seconds");
             verifyException(e, "can use at most 9 digits");
         }
-    }
 
-    @Test
-    public void testISO8601MissingSeconds() throws Exception
-    {
-        String inputStr;
-        Date inputDate;
-
-        // 23-Jun-2017, tatu: Shouldn't this be UTC?
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-
-        inputStr = "1997-07-16T19:20+01:00";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 1, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(0, c.get(Calendar.SECOND));
-        assertEquals(0, c.get(Calendar.MILLISECOND));
-
+        // Missing seconds
+        _verifyGMT("1997-07-16T19:20+01:00", 1997, Calendar.JULY, 16, 19 - 1, 20, 0, 0);
         // 14-Sep-2015, tatu: Colon for timezone offset is optional, verify
-        inputStr = "1997-07-16T19:20+0200";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 2, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(0, c.get(Calendar.SECOND));
-        assertEquals(0, c.get(Calendar.MILLISECOND));
-
+        _verifyGMT("1997-07-16T19:20+0200", 1997, Calendar.JULY, 16, 19 - 2, 20, 0, 0);
         // or just hour
-        inputStr = "1997-07-16T19:20+04";
-        inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        c.setTime(inputDate);
-        assertEquals(1997, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
-        assertEquals(16, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(19 - 4, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(0, c.get(Calendar.SECOND));
-        assertEquals(0, c.get(Calendar.MILLISECOND));
+        _verifyGMT("1997-07-16T19:20+04", 1997, Calendar.JULY, 16, 19 - 4, 20, 0, 0);
+
+        // Timezone itself is optional as well...
+        _verifyGMT("1984-11-13T00:00:09", 1984, Calendar.NOVEMBER, 13, 0, 0, 9, 0);
+        // [databind#338]: as are milliseconds
+        _verifyGMT("2013-10-31T17:27:00", 2013, Calendar.OCTOBER, 31, 17, 27, 0, 0);
+        // Plain date (no time)
+        _verifyGMT("1972-12-28", 1972, Calendar.DECEMBER, 28, 0, 0, 0, 0);
     }
 
-    @Test
-    public void testDateUtilISO8601NoTimezone() throws Exception
+    private void _verifyGMT(String input, int... fields) throws Exception
     {
-        // Timezone itself is optional as well...
-        String inputStr = "1984-11-13T00:00:09";
-        Date inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
+        Date inputDate = MAPPER.readValue(q(input), java.util.Date.class);
+        _verifyGMT(inputDate.getTime(), input, fields);
+    }
+
+    // Verifies year, month, day[, hour, minute, second, millis] of given timestamp in GMT
+    private static void _verifyGMT(long timestamp, String desc, int... fields)
+    {
+        final int[] calFields = { Calendar.YEAR, Calendar.MONTH, Calendar.DAY_OF_MONTH,
+                Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND, Calendar.MILLISECOND };
         Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        c.setTime(inputDate);
-        assertEquals(1984, c.get(Calendar.YEAR));
-        assertEquals(Calendar.NOVEMBER, c.get(Calendar.MONTH));
-        assertEquals(13, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(0, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(0, c.get(Calendar.MINUTE));
-        assertEquals(9, c.get(Calendar.SECOND));
-        assertEquals(0, c.get(Calendar.MILLISECOND));
+        c.setTimeInMillis(timestamp);
+        for (int i = 0; i < fields.length; ++i) {
+            assertEquals(fields[i], c.get(calFields[i]), "Field #"+i+" of '"+desc+"'");
+        }
     }
 
     // [databind#1657]: no timezone should use configured default
@@ -431,54 +273,6 @@ public class DateDeserializationTest
         String json = MAPPER.writeValueAsString(input);
         Date1722 result = MAPPER.readValue(json, Date1722.class);
         assertNotNull(result);
-    }
-
-    // [databind#338]
-    @Test
-    public void testDateUtilISO8601NoMilliseconds() throws Exception
-    {
-        final String INPUT_STR = "2013-10-31T17:27:00";
-        Date inputDate;
-        Calendar c;
-
-        inputDate = MAPPER.readValue(q(INPUT_STR), java.util.Date.class);
-        c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        c.setTime(inputDate);
-        assertEquals(2013, c.get(Calendar.YEAR));
-        assertEquals(Calendar.OCTOBER, c.get(Calendar.MONTH));
-        assertEquals(31, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(17, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(27, c.get(Calendar.MINUTE));
-        assertEquals(0, c.get(Calendar.SECOND));
-        assertEquals(0, c.get(Calendar.MILLISECOND));
-
-        // 03-Nov-2013, tatu: This wouldn't work, and is the nominal reason
-        //    for #338 I think
-        /*
-        inputDate =  ISO8601Utils.parse(INPUT_STR, new ParsePosition(0));
-        c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        c.setTime(inputDate);
-        assertEquals(2013, c.get(Calendar.YEAR));
-        assertEquals(Calendar.OCTOBER, c.get(Calendar.MONTH));
-        assertEquals(31, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(17, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(27, c.get(Calendar.MINUTE));
-        assertEquals(0, c.get(Calendar.SECOND));
-        assertEquals(0, c.get(Calendar.MILLISECOND));
-        */
-    }
-
-    @Test
-    public void testDateUtilISO8601JustDate() throws Exception
-    {
-        // Plain date (no time)
-        String inputStr = "1972-12-28";
-        Date inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        c.setTime(inputDate);
-        assertEquals(1972, c.get(Calendar.YEAR));
-        assertEquals(Calendar.DECEMBER, c.get(Calendar.MONTH));
-        assertEquals(28, c.get(Calendar.DAY_OF_MONTH));
     }
 
     @Test
@@ -531,29 +325,6 @@ public class DateDeserializationTest
     }
 
     @Test
-    public void test8601DateTimeNoMilliSecs() throws Exception
-    {
-        // ok, Zebra, no milliseconds
-        for (String inputStr : new String[] {
-               "2010-06-28T23:34:22Z",
-               "2010-06-28T23:34:22+0000",
-               "2010-06-28T23:34:22+00:00",
-               "2010-06-28T23:34:22+00",
-        }) {
-            Date inputDate = MAPPER.readValue(q(inputStr), java.util.Date.class);
-            Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-            c.setTime(inputDate);
-            assertEquals(2010, c.get(Calendar.YEAR));
-            assertEquals(Calendar.JUNE, c.get(Calendar.MONTH));
-            assertEquals(28, c.get(Calendar.DAY_OF_MONTH));
-            assertEquals(23, c.get(Calendar.HOUR_OF_DAY));
-            assertEquals(34, c.get(Calendar.MINUTE));
-            assertEquals(22, c.get(Calendar.SECOND));
-            assertEquals(0, c.get(Calendar.MILLISECOND));
-        }
-    }
-
-    @Test
     public void testTimeZone() throws Exception
     {
         TimeZone result = MAPPER.readValue(q("PST"), TimeZone.class);
@@ -561,118 +332,56 @@ public class DateDeserializationTest
     }
 
     @Test
-    public void testCustomDateWithAnnotation() throws Exception
+    public void customDateWithAnnotation() throws Exception
     {
         final String INPUT = "{\"date\":\"/2005/05/25/\"}";
         DateAsStringBean result = MAPPER.readValue(INPUT, DateAsStringBean.class);
-        assertNotNull(result);
-        assertNotNull(result.date);
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
-        long l = result.date.getTime();
-        if (l == 0L) {
-            fail("Should not get null date");
-        }
-        c.setTimeInMillis(l);
-        assertEquals(2005, c.get(Calendar.YEAR));
-        assertEquals(Calendar.MAY, c.get(Calendar.MONTH));
-        assertEquals(25, c.get(Calendar.DAY_OF_MONTH));
+        _verifyGMT(result.date.getTime(), "default", 2005, Calendar.MAY, 25);
 
         // 27-Mar-2014, tatu: Let's verify that changing Locale won't break it;
         //   either via context Locale
         result = MAPPER.readerFor(DateAsStringBean.class)
                 .with(Locale.GERMANY)
                 .readValue(INPUT);
-        assertNotNull(result);
-        assertNotNull(result.date);
-        l = result.date.getTime();
-        if (l == 0L) {
-            fail("Should not get null date");
-        }
-        c.setTimeInMillis(l);
-        assertEquals(2005, c.get(Calendar.YEAR));
-        assertEquals(Calendar.MAY, c.get(Calendar.MONTH));
-        assertEquals(25, c.get(Calendar.DAY_OF_MONTH));
+        _verifyGMT(result.date.getTime(), "context Locale", 2005, Calendar.MAY, 25);
 
         // or, via annotations
         DateAsStringBeanGermany result2 = MAPPER.readerFor(DateAsStringBeanGermany.class).readValue(INPUT);
-        assertNotNull(result2);
-        assertNotNull(result2.date);
-        l = result2.date.getTime();
-        if (l == 0L) {
-            fail("Should not get null date");
-        }
-        c.setTimeInMillis(l);
-        assertEquals(2005, c.get(Calendar.YEAR));
-        assertEquals(Calendar.MAY, c.get(Calendar.MONTH));
-        assertEquals(25, c.get(Calendar.DAY_OF_MONTH));
+        _verifyGMT(result2.date.getTime(), "annotation Locale", 2005, Calendar.MAY, 25);
     }
 
     @Test
-    public void testCustomCalendarWithAnnotation() throws Exception
+    public void customCalendarWithAnnotation() throws Exception
     {
         CalendarAsStringBean cbean = MAPPER.readValue("{\"cal\":\";2007/07/13;\"}",
                 CalendarAsStringBean.class);
-        assertNotNull(cbean);
-        assertNotNull(cbean.cal);
         Calendar c = cbean.cal;
         assertEquals(2007, c.get(Calendar.YEAR));
         assertEquals(Calendar.JULY, c.get(Calendar.MONTH));
         assertEquals(13, c.get(Calendar.DAY_OF_MONTH));
-    }
 
-    @Test
-    public void testCustomCalendarWithTimeZone() throws Exception
-    {
         // And then with different TimeZone: CET is +01:00 from GMT -- read as CET
         DateInCETBean cet = MAPPER.readValue("{\"date\":\"2001-01-01,10\"}",
                 DateInCETBean.class);
-        Calendar c = Calendar.getInstance(getUTCTimeZone());
-        c.setTimeInMillis(cet.date.getTime());
         // so, going to UTC/GMT should reduce hour by one
-        assertEquals(2001, c.get(Calendar.YEAR));
-        assertEquals(Calendar.JANUARY, c.get(Calendar.MONTH));
-        assertEquals(1, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(9, c.get(Calendar.HOUR_OF_DAY));
+        _verifyGMT(cet.date.getTime(), "CET", 2001, Calendar.JANUARY, 1, 9);
     }
 
     @Test
-    public void testDateAsInteger() throws Exception
+    public void dateAsNumber() throws Exception
     {
         DateShapeNumberIntBean dsn = MAPPER.readValue("{\"date\":-1383043669935}",
                 DateShapeNumberIntBean.class);
-        Calendar c = Calendar.getInstance(getUTCTimeZone());
-        c.setTimeInMillis(dsn.date.getTime());
-        assertEquals(1926, c.get(Calendar.YEAR));
-        assertEquals(Calendar.MARCH, c.get(Calendar.MONTH));
-        assertEquals(5, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(13, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(12, c.get(Calendar.MINUTE));
-        assertEquals(10, c.get(Calendar.SECOND));
-    }
+        _verifyGMT(dsn.date.getTime(), "NUMBER_INT", 1926, Calendar.MARCH, 5, 13, 12, 10);
 
-    @Test
-    public void testDateAsIntegerAmbiguous() throws Exception
-    {
+        DateShapeNumberBean dsn2 = MAPPER.readValue("{\"date\":-1383043669935}",
+                DateShapeNumberBean.class);
+        _verifyGMT(dsn2.date.getTime(), "NUMBER", 1926, Calendar.MARCH, 5, 13, 12, 10);
+
         //the number could be mistaken for a compact ISO-8601 date
         //but it is meant as a Unix style date as long
-        DateShapeNumberIntBean dsn = MAPPER.readValue("{\"date\":20260305}",
-                DateShapeNumberIntBean.class);
+        dsn = MAPPER.readValue("{\"date\":20260305}", DateShapeNumberIntBean.class);
         assertEquals(new Date(20260305), dsn.date);
-    }
-
-    @Test
-    public void testDateAsNumber() throws Exception
-    {
-        DateShapeNumberBean dsn = MAPPER.readValue("{\"date\":-1383043669935}",
-                DateShapeNumberBean.class);
-        Calendar c = Calendar.getInstance(getUTCTimeZone());
-        c.setTimeInMillis(dsn.date.getTime());
-        assertEquals(1926, c.get(Calendar.YEAR));
-        assertEquals(Calendar.MARCH, c.get(Calendar.MONTH));
-        assertEquals(5, c.get(Calendar.DAY_OF_MONTH));
-        assertEquals(13, c.get(Calendar.HOUR_OF_DAY));
-        assertEquals(12, c.get(Calendar.MINUTE));
-        assertEquals(10, c.get(Calendar.SECOND));
     }
 
     // [databind#1651]
@@ -789,7 +498,7 @@ public class DateDeserializationTest
      */
 
     @Test
-    public void testLenientJDKDateTypes() throws Exception
+    public void lenientJDKDateTypes() throws Exception
     {
         final String JSON = a2q("{'value':'2015-11-32'}");
 
@@ -799,33 +508,18 @@ public class DateDeserializationTest
         assertEquals(2, lenBean.value.get(Calendar.DAY_OF_MONTH));
 
         // with strict, ought to produce exception
-        try {
-            MAPPER.readValue(JSON, StrictCalendarBean.class);
-            fail("Should not pass with invalid (with strict) date value");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.util.Calendar`");
-            verifyException(e, "from String \"2015-11-32\"");
-            verifyException(e, "expected format");
-        }
+        _verifyStrictFail(() -> MAPPER.readValue(JSON, StrictCalendarBean.class), "java.util.Calendar");
 
         // similarly with Date...
         ObjectMapper mapper = jsonMapperBuilder()
                 .withConfigOverride(java.util.Date.class,
                         o -> o.setFormat(JsonFormat.Value.forLeniency(Boolean.FALSE)))
                 .build();
-
-        try {
-            mapper.readValue(q("2015-11-32"), java.util.Date.class);
-            fail("Should not pass with invalid (with strict) date value");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.util.Date`");
-            verifyException(e, "from String \"2015-11-32\"");
-            verifyException(e, "expected format");
-        }
+        _verifyStrictFail(() -> mapper.readValue(q("2015-11-32"), java.util.Date.class), "java.util.Date");
     }
 
     @Test
-    public void testLenientJDKDateTypesViaGlobal() throws Exception
+    public void lenientJDKDateTypesViaGlobal() throws Exception
     {
         final String JSON = q("2015-11-32");
 
@@ -835,20 +529,13 @@ public class DateDeserializationTest
         assertEquals(2, value.get(Calendar.DAY_OF_MONTH));
 
         // but not so if default leniency disabled
-        ObjectMapper mapper = jsonMapperBuilder()
+        ObjectMapper strictMapper = jsonMapperBuilder()
                 .defaultLeniency(false)
                 .build();
-        try {
-            mapper.readValue(JSON, java.util.Date.class);
-            fail("Should not pass with invalid (with strict) date value");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.util.Date`");
-            verifyException(e, "from String \"2015-11-32\"");
-            verifyException(e, "expected format");
-        }
+        _verifyStrictFail(() -> strictMapper.readValue(JSON, java.util.Date.class), "java.util.Date");
 
         // Unless we actually had per-type override too
-        mapper = jsonMapperBuilder()
+        ObjectMapper mapper = jsonMapperBuilder()
                 .withConfigOverride(Calendar.class,
                         o -> o.setFormat(JsonFormat.Value.forLeniency(Boolean.TRUE)))
                 .defaultLeniency(false)
@@ -857,6 +544,15 @@ public class DateDeserializationTest
         value = mapper.readValue(JSON, Calendar.class);
         assertEquals(Calendar.DECEMBER, value.get(Calendar.MONTH));
         assertEquals(2, value.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private void _verifyStrictFail(org.junit.jupiter.api.function.Executable call, String typeDesc)
+    {
+        MismatchedInputException e = assertThrows(MismatchedInputException.class, call,
+                "Should not pass with invalid (with strict) date value");
+        verifyException(e, "Cannot deserialize value of type `"+typeDesc+"`");
+        verifyException(e, "from String \"2015-11-32\"");
+        verifyException(e, "expected format");
     }
 
     /*
@@ -883,30 +579,17 @@ public class DateDeserializationTest
 
     // [databind#5429]
     @Test
-    public void testDateRoundTripWithMaxValue() throws Exception {
+    public void dateRoundTripWithExtremeValues() throws Exception {
         ObjectMapper mapper = jsonMapperBuilder()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .build();
 
-        Date original = new Date(Long.MAX_VALUE);
-        String json = mapper.writeValueAsString(original);
-        Date parsed = mapper.readValue(json, Date.class);
-
-        assertEquals(original.getTime(), parsed.getTime());
-    }
-
-    // [databind#5429]
-    @Test
-    public void testDateRoundTripWithMinValue() throws Exception {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
-
-        Date original = new Date(Long.MIN_VALUE);
-        String json = mapper.writeValueAsString(original);
-        Date parsed = mapper.readValue(json, Date.class);
-
-        assertEquals(original.getTime(), parsed.getTime());
+        for (long ts : new long[] { Long.MAX_VALUE, Long.MIN_VALUE }) {
+            Date original = new Date(ts);
+            String json = mapper.writeValueAsString(original);
+            Date parsed = mapper.readValue(json, Date.class);
+            assertEquals(original.getTime(), parsed.getTime(), json);
+        }
     }
 
     /*

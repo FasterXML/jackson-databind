@@ -5,6 +5,7 @@ import java.time.ZonedDateTime;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 
 public class ZonedDateTimeKeyDeserializer extends Jsr310KeyDeserializer {
 
@@ -19,8 +20,9 @@ public class ZonedDateTimeKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
+            ZonedDateTime result = IsoDateTimeParser.parseZonedDateTime(key);
             // Not supplying a formatter allows the use of all supported formats
-            return ZonedDateTime.parse(key);
+            return (result != null) ? result : ZonedDateTime.parse(key);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, ZonedDateTime.class, e, key);
         }

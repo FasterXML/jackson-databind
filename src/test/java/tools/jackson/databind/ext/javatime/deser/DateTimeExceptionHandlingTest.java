@@ -27,271 +27,61 @@ public class DateTimeExceptionHandlingTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLocalDateTimeInvalidDate() throws Exception
+    public void testInvalidValuesFromArrayOrNumber() throws Exception
     {
-        // February 30 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalDateTime.class);
-        try {
-            r.readValue("[2023,2,30,12,30]");
-            fail("Should not pass with invalid date");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-            assertThat(e).hasMessageContaining("[2023,2,30,12,30]");
-        }
+        // values with message verification
+        _verifyFail(LocalDateTime.class, "[2023,2,30,12,30]", // February 30 is invalid
+                DateTimeParseException.class, DateTimeException.class,
+                "Failed to deserialize", "[2023,2,30,12,30]");
+        _verifyFail(LocalDate.class, "[2023,2,30]",
+                DateTimeParseException.class, DateTimeException.class,
+                "Failed to deserialize", "[2023,2,30]");
+        _verifyFail(LocalTime.class, "[25,30]", // Hour 25 is invalid
+                DateTimeParseException.class, DateTimeException.class, "Failed to deserialize");
+        _verifyFail(MonthDay.class, "[2,30]",
+                DateTimeParseException.class, DateTimeException.class, "Failed to deserialize");
+        _verifyFail(YearMonth.class, "[2023,0]", // Month 0 is invalid
+                DateTimeParseException.class, DateTimeException.class, "Failed to deserialize");
+        _verifyFail(Year.class, "1000000000", // Year value outside valid range
+                DateTimeParseException.class, DateTimeException.class, "Failed to deserialize");
+
+        // others: invalid month, hour, minute
+        _verifyFail(LocalDateTime.class, "[2023,13,15,12,30]", DateTimeParseException.class, DateTimeException.class);
+        _verifyFail(LocalDateTime.class, "[2023,2,15,25,30]", DateTimeParseException.class, DateTimeException.class);
+        _verifyFail(LocalDate.class, "[2023,0,15]", DateTimeParseException.class, DateTimeException.class);
+        _verifyFail(LocalTime.class, "[12,60]", DateTimeParseException.class, DateTimeException.class);
+        _verifyFail(MonthDay.class, "[13,15]", DateTimeParseException.class, DateTimeException.class);
+        _verifyFail(YearMonth.class, "[2023,13]", DateTimeParseException.class, DateTimeException.class);
     }
 
     @Test
-    public void testLocalDateTimeInvalidMonth() throws Exception
+    public void testInvalidValuesFromString() throws Exception
     {
-        // Month 13 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalDateTime.class);
-        try {
-            r.readValue("[2023,13,15,12,30]");
-            fail("Should not pass with invalid month");
-        } catch (DateTimeParseException e) {
-             assertInstanceOf(DateTimeException.class, e.getCause());
-        }
+        // February 30, minute 69 are invalid
+        _verifyFail(LocalDateTime.class, q("2025-02-30T12:00:00"), DatabindException.class, DateTimeException.class);
+        _verifyFail(LocalDate.class, q("2025-02-30"), DatabindException.class, DateTimeException.class);
+        _verifyFail(LocalTime.class, q("12:69:00"), DatabindException.class, DateTimeException.class);
     }
 
     @Test
-    public void testLocalDateTimeInvalidTime() throws Exception
+    public void testArithmeticExceptionFromLargeDecimal() throws Exception
     {
-        // Hour 25 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalDateTime.class);
-        try {
-            r.readValue("[2023,2,15,25,30]");
-            fail("Should not pass with invalid hour");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
+        // Very large decimal (with extremely large scale) that could cause ArithmeticException
+        for (Class<?> type : new Class<?>[] { Duration.class, Instant.class }) {
+            _verifyFail(type, "7E2147483647", DateTimeParseException.class, ArithmeticException.class,
+                    "Failed to deserialize");
         }
     }
 
-    @Test
-    public void testLocalDateTimeInvalidDateString() throws Exception
+    private void _verifyFail(Class<?> type, String json, Class<? extends Exception> excType,
+            Class<? extends Exception> causeType, String... msgs)
     {
-        // February 30 is invalid - string format
-        ObjectReader r = MAPPER.readerFor(LocalDateTime.class);
-        try {
-            r.readValue("\"2025-02-30T12:00:00\"");
-            fail("Should not pass with invalid date string");
-        } catch (DatabindException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
+        Exception e = assertThrows(excType, () -> MAPPER.readerFor(type).readValue(json),
+                "Should not pass for "+type.getSimpleName()+" from: "+json);
+        assertInstanceOf(causeType, e.getCause(), json);
+        for (String msg : msgs) {
+            assertThat(e).hasMessageContaining(msg);
         }
     }
 
-    /*
-    /**********************************************************
-    /* Test for LocalDate - invalid date
-    /**********************************************************
-     */
-
-    @Test
-    public void testLocalDateInvalidDate() throws Exception
-    {
-        // February 30 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalDate.class);
-        try {
-            r.readValue("[2023,2,30]");
-            fail("Should not pass with invalid date");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-            assertThat(e).hasMessageContaining("[2023,2,30]");
-        }
-    }
-
-    @Test
-    public void testLocalDateInvalidMonth() throws Exception
-    {
-        // Month 0 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalDate.class);
-        try {
-            r.readValue("[2023,0,15]");
-            fail("Should not pass with invalid month");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-        }
-    }
-
-    @Test
-    public void testLocalDateInvalidDateString() throws Exception
-    {
-        // February 30 is invalid - string format
-        ObjectReader r = MAPPER.readerFor(LocalDate.class);
-        try {
-            r.readValue("\"2025-02-30\"");
-            fail("Should not pass with invalid date string");
-        } catch (DatabindException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Test for LocalTime - invalid time
-    /**********************************************************
-     */
-
-    @Test
-    public void testLocalTimeInvalidHour() throws Exception
-    {
-        // Hour 25 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalTime.class);
-        try {
-            r.readValue("[25,30]");
-            fail("Should not pass with invalid hour");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-        }
-    }
-
-    @Test
-    public void testLocalTimeInvalidMinute() throws Exception
-    {
-        // Minute 60 is invalid
-        ObjectReader r = MAPPER.readerFor(LocalTime.class);
-        try {
-            r.readValue("[12,60]");
-            fail("Should not pass with invalid minute");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-        }
-    }
-
-    @Test
-    public void testLocalTimeInvalidMinuteString() throws Exception
-    {
-        // Minute 69 is invalid - string format
-        ObjectReader r = MAPPER.readerFor(LocalTime.class);
-        try {
-            r.readValue("\"12:69:00\"");
-            fail("Should not pass with invalid minute string");
-        } catch (DatabindException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Test for MonthDay - invalid date
-    /**********************************************************
-     */
-
-    @Test
-    public void testMonthDayInvalidDate() throws Exception
-    {
-        // February 30 is invalid
-        ObjectReader r = MAPPER.readerFor(MonthDay.class);
-        try {
-            r.readValue("[2,30]");
-            fail("Should not pass with invalid date for MonthDay");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-        }
-    }
-
-    @Test
-    public void testMonthDayInvalidMonth() throws Exception
-    {
-        // Month 13 is invalid
-        ObjectReader r = MAPPER.readerFor(MonthDay.class);
-        try {
-            r.readValue("[13,15]");
-            fail("Should not pass with invalid month");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Test for YearMonth - invalid values
-    /**********************************************************
-     */
-
-    @Test
-    public void testYearMonthInvalidMonth() throws Exception
-    {
-        // Month 0 is invalid
-        ObjectReader r = MAPPER.readerFor(YearMonth.class);
-        try {
-            r.readValue("[2023,0]");
-            fail("Should not pass with invalid month");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-        }
-    }
-
-    @Test
-    public void testYearMonthInvalidMonth13() throws Exception
-    {
-        // Month 13 is invalid
-        ObjectReader r = MAPPER.readerFor(YearMonth.class);
-        try {
-            r.readValue("[2023,13]");
-            fail("Should not pass with invalid month");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Test for Year - invalid year
-    /**********************************************************
-     */
-
-    @Test
-    public void testYearOutOfRange() throws Exception
-    {
-        // Year value outside valid range
-        ObjectReader r = MAPPER.readerFor(Year.class);
-        try {
-            r.readValue("1000000000");
-            fail("Should not pass with out of range year");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(DateTimeException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Test for Duration - arithmetic exceptions
-    /**********************************************************
-     */
-
-    @Test
-    public void testDurationFromLargeDecimal() throws Exception
-    {
-        // Very large decimal that could cause ArithmeticException
-        ObjectReader r = MAPPER.readerFor(Duration.class);
-        try {
-            // Using a decimal with extremely large scale that could trigger ArithmeticException
-            r.readValue("7E2147483647");
-            fail("Should not pass with extreme decimal value");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(ArithmeticException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-        }
-    }
-
-    @Test
-    public void testInstantFromLargeDecimal() throws Exception
-    {
-        // Very large decimal that could cause ArithmeticException  
-        ObjectReader r = MAPPER.readerFor(Instant.class);
-        try {
-            // Using a decimal with extremely large scale that could trigger ArithmeticException
-            r.readValue("7E2147483647");
-            fail("Should not pass with extreme decimal value");
-        } catch (DateTimeParseException e) {
-            assertInstanceOf(ArithmeticException.class, e.getCause());
-            assertThat(e).hasMessageContaining("Failed to deserialize");
-        }
-    }
 }

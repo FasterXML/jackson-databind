@@ -130,77 +130,28 @@ public class JsonTypeInfoSimpleClassName4061Test extends DatabindTestUtil
 
     // inner class that has contains dollar sign
     @Test
-    public void testInnerClass() throws Exception
+    public void testSimpleClassNameRoundTrip() throws Exception
     {
-        String jsonStr = a2q("{'@type':'InnerSub4061A'}");
-        
-        // ser
-        assertEquals(jsonStr, MAPPER.writeValueAsString(new InnerSub4061A()));
-        
-        // deser <- breaks!
-        InnerSuper4061 bean = MAPPER.readValue(jsonStr, InnerSuper4061.class);
-        assertInstanceOf(InnerSuper4061.class, bean);
+        // Inner class
+        _verifyRoundTrip(a2q("{'@type':'InnerSub4061A'}"), new InnerSub4061A(), InnerSuper4061.class);
+        // inner class that has contains dollar sign
+        _verifyRoundTrip(a2q("{'@c':'.JsonTypeInfoSimpleClassName4061Test$MinimalInnerSub4061A'}"),
+                new MinimalInnerSub4061A(), MinimalInnerSuper4061.class);
+        // Basic : non-inner class, without dollar sign
+        _verifyRoundTrip(a2q("{'@type':'BasicSub4061A'}"), new BasicSub4061A(), BasicSuper4061.class);
+        // Mixed SimpleClassName : parent as inner, subtype as basic
+        _verifyRoundTrip(a2q("{'@type':'MixedSub4061A'}"), new MixedSub4061A(), MixedSuper4061.class);
+        // Mixed MinimalClass : parent as inner, subtype as basic
+        _verifyRoundTrip(a2q("{'@c':'.MixedMinimalSub4061A'}"), new MixedMinimalSub4061A(),
+                MixedMinimalSuper4061.class);
     }
 
-    // inner class that has contains dollar sign
-    @Test
-    public void testMinimalInnerClass() throws Exception
+    private void _verifyRoundTrip(String json, Object input, Class<?> baseType) throws Exception
     {
-        String jsonStr = a2q("{'@c':'.JsonTypeInfoSimpleClassName4061Test$MinimalInnerSub4061A'}");
-        
-        // ser
-        assertEquals(jsonStr, MAPPER.writeValueAsString(new MinimalInnerSub4061A()));
-        
-        // deser <- breaks!
-        MinimalInnerSuper4061 bean = MAPPER.readValue(jsonStr, MinimalInnerSuper4061.class);
-        assertInstanceOf(MinimalInnerSuper4061.class, bean);
-        assertNotNull(bean);
-    }
-
-    // Basic : non-inner class, without dollar sign
-    @Test
-    public void testBasicClass() throws Exception
-    {
-        String jsonStr = a2q("{'@type':'BasicSub4061A'}");
-        
-        // ser
-        assertEquals(jsonStr, MAPPER.writeValueAsString(new BasicSub4061A()));
-        
-        // deser
-        BasicSuper4061 bean = MAPPER.readValue(jsonStr, BasicSuper4061.class);
-        assertInstanceOf(BasicSuper4061.class, bean);
-        assertInstanceOf(BasicSub4061A.class, bean);
-
-    }
-    
-    // Mixed SimpleClassName : parent as inner, subtype as basic
-    @Test
-    public void testMixedClass() throws Exception
-    {
-        String jsonStr = a2q("{'@type':'MixedSub4061A'}");
-        
-        // ser
-        assertEquals(jsonStr, MAPPER.writeValueAsString(new MixedSub4061A()));
-        
-        // deser
-        MixedSuper4061 bean = MAPPER.readValue(jsonStr, MixedSuper4061.class);
-        assertInstanceOf(MixedSuper4061.class, bean);
-        assertInstanceOf(MixedSub4061A.class, bean);
-    }
-    
-    // Mixed MinimalClass : parent as inner, subtype as basic
-    @Test
-    public void testMixedMinimalClass() throws Exception
-    {
-        String jsonStr = a2q("{'@c':'.MixedMinimalSub4061A'}");
-        
-        // ser
-        assertEquals(jsonStr, MAPPER.writeValueAsString(new MixedMinimalSub4061A()));
-        
-        // deser
-        MixedMinimalSuper4061 bean = MAPPER.readValue(jsonStr, MixedMinimalSuper4061.class);
-        assertInstanceOf(MixedMinimalSuper4061.class, bean);
-        assertInstanceOf(MixedMinimalSub4061A.class, bean);
+        assertEquals(json, MAPPER.writeValueAsString(input));
+        Object bean = MAPPER.readValue(json, baseType);
+        assertInstanceOf(baseType, bean, json);
+        assertInstanceOf(input.getClass(), bean, json);
     }
 
     @Test

@@ -285,15 +285,17 @@ public abstract class JsonNode
     @Override
     public final JsonNode at(JsonPointer ptr)
     {
+        // Iterative (not recursive) to avoid StackOverflowError with very deep pointers
+        JsonNode n = this;
         // Basically: value nodes only match if we have "empty" path left
-        if (ptr.matches()) {
-            return this;
+        while (!ptr.matches()) {
+            n = n._at(ptr);
+            if (n == null) {
+                return MissingNode.getInstance();
+            }
+            ptr = ptr.tail();
         }
-        JsonNode n = _at(ptr);
-        if (n == null) {
-            return MissingNode.getInstance();
-        }
-        return n.at(ptr.tail());
+        return n;
     }
 
     /**

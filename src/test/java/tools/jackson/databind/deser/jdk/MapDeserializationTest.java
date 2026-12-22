@@ -1,6 +1,5 @@
 package tools.jackson.databind.deser.jdk;
 
-import java.io.IOException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -145,42 +144,25 @@ public class MapDeserializationTest
      * this time by specifying a Map class, to reduce need to cast
      */
     @Test
-    public void testUntypedMap2() throws Exception
+    public void untypedMapViaMapType() throws Exception
     {
-        // to get "untyped" default map-to-map, pass Object.class
-        String JSON = "{ \"a\" : \"x\" }";
-
         @SuppressWarnings("unchecked")
-        HashMap<String,Object> result = /*(HashMap<String,Object>)*/ MAPPER.readValue(JSON, HashMap.class);
-        assertNotNull(result);
-        assertInstanceOf(Map.class, result);
-
+        HashMap<String,Object> result = MAPPER.readValue("{ \"a\" : \"x\" }", HashMap.class);
         assertEquals(1, result.size());
-
         assertEquals("x", result.get("a"));
-    }
 
-    @Test
-    public void testUntypedMap3() throws Exception
-    {
-        String JSON = "{\"a\":[{\"a\":\"b\"},\"value\"]}";
-        Map<?,?> result = MAPPER.readValue(JSON, Map.class);
-        assertInstanceOf(Map.class, result);
-        assertEquals(1, result.size());
-        Object ob = result.get("a");
-        assertNotNull(ob);
-        Collection<?> list = (Collection<?>)ob;
-        assertEquals(2, list.size());
+        Map<?,?> result2 = MAPPER.readValue("{\"a\":[{\"a\":\"b\"},\"value\"]}", Map.class);
+        assertEquals(1, result2.size());
+        assertEquals(2, ((Collection<?>) result2.get("a")).size());
 
-        JSON = "{ \"var1\":\"val1\", \"var2\":\"val2\", "
+        String JSON = "{ \"var1\":\"val1\", \"var2\":\"val2\", "
             +"\"subvars\": ["
             +" {  \"subvar1\" : \"subvar2\", \"x\" : \"y\" }, "
             +" { \"a\":1 } ]"
             +" }"
             ;
-        result = MAPPER.readValue(JSON, Map.class);
-        assertInstanceOf(Map.class, result);
-        assertEquals(3, result.size());
+        result2 = MAPPER.readValue(JSON, Map.class);
+        assertEquals(3, result2.size());
     }
 
     private static final String UNTYPED_MAP_JSON =
@@ -189,20 +171,11 @@ public class MapDeserializationTest
             +"\"null\":null }";
 
     @Test
-    public void testSpecialMap() throws IOException
+    public void mapsWithWrapperValues() throws Exception
     {
-        final ObjectWrapperMap map = MAPPER.readValue(UNTYPED_MAP_JSON, ObjectWrapperMap.class);
-        assertNotNull(map);
-        _doTestUntyped(map);
-    }
-
-    @Test
-    public void testGenericMap() throws IOException
-    {
-        final Map<String, ObjectWrapper> map = MAPPER.readValue
-            (UNTYPED_MAP_JSON,
-             new TypeReference<Map<String, ObjectWrapper>>() { });
-       _doTestUntyped(map);
+        _doTestUntyped(MAPPER.readValue(UNTYPED_MAP_JSON, ObjectWrapperMap.class));
+        _doTestUntyped(MAPPER.readValue(UNTYPED_MAP_JSON,
+             new TypeReference<Map<String, ObjectWrapper>>() { }));
     }
 
     private void _doTestUntyped(final Map<String, ObjectWrapper> map)
@@ -235,84 +208,41 @@ public class MapDeserializationTest
      */
 
     @Test
-    public void testExactStringIntMap() throws Exception
+    public void typedMaps() throws Exception
     {
         // to get typing, must use type reference
-        String JSON = "{ \"foo\" : 13, \"bar\" : -39, \n \"\" : 0 }";
-        Map<String,Integer> result = MAPPER.readValue
-            (JSON, new TypeReference<HashMap<String,Integer>>() { });
-
-        assertNotNull(result);
+        Map<String,Integer> result = MAPPER.readValue("{ \"foo\" : 13, \"bar\" : -39, \n \"\" : 0 }",
+                new TypeReference<HashMap<String,Integer>>() { });
         assertEquals(HashMap.class, result.getClass());
         assertEquals(3, result.size());
-
         assertEquals(Integer.valueOf(13), result.get("foo"));
         assertEquals(Integer.valueOf(-39), result.get("bar"));
         assertEquals(Integer.valueOf(0), result.get(""));
         assertNull(result.get("foobar"));
         assertNull(result.get(" "));
-    }
 
-    /**
-     * Let's also check that it is possible to do type conversions
-     * to allow use of non-String Map keys.
-     */
-    @Test
-    public void testIntBooleanMap() throws Exception
-    {
-        // to get typing, must use type reference
-        String JSON = "{ \"1\" : true, \"-1\" : false }";
-        Map<?,?> result = MAPPER.readValue
-            (JSON, new TypeReference<HashMap<Integer,Boolean>>() { });
-        assertNotNull(result);
-        assertEquals(HashMap.class, result.getClass());
-        assertEquals(2, result.size());
+        // Let's also check that it is possible to do type conversions
+        // to allow use of non-String Map keys.
+        Map<?,?> result2 = MAPPER.readValue("{ \"1\" : true, \"-1\" : false }",
+                new TypeReference<HashMap<Integer,Boolean>>() { });
+        assertEquals(HashMap.class, result2.getClass());
+        assertEquals(2, result2.size());
+        assertEquals(Boolean.TRUE, result2.get(Integer.valueOf(1)));
+        assertEquals(Boolean.FALSE, result2.get(Integer.valueOf(-1)));
+        assertNull(result2.get("foobar"));
+        assertNull(result2.get(0));
 
-        assertEquals(Boolean.TRUE, result.get(Integer.valueOf(1)));
-        assertEquals(Boolean.FALSE, result.get(Integer.valueOf(-1)));
-        assertNull(result.get("foobar"));
-        assertNull(result.get(0));
-    }
+        Map<String,String> result3 = MAPPER.readValue("{ \"a\" : \"b\" }",
+                new TypeReference<TreeMap<String,String>>() { });
+        assertEquals(TreeMap.class, result3.getClass());
+        assertEquals(Map.of("a", "b"), result3);
 
-    @Test
-    public void testExactStringStringMap() throws Exception
-    {
-        // to get typing, must use type reference
-        String JSON = "{ \"a\" : \"b\" }";
-        Map<String,String> result = MAPPER.readValue
-            (JSON, new TypeReference<TreeMap<String,String>>() { });
-
-        assertNotNull(result);
-        assertEquals(TreeMap.class, result.getClass());
-        assertEquals(1, result.size());
-
-        assertEquals("b", result.get("a"));
-        assertNull(result.get("b"));
-    }
-
-    /**
-     * Unit test that verifies that it's ok to have incomplete
-     * information about Map class itself, as long as it's something
-     * we good guess about: for example, <code>Map.Class</code> will
-     * be replaced by something like <code>HashMap.class</code>,
-     * if given.
-     */
-    @Test
-    public void testGenericStringIntMap() throws Exception
-    {
-        // to get typing, must use type reference; but with abstract type
-        String JSON = "{ \"a\" : 1, \"b\" : 2, \"c\" : -99 }";
-        Map<String,Integer> result = MAPPER.readValue
-            (JSON, new TypeReference<Map<String,Integer>>() { });
-        assertNotNull(result);
-        assertInstanceOf(Map.class, result);
-        assertEquals(3, result.size());
-
-        assertEquals(Integer.valueOf(-99), result.get("c"));
-        assertEquals(Integer.valueOf(2), result.get("b"));
-        assertEquals(Integer.valueOf(1), result.get("a"));
-
-        assertNull(result.get(""));
+        // Also ok to have incomplete information about Map class itself, as long as
+        // it's something we good guess about: for example, <code>Map.Class</code> will
+        // be replaced by something like <code>HashMap.class</code>, if given.
+        result = MAPPER.readValue("{ \"a\" : 1, \"b\" : 2, \"c\" : -99 }",
+                new TypeReference<Map<String,Integer>>() { });
+        assertEquals(Map.of("a", 1, "b", 2, "c", -99), result);
     }
 
     @Test
@@ -362,43 +292,26 @@ public class MapDeserializationTest
      */
 
     @Test
-    public void testEnumMap() throws Exception
+    public void mapsWithEnums() throws Exception
     {
-        String JSON = "{ \"KEY1\" : \"\", \"WHATEVER\" : null }";
-
         // to get typing, must use type reference
-        EnumMap<CollectionDeserializationTest.Key,String> result = MAPPER.readValue
-            (JSON, new TypeReference<EnumMap<CollectionDeserializationTest.Key,String>>() { });
+        EnumMap<CollectionDeserializationTest.Key,String> result = MAPPER.readValue(
+                "{ \"KEY1\" : \"\", \"WHATEVER\" : null }",
+                new TypeReference<EnumMap<CollectionDeserializationTest.Key,String>>() { });
 
-        assertNotNull(result);
         assertEquals(EnumMap.class, result.getClass());
         assertEquals(2, result.size());
-
         assertEquals("", result.get(CollectionDeserializationTest.Key.KEY1));
         // null should be ok too...
         assertTrue(result.containsKey(CollectionDeserializationTest.Key.WHATEVER));
         assertNull(result.get(CollectionDeserializationTest.Key.WHATEVER));
-
         // plus we have nothing for this key
         assertFalse(result.containsKey(CollectionDeserializationTest.Key.KEY2));
-        assertNull(result.get(CollectionDeserializationTest.Key.KEY2));
-    }
 
-    @Test
-    public void testMapWithEnums() throws Exception
-    {
-        String JSON = "{ \"KEY2\" : \"WHATEVER\" }";
-
-        // to get typing, must use type reference
-        Map<?,?> result = MAPPER.readValue(JSON, new TypeReference<Map<CollectionDeserializationTest.Key,CollectionDeserializationTest.Key>>() { });
-
-        assertNotNull(result);
-        assertInstanceOf(Map.class, result);
-        assertEquals(1, result.size());
-
-        assertEquals(CollectionDeserializationTest.Key.WHATEVER, result.get(CollectionDeserializationTest.Key.KEY2));
-        assertNull(result.get(CollectionDeserializationTest.Key.WHATEVER));
-        assertNull(result.get(CollectionDeserializationTest.Key.KEY1));
+        Map<?,?> result2 = MAPPER.readValue("{ \"KEY2\" : \"WHATEVER\" }",
+                new TypeReference<Map<CollectionDeserializationTest.Key,CollectionDeserializationTest.Key>>() { });
+        assertEquals(Map.of(CollectionDeserializationTest.Key.KEY2, CollectionDeserializationTest.Key.WHATEVER),
+                result2);
     }
 
     @Test
@@ -480,45 +393,33 @@ public class MapDeserializationTest
     }
 
     @Test
-    public void testUUIDKeyMap() throws Exception
+    public void otherKeyTypes() throws Exception
     {
-         UUID key = UUID.nameUUIDFromBytes(utf8Bytes("foobar"));
-         String JSON = "{ \""+key+"\":4}";
-         Map<UUID,Object> result = MAPPER.readValue(JSON, new TypeReference<Map<UUID,Object>>() { });
-         assertNotNull(result);
-         assertEquals(1, result.size());
-         Object ob = result.keySet().iterator().next();
-         assertNotNull(ob);
-         assertEquals(UUID.class, ob.getClass());
-         assertEquals(key, ob);
+        UUID uuid = UUID.nameUUIDFromBytes(utf8Bytes("foobar"));
+        _verifySingleKey(uuid, MAPPER.readValue("{ \""+uuid+"\":4}",
+                new TypeReference<Map<UUID,Object>>() { }));
+        // (Locale keys tested by `LocaleDeserializationTest`)
+        Currency currency = Currency.getInstance("USD");
+        _verifySingleKey(currency, MAPPER.readValue("{ \"" + currency + "\":4}",
+                new TypeReference<Map<Currency, Object>>() { }));
+
+        ClassStringMap map = MAPPER.readValue(a2q("{'java.lang.String':'foo'}"),
+                ClassStringMap.class);
+        assertEquals(1, map.size());
+        assertEquals("foo", map.get(String.class));
+
+        Map<CharSequence,String> result = MAPPER.readValue(a2q("{'a':'b'}"),
+                new TypeReference<Map<CharSequence,String>>() { });
+        assertEquals(1, result.size());
+        assertEquals("b", result.get("a"));
     }
 
-    @Test
-    public void testLocaleKeyMap() throws Exception {
-        Locale key = Locale.CHINA;
-        String JSON = "{ \"" + key + "\":4}";
-        Map<Locale, Object> result = MAPPER.readValue(JSON, new TypeReference<Map<Locale, Object>>() {
-        });
-        assertNotNull(result);
+    private void _verifySingleKey(Object expKey, Map<?,?> result)
+    {
         assertEquals(1, result.size());
         Object ob = result.keySet().iterator().next();
-        assertNotNull(ob);
-        assertEquals(Locale.class, ob.getClass());
-        assertEquals(key, ob);
-    }
-
-    @Test
-    public void testCurrencyKeyMap() throws Exception {
-        Currency key = Currency.getInstance("USD");
-        String JSON = "{ \"" + key + "\":4}";
-        Map<Currency, Object> result = MAPPER.readValue(JSON, new TypeReference<Map<Currency, Object>>() {
-        });
-        assertNotNull(result);
-        assertEquals(1, result.size());
-        Object ob = result.keySet().iterator().next();
-        assertNotNull(ob);
-        assertEquals(Currency.class, ob.getClass());
-        assertEquals(key, ob);
+        assertEquals(expKey.getClass(), ob.getClass());
+        assertEquals(expKey, ob);
     }
 
     // Test confirming that @JsonCreator may be used with Map Key types
@@ -533,24 +434,6 @@ public class MapDeserializationTest
         assertEquals(1, map.size());
         key = map.keySet().iterator().next();
         assertEquals("foo", key.value);
-    }
-
-    @Test
-    public void testClassKeyMap() throws Exception {
-        ClassStringMap map = MAPPER.readValue(a2q("{'java.lang.String':'foo'}"),
-                ClassStringMap.class);
-        assertNotNull(map);
-        assertEquals(1, map.size());
-        assertEquals("foo", map.get(String.class));
-    }
-
-    @Test
-    public void testcharSequenceKeyMap() throws Exception {
-        String JSON = a2q("{'a':'b'}");
-        Map<CharSequence,String> result = MAPPER.readValue(JSON, new TypeReference<Map<CharSequence,String>>() { });
-        assertNotNull(result);
-        assertEquals(1, result.size());
-        assertEquals("b", result.get("a"));
     }
 
     /*
@@ -578,44 +461,27 @@ public class MapDeserializationTest
      */
 
     @Test
-    public void testMapError() throws Exception
+    public void mapErrors() throws Exception
     {
         final TypeReference<?> TYPE = new TypeReference<Map<String,String>>() { };
-        try {
-            Object result = MAPPER.readValue("[ 1, 2 ]", TYPE);
-            fail("Expected an exception, but got result value: "+result);
-        } catch (MismatchedInputException jex) {
-            verifyException(jex, "JsonToken.START_ARRAY");
-        }
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("[ 1, 2 ]", TYPE));
+        verifyException(e, "JsonToken.START_ARRAY");
 
-        try {
-            Object result = MAPPER.readValue("true", TYPE);
-            fail("Expected an exception, but got result value: "+result);
-        } catch (MismatchedInputException jex) {
-            verifyException(jex, "from Boolean value (token `JsonToken.VALUE_TRUE`)");
-        }
+        e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue("true", TYPE));
+        verifyException(e, "from Boolean value (token `JsonToken.VALUE_TRUE`)");
 
-        Map<String,String> map = new HashMap<>();
-        try {
-            Object result = MAPPER.readerFor(TYPE)
-                    .withValueToUpdate(map)
-                    .readValue("true");
-            fail("Expected an exception, but got result value: "+result);
-        } catch (MismatchedInputException jex) {
-            verifyException(jex, "from Boolean value (token `JsonToken.VALUE_TRUE`)");
-        }
-    }
+        e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readerFor(TYPE)
+                    .withValueToUpdate(new HashMap<>())
+                    .readValue("true"));
+        verifyException(e, "from Boolean value (token `JsonToken.VALUE_TRUE`)");
 
-    @Test
-    public void testNoCtorMap() throws Exception
-    {
-        try {
-            /*BrokenMap result =*/ MAPPER.readValue("{ \"a\" : 3 }", BrokenMap.class);
-            fail("Should not pass");
-        } catch (InvalidDefinitionException e) {
-            // instead, should get this exception:
-            verifyException(e, "no default constructor found");
-        }
+        // Map with no default constructor
+        InvalidDefinitionException e2 = assertThrows(InvalidDefinitionException.class,
+                () -> MAPPER.readValue("{ \"a\" : 3 }", BrokenMap.class));
+        verifyException(e2, "no default constructor found");
     }
 
     // [databind#2757]: should allow deserialization as Map despite conflicting setters

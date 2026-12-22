@@ -32,8 +32,8 @@ public class AsPropertyTypeDeserializer extends AsArrayTypeDeserializer
     protected final boolean _strictTypeIdHandling;
 
     protected final String _msgForMissingId = (_property == null)
-            ? String.format("missing type id property '%s'", _typePropertyName)
-            : String.format("missing type id property '%s' (for POJO property '%s')", _typePropertyName, _property.getName());
+            ? "missing type id property '%s'".formatted(_typePropertyName)
+            : "missing type id property '%s' (for POJO property '%s')".formatted(_typePropertyName, _property.getName());
 
     public AsPropertyTypeDeserializer(JavaType bt, TypeIdResolver idRes,
             String typePropertyName, boolean typeIdVisible, JavaType defaultImpl,
@@ -146,6 +146,9 @@ public class AsPropertyTypeDeserializer extends AsArrayTypeDeserializer
             p.nextToken(); // to skip past String value
         }
         // deserializer should take care of closing END_OBJECT as well
+        if (tb != null) {
+            return ctxt.deserializeWithParser(deser, p);
+        }
         return deser.deserialize(p, ctxt);
     }
 
@@ -169,8 +172,9 @@ public class AsPropertyTypeDeserializer extends AsArrayTypeDeserializer
             }
             if (p.hasToken(JsonToken.VALUE_STRING)) {
                 if (ctxt.isEnabled(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT)) {
-                    String str = p.getString().trim();
-                    if (str.isEmpty()) {
+                    String str = p.getString();
+                    // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
+                    if ((str != null) && str.trim().isEmpty()) {
                         return null;
                     }
                 }
@@ -191,9 +195,10 @@ public class AsPropertyTypeDeserializer extends AsArrayTypeDeserializer
         }
         if (tb != null) {
             tb.writeEndObject();
-            p = tb.asParser(ctxt, p);
+            final JsonParser bufferedParser = tb.asParser(ctxt, p);
             // must move to point to the first token:
-            p.nextToken();
+            bufferedParser.nextToken();
+            return ctxt.deserializeWithParser(deser, bufferedParser);
         }
         return deser.deserialize(p, ctxt);
     }

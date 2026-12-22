@@ -220,17 +220,22 @@ public class ContextualSerializationTest
     /**********************************************************
      */
 
+    private final ObjectMapper ANNOTATED_CTXT_MAPPER = _annotatedContextualMapper();
+
+    private static ObjectMapper _annotatedContextualMapper() {
+        return jsonMapperBuilder()
+                .addModule(new SimpleModule("test", Version.unknownVersion())
+                        .addSerializer(String.class, new AnnotatedContextualSerializer()))
+                .build();
+    }
+
     // Test to verify that contextual serializer can make use of property
     // (method, field) annotations.
     @Test
     public void testMethodAnnotations() throws Exception
     {
-        SimpleModule module = new SimpleModule("test", Version.unknownVersion());
-        module.addSerializer(String.class, new AnnotatedContextualSerializer());
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-        assertEquals("{\"value\":\"see:foobar\"}", mapper.writeValueAsString(new ContextualBean("foobar")));
+        assertEquals("{\"value\":\"see:foobar\"}",
+                ANNOTATED_CTXT_MAPPER.writeValueAsString(new ContextualBean("foobar")));
     }
 
     // Test to verify that contextual serializer can also use annotations
@@ -238,71 +243,43 @@ public class ContextualSerializationTest
     @Test
     public void testClassAnnotations() throws Exception
     {
-        SimpleModule module = new SimpleModule("test", Version.unknownVersion());
-        module.addSerializer(String.class, new AnnotatedContextualSerializer());
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-        assertEquals("{\"value\":\"Voila->xyz\"}", mapper.writeValueAsString(new BeanWithClassConfig("xyz")));
+        assertEquals("{\"value\":\"Voila->xyz\"}",
+                ANNOTATED_CTXT_MAPPER.writeValueAsString(new BeanWithClassConfig("xyz")));
     }
 
     @Test
     public void testWrappedBean() throws Exception
     {
-        SimpleModule module = new SimpleModule("test", Version.unknownVersion());
-        module.addSerializer(String.class, new AnnotatedContextualSerializer());
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-        assertEquals("{\"wrapped\":{\"value\":\"see:xyz\"}}", mapper.writeValueAsString(new ContextualBeanWrapper("xyz")));
+        assertEquals("{\"wrapped\":{\"value\":\"see:xyz\"}}",
+                ANNOTATED_CTXT_MAPPER.writeValueAsString(new ContextualBeanWrapper("xyz")));
     }
 
-    // Serializer should get passed property context even if contained in an array.
+    // Serializer should get passed property context even if contained in
+    // an array, Collection or Map.
     @Test
-    public void testMethodAnnotationInArray() throws Exception
+    public void testMethodAnnotationInContainers() throws Exception
     {
-        SimpleModule module = new SimpleModule("test", Version.unknownVersion());
-        module.addSerializer(String.class, new AnnotatedContextualSerializer());
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-        ContextualArrayBean beans = new ContextualArrayBean("123");
-        assertEquals("{\"beans\":[\"array->123\"]}", mapper.writeValueAsString(beans));
-    }
-
-    // Serializer should get passed property context even if contained in a Collection.
-    @Test
-    public void testMethodAnnotationInList() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test", Version.unknownVersion());
-        module.addSerializer(String.class, new AnnotatedContextualSerializer());
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
-        ContextualListBean beans = new ContextualListBean("abc");
-        assertEquals("{\"beans\":[\"list->abc\"]}", mapper.writeValueAsString(beans));
-    }
-
-    // Serializer should get passed property context even if contained in a Collection.
-    @Test
-    public void testMethodAnnotationInMap() throws Exception
-    {
-        SimpleModule module = new SimpleModule("test", Version.unknownVersion());
-        module.addSerializer(String.class, new AnnotatedContextualSerializer());
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(module)
-                .build();
+        // NOTE: fresh mappers to start with empty serializer caches (to cover
+        // lookups for content value serializers that are not yet cached)
+        assertEquals("{\"beans\":[\"array->123\"]}",
+                _annotatedContextualMapper().writeValueAsString(new ContextualArrayBean("123")));
+        assertEquals("{\"beans\":[\"list->abc\"]}",
+                _annotatedContextualMapper().writeValueAsString(new ContextualListBean("abc")));
         ContextualMapBean map = new ContextualMapBean();
         map.beans.put("first", "In Map");
-        assertEquals("{\"beans\":{\"first\":\"map->In Map\"}}", mapper.writeValueAsString(map));
+        assertEquals("{\"beans\":{\"first\":\"map->In Map\"}}",
+                _annotatedContextualMapper().writeValueAsString(map));
     }
 
+    // Contextual serializer via annotation, both for value and contents
     @Test
     public void testContextualViaAnnotation() throws Exception
     {
         ObjectMapper mapper = newJsonMapper();
-        AnnotatedContextualBean bean = new AnnotatedContextualBean("abc");
-        assertEquals("{\"value\":\"prefix->abc\"}", mapper.writeValueAsString(bean));
+        assertEquals("{\"value\":\"prefix->abc\"}",
+                mapper.writeValueAsString(new AnnotatedContextualBean("abc")));
+        assertEquals("{\"beans\":[\"elem->456\"]}",
+                mapper.writeValueAsString(new ContextualArrayElementBean("456")));
     }
 
     @Test
@@ -317,14 +294,6 @@ public class ContextualSerializationTest
 
         // also: should NOT be called again
         assertEquals(q("contextual=1,resolved=1"), mapper.writeValueAsString("foo"));
-    }
-
-    @Test
-    public void testContextualArrayElement() throws Exception
-    {
-        ObjectMapper mapper = newJsonMapper();
-        ContextualArrayElementBean beans = new ContextualArrayElementBean("456");
-        assertEquals("{\"beans\":[\"elem->456\"]}", mapper.writeValueAsString(beans));
     }
 
     // Test to verify aspects of [databind#2429]

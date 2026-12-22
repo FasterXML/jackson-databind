@@ -533,7 +533,9 @@ public class UntypedObjectDeserializer
         if (key == null) {
             LinkedHashMap<String, Object> result = new LinkedHashMap<>(4);
             result.put(key1, value1);
-            if (result.put(key2, value2) != null) {
+            result.put(key2, value2);
+            // [databind#6651]: check size, not old value, as that may be `null`
+            if (result.size() == 1) {
                 // 22-May-2020, tatu: [databind#2733] may need extra handling
                 return _mapObjectWithDups(p, ctxt, result, key1, value1, value2, key);
             }
@@ -544,7 +546,8 @@ public class UntypedObjectDeserializer
         // And then the general case; default map size is 16
         LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         result.put(key1, value1);
-        if (result.put(key2, value2) != null) {
+        result.put(key2, value2);
+        if (result.size() == 1) {
             // 22-May-2020, tatu: [databind#2733] may need extra handling
             return _mapObjectWithDups(p, ctxt, result, key1, value1, value2, key);
         }
@@ -552,8 +555,9 @@ public class UntypedObjectDeserializer
         do {
             p.nextToken();
             final Object newValue = deserialize(p, ctxt);
+            final int oldSize = result.size();
             final Object oldValue = result.put(key, newValue);
-            if (oldValue != null) {
+            if (result.size() == oldSize) {
                 return _mapObjectWithDups(p, ctxt, result, key, oldValue, newValue,
                         _customDeserializeNullableKey(p.nextName(), ctxt));
             }
@@ -562,22 +566,23 @@ public class UntypedObjectDeserializer
     }
 
     protected Object _mapObjectWithDups(JsonParser p, DeserializationContext ctxt,
-            final Map<String, Object> result, String key,
+            final Map<String, Object> result, String initialKey,
             Object oldValue, Object newValue, String nextKey)
         throws JacksonException
     {
         final boolean squashDups = ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES);
 
         if (squashDups) {
-            _squashDups(result, key, oldValue, newValue);
+            _squashDups(result, initialKey, oldValue, newValue);
         }
 
         while (nextKey != null) {
             p.nextToken();
             newValue = deserialize(p, ctxt);
+            final int oldSize = result.size();
             oldValue = result.put(nextKey, newValue);
-            if ((oldValue != null) && squashDups) {
-                _squashDups(result, key, oldValue, newValue);
+            if (squashDups && (result.size() == oldSize)) {
+                _squashDups(result, nextKey, oldValue, newValue);
             }
             nextKey = _customDeserializeNullableKey(p.nextName(), ctxt);
         }
@@ -595,7 +600,7 @@ public class UntypedObjectDeserializer
      */
     private final String _customDeserializeKey(String key, DeserializationContext ctxt) {
         if (_customKeyDeserializer != null) {
-            return (String) _customKeyDeserializer.deserializeKey(key, ctxt);
+            return _verifyStringKey(_customKeyDeserializer.deserializeKey(key, ctxt), ctxt);
         }
         return key;
     }
@@ -611,10 +616,24 @@ public class UntypedObjectDeserializer
     private final String _customDeserializeNullableKey(String key, DeserializationContext ctxt) {
         if (_customKeyDeserializer != null) {
             if (key != null) {
-                return (String) _customKeyDeserializer.deserializeKey(key, ctxt);
+                return _verifyStringKey(_customKeyDeserializer.deserializeKey(key, ctxt), ctxt);
             }
         }
         return key;
+    }
+
+    /**
+     * Helper function to verify that key returned by custom key deserializer is
+     * a {@link String} (or {@code null}), as required for "untyped" {@link Map}s.
+     */
+    private final String _verifyStringKey(Object key, DeserializationContext ctxt) {
+        if ((key == null) || (key instanceof String)) {
+            return (String) key;
+        }
+        return ctxt.reportBadDefinition(ctxt.constructType(Object.class), String.format(
+                "Custom `KeyDeserializer` (%s) for `java.lang.Object` returned key of type %s: "
+                + "must return `java.lang.String` for \"untyped\" `Map`s",
+                ClassUtil.classNameOf(_customKeyDeserializer), ClassUtil.classNameOf(key)));
     }
 
     @SuppressWarnings("unchecked")

@@ -26,6 +26,7 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.core.JsonToken;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -36,6 +37,9 @@ import tools.jackson.databind.ext.javatime.DateTimeParseException;
  */
 public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMonth>
 {
+    // NOTE: must be declared before INSTANCE
+    private static final DateTimeFormatter DEFAULT_FORMATTER = DateTimeFormatter.ofPattern("u-MM");
+
     public static final YearMonthDeserializer INSTANCE = new YearMonthDeserializer();
 
     /**
@@ -44,7 +48,7 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
      */
     public YearMonthDeserializer() // public since 2.12
     {
-        this(DateTimeFormatter.ofPattern("u-MM"));
+        this(DEFAULT_FORMATTER);
     }
     
     public YearMonthDeserializer(DateTimeFormatter formatter)
@@ -83,7 +87,10 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
     public YearMonth deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            YearMonth result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, YearMonthDeserializer.class, IsoDateTimeParser::parseYearMonth)
+                    : null;
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -125,9 +132,9 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
                 return YearMonth.of(year, month);
             } catch (DateTimeException e) {
                 throw DateTimeParseException.from(p,
-                        String.format("Failed to deserialize %s from array value [%d,%d]: %s",
+                        "Failed to deserialize %s from array value [%d,%d]: %s".formatted(
                                 handledType().getName(), year, month, e.getMessage()),
-                        String.format("[%d,%d]", year, month),
+                        "[%d,%d]".formatted(year, month),
                         handledType(), e);
             }
         } else if (p.hasToken(JsonToken.VALUE_EMBEDDED_OBJECT)) {
@@ -149,6 +156,13 @@ public class YearMonthDeserializer extends JSR310DateTimeDeserializerBase<YearMo
             return _fromEmptyString(p, ctxt, string);
         }
         try {
+            if (_formatter == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                YearMonth result = IsoDateTimeParser.parseYearMonth(string);
+                if (result != null) {
+                    return result;
+                }
+            }
             return YearMonth.parse(string, _formatter);
         } catch (DateTimeException e) {
             return _handleDateTimeFormatException(ctxt, e, _formatter, string);

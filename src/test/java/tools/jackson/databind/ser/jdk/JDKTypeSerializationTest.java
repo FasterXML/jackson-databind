@@ -227,10 +227,13 @@ public class JDKTypeSerializationTest
     }
 
     @Test
-    public void testCurrency() throws IOException
+    public void testCurrencyAndCharset() throws IOException
     {
         Currency usd = Currency.getInstance("USD");
         assertEquals(q("USD"), MAPPER.writeValueAsString(usd));
+
+        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(StandardCharsets.UTF_8));
+        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(Charset.forName("UTF-8")));
     }
 
     @SuppressWarnings("deprecation")
@@ -248,22 +251,133 @@ public class JDKTypeSerializationTest
         assertEquals(q(""), MAPPER.writeValueAsString(Locale.ROOT));
     }
 
+    // [databind#6320]: Locale as Map key should use same form as Locale value
+    @SuppressWarnings("deprecation")
     @Test
-    public void testInetAddress() throws IOException
+    public void localeAsMapKey() throws IOException
     {
-        assertEquals(q("127.0.0.1"), MAPPER.writeValueAsString(InetAddress.getByName("127.0.0.1")));
-        InetAddress input = InetAddress.getByName("google.com");
-        assertEquals(q("google.com"), MAPPER.writeValueAsString(input));
+        Map<Locale, String> map = new LinkedHashMap<>();
+        map.put(Locale.US, "a");
+        map.put(new Locale("FI", "fi", "savo"), "b");
+        map.put(Locale.ROOT, "c");
+        final String json = MAPPER.writeValueAsString(map);
+        assertEquals("""
+                {"en-US":"a","fi-FI-x-lvariant-savo":"b","":"c"}""", json);
 
+        // also with untyped (dynamic) key serializer
+        Map<Object, String> untyped = new LinkedHashMap<>();
+        untyped.put(Locale.US, "a");
+        assertEquals("""
+                {"en-US":"a"}""", MAPPER.writeValueAsString(untyped));
+
+        // and round-trip
+        Map<Locale, String> result = MAPPER.readValue(json,
+                new TypeReference<Map<Locale, String>>() { });
+        assertEquals(map, result);
+
+        // deserialized ROOT is not the `Locale.ROOT` instance: must still write as ""
+        assertEquals(json, MAPPER.writeValueAsString(result));
+    }
+
+    // [databind#6320]: ROOT check must use `equals()`, not identity, for values too
+    @SuppressWarnings("deprecation")
+    @Test
+    public void localeRootNonSingletonAsValue() throws IOException
+    {
+        assertEquals(q(""), MAPPER.writeValueAsString(new Locale("")));
+
+        // and one obtained via deserialization (not `Locale.ROOT` instance)
+        Locale root = MAPPER.readValue(q(""), Locale.class);
+        assertEquals(q(""), MAPPER.writeValueAsString(root));
+    }
+
+    // [databind#6320]: Well-formed Locales (tag round-trips) use BCP-47 form for keys
+    @Test
+    public void localeAsMapKeyWithRoundTrippingTag() throws IOException
+    {
+        Map<Locale, Integer> map = new LinkedHashMap<>();
+        map.put(Locale.forLanguageTag("zh-Hans-CN"), 1);
+        map.put(Locale.CANADA_FRENCH, 2);
+        final String json = MAPPER.writeValueAsString(map);
+        assertEquals("""
+                {"zh-Hans-CN":1,"fr-CA":2}""", json);
+        assertEquals(map, MAPPER.readValue(json,
+                new TypeReference<Map<Locale, Integer>>() { }));
+    }
+
+    // [databind#6320]: Legacy Locales whose tag differs from Locale ("no_NO_NY" -> "nn-NO")
+    // must not be changed into another Locale by key round-trip
+    @SuppressWarnings("deprecation")
+    @Test
+    public void localeAsMapKeyLegacy() throws IOException
+    {
+        Map<Locale, Integer> map = new LinkedHashMap<>();
+        map.put(new Locale("no", "NO", "NY"), 1);
+        map.put(new Locale("nn", "NO"), 2);
+        map.put(new Locale("ja", "JP", "JP"), 3);
+        final String json = MAPPER.writeValueAsString(map);
+        Map<Locale, Integer> result = MAPPER.readValue(json,
+                new TypeReference<Map<Locale, Integer>>() { });
+        assertEquals(map, result);
+        // keys are unique, so no entries lost
+        assertEquals(3, result.size());
+    }
+
+    // [databind#6320]: same for dynamically resolved key serializer
+    @SuppressWarnings("deprecation")
+    @Test
+    public void localeAsUntypedMapKeyNotRepresentableAsTag() throws IOException
+    {
+        Map<Object, Integer> map = new LinkedHashMap<>();
+        map.put(new Locale("en"), 1);
+        map.put(new Locale("en", "USA"), 2);
+        assertEquals("""
+                {"en":1,"en_USA":2}""", MAPPER.writeValueAsString(map));
+    }
+
+    // [databind#6320]: Locales that BCP-47 tag cannot represent must not collide as keys
+    @SuppressWarnings("deprecation")
+    @Test
+    public void localeAsMapKeyNotRepresentableAsTag() throws IOException
+    {
+        Map<Locale, Integer> map = new LinkedHashMap<>();
+        map.put(new Locale("en"), 1);
+        map.put(new Locale("en", "USA"), 2);
+        map.put(new Locale("und"), 3);
+        map.put(new Locale("verylonglanguage"), 4);
+        map.put(Locale.ROOT, 5);
+        final String json = MAPPER.writeValueAsString(map);
+        assertEquals("""
+                {"en":1,"en_USA":2,"und":3,"verylonglanguage":4,"":5}""", json);
+
+        Map<Locale, Integer> result = MAPPER.readValue(json,
+                new TypeReference<Map<Locale, Integer>>() { });
+        assertEquals(map, result);
+    }
+
+    @Test
+    public void testInetAddress() throws Exception
+    {
+        // Default shape: textual form (host part of InetAddress.toString())
+        InetAddress input = InetAddress.getByName("127.0.0.1");
+        assertEquals(q("127.0.0.1"), MAPPER.writeValueAsString(input));
+
+        // Address carrying a host name (constructed WITHOUT a DNS lookup, via
+        // getByAddress()) still serializes the name in the default shape
+        InetAddress named = InetAddress.getByAddress("myhost.example.com",
+                new byte[] { 1, 2, 3, 4 });
+        assertEquals(q("myhost.example.com"), MAPPER.writeValueAsString(named));
+
+        // NUMBER shape: numeric host address regardless of host name
         ObjectMapper mapper = jsonMapperBuilder()
                 .withConfigOverride(InetAddress.class,
                         o -> o.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.NUMBER)))
                 .build();
-        String json = mapper.writeValueAsString(input);
-        assertEquals(q(input.getHostAddress()), json);
+        assertEquals(q(named.getHostAddress()), mapper.writeValueAsString(named));
 
-        assertEquals(String.format("{\"value\":\"%s\"}", input.getHostAddress()),
-                mapper.writeValueAsString(new InetAddressBean(input)));
+        // ... also as a bean property
+        assertEquals("{\"value\":\"%s\"}".formatted(named.getHostAddress()),
+                mapper.writeValueAsString(new InetAddressBean(named)));
     }
 
     @Test
@@ -271,13 +385,30 @@ public class JDKTypeSerializationTest
     {
         assertEquals(q("127.0.0.1:8080"),
                 MAPPER.writeValueAsString(new InetSocketAddress("127.0.0.1", 8080)));
+        assertEquals(q("127.0.0.1:8080"),
+                MAPPER.writeValueAsString(InetSocketAddress.createUnresolved("127.0.0.1", 8080)));
         assertEquals(q("google.com:6667"),
                 MAPPER.writeValueAsString(new InetSocketAddress("google.com", 6667)));
+        assertEquals(q("google.com:6667"),
+                MAPPER.writeValueAsString(InetSocketAddress.createUnresolved("google.com", 6667)));
         assertEquals(q("[2001:db8:85a3:8d3:1319:8a2e:370:7348]:443"),
                 MAPPER.writeValueAsString(new InetSocketAddress("2001:db8:85a3:8d3:1319:8a2e:370:7348", 443)));
+
+        // [databind#6185]: unresolved IPv6 literal must be bracketed like resolved one
+        assertEquals(q("[2001:db8::1]:443"),
+                MAPPER.writeValueAsString(InetSocketAddress.createUnresolved("2001:db8::1", 443)));
+        // if host name is stored with brackets, must not bracket twice
+        assertEquals(q("[2001:db8::1]:443"),
+                MAPPER.writeValueAsString(InetSocketAddress.createUnresolved("[2001:db8::1]", 443)));
+        // and IPv6 value read by Jackson must survive a full round-trip with port intact
+        InetSocketAddress addr = MAPPER.readValue(q("[2001:db8::1]:443"), InetSocketAddress.class);
+        String json = MAPPER.writeValueAsString(addr);
+        assertEquals(q("[2001:db8::1]:443"), json);
+        InetSocketAddress result = MAPPER.readValue(json, InetSocketAddress.class);
+        assertEquals(addr.getHostName(), result.getHostName());
+        assertEquals(443, result.getPort());
     }
 
-    // [JACKSON-597]
     @Test
     public void testClass() throws IOException
     {
@@ -285,12 +416,6 @@ public class JDKTypeSerializationTest
         assertEquals(q("int"), MAPPER.writeValueAsString(Integer.TYPE));
         assertEquals(q("boolean"), MAPPER.writeValueAsString(Boolean.TYPE));
         assertEquals(q("void"), MAPPER.writeValueAsString(Void.TYPE));
-    }
-
-    @Test
-    public void testCharset() throws IOException
-    {
-        assertEquals(q("UTF-8"), MAPPER.writeValueAsString(Charset.forName("UTF-8")));
     }
 
     // NOTE: Does NOT really belong here as it is about serialization...
@@ -316,6 +441,7 @@ public class JDKTypeSerializationTest
     public void testByteBuffer() throws IOException
     {
         final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
+        final String exp345 = MAPPER.writeValueAsString(new byte[] { 3, 4, 5 });
         String exp = MAPPER.writeValueAsString(INPUT_BYTES);
         ByteBuffer bbuf = ByteBuffer.wrap(INPUT_BYTES);
         assertEquals(exp, MAPPER.writeValueAsString(bbuf));
@@ -325,58 +451,32 @@ public class JDKTypeSerializationTest
         bbuf2.put(INPUT_BYTES);
         bbuf2.flip();
         assertEquals(exp, MAPPER.writeValueAsString(bbuf2));
-    }
 
-    // [databind#1662]: Sliced ByteBuffers
-    @Test
-    public void testSlicedByteBuffer() throws IOException
-    {
-        final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
-        ByteBuffer bbuf = ByteBuffer.wrap(INPUT_BYTES);
-
+        // [databind#1662]: Sliced ByteBuffers
+        bbuf = ByteBuffer.wrap(INPUT_BYTES);
         bbuf.position(2);
         ByteBuffer slicedBuf = bbuf.slice();
-
-        assertEquals(MAPPER.writeValueAsString(new byte[] { 3, 4, 5 }),
-                MAPPER.writeValueAsString(slicedBuf));
-
+        assertEquals(exp345, MAPPER.writeValueAsString(slicedBuf));
         // but how about offset within?
         slicedBuf.position(1);
         assertEquals(MAPPER.writeValueAsString(new byte[] { 4, 5 }),
                 MAPPER.writeValueAsString(slicedBuf));
-    }
 
-    // [databind#2602]: Need to consider position()
-    @Test
-    public void testDuplicatedByteBufferWithCustomPosition() throws IOException
-    {
-        final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
-
-        String exp = MAPPER.writeValueAsString(new byte[] { 3, 4, 5 });
-        ByteBuffer bbuf = ByteBuffer.wrap(INPUT_BYTES);
+        // [databind#2602]: Need to consider position()
+        bbuf = ByteBuffer.wrap(INPUT_BYTES);
         bbuf.position(2);
-        ByteBuffer duplicated = bbuf.duplicate();
-        assertEquals(exp, MAPPER.writeValueAsString(duplicated));
-
+        assertEquals(exp345, MAPPER.writeValueAsString(bbuf.duplicate()));
         // also check differently constructed bytebuffer (noting that
         // offset given is the _position_ to use, NOT array offset
-        exp = MAPPER.writeValueAsString(new byte[] { 2, 3, 4 });
         bbuf = ByteBuffer.wrap(INPUT_BYTES, 1, 3);
-        assertEquals(exp, MAPPER.writeValueAsString(bbuf.duplicate()));
-    }
+        assertEquals(MAPPER.writeValueAsString(new byte[] { 2, 3, 4 }),
+                MAPPER.writeValueAsString(bbuf.duplicate()));
 
-    // [databind#4164]: No rewinding for direct buffer
-    @Test
-    public void testDuplicatedByteBufferWithCustomPositionDirect() throws IOException
-    {
-        final byte[] INPUT_BYTES = new byte[] { 1, 2, 3, 4, 5 };
-
-        String exp = MAPPER.writeValueAsString(new byte[] { 3, 4, 5 });
-        ByteBuffer bbuf = ByteBuffer.allocateDirect(INPUT_BYTES.length);
-        bbuf.put(INPUT_BYTES);
-        bbuf.position(2);
-        ByteBuffer duplicated = bbuf.duplicate();
-        assertEquals(exp, MAPPER.writeValueAsString(duplicated));
+        // [databind#4164]: No rewinding for direct buffer
+        bbuf2 = ByteBuffer.allocateDirect(INPUT_BYTES.length);
+        bbuf2.put(INPUT_BYTES);
+        bbuf2.position(2);
+        assertEquals(exp345, MAPPER.writeValueAsString(bbuf2.duplicate()));
     }
 
     // [databind#2197]
@@ -600,49 +700,25 @@ public class JDKTypeSerializationTest
 
     // [databind#5323]: problem via JsonGenerator
     @Test
-    public void testSerialization5323Mapper1() throws Exception
+    public void testSerialization5323() throws Exception
     {
         StringWriter sw = new StringWriter();
         _write5323(MAPPER.createGenerator(sw));
         _assert5323(sw.toString());
-    }
-
-    @Test
-    public void testSerialization5323Mapper2() throws Exception
-    {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         _write5323(MAPPER.createGenerator(b));
         _assert5323(b.toString(StandardCharsets.UTF_8));
-    }
-
-    @Test
-    public void testSerialization5323Mapper2b() throws Exception
-    {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b = new ByteArrayOutputStream();
         _write5323(MAPPER.createGenerator(b, JsonEncoding.UTF8));
         _assert5323(b.toString(StandardCharsets.UTF_8));
-    }
 
-    @Test
-    public void testSerialization5323ObjectWriter1() throws Exception
-    {
-        StringWriter sw = new StringWriter();
+        sw = new StringWriter();
         _write5323(WRITER.createGenerator(sw));
         _assert5323(sw.toString());
-    }
-
-    @Test
-    public void testSerialization5323ObjectWriter2() throws Exception
-    {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b = new ByteArrayOutputStream();
         _write5323(WRITER.createGenerator(b));
         _assert5323(b.toString(StandardCharsets.UTF_8));
-    }
-
-    @Test
-    public void testSerialization5323ObjectWriter2b() throws Exception
-    {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b = new ByteArrayOutputStream();
         _write5323(WRITER.createGenerator(b, JsonEncoding.UTF8));
         _assert5323(b.toString(StandardCharsets.UTF_8));
     }
@@ -650,28 +726,16 @@ public class JDKTypeSerializationTest
     // // // Tests from AtomicTypeSerializationTest
 
     @Test
-    public void testAtomicBoolean() throws Exception
+    public void testAtomicTypes() throws Exception
     {
         assertEquals("true", MAPPER.writeValueAsString(new AtomicBoolean(true)));
         assertEquals("false", MAPPER.writeValueAsString(new AtomicBoolean(false)));
-    }
 
-    @Test
-    public void testAtomicInteger() throws Exception
-    {
         assertEquals("1", MAPPER.writeValueAsString(new AtomicInteger(1)));
         assertEquals("-9", MAPPER.writeValueAsString(new AtomicInteger(-9)));
-    }
 
-    @Test
-    public void testAtomicLong() throws Exception
-    {
         assertEquals("0", MAPPER.writeValueAsString(new AtomicLong(0)));
-    }
 
-    @Test
-    public void testAtomicReference() throws Exception
-    {
         String[] strs = new String[] { "abc" };
         assertEquals("[\"abc\"]", MAPPER.writeValueAsString(new AtomicReference<String[]>(strs)));
     }
@@ -707,22 +771,18 @@ public class JDKTypeSerializationTest
 
     // [databind#1673]
     @Test
-    public void testPolymorphicReferenceSimple() throws Exception
+    public void testPolymorphicReference() throws Exception
     {
         final String EXPECTED = "{\"type\":\"Foo\",\"foo\":42}";
         String json = MAPPER.writeValueAsString(new ContainerA());
         assertEquals("{\"strategy\":" + EXPECTED + "}", json);
-    }
 
-    // [databind#1673]
-    @Test
-    public void testPolymorphicReferenceListOf() throws Exception
-    {
-        final String EXPECTED = "{\"type\":\"Foo\",\"foo\":42}";
+        // [databind#1673]
+        final String EXPECTED2 = "{\"type\":\"Foo\",\"foo\":42}";
         // Reproduction of issue seen with scala.Option and java8 Optional types:
         // https://github.com/FasterXML/jackson-module-scala/issues/346#issuecomment-336483326
-        String json = MAPPER.writeValueAsString(new ContainerB());
-        assertEquals("{\"strategy\":[" + EXPECTED + "]}", json);
+        String json2 = MAPPER.writeValueAsString(new ContainerB());
+        assertEquals("{\"strategy\":[" + EXPECTED2 + "]}", json2);
     }
 
     // [databind#2565]: problems with JsonUnwrapped, non-unwrappable type

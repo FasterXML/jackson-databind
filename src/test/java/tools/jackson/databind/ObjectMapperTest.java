@@ -7,6 +7,8 @@ import java.util.*;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
 
 import tools.jackson.core.*;
 import tools.jackson.core.json.JsonWriteFeature;
@@ -69,6 +71,9 @@ public class ObjectMapperTest extends DatabindTestUtil
     }
 
     private final JsonMapper MAPPER = newJsonMapper();
+
+    @TempDir
+    Path tempDir;
 
     /*
     /**********************************************************************
@@ -262,13 +267,13 @@ public class ObjectMapperTest extends DatabindTestUtil
     {
         DataInput input = new MockDataInput("{\"a\":1, \"b\":[1, 2, 3]}");
         Map<String,Object> map = (Map<String,Object>) MAPPER.readValue(input, Map.class);
-        assertEquals(Integer.valueOf(1), map.get("a"));
+        assertEquals(1, map.get("a"));
 
         input = new MockDataInput("{\"a\":1, \"b\": [1, true]}");
         // and via ObjectReader
         map = MAPPER.readerFor(Map.class)
                 .readValue(input);
-        assertEquals(Integer.valueOf(1), map.get("a"));
+        assertEquals(1, map.get("a"));
 
         input = new MockDataInput("{\"a\":1, \"b\": [\"abc\"]}");
         JsonNode n = MAPPER.readerFor(Map.class)
@@ -313,6 +318,40 @@ public class ObjectMapperTest extends DatabindTestUtil
         List<Object> ids = mods.stream().map(mod -> mod.getRegistrationId())
                 .toList();
         assertEquals(Arrays.asList("dep1", "dep2", "main"), ids);
+    }
+
+    // [databind#5941]: transitive (multi-level) module dependencies must all be registered
+    @Test
+    public void testRegisterTransitiveModuleDependencies() {
+        final SimpleModule moduleA = new SimpleModule() {
+            @Override
+            public Object getRegistrationId() { return "A"; }
+        };
+        final SimpleModule moduleB = new SimpleModule() {
+            @Override
+            public Iterable<? extends JacksonModule> getDependencies() {
+                return Arrays.asList(moduleA);
+            }
+            @Override
+            public Object getRegistrationId() { return "B"; }
+        };
+        final SimpleModule moduleC = new SimpleModule() {
+            @Override
+            public Iterable<? extends JacksonModule> getDependencies() {
+                return Arrays.asList(moduleB);
+            }
+            @Override
+            public Object getRegistrationId() { return "C"; }
+        };
+
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(moduleC)
+                .build();
+
+        List<Object> ids = mapper.registeredModules().stream()
+                .map(JacksonModule::getRegistrationId)
+                .toList();
+        assertEquals(Arrays.asList("A", "B", "C"), ids);
     }
 
     @Test
@@ -360,494 +399,207 @@ public class ObjectMapperTest extends DatabindTestUtil
         }
     }
 
-    // Tons of test for [databind#2013] (and other similar)
+    /*
+    /**********************************************************************
+    /* Test methods, input/output variants: [databind#2013] (and other similar)
+    /**********************************************************************
+     */
 
     @Test
-    public void test_createParser_InputStream() throws Exception
+    public void createParserVariants() throws Exception
     {
-        InputStream inputStream = new ByteArrayInputStream("\"value\"".getBytes(StandardCharsets.UTF_8));
-        JsonParser jsonParser =  MAPPER.createParser(inputStream);
+        final String JSON = q("value");
+        final Path path = tempFile(tempDir, JSON);
 
-        assertEquals(jsonParser.nextStringValue(), "value");
+        _verifyParser(MAPPER.createParser(new ByteArrayInputStream(utf8Bytes(JSON))));
+        _verifyParser(MAPPER.createParser(path.toFile()));
+        _verifyParser(MAPPER.createParser(path));
+        _verifyParser(MAPPER.createParser(new StringReader(JSON)));
+        _verifyParser(MAPPER.createParser(utf8Bytes(JSON)));
+        _verifyParser(MAPPER.createParser(JSON));
+        _verifyParser(MAPPER.createParser(JSON.toCharArray()));
+        _verifyParser(MAPPER.createParser(new MockDataInput(JSON)));
     }
 
-    @Test
-    public void test_createParser_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        Files.write(path, "\"value\"".getBytes(StandardCharsets.UTF_8));
-        JsonParser jsonParser = MAPPER.createParser(path.toFile());
-
-        assertEquals(jsonParser.nextStringValue(), "value");
-    }
-
-    @Test
-    public void test_createParser_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        Files.write(path, "\"value\"".getBytes(StandardCharsets.UTF_8));
-        JsonParser jsonParser = MAPPER.createParser(path);
-
-        assertEquals(jsonParser.nextStringValue(), "value");
-    }
-
-    @Test
-    public void test_createParser_Reader() throws Exception
-    {
-        Reader reader = new StringReader("\"value\"");
-        JsonParser jsonParser = MAPPER.createParser(reader);
-
-        assertEquals(jsonParser.nextStringValue(), "value");
-    }
-
-    @Test
-    public void test_createParser_ByteArray() throws Exception
-    {
-        byte[] bytes = "\"value\"".getBytes(StandardCharsets.UTF_8);
-        JsonParser jsonParser = MAPPER.createParser(bytes);
-
-        assertEquals(jsonParser.nextStringValue(), "value");
-    }
-
-    @Test
-    public void test_createParser_String() throws Exception
-    {
-        String string = "\"value\"";
-        JsonParser jsonParser = MAPPER.createParser(string);
-
-        assertEquals(jsonParser.nextStringValue(), "value");
-    }
-
-    @Test
-    public void test_createParser_CharArray() throws Exception
-    {
-        char[] chars = "\"value\"".toCharArray();
-        JsonParser jsonParser = MAPPER.createParser(chars);
-
-        assertEquals(jsonParser.nextStringValue(), "value");
-    }
-
-    @Test
-    public void test_createParser_DataInput() throws Exception
-    {
-        DataInput dataInput = new MockDataInput("\"value\"");
-        try (JsonParser jsonParser = MAPPER.createParser(dataInput)) {
-            assertEquals(jsonParser.nextStringValue(), "value");
+    private void _verifyParser(JsonParser p) {
+        try (p) {
+            assertEquals("value", p.nextStringValue());
         }
     }
 
     @Test
-    public void test_createParser_failsIfArgumentIsNull() throws Exception
+    public void createGeneratorVariants() throws Exception
     {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((InputStream) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((DataInput) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((Path) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((File) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((Reader) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((String) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((byte[]) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((byte[]) null, -1, -1));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((char[]) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createParser((char[]) null, -1, -1));
+        verifyWrites(tempDir, q("value"),
+                out -> _writeString(MAPPER.createGenerator(out)),
+                out -> _writeString(MAPPER.createGenerator(out)),
+                f -> _writeString(MAPPER.createGenerator(f, JsonEncoding.UTF8)),
+                p -> _writeString(MAPPER.createGenerator(p, JsonEncoding.UTF8)),
+                w -> _writeString(MAPPER.createGenerator(w)));
+    }
+
+    private void _writeString(JsonGenerator g) {
+        try (g) {
+            g.writeString("value");
+        }
     }
 
     @Test
-    public void test_createGenerator_OutputStream() throws Exception
+    public void readTreeVariants() throws Exception
     {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(outputStream);
+        final String JSON = q("value");
+        final byte[] BYTES = utf8Bytes(JSON);
+        final Path path = tempFile(tempDir, JSON);
 
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the stream has not been closed by close
-        outputStream.write(1);
+        assertEquals("value", MAPPER.readTree(new ByteArrayInputStream(BYTES)).stringValue());
+        assertEquals("value", MAPPER.readTree(path.toFile()).stringValue());
+        assertEquals("value", MAPPER.readTree(path).stringValue());
+        assertEquals("value", MAPPER.readTree(new StringReader(JSON)).stringValue());
+        assertEquals("value", MAPPER.readTree(BYTES).stringValue());
+        assertEquals("value", MAPPER.readTree(BYTES, 0, BYTES.length).stringValue());
+        assertEquals("value", MAPPER.readTree(JSON).stringValue());
     }
 
     @Test
-    public void test_createGenerator_File() throws Exception
+    public void readValueVariants() throws Exception
     {
-        Path path = Files.createTempFile("", "");
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(path.toFile(), JsonEncoding.UTF8);
+        final String JSON = q("value");
+        final byte[] BYTES = utf8Bytes(JSON);
+        final Path path = tempFile(tempDir, JSON);
+        final JavaType TYPE = MAPPER.constructType(String.class);
+        final TypeReference<String> TYPE_REF = new TypeReference<String>() {};
 
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
+        assertEquals("value", MAPPER.readValue(new ByteArrayInputStream(BYTES), String.class));
+        assertEquals("value", MAPPER.readValue(new ByteArrayInputStream(BYTES), TYPE));
+        assertEquals("value", MAPPER.readValue(new ByteArrayInputStream(BYTES), TYPE_REF));
 
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
+        assertEquals("value", MAPPER.readValue(path.toFile(), String.class));
+        assertEquals("value", MAPPER.readValue(path.toFile(), TYPE));
+        assertEquals("value", MAPPER.readValue(path.toFile(), TYPE_REF));
 
-    @Test
-    public void test_createGenerator_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(path, JsonEncoding.UTF8);
+        assertEquals("value", MAPPER.readValue(path, String.class));
+        assertEquals("value", MAPPER.readValue(path, TYPE));
+        assertEquals("value", MAPPER.readValue(path, TYPE_REF));
 
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
+        assertEquals("value", MAPPER.readValue(new StringReader(JSON), String.class));
+        assertEquals("value", MAPPER.readValue(new StringReader(JSON), TYPE));
+        assertEquals("value", MAPPER.readValue(new StringReader(JSON), TYPE_REF));
 
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
+        assertEquals("value", MAPPER.readValue(BYTES, String.class));
+        assertEquals("value", MAPPER.readValue(BYTES, TYPE));
+        assertEquals("value", MAPPER.readValue(BYTES, TYPE_REF));
+        assertEquals("value", MAPPER.readValue(BYTES, 0, BYTES.length, String.class));
+        assertEquals("value", MAPPER.readValue(BYTES, 0, BYTES.length, SimpleType.constructUnsafe(String.class)));
+        assertEquals("value", MAPPER.readValue(BYTES, 0, BYTES.length, TYPE_REF));
 
-    @Test
-    public void test_createGenerator_Writer() throws Exception
-    {
-        Writer writer = new StringWriter();
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(writer);
+        assertEquals("value", MAPPER.readValue(JSON, String.class));
+        assertEquals("value", MAPPER.readValue(JSON, TYPE));
+        assertEquals("value", MAPPER.readValue(JSON, TYPE_REF));
 
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
+        assertEquals("value", MAPPER.readValue(new MockDataInput(BYTES), String.class));
+        assertEquals("value", MAPPER.readValue(new MockDataInput(BYTES), TYPE));
+        assertEquals("value", MAPPER.readValue(new MockDataInput(BYTES), TYPE_REF));
 
-        assertEquals(writer.toString(), "\"value\"");
-
-        // the writer has not been closed by close
-        writer.append('1');
-    }
-
-    @Test
-    public void test_createGenerator_DataOutput() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutput dataOutput = new DataOutputStream(outputStream);
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(dataOutput);
-
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the data output has not been closed by close
-        dataOutput.write(1);
-    }
-
-    @Test
-    public void test_createGenerator_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createGenerator((OutputStream) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createGenerator((OutputStream) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createGenerator((DataOutput) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createGenerator((Path) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createGenerator((File) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.createGenerator((Writer) null));
-    }
-
-    @Test
-    public void test_readTree_InputStream() throws Exception
-    {
-        InputStream inputStream = new ByteArrayInputStream("\"value\"".getBytes(StandardCharsets.UTF_8));
-        JsonNode jsonNode =  MAPPER.readTree(inputStream);
-
-        assertEquals(jsonNode.stringValue(), "value");
-    }
-
-    @Test
-    public void test_readTree_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        Files.write(path, "\"value\"".getBytes(StandardCharsets.UTF_8));
-        JsonNode jsonNode = MAPPER.readTree(path.toFile());
-
-        assertEquals(jsonNode.stringValue(), "value");
-    }
-
-    @Test
-    public void test_readTree_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        Files.write(path, "\"value\"".getBytes(StandardCharsets.UTF_8));
-        JsonNode jsonNode = MAPPER.readTree(path);
-
-        assertEquals(jsonNode.stringValue(), "value");
-    }
-
-    @Test
-    public void test_readTree_Reader() throws Exception
-    {
-        Reader reader = new StringReader("\"value\"");
-        JsonNode jsonNode = MAPPER.readTree(reader);
-
-        assertEquals(jsonNode.stringValue(), "value");
-    }
-
-    @Test
-    public void test_readTree_ByteArray() throws Exception
-    {
-        // with offset and length
-        byte[] bytes = "\"value\"".getBytes(StandardCharsets.UTF_8);
-        JsonNode jsonNode1 = MAPPER.readTree(bytes);
-
-        assertEquals(jsonNode1.stringValue(), "value");
-
-        // without offset and length
-        JsonNode jsonNode2 = MAPPER.readTree(bytes, 0, bytes.length);
-
-        assertEquals(jsonNode2.stringValue(), "value");
-    }
-
-    @Test
-    public void test_readTree_String() throws Exception
-    {
-        String string = "\"value\"";
-        JsonNode jsonNode = MAPPER.readTree(string);
-
-        assertEquals(jsonNode.stringValue(), "value");
-    }
-
-    @Test
-    public void test_readTree_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((InputStream) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((Path) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((File) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((Reader) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((String) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((byte[]) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readTree((byte[]) null, -1, -1));
-    }
-
-    @Test
-    public void test_readValue_InputStream() throws Exception
-    {
-        InputStream inputStream = new ByteArrayInputStream("\"value\"".getBytes(StandardCharsets.UTF_8));
-        String result1 = MAPPER.readValue(inputStream, String.class);
-        assertEquals(result1, "value");
-
-        inputStream.reset();
-        String result2 = MAPPER.readValue(inputStream, MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-
-        inputStream.reset();
-        String result3 = MAPPER.readValue(inputStream, new TypeReference<String>() {});
-        assertEquals(result3, "value");
-    }
-
-    @Test
-    public void test_readValue_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        Files.write(path, "\"value\"".getBytes(StandardCharsets.UTF_8));
-        String result1 = MAPPER.readValue(path.toFile(), String.class);
-        assertEquals(result1, "value");
-        String result2 = MAPPER.readValue(path.toFile(), MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-        String result3 = MAPPER.readValue(path.toFile(), new TypeReference<String>() {});
-        assertEquals(result3, "value");
-    }
-
-    @Test
-    public void test_readValue_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        Files.write(path, "\"value\"".getBytes(StandardCharsets.UTF_8));
-        String result1 = MAPPER.readValue(path, String.class);
-        assertEquals(result1, "value");
-        String result2 = MAPPER.readValue(path, MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-        String result3 = MAPPER.readValue(path, new TypeReference<String>() {});
-        assertEquals(result3, "value");
-    }
-
-    @Test
-    public void test_readValue_Reader() throws Exception
-    {
-        Reader reader1 = new StringReader("\"value\"");
-        String result1 = MAPPER.readValue(reader1, String.class);
-        assertEquals(result1, "value");
-
-        Reader reader2 = new StringReader("\"value\"");
-        String result2 = MAPPER.readValue(reader2, MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-
-        Reader reader3 = new StringReader("\"value\"");
-        String result3 = MAPPER.readValue(reader3, new TypeReference<String>() {});
-        assertEquals(result3, "value");
-    }
-
-    @Test
-    public void test_readValue_ByteArray() throws Exception
-    {
-        byte[] bytes = "\"value\"".getBytes(StandardCharsets.UTF_8);
-        String result1 = MAPPER.readValue(bytes, String.class);
-        assertEquals(result1, "value");
-        String result2 = MAPPER.readValue(bytes, MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-        String result3 = MAPPER.readValue(bytes, new TypeReference<String>() {});
-        assertEquals(result3, "value");
-        String result4 = MAPPER.readValue(bytes, 0, bytes.length, String.class);
-        assertEquals(result4, "value");
-        String result5 = MAPPER.readValue(bytes, 0, bytes.length, SimpleType.constructUnsafe(String.class));
-        assertEquals(result5, "value");
-        String result6 = MAPPER.readValue(bytes, 0, bytes.length, new TypeReference<String>() {});
-        assertEquals(result6, "value");
-    }
-
-    @Test
-    public void test_readValue_String() throws Exception
-    {
-        String string = "\"value\"";
-        String result1 = MAPPER.readValue(string, String.class);
-        assertEquals(result1, "value");
-        String result2 = MAPPER.readValue(string, MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-        String result3 = MAPPER.readValue(string, new TypeReference<String>() {});
-        assertEquals(result3, "value");
-    }
-
-    @Test
-    public void test_readValue_DataInput() throws Exception
-    {
-        byte[] inputBytes = utf8Bytes("\"value\"");
-        DataInput dataInput1 = new MockDataInput(inputBytes);
-        String result1 = MAPPER.readValue(dataInput1, String.class);
-        assertEquals(result1, "value");
-
-        DataInput dataInput2 = new MockDataInput(inputBytes);
-        String result2 = MAPPER.readValue(dataInput2, MAPPER.constructType(String.class));
-        assertEquals(result2, "value");
-
-        DataInput dataInput3 = new MockDataInput(inputBytes);
-        String result3 = MAPPER.readValue(dataInput3, new TypeReference<String>() {});
-        assertEquals(result3, "value");
-    }
-
-    @Test
-    public void test_readValue_JsonParser() throws Exception
-    {
-        String string = q("value");
-
-        try (JsonParser p = MAPPER.createParser(string)) {
+        try (JsonParser p = MAPPER.createParser(JSON)) {
             assertEquals("value", MAPPER.readValue(p, String.class));
         }
+        try (JsonParser p = MAPPER.createParser(JSON)) {
+            assertEquals("value", MAPPER.readValue(p, TYPE));
+        }
+        try (JsonParser p = MAPPER.createParser(JSON)) {
+            assertEquals("value", MAPPER.readValue(p, (ResolvedType) TYPE));
+        }
+        try (JsonParser p = MAPPER.createParser(JSON)) {
+            assertEquals("value", MAPPER.readValue(p, TYPE_REF));
+        }
+    }
 
-        JsonParser p2 = MAPPER.createParser(string);
-        assertEquals("value",
-                MAPPER.readValue(p2, MAPPER.constructType(String.class)));
+    @Test
+    public void writeValueVariants() throws Exception
+    {
+        verifyWrites(tempDir, q("value"),
+                out -> MAPPER.writeValue(out, "value"),
+                out -> MAPPER.writeValue(out, "value"),
+                f -> MAPPER.writeValue(f, "value"),
+                p -> MAPPER.writeValue(p, "value"),
+                w -> MAPPER.writeValue(w, "value"));
 
-        JsonParser p3 = MAPPER.createParser(string);
-        assertEquals("value",
-                MAPPER.readValue(p3, (ResolvedType) MAPPER.constructType(String.class)));
-
-        JsonParser p4 = MAPPER.createParser(string);
-        assertEquals("value",
-                MAPPER.readValue(p4, new TypeReference<String>() {}));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (JsonGenerator g = MAPPER.createGenerator(bytes)) {
+            MAPPER.writeValue(g, "value");
+            // written (and flushed) without closing generator
+            assertEquals(q("value"), utf8String(bytes));
+        }
     }
 
     @SuppressWarnings("rawtypes")
     @Test
-    public void test_readValue_failsIfArgumentIsNull() throws Exception
+    public void nullArgumentsFail() throws Exception
     {
-        final ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((InputStream) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((InputStream) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((InputStream) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((DataInput) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((DataInput) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((DataInput) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((Path) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((Path) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((Path) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((File) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((File) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((File) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((Reader) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((Reader) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((Reader) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((String) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((String) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((String) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((JsonParser) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((JsonParser) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((JsonParser) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((byte[]) null, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((byte[]) null, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((byte[]) null, new TypeReference<Map>() {}));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((byte[]) null, -1, -1, Map.class));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((byte[]) null, -1, -1, SimpleType.constructUnsafe(Map.class)));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.readValue((byte[]) null, -1, -1, new TypeReference<Map>() {}));
-    }
+        final ObjectMapper m = MAPPER;
 
-    @Test
-    public void test_writeValue_OutputStream() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        MAPPER.writeValue(outputStream, "value");
+        assertNullArgFails(() -> m.createParser((InputStream) null));
+        assertNullArgFails(() -> m.createParser((DataInput) null));
+        assertNullArgFails(() -> m.createParser((Path) null));
+        assertNullArgFails(() -> m.createParser((File) null));
+        assertNullArgFails(() -> m.createParser((Reader) null));
+        assertNullArgFails(() -> m.createParser((String) null));
+        assertNullArgFails(() -> m.createParser((byte[]) null));
+        assertNullArgFails(() -> m.createParser((byte[]) null, -1, -1));
+        assertNullArgFails(() -> m.createParser((char[]) null));
+        assertNullArgFails(() -> m.createParser((char[]) null, -1, -1));
 
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
+        assertNullArgFails(() -> m.createGenerator((OutputStream) null));
+        assertNullArgFails(() -> m.createGenerator((OutputStream) null, null));
+        assertNullArgFails(() -> m.createGenerator((DataOutput) null));
+        assertNullArgFails(() -> m.createGenerator((Path) null, null));
+        assertNullArgFails(() -> m.createGenerator((File) null, null));
+        assertNullArgFails(() -> m.createGenerator((Writer) null));
 
-        // the stream has not been closed by close
-        outputStream.write(1);
-    }
+        assertNullArgFails(() -> m.readTree((InputStream) null));
+        assertNullArgFails(() -> m.readTree((Path) null));
+        assertNullArgFails(() -> m.readTree((File) null));
+        assertNullArgFails(() -> m.readTree((Reader) null));
+        assertNullArgFails(() -> m.readTree((String) null));
+        assertNullArgFails(() -> m.readTree((byte[]) null));
+        assertNullArgFails(() -> m.readTree((byte[]) null, -1, -1));
 
-    @Test
-    public void test_writeValue_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        MAPPER.writeValue(path.toFile(), "value");
+        final JavaType MAP_TYPE = SimpleType.constructUnsafe(Map.class);
+        final TypeReference<Map> MAP_REF = new TypeReference<Map>() {};
+        assertNullArgFails(() -> m.readValue((InputStream) null, Map.class));
+        assertNullArgFails(() -> m.readValue((InputStream) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((InputStream) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((DataInput) null, Map.class));
+        assertNullArgFails(() -> m.readValue((DataInput) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((DataInput) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((Path) null, Map.class));
+        assertNullArgFails(() -> m.readValue((Path) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((Path) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((File) null, Map.class));
+        assertNullArgFails(() -> m.readValue((File) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((File) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((Reader) null, Map.class));
+        assertNullArgFails(() -> m.readValue((Reader) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((Reader) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((String) null, Map.class));
+        assertNullArgFails(() -> m.readValue((String) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((String) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((JsonParser) null, Map.class));
+        assertNullArgFails(() -> m.readValue((JsonParser) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((JsonParser) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((byte[]) null, Map.class));
+        assertNullArgFails(() -> m.readValue((byte[]) null, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((byte[]) null, MAP_REF));
+        assertNullArgFails(() -> m.readValue((byte[]) null, -1, -1, Map.class));
+        assertNullArgFails(() -> m.readValue((byte[]) null, -1, -1, MAP_TYPE));
+        assertNullArgFails(() -> m.readValue((byte[]) null, -1, -1, MAP_REF));
 
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_writeValue_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        MAPPER.writeValue(path, "value");
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_writeValue_Writer() throws Exception
-    {
-        Writer writer = new StringWriter();
-        MAPPER.writeValue(writer, "value");
-
-        assertEquals(writer.toString(), "\"value\"");
-
-        // the writer has not been closed by close
-        writer.append('1');
-    }
-
-    @Test
-    public void test_writeValue_DataOutput() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutput dataOutput = new DataOutputStream(outputStream);
-        MAPPER.writeValue(dataOutput, "value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the data output has not been closed by close
-        dataOutput.write(1);
-    }
-
-    @Test
-    public void test_writeValue_JsonGenerator() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(outputStream);
-        MAPPER.writeValue(jsonGenerator, "value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the output stream has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValue_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writeValue((OutputStream) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writeValue((DataOutput) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writeValue((Path) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writeValue((File) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writeValue((Writer) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writeValue((JsonGenerator) null, null));
+        assertNullArgFails(() -> m.writeValue((OutputStream) null, null));
+        assertNullArgFails(() -> m.writeValue((DataOutput) null, null));
+        assertNullArgFails(() -> m.writeValue((Path) null, null));
+        assertNullArgFails(() -> m.writeValue((File) null, null));
+        assertNullArgFails(() -> m.writeValue((Writer) null, null));
+        assertNullArgFails(() -> m.writeValue((JsonGenerator) null, null));
     }
 
     /**
@@ -855,8 +607,8 @@ public class ObjectMapperTest extends DatabindTestUtil
      * whose {@link Path#getFileSystem()} is not the {@linkplain FileSystems#getDefault() default file system}.
      */
     @Test
-    public void test_readValue_writeValue_Path_nonDefaultFileSystem() throws IOException {
-        Path zipFile = Files.createTempFile("", ".zip");
+    public void readValueWriteValuePathNonDefaultFileSystem() throws IOException {
+        Path zipFile = Files.createTempFile(tempDir, "", ".zip");
         // write an empty zip archive to the temp file
         try (OutputStream out = Files.newOutputStream(zipFile);
              ZipOutputStream zipped = new ZipOutputStream(out)) {
@@ -864,28 +616,62 @@ public class ObjectMapperTest extends DatabindTestUtil
 
         // Open the empty zip archive as a file system.
         try (FileSystem zipFs = FileSystems.newFileSystem(zipFile, (ClassLoader) null)) {
-            ObjectMapper mapper = MAPPER;
-
             Path jsonFile = zipFs.getPath("/test.json");
-            mapper.writeValue(jsonFile, "value");
-
-            String serialized = new String(Files.readAllBytes(jsonFile), StandardCharsets.UTF_8);
-            assertEquals(serialized, "\"value\"");
-
-            String result = mapper.readValue(jsonFile, String.class);
-            assertEquals(result, "value");
+            MAPPER.writeValue(jsonFile, "value");
+            assertEquals(q("value"), Files.readString(jsonFile));
+            assertEquals("value", MAPPER.readValue(jsonFile, String.class));
         }
     }
 
-    private void test_method_failsIfArgumentIsNull(Runnable runnable) throws Exception
+    /*
+    /**********************************************************************
+    /* Helper methods, shared with ObjectWriterTest
+    /**********************************************************************
+     */
+
+    @FunctionalInterface
+    interface OutputWrite<T> {
+        void write(T target) throws Exception;
+    }
+
+    static Path tempFile(Path dir, String contents) throws IOException {
+        return Files.writeString(Files.createTempFile(dir, "", ".json"), contents);
+    }
+
+    /**
+     * Verifies that writing to each kind of output target produces expected content.
+     */
+    static void verifyWrites(Path dir, String exp,
+            OutputWrite<OutputStream> toStream, OutputWrite<DataOutput> toDataOutput,
+            OutputWrite<File> toFile, OutputWrite<Path> toPath, OutputWrite<Writer> toWriter)
+        throws Exception
     {
-        try {
-            runnable.run();
-            fail("IllegalArgumentException expected.");
-        } catch (IllegalArgumentException expected) {
-            verifyException(expected, "Argument \"");
-            verifyException(expected, "\" is null");
-        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        toStream.write(bytes);
+        assertEquals(exp, bytes.toString(StandardCharsets.UTF_8));
+
+        bytes = new ByteArrayOutputStream();
+        toDataOutput.write(new DataOutputStream(bytes));
+        assertEquals(exp, bytes.toString(StandardCharsets.UTF_8));
+
+        Path path = Files.createTempFile(dir, "", ".json");
+        toFile.write(path.toFile());
+        assertEquals(exp, Files.readString(path));
+
+        path = Files.createTempFile(dir, "", ".json");
+        toPath.write(path);
+        assertEquals(exp, Files.readString(path));
+
+        StringWriter w = new StringWriter();
+        toWriter.write(w);
+        assertEquals(exp, w.toString());
+    }
+
+    static void assertNullArgFails(Executable action)
+    {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, action);
+        verifyException(e, "Argument \"");
+        verifyException(e, "\" is null");
     }
 
     @Test

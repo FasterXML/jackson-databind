@@ -148,7 +148,9 @@ public class BasicBeanDescription extends BeanDescription
         return new BasicBeanDescription(config, type, ac);
     }
 
-    protected List<BeanPropertyDefinition> _properties() {
+    // [databind#6227]: synchronized to guard lazy initialization in case instance
+    //   is shared across threads; returned List itself is NOT thread-safe
+    protected synchronized List<BeanPropertyDefinition> _properties() {
         if (_properties == null) {
             _properties = _propCollector.getProperties();
         }
@@ -248,6 +250,12 @@ public class BasicBeanDescription extends BeanDescription
     }
 
     @Override
+    public Set<String> getNonRescuedIgnoredPropertyNames() {
+        return (_propCollector == null) ? Collections.emptySet()
+                : _propCollector.getNonRescuedIgnoredPropertyNames();
+    }
+
+    @Override
     public JsonIgnoreProperties.Value getPropertyIgnorals() {
         return (_propCollector == null) ? null
                 : _propCollector.getPropertyIgnorals();
@@ -283,8 +291,8 @@ public class BasicBeanDescription extends BeanDescription
                 Class<?> type = anyMethod.getRawParameterType(0);
                 if ((type != String.class) && (type != Object.class)) {
                     throw new IllegalArgumentException(String.format(
-"Invalid 'any-setter' annotation on method '%s()': first argument not of type `String` or `Object`, but %s",
-anyMethod.getName(), ClassUtil.nameOf(type)));
+                            "Invalid 'any-setter' annotation on method '%s()': first argument not of type `String` or `Object`, but %s",
+                            anyMethod.getName(), ClassUtil.nameOf(type)));
                 }
                 return anyMethod;
             }
@@ -296,8 +304,8 @@ anyMethod.getName(), ClassUtil.nameOf(type)));
                 if (!Map.class.isAssignableFrom(type)
                         && !JsonNode.class.isAssignableFrom(type)) {
                     throw new IllegalArgumentException(String.format(
-"Invalid 'any-setter' annotation on field '%s': type is not instance of `java.util.Map` or `JsonNode`",
-anyField.getName()));
+                            "Invalid 'any-setter' annotation on field '%s': type is not instance of `java.util.Map` or `JsonNode`",
+                            anyField.getName()));
                 }
                 return anyField;
             }
@@ -305,21 +313,21 @@ anyField.getName()));
         return null;
     }
 
-    @Deprecated
+    @Deprecated // since 3.4
     @Override
     public Map<Object, AnnotatedMember> findInjectables() {
-        if (_propCollector == null) {
-            return Collections.emptyMap();
+        if (_propCollector != null) {
+            return _propCollector.getInjectables();
         }
-        return _propCollector.getInjectables();
+        return Collections.emptyMap();
     }
 
-    @Override
-    public Map<Object, List<AnnotatedMember>> findAllInjectables() {
-        if (_propCollector == null) {
-            return Collections.emptyMap();
+    @Override // since 3.4
+    public List<BeanPropertyDefinition> findInjectableProperties() {
+        if (_propCollector != null) {
+            return _propCollector.getInjectableProperties();
         }
-        return _propCollector.getAllInjectables();
+        return Collections.emptyList();
     }
 
     @Override
@@ -364,10 +372,7 @@ anyField.getName()));
         try {
             return ac.call();
         } catch (Exception e) {
-            Throwable t = e;
-            while (t.getCause() != null) {
-                t = t.getCause();
-            }
+            final Throwable t = ClassUtil.getRootCause(e);
             ClassUtil.throwIfError(t);
             ClassUtil.throwIfRTE(t);
             throw new IllegalArgumentException("Failed to instantiate bean of type "+ClassUtil.nameOf(_classInfo.getAnnotated())
@@ -392,11 +397,11 @@ anyField.getName()));
     /**********************************************************************
      */
 
+    // [databind#6227]: synchronized in case instance is shared across threads
     @Override
-    public Class<?>[] findDefaultViews()
+    public synchronized Class<?>[] findDefaultViews()
     {
         if (!_defaultViewsResolved) {
-            _defaultViewsResolved = true;
             Class<?>[] def = _intr.findViews(_config, _classInfo);
             // one more twist: if default inclusion disabled, need to force empty set of views
             if (def == null) {
@@ -404,7 +409,10 @@ anyField.getName()));
                     def = NO_VIEWS;
                 }
             }
+            // 22-Sep-2026: [databind#6227] MUST assign value before flag: otherwise another
+            //    thread may see "resolved" flag set and return not-yet-assigned `null`
             _defaultViews = def;
+            _defaultViewsResolved = true;
         }
         return _defaultViews;
     }

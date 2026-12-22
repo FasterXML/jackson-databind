@@ -279,10 +279,10 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
     private final ObjectMapper MAPPER = newJsonMapper();
 
     /**
-     * Fruits - serialization tests for simple property on sub-classes
+     * Fruits - serialization and deserialization tests for simple property on sub-classes
      */
     @Test
-    public void testExistingPropertySerializationFruits() throws Exception
+    public void testExistingPropertyFruits() throws Exception
     {
         Map<String,Object> result = writeAndMap(MAPPER, pinguo);
         assertEquals(3, result.size());
@@ -307,20 +307,14 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
 
         String fruitListSerialized = MAPPER.writeValueAsString(fruitList);
         assertEquals(fruitListSerialized, fruitListJson);
-    }
 
-    /**
-     * Fruits - deserialization tests for simple property on sub-classes
-     */
-    @Test
-    public void testSimpleClassAsExistingPropertyDeserializationFruits() throws Exception
-    {
+        // and then deserialization
         Fruit pinguoDeserialized = MAPPER.readValue(pinguoJson, Fruit.class);
-        assertInstanceOf(Apple.class, pinguoDeserialized);
+        Apple apple = assertInstanceOf(Apple.class, pinguoDeserialized);
         assertSame(pinguoDeserialized.getClass(), Apple.class);
         assertEquals(pinguo.name, pinguoDeserialized.name);
-        assertEquals(pinguo.seedCount, ((Apple) pinguoDeserialized).seedCount);
-        assertEquals(pinguo.type, ((Apple) pinguoDeserialized).type);
+        assertEquals(pinguo.seedCount, apple.seedCount);
+        assertEquals(pinguo.type, apple.type);
 
         FruitWrapper pinguoWrapperDeserialized = MAPPER.readValue(pinguoWrapperJson, FruitWrapper.class);
         Fruit pinguoExtracted = pinguoWrapperDeserialized.fruit;
@@ -346,10 +340,10 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
     }
 
     /**
-     * Animals - serialization tests for abstract method in base class
+     * Animals - serialization and deserialization tests for abstract method in base class
      */
     @Test
-    public void testExistingPropertySerializationAnimals() throws Exception
+    public void testExistingPropertyAnimals() throws Exception
     {
         Map<String,Object> result = writeAndMap(MAPPER, beelzebub);
         assertEquals(3, result.size());
@@ -374,27 +368,21 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
 
         String animalListSerialized = MAPPER.writeValueAsString(animalList);
         assertEquals(animalListSerialized, animalListJson);
-    }
 
-    /**
-     * Animals - deserialization tests for abstract method in base class
-     */
-    @Test
-    public void testSimpleClassAsExistingPropertyDeserializationAnimals() throws Exception
-    {
+        // and then deserialization
         Animal beelzebubDeserialized = MAPPER.readValue(beelzebubJson, Animal.class);
-        assertInstanceOf(Cat.class, beelzebubDeserialized);
+        Cat beelzebubCat = assertInstanceOf(Cat.class, beelzebubDeserialized);
         assertSame(beelzebubDeserialized.getClass(), Cat.class);
         assertEquals(beelzebub.name, beelzebubDeserialized.name);
-        assertEquals(beelzebub.furColor, ((Cat) beelzebubDeserialized).furColor);
+        assertEquals(beelzebub.furColor, beelzebubCat.furColor);
         assertEquals(beelzebub.getType(), beelzebubDeserialized.getType());
 
         AnimalWrapper beelzebubWrapperDeserialized = MAPPER.readValue(beelzebubWrapperJson, AnimalWrapper.class);
         Animal beelzebubExtracted = beelzebubWrapperDeserialized.animal;
-        assertInstanceOf(Cat.class, beelzebubExtracted);
+        Cat beelzebubExtractedCat = assertInstanceOf(Cat.class, beelzebubExtracted);
         assertSame(beelzebubExtracted.getClass(), Cat.class);
         assertEquals(beelzebub.name, beelzebubExtracted.name);
-        assertEquals(beelzebub.furColor, ((Cat) beelzebubExtracted).furColor);
+        assertEquals(beelzebub.furColor, beelzebubExtractedCat.furColor);
         assertEquals(beelzebub.getType(), beelzebubExtracted.getType());
 
         @SuppressWarnings("unchecked")
@@ -410,10 +398,10 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
     }
 
     /**
-     * Cars - serialization tests for no abstract method or type variable in base class
+     * Cars - serialization and deserialization tests for no abstract method or type variable in base class
      */
     @Test
-    public void testExistingPropertySerializationCars() throws Exception
+    public void testExistingPropertyCars() throws Exception
     {
         Map<String,Object> result = writeAndMap(MAPPER, camry);
         assertEquals(3, result.size());
@@ -438,40 +426,34 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
 
         String carListSerialized = MAPPER.writeValueAsString(carList);
         assertEquals(carListSerialized, carListJson);
-    }
 
-    /**
-     * Cars - deserialization tests for no abstract method or type variable in base class
-     */
-    @Test
-    public void testSimpleClassAsExistingPropertyDeserializationCars() throws Exception
-    {
+        // and then deserialization
         Car camryDeserialized = MAPPER.readValue(camryJson, Camry.class);
-        assertInstanceOf(Camry.class, camryDeserialized);
+        Camry camryTyped = assertInstanceOf(Camry.class, camryDeserialized);
         assertSame(camryDeserialized.getClass(), Camry.class);
         assertEquals(camry.name, camryDeserialized.name);
-        assertEquals(camry.exteriorColor, ((Camry) camryDeserialized).exteriorColor);
-        assertEquals(camry.getType(), ((Camry) camryDeserialized).getType());
+        assertEquals(camry.exteriorColor, camryTyped.exteriorColor);
+        assertEquals(camry.getType(), camryTyped.getType());
 
         CarWrapper camryWrapperDeserialized = MAPPER.readValue(camryWrapperJson, CarWrapper.class);
         Car camryExtracted = camryWrapperDeserialized.car;
-        assertInstanceOf(Camry.class, camryExtracted);
+        Camry camryExtractedTyped = assertInstanceOf(Camry.class, camryExtracted);
         assertSame(camryExtracted.getClass(), Camry.class);
         assertEquals(camry.name, camryExtracted.name);
-        assertEquals(camry.exteriorColor, ((Camry) camryExtracted).exteriorColor);
-        assertEquals(camry.getType(), ((Camry) camryExtracted).getType());
+        assertEquals(camry.exteriorColor, camryExtractedTyped.exteriorColor);
+        assertEquals(camry.getType(), camryExtractedTyped.getType());
 
         @SuppressWarnings("unchecked")
         List<Car> carListDeserialized = MAPPER.readValue(carListJson, List.class);
         assertNotNull(carListDeserialized);
-        assertTrue(carListDeserialized.size() == 2);
-        Car result = MAPPER.convertValue(carListDeserialized.get(0), Car.class);
-        assertInstanceOf(Camry.class, result);
-        assertSame(result.getClass(), Camry.class);
+        assertEquals(2, carListDeserialized.size());
+        Car converted = MAPPER.convertValue(carListDeserialized.get(0), Car.class);
+        assertInstanceOf(Camry.class, converted);
+        assertSame(converted.getClass(), Camry.class);
 
-        result = MAPPER.convertValue(carListDeserialized.get(1), Car.class);
-        assertInstanceOf(Accord.class, result);
-        assertSame(result.getClass(), Accord.class);
+        converted = MAPPER.convertValue(carListDeserialized.get(1), Car.class);
+        assertInstanceOf(Accord.class, converted);
+        assertSame(converted.getClass(), Accord.class);
     }
 
     // for [databind#1635]: simple usage
@@ -484,14 +466,9 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
         Bean1635A bean = (Bean1635A) result;
         assertEquals(3, bean.value);
         assertEquals(ABC.A, bean.type);
-    }
 
-    // for [databind#1635]: verify that `defaultImpl` does not block assignment of
-    // type id
-    @Test
-    public void testExistingEnumTypeIdViaDefault() throws Exception
-    {
-        Bean1635 result = MAPPER.readValue(a2q("{'type':'C'}"),
+        // and verify that `defaultImpl` does not block assignment of type id
+        result = MAPPER.readValue(a2q("{'type':'C'}"),
                 Bean1635.class);
         assertEquals(Bean1635Default.class, result.getClass());
         assertEquals(ABC.C, result.type);
@@ -499,21 +476,11 @@ public class SealedTypesWithExistingPropertyTest extends DatabindTestUtil
 
     // [databind#3271]: verify that `null` token does not become "null" String
     @Test
-    public void testDeserializationWithValidType() throws Exception {
-        Shape3271 deserShape = MAPPER.readValue("{\"type\":\"square\"}", Shape3271.class);
-        assertEquals("square", deserShape.getType());
-    }
-
-    @Test
-    public void testDeserializationWithInvalidType() throws Exception {
-        Shape3271 deserShape = MAPPER.readValue("{\"type\":\"invalid\"}", Shape3271.class);
-        assertEquals("invalid", deserShape.getType());
-    }
-
-    @Test
-    public void testDeserializationNull() throws Exception {
-        Shape3271 deserShape = MAPPER.readValue("{\"type\":null}", Shape3271.class);
-        assertNull(deserShape.getType()); // error: "expected null, but was:<null>"
+    public void testDeserializationTypeIdValues3271() throws Exception {
+        assertEquals("square", MAPPER.readValue("{\"type\":\"square\"}", Shape3271.class).getType());
+        assertEquals("invalid", MAPPER.readValue("{\"type\":\"invalid\"}", Shape3271.class).getType());
+        // error was: "expected null, but was:<null>"
+        assertNull(MAPPER.readValue("{\"type\":null}", Shape3271.class).getType());
     }
 
     // [databind#3251]: Double vs BigDecimal

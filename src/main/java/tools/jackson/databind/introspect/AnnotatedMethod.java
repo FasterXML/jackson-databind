@@ -12,7 +12,6 @@ import java.util.Objects;
 
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.util.ClassUtil;
-import tools.jackson.databind.util.internal.UnreflectHandleSupplier;
 
 import static java.lang.invoke.MethodType.methodType;
 
@@ -21,14 +20,38 @@ import static tools.jackson.databind.util.ClassUtil.sneakyThrow;
 public final class AnnotatedMethod
     extends AnnotatedWithParams
 {
+    // Invocation types for the arity-specific handles; constant so no per-use lookup
+    private static final MethodType INVOKER_NULLARY_TYPE = methodType(Object.class);
+    private static final MethodType INVOKER_UNARY_TYPE = methodType(Object.class, Object.class);
+    private static final MethodType INVOKER_WITH_ARGS_TYPE
+        = methodType(Object.class, Object.class, Object[].class);
+
     final protected transient Method _method;
-    final protected MethodHolder _invokerFixedArity = new MethodHolder(null);
-    final protected MethodHolder _invokerNullary = new MethodHolder(methodType(Object.class));
-    final protected MethodHolder _invokerUnary = new MethodHolder(methodType(Object.class, Object.class));
+
+    /**
+     * Lazily resolved invocation handles, one per arity we support;
+     * {@code volatile} so a racy first use is safely published (duplicate
+     * resolution is harmless, handles are equivalent).
+     */
+    protected volatile MethodHandle _invokerNullary;
+    protected volatile MethodHandle _invokerUnary;
+
+    /**
+     * Lazily resolved handle for {@link #callOnWith} and {@link #call(Object[])},
+     * adapted to {@code (Object pojo, Object[] args)Object} (with {@code pojo}
+     * ignored for static methods).
+     * {@code volatile} so a racy first use is safely published (duplicate
+     * resolution is harmless, handles are equivalent).
+     */
+    protected volatile MethodHandle _invokerWithArgs;
 
     // // Simple lazy-caching:
 
-    protected Class<?>[] _paramClasses;
+    /**
+     * Lazily resolved raw parameter types; {@code volatile} to ensure safe
+     * publication of the array contents (racy re-resolution is harmless).
+     */
+    protected volatile Class<?>[] _paramClasses;
 
     /*
     /**********************************************************************
@@ -89,16 +112,23 @@ public final class AnnotatedMethod
     @Override
     public final Object call() throws Exception {
         try {
-            return _invokerNullary.get().invokeExact();
+            return _invokerNullaryHandle().invokeExact();
         } catch (final Throwable e) {
             throw sneakyThrow(e);
         }
     }
 
+    /**
+     * {@inheritDoc}
+     *<p>
+     * Note: no instance is passed, so calling a non-static method fails;
+     * use {@link #callOnWith} for those.
+     */
     @Override
     public final Object call(Object[] args) throws Exception {
         try {
-            return _invokerFixedArity.get().invokeWithArguments(args);
+            // Only used for static (factory) methods, so no instance to pass
+            return _invokerWithArgsHandle().invokeExact((Object) null, args);
         } catch (final Throwable e) {
             throw sneakyThrow(e);
         }
@@ -107,15 +137,19 @@ public final class AnnotatedMethod
     @Override
     public final Object call1(Object arg) throws Exception {
         try {
-            return _invokerUnary.get().invokeExact(arg);
+            return _invokerUnaryHandle().invokeExact(arg);
         } catch (final Throwable e) {
             throw sneakyThrow(e);
         }
     }
 
+    /**
+     * @deprecated Since 3.4: not used by Jackson itself, to be removed from 4.0
+     */
+    @Deprecated // since 3.4
     public final Object callOn(Object pojo) throws Exception {
         try {
-            return _invokerUnary.get().invokeExact(pojo);
+            return _invokerUnaryHandle().invokeExact(pojo);
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
@@ -123,14 +157,54 @@ public final class AnnotatedMethod
 
     public final Object callOnWith(Object pojo, Object... args) throws Exception {
         try {
-            MethodHandle invoker = _invokerFixedArity.get();
-            if (!Modifier.isStatic(_method.getModifiers())) {
-                invoker = invoker.bindTo(pojo);
-            }
-            return invoker.invokeWithArguments(args);
+            return _invokerWithArgsHandle().invokeExact(pojo, args);
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
+    }
+
+    private MethodHandle _invokerNullaryHandle() throws IllegalAccessException {
+        MethodHandle h = _invokerNullary;
+        if (h == null) {
+            h = _unreflect().asType(INVOKER_NULLARY_TYPE);
+            _invokerNullary = h;
+        }
+        return h;
+    }
+
+    private MethodHandle _invokerUnaryHandle() throws IllegalAccessException {
+        MethodHandle h = _invokerUnary;
+        if (h == null) {
+            h = _unreflect().asType(INVOKER_UNARY_TYPE);
+            _invokerUnary = h;
+        }
+        return h;
+    }
+
+    // Adapted once so that calls need neither `bindTo()` nor `invokeWithArguments()`:
+    // both create and adapt a new handle on every call
+    private MethodHandle _invokerWithArgsHandle() throws IllegalAccessException {
+        MethodHandle h = _invokerWithArgs;
+        if (h == null) {
+            h = _unreflect().asSpreader(Object[].class, _method.getParameterCount());
+            if (Modifier.isStatic(_method.getModifiers())) { // pojo ignored
+                h = MethodHandles.dropArguments(h, 0, Object.class);
+            }
+            h = h.asType(INVOKER_WITH_ARGS_TYPE);
+            _invokerWithArgs = h;
+        }
+        return h;
+    }
+
+    /**
+     * Note: caller is expected to have called {@code ClassUtil.checkAndFixAccess()}
+     * already; access checks are suppressed for an accessible {@link Method}.
+     */
+    private MethodHandle _unreflect() throws IllegalAccessException {
+        // [databind#5231], [databind#6426] A varargs member unreflects to a variable-arity
+        // handle, which would collect the (already array-valued) trailing argument into
+        // another array when adapted: so all handles must be fixed-arity
+        return MethodHandles.lookup().unreflect(_method).asFixedArity();
     }
 
     /*
@@ -209,15 +283,17 @@ public final class AnnotatedMethod
             return methodName+"("+getRawParameterType(0).getName()+")";
         default:
         }
-        return String.format("%s(%d params)", super.getFullName(), getParameterCount());
+        return "%s(%d params)".formatted(super.getFullName(), getParameterCount());
     }
 
     public Class<?>[] getRawParameterTypes()
     {
-        if (_paramClasses == null) {
-            _paramClasses = _method.getParameterTypes();
+        Class<?>[] types = _paramClasses;
+        if (types == null) {
+            types = _method.getParameterTypes();
+            _paramClasses = types;
         }
-        return _paramClasses;
+        return types;
     }
 
     public Class<?> getRawReturnType() {
@@ -248,16 +324,5 @@ public final class AnnotatedMethod
         }
         AnnotatedMethod other = (AnnotatedMethod) o;
         return Objects.equals(_method, other._method);
-    }
-
-    class MethodHolder extends UnreflectHandleSupplier {
-        MethodHolder(MethodType asType) {
-            super(asType);
-        }
-
-        @Override
-        protected MethodHandle unreflect() throws IllegalAccessException {
-            return MethodHandles.lookup().unreflect(_method);
-        }
     }
 }

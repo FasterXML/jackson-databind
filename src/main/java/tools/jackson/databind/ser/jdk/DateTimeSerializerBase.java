@@ -44,6 +44,24 @@ public abstract class DateTimeSerializerBase<T>
      */
     protected final AtomicReference<DateFormat> _reusedCustomFormat;
 
+    /**
+     * Variant of {@link #_customFormat} to use when
+     * {@link DateTimeFeature#WRITE_UTC_AS_OFFSET} is enabled; {@code null} if
+     * feature has no effect (not a {@link StdDateFormat}, already configured
+     * to write zero offset as number, or a sub-class that does not support
+     * {@link StdDateFormat#withZeroOffsetAsZ(boolean)}).
+     *
+     * @since 3.4
+     */
+    private final DateFormat _utcOffsetFormat;
+
+    /**
+     * Like {@link #_reusedCustomFormat} but for {@link #_utcOffsetFormat}.
+     *
+     * @since 3.4
+     */
+    private final AtomicReference<DateFormat> _reusedUtcOffsetFormat;
+
     protected DateTimeSerializerBase(Class<T> type,
             Boolean useTimestamp, DateFormat customFormat)
     {
@@ -51,6 +69,16 @@ public abstract class DateTimeSerializerBase<T>
         _useTimestamp = useTimestamp;
         _customFormat = customFormat;
         _reusedCustomFormat = (customFormat == null) ? null : new AtomicReference<DateFormat>();
+        DateFormat utcOffsetFormat = null;
+        if (customFormat instanceof StdDateFormat std) {
+            StdDateFormat std2 = std.withZeroOffsetAsZ(false);
+            // Sub-classes may override formatting: must not replace with plain `StdDateFormat`
+            if ((std2 != std) && (std2.getClass() == std.getClass())) {
+                utcOffsetFormat = std2;
+            }
+        }
+        _utcOffsetFormat = utcOffsetFormat;
+        _reusedUtcOffsetFormat = (utcOffsetFormat == null) ? null : new AtomicReference<DateFormat>();
     }
 
     public abstract DateTimeSerializerBase<T> withFormat(Boolean timestamp, DateFormat customFormat);
@@ -110,8 +138,8 @@ public abstract class DateTimeSerializerBase<T>
         //    So: require it be `SimpleDateFormat`; can't config other types
         if (!(df0 instanceof SimpleDateFormat)) {
             serializers.reportBadDefinition(handledType(), String.format(
-"Configured `DateFormat` (%s) not a `SimpleDateFormat`; cannot configure `Locale` or `TimeZone`",
-df0.getClass().getName()));
+                    "Configured `DateFormat` (%s) not a `SimpleDateFormat`; cannot configure `Locale` or `TimeZone`",
+                    df0.getClass().getName()));
         }
         SimpleDateFormat df = (SimpleDateFormat) df0;
         if (hasLocale) {
@@ -207,11 +235,19 @@ df0.getClass().getName()));
         //    higher memory footprint, but without much upside -- if we cannot reuse, we'll just
         //    clone(), which has some overhead but not drastic one.
 
-        DateFormat f = _reusedCustomFormat.getAndSet(null);
+        // [databind#6534]: Must check per call, not in `createContextual()`: contextual
+        // serializers are cached and shared by writers with differing settings
+        final boolean utcAsOffset = (_utcOffsetFormat != null)
+                && provider.isEnabled(DateTimeFeature.WRITE_UTC_AS_OFFSET);
+        final DateFormat baseFormat = utcAsOffset ? _utcOffsetFormat : _customFormat;
+        final AtomicReference<DateFormat> reused = utcAsOffset
+                ? _reusedUtcOffsetFormat : _reusedCustomFormat;
+
+        DateFormat f = reused.getAndSet(null);
         if (f == null) {
-            f = (DateFormat) _customFormat.clone();
+            f = (DateFormat) baseFormat.clone();
         }
         g.writeString(f.format(value));
-        _reusedCustomFormat.compareAndSet(null, f);
+        reused.compareAndSet(null, f);
     }
 }

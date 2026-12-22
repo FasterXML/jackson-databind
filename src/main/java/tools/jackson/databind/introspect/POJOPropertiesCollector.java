@@ -72,8 +72,12 @@ public class POJOPropertiesCollector
     /**
      * State flag we keep to indicate whether actual property information
      * has been collected or not.
+     *<p>
+     * NOTE: {@code volatile} so that the "collected" state (and,
+     * transitively, results assigned before it) is visible across threads in case
+     * a {@link BeanDescription} instance is shared, see [databind#6227].
      */
-    protected boolean _collected;
+    protected volatile boolean _collected;
 
     /**
      * Set of logical property information collected so far.
@@ -122,33 +126,92 @@ public class POJOPropertiesCollector
     protected LinkedList<AnnotatedMember> _jsonValueAccessors;
 
     /**
-     * Lazily collected set of properties that are explicitly ignored, combining
-     * both per-property markers ({@code @JsonIgnore}, via {@link #_collectIgnorals})
-     * and direction-specific names derived from class-level
-     * {@code @JsonIgnoreProperties} (via {@link #_collectClassLevelIgnorals}).
+     * Per-property ignorals: names collected from {@code @JsonIgnore} markers and
+     * read/write-only access rules via {@link #_collectIgnorals}.
      *<p>
      * Kept as a mutable set because {@link #_renameProperties} may remove entries
-     * (when a creator property is renamed to a previously-ignored name).
-     * {@link #_propertyIgnorals} holds the immutable class-level value in parallel.
+     * for {@code [databind#2001]} when a per-property ignoral is overridden by a
+     * creator parameter renamed to the same name. The pre-rescue state is
+     * captured into {@link #_nonRescuedIgnoredPropertyNames} on the first such
+     * removal so {@link #getNonRescuedIgnoredPropertyNames()} can still report
+     * it. Class-level ignorals are tracked in {@link #_classLevelIgnoredNames}
+     * instead so they remain immune to that rescue.
      */
-    protected HashSet<String> _ignoredPropertyNames;
+    protected HashSet<String> _perPropertyIgnoredNames;
+
+    /**
+     * Class-level ignorals: direction-specific names derived from
+     * {@code @JsonIgnoreProperties} (annotation plus config overrides), copied here
+     * from {@link #_propertyIgnorals} during {@link #_collectClassLevelIgnorals()}.
+     *<p>
+     * Held separately from {@link #_perPropertyIgnoredNames} so that the
+     * {@code [databind#2001]} creator-rename rescue does not strip them: class-level
+     * ignorals are absolute, per-property ignorals can be overridden by creators.
+     *
+     * @since 3.2
+     */
+    protected HashSet<String> _classLevelIgnoredNames;
+
+    /**
+     * Snapshot of {@link #_perPropertyIgnoredNames} taken just before the
+     * {@code [databind#2001]} creator-rename rescue can fire, used by
+     * {@link #getNonRescuedIgnoredPropertyNames()}. Null when no rescue happened
+     * (in which case {@link #_perPropertyIgnoredNames} itself is still complete).
+     *
+     * @since 3.2
+     */
+    protected HashSet<String> _nonRescuedIgnoredPropertyNames;
 
     /**
      * Class-level ignorals (annotation plus config overrides), computed once during
      * {@link #_collectClassLevelIgnorals()} and exposed to the factory layer via
      * {@link #getPropertyIgnorals()} so that {@code findPropertyIgnoralByName()} is
-     * called exactly once per type.  The direction-specific property names it contains
-     * are also copied into {@link #_ignoredPropertyNames} for internal use by
-     * {@link #_renameProperties}.
+     * called exactly once per type.
+     *<p>
+     * The direction-specific name set carried here is also mirrored into
+     * {@link #_classLevelIgnoredNames} for inclusion in
+     * {@link #getIgnoredPropertyNames()}; this field additionally retains the
+     * {@code ignoreUnknown}, {@code allowGetters}/{@code allowSetters}, and
+     * {@code merge} attributes which the simple name set does not.
      */
     protected JsonIgnoreProperties.Value _propertyIgnorals;
 
     /**
-     * Lazily collected list of members that were annotated to
-     * indicate that they represent mutators for deserializer
-     * value injection.
+     * First injection target per id, for the deprecated {@link #getInjectables()}.
      */
-    protected LinkedHashMap<Object, List<AnnotatedMember>> _injectables;
+    protected LinkedHashMap<Object, AnnotatedMember> _injectables;
+
+    /**
+     * Fields and Methods annotated to indicate value injection, along with
+     * injection definitions, in order they are found (Fields first, then Methods).
+     * Candidates masked by another accessor of the same property are removed
+     * before resolving injectable properties.
+     *
+     * @since 3.4
+     */
+    protected LinkedHashMap<AnnotatedMember, JacksonInject.Value> _injectableCandidates;
+
+    // Only for injected fields that cannot act as JSON mutators.
+    private record PrunedField(String name, AnnotatedField field, JacksonInject.Value value) { }
+    private List<PrunedField> _prunedInjectables;
+
+    /**
+     * Properties with value injection definition that got removed, being either
+     * not visible or ignored: retained since value injection is still to be done.
+     *
+     * @since 3.4
+     */
+    protected List<POJOPropertyBuilder> _removedInjectableProperties;
+
+    /**
+     * Definitions of properties for which value injection is to be done via Field
+     * or Method (but not ones for Creator parameters), in candidate order.
+     * Either actual properties (included in {@link #_properties}) or, for injectable
+     * Fields and Methods that are not mutators of any, injection-only definitions.
+     *
+     * @since 3.4
+     */
+    protected List<BeanPropertyDefinition> _injectableProperties;
 
     /**
      * Lazily accessed information about POJO format overrides
@@ -222,47 +285,41 @@ public class POJOPropertiesCollector
     }
 
     /**
-     * Returns injectable values. If multiple targets exist for the same injectable ID,
-     * only one representative is returned (last collected member, approximating old
-     * {@code Map.put()} overwrite semantics; best-effort, not a guarantee).
-     *
-     * @deprecated Since 3.1: Use {@link #getAllInjectables()}.
+     * @deprecated Since 3.4 use {@link #getInjectableProperties()} instead
      */
-    @Deprecated
+    @Deprecated // since 3.4
     public Map<Object, AnnotatedMember> getInjectables() {
         if (!_collected) {
             collectAll();
         }
-        if (_injectables == null || _injectables.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        LinkedHashMap<Object, AnnotatedMember> result = new LinkedHashMap<>();
-        for (Map.Entry<Object, List<AnnotatedMember>> entry : _injectables.entrySet()) {
-            List<AnnotatedMember> members = entry.getValue();
-            if (members != null && !members.isEmpty()) {
-                result.put(entry.getKey(), members.get(members.size() - 1));
-            }
-        }
-        return result;
+        return _injectables;
     }
 
     /**
-     * Returns all injectable values with support for multiple targets per ID.
-     * Returns a defensive, unmodifiable copy.
+     * Accessor for definitions of properties for which value injection is to be done
+     * via Field or Method (but not ones injected via Creator parameters): either
+     * actual properties (also included in {@link #getProperties()}) or, for injectable
+     * Fields and Methods that are not mutators of any property, injection-only
+     * definitions. In both cases
+     * {@link BeanPropertyDefinition#findInjectionDefinition()} and
+     * {@link BeanPropertyDefinition#findInjectionMember()} return non-{@code null} values.
      *
-     * @since 3.1
+     * @return Property definitions, possibly sharing an injection id; never {@code null}
+     *
+     * @since 3.4
      */
-    public Map<Object, List<AnnotatedMember>> getAllInjectables() {
+    public List<BeanPropertyDefinition> getInjectableProperties() {
         if (!_collected) {
             collectAll();
         }
-        if (_injectables == null || _injectables.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        return Collections.unmodifiableMap(new LinkedHashMap<>(_injectables));
+        return _injectableProperties;
     }
 
-    public AnnotatedMember getJsonKeyAccessor() {
+    /**
+     * NOTE: {@code synchronized} since resolution of conflicting accessors
+     * modifies the accessor list (see [databind#6227]).
+     */
+    public synchronized AnnotatedMember getJsonKeyAccessor() {
         if (!_collected) {
             collectAll();
         }
@@ -281,7 +338,11 @@ public class POJOPropertiesCollector
         return null;
     }
 
-    public AnnotatedMember getJsonValueAccessor()
+    /**
+     * NOTE: {@code synchronized} since resolution of conflicting accessors
+     * modifies the accessor list (see [databind#6227]).
+     */
+    public synchronized AnnotatedMember getJsonValueAccessor()
     {
         if (!_collected) {
             collectAll();
@@ -363,21 +424,69 @@ public class POJOPropertiesCollector
     }
 
     /**
-     * Accessor for set of properties that are explicitly marked to be ignored
-     * via per-property markers ({@code @JsonIgnore}) and/or class-level
-     * {@code @JsonIgnoreProperties} annotation.
+     * Accessor for the full set of property names marked ignored — combining
+     * per-property {@code @JsonIgnore} markers, class-level
+     * {@code @JsonIgnoreProperties}, and read/write-only access rules. Filtered
+     * by direction (ser vs. deser) at collection time.
+     *<p>
+     * Per-property names that have been "rescued" by the {@code [databind#2001]}
+     * creator-rename redirect are excluded from this set; class-level names are
+     * not subject to that rescue and always appear here. This is the set factory
+     * code should consult to populate a deserializer's runtime ignore-list (see
+     * {@code BeanDeserializerFactory#addBeanProps}). For the un-rescued
+     * per-property view see {@link #getNonRescuedIgnoredPropertyNames()}.
+     *<p>
+     * <b>Performance note:</b> when both per-property and class-level ignorals
+     * exist, this allocates a fresh {@link HashSet} on every call to merge them.
+     * Callers that reference the result repeatedly (or in a loop) should cache
+     * the returned set in a local. The intended call-site is
+     * {@code BeanDeserializerFactory#addBeanProps}, which runs once per type
+     * during deserializer construction — not on the dispatch hot path.
      */
     public Set<String> getIgnoredPropertyNames() {
         if (!_collected) {
             collectAll();
         }
-        return _ignoredPropertyNames;
+        return _unionWithClassLevel(_perPropertyIgnoredNames);
+    }
+
+    /**
+     * Accessor for the per-property ignorals view <em>before</em> any
+     * {@code [databind#2001]} creator-rename rescue is applied: includes every
+     * per-property {@code @JsonIgnore} or read/write-only name that was originally
+     * collected, even those later overridden by a creator parameter renamed to
+     * the same name. Class-level {@code @JsonIgnoreProperties} names are also
+     * included (they are never rescued in the first place).
+     *<p>
+     * Most callers should use {@link #getIgnoredPropertyNames()} instead — this
+     * accessor exists for the rare case where a caller needs to know about
+     * names that <em>would</em> have been ignored but for the rescue.
+     *
+     * @since 3.2
+     */
+    public Set<String> getNonRescuedIgnoredPropertyNames() {
+        if (!_collected) {
+            collectAll();
+        }
+        // Snapshot of pre-rescue per-property names is captured into
+        // _nonRescuedIgnoredPropertyNames just before strip-out can fire (see
+        // _renameProperties); it is null when no rescue ever happened, in which
+        // case _perPropertyIgnoredNames itself is still the full pre-rescue view.
+        Set<String> perPropertyView = (_nonRescuedIgnoredPropertyNames != null)
+                ? _nonRescuedIgnoredPropertyNames
+                : _perPropertyIgnoredNames;
+        return _unionWithClassLevel(perPropertyView);
     }
 
     /**
      * Accessor for class-level property ignorals (annotation plus config overrides),
      * computed once during collection and cached for reuse by the factory layer.
      * Returns {@code null} when no ignorals are defined.
+     *<p>
+     * Carries only class-level ignorals, in their original (un-stripped) form.
+     * Equivalent to the class-level subset of {@link #getIgnoredPropertyNames()},
+     * but in {@link JsonIgnoreProperties.Value} form (which also carries
+     * {@code ignoreUnknown}, {@code allowGetters}/{@code allowSetters}, etc.).
      */
     public JsonIgnoreProperties.Value getPropertyIgnorals() {
         if (!_collected) {
@@ -441,10 +550,19 @@ public class POJOPropertiesCollector
 
     /**
      * Internal method that will collect actual property information.
+     *<p>
+     * NOTE: {@code synchronized} since although instances are
+     * not designed to be shared across threads, if they are, concurrent collection
+     * would corrupt internal state (see [databind#6227]).
      */
-    protected void collectAll()
+    protected synchronized void collectAll()
     {
 //System.out.println(" PojoPropsCollector.collectAll() for  "+_classDef.getRawType().getName()); 
+        // [databind#6227]: another thread may have completed collection while we
+        // were waiting for the lock
+        if (_collected) {
+            return;
+        }
         _potentialCreators = new PotentialCreators();
 
         // First: gather basic accessors
@@ -465,6 +583,10 @@ public class POJOPropertiesCollector
         if (_config.isEnabled(MapperFeature.FIX_FIELD_NAME_UPPER_CASE_PREFIX)) {
              _fixLeadingFieldNameCase(props);
         }
+        // [databind#6695]: find injectables, link with properties, before any of
+        // properties (or their accessors) are removed
+        _findInjectables(props);
+
         // Remove ignored properties, first; this MUST precede annotation merging
         // since logic relies on knowing exactly which accessor has which annotation
         _removeUnwantedProperties(props);
@@ -473,12 +595,16 @@ public class POJOPropertiesCollector
         // and then remove unneeded accessors (wrt read-only, read-write)
         _removeUnwantedAccessors(props);
 
+        // A split property has to wait for its final name.
+        if (_prunedInjectables != null) {
+            _prunedInjectables.removeIf(p -> _linkPrunedField(p, props.get(p.name()), true));
+        }
         // Rename remaining properties
         _renameProperties(props);
 
-        // and now add injectables, but taking care to avoid overlapping ones
-        // via creator and regular properties
-        _addInjectables(props);
+        // Run the legacy hooks at their original point, before annotation merging.
+        Set<AnnotatedMember> excluded = (getClass() == POJOPropertiesCollector.class)
+                ? null : _filterInjectables(props);
 
         // then merge annotations, to simplify further processing: has to be done AFTER
         // preceding renaming step to get right propagation
@@ -514,18 +640,15 @@ public class POJOPropertiesCollector
             _renameWithWrappers(props);
         }
 
+        // [databind#5217] Resolve targets after all renaming, including
+        // naming strategies and wrapper names, has merged or split properties.
+        _resolveInjectionTargets(props, naming, excluded);
+
         // well, almost last: there's still ordering...
         _sortProperties(props);
+        // [databind#6695]: with properties complete, can resolve ones with injection
+        _injectableProperties = _resolveInjectableProperties(props);
         _properties = props;
-
-        // [databind#5217] Freeze injectable value lists to prevent external mutation
-        if (_injectables != null && !_injectables.isEmpty()) {
-            for (Map.Entry<Object, List<AnnotatedMember>> e : _injectables.entrySet()) {
-                List<AnnotatedMember> v = e.getValue();
-                e.setValue((v == null) ? Collections.emptyList() : Collections.unmodifiableList(v));
-            }
-        }
-
         _collected = true;
     }
 
@@ -659,6 +782,13 @@ public class POJOPropertiesCollector
              */
             if (pruneFinalFields && (pn == null) && !ignored
                     && Modifier.isFinal(f.getModifiers())) {
+                JacksonInject.Value value = ai.findInjectableValue(_config, f);
+                if (value != null) {
+                    if (_prunedInjectables == null) {
+                        _prunedInjectables = new ArrayList<>(1);
+                    }
+                    _prunedInjectables.add(new PrunedField(implName, f, value));
+                }
                 continue;
             }
             _property(props, implName).addField(f, pn, nameExplicit, visible, ignored);
@@ -723,7 +853,7 @@ public class POJOPropertiesCollector
             //   creator was found (multi-arg @JsonCreator takes precedence over 0-arg one)
             if (zeroParamsConstructor != null && zeroParamsConstructor.isAnnotated()
                     && !creators.hasPropertiesBased()) {
-                creators.setPropertiesBased(_config, zeroParamsConstructor, "explicit");
+                creators.setExplicitPropertiesBased(_config, zeroParamsConstructor);
             }
         }
 
@@ -745,13 +875,13 @@ public class POJOPropertiesCollector
                 if (_isDelegatingConstructor(primaryCreator)) {
                     // 08-Oct-2024, tatu: [databind#4724] Only add if no explicit
                     //    candidates added
-                    if (!creators.hasDelegating()) {
+                    if (!creators.hasDelegating() && !creators.hasExplicitPropertiesBased()) {
                         // ... not technically explicit but simpler this way
                         creators.addExplicitDelegating(primaryCreator);
                     }
                 } else { // primary creator is properties-based
                     if (!creators.hasPropertiesBased()) {
-                        creators.setPropertiesBased(_config, primaryCreator, "Primary");
+                        creators.setPropertiesBased(_config, primaryCreator, "primary");
                     }
                 }
             }
@@ -933,7 +1063,7 @@ public class POJOPropertiesCollector
             if (isPropsBased) {
                 // Skipping done if we already got higher-precedence Creator
                 if (!skipPropsBased) {
-                    collector.setPropertiesBased(_config, ctor, "explicit");
+                    collector.setExplicitPropertiesBased(_config, ctor);
                 }
             } else {
                 collector.addExplicitDelegating(ctor);
@@ -972,8 +1102,13 @@ ctor.creator()));
         }
         if (ctor.paramCount() == 1) {
             // One more possibility: implicit name that maps to implied
-            // property with at least one visible accessor
-            PropertyName paramName = ctor.implicitName(0);
+            // property with at least one visible accessor.
+            // [databind#6164]: but not for Enums, unless serialized as Objects:
+            //   their accessors do not imply properties.
+            //   NOTE: only class-level `@JsonFormat` (and config overrides) considered;
+            //   property-level `@JsonFormat(shape = OBJECT)` cannot be detected here,
+            //   so Enums serialized that way need explicit Creator mode or names
+            PropertyName paramName = _isEnumAsScalar() ? null : ctor.implicitName(0);
             if (paramName != null) {
                 POJOPropertyBuilder prop = props.get(paramName.getSimpleName());
                 if (prop != null) {
@@ -1127,8 +1262,6 @@ ctor.creator()));
                 if (!hasImplicit) {
                     // Without name, cannot make use of this creator parameter -- may or may not
                     // be a problem, verified at a later point.
-                    // NOTE: null is intentionally added to maintain positional correspondence;
-                    // callers iterating _creatorProperties MUST handle null entries.
                     creatorProps.add(null);
                     continue;
                 }
@@ -1205,21 +1338,27 @@ ctor.creator()));
             // 07-Feb-2025: [databind#4775] Do not stop processing here
             //   (used to return)
         }
-        // @JsonKey?
-        else if (Boolean.TRUE.equals(_annotationIntrospector.hasAsKey(_config, m))) {
-            if (_jsonKeyAccessors == null) {
-                _jsonKeyAccessors = new LinkedList<>();
+        else {
+            // [databind#6240]: may have both (as with fields); neither is a regular property
+            boolean asKey = Boolean.TRUE.equals(_annotationIntrospector.hasAsKey(_config, m));
+            boolean asValue = Boolean.TRUE.equals(_annotationIntrospector.hasAsValue(_config, m));
+            // @JsonKey?
+            if (asKey) {
+                if (_jsonKeyAccessors == null) {
+                    _jsonKeyAccessors = new LinkedList<>();
+                }
+                _jsonKeyAccessors.add(m);
             }
-            _jsonKeyAccessors.add(m);
-            return;
-        }
-        // @JsonValue?
-        else if (Boolean.TRUE.equals(_annotationIntrospector.hasAsValue(_config, m))) {
-            if (_jsonValueAccessors == null) {
-                _jsonValueAccessors = new LinkedList<>();
+            // @JsonValue?
+            if (asValue) {
+                if (_jsonValueAccessors == null) {
+                    _jsonValueAccessors = new LinkedList<>();
+                }
+                _jsonValueAccessors.add(m);
             }
-            _jsonValueAccessors.add(m);
-            return;
+            if (asKey || asValue) {
+                return;
+            }
         }
         String implName; // from naming convention
         boolean visible;
@@ -1325,140 +1464,321 @@ ctor.creator()));
     }
 
     /**
-     * Collect injectable members using list-based approach with post-processing.
+     * Method called to find Fields and Methods annotated to indicate value
+     * injection, and to add injection definitions in properties they are mutators
+     * of (if any); as well as in properties of Creator parameters similarly annotated.
+     *<p>
+     * Needs to be called before properties, accessors are removed, since annotated
+     * mutator need not be included by property (or property itself retained) for
+     * value injection to be done.
      *
-     * Rules applied:
-     * - Rule 1: Allow multiple injection targets with the same ID
-     * - Rule 3: Creator param masks same-property field/setter (#4218)
-     *
-     * @since 3.0
+     * @since 3.4
      */
-    protected void _addInjectables(Map<String, POJOPropertyBuilder> props)
+    protected void _findInjectables(Map<String, POJOPropertyBuilder> props)
     {
-        // Phase 1: Allow multiple injection targets with the same ID (across different properties)
+        // first fields, then methods, to allow overriding
+        int pruned = 0;
         for (AnnotatedField f : _classDef.fields()) {
-            _doAddInjectable(_annotationIntrospector.findInjectableValue(_config, f), f);
+            // The first pass already inspected pruned fields, in this same order.
+            if ((_prunedInjectables != null) && (pruned < _prunedInjectables.size())
+                    && (_prunedInjectables.get(pruned).field() == f)) {
+                _addInjectableCandidate(Collections.emptyMap(), _prunedInjectables.get(pruned++).value(), f);
+            } else {
+                _addInjectableCandidate(props, _annotationIntrospector.findInjectableValue(_config, f), f);
+            }
         }
-
-        // Phase 2: Collect all injectable setters (1-param methods)
         for (AnnotatedMethod m : _classDef.memberMethods()) {
+            // for now, only allow injection of a single arg (to be changed in future?)
             if (m.getParameterCount() != 1) {
                 continue;
             }
-            _doAddInjectable(_annotationIntrospector.findInjectableValue(_config, m), m);
+            _addInjectableCandidate(props,
+                    _annotationIntrospector.findInjectableValue(_config, m), m);
         }
+        // and Creator parameters last: have precedence over Fields, Methods
+        if (_creatorProperties != null) {
+            for (POJOPropertyBuilder creatorProperty : _creatorProperties) {
+                if (creatorProperty == null) {
+                    continue;
+                }
+                final AnnotatedParameter parameter = creatorProperty.getConstructorParameter();
+                if (parameter == null) {
+                    continue;
+                }
+                JacksonInject.Value injection = _annotationIntrospector.findInjectableValue(_config, parameter);
+                if (injection != null) {
+                    creatorProperty.addInjection(injection, parameter);
+                }
+            }
+        }
+    }
 
-        // Phase 3: Post-processing — only #4218 fix (creator param masks same-property field/setter)
-        if (_injectables != null) {
-            if ((_creatorProperties != null) && !_creatorProperties.isEmpty()) {
-                final IdentityHashMap<AnnotatedMember, String> memberToProp =
-                    new IdentityHashMap<>();
-                _removeCreatorPropertyInjectables(props, memberToProp);  // Rule 3
+    // @since 3.4
+    private void _addInjectableCandidate(Map<String, POJOPropertyBuilder> props,
+            JacksonInject.Value injection, AnnotatedMember m)
+    {
+        if (injection == null) {
+            return;
+        }
+        if (_injectableCandidates == null) {
+            _injectableCandidates = new LinkedHashMap<>();
+        }
+        _injectableCandidates.put(m, injection);
+        for (POJOPropertyBuilder prop : props.values()) {
+            if (prop._hasMutator(m)) {
+                // Note: Method overrides Field, if property has both
+                prop.addInjection(injection, m);
+                return;
             }
         }
     }
 
     /**
-     * Add an injectable member to the collection.
-     * [databind#5217] Allow multiple members with the same ID.
+     * Method called (after properties are otherwise complete) to find definitions
+     * of properties for all Fields and Methods to use for value injection
+     * (see {@link #_injectableCandidates}).
+     *
+     * @since 3.4
      */
+    protected List<BeanPropertyDefinition> _resolveInjectableProperties(
+            Map<String, POJOPropertyBuilder> props)
+    {
+        // First: Creator parameters have precedence
+        final Map<AnnotatedMember, PropertyName> displaced = _resolveCreatorInjections(props);
+        // Common case: nothing annotated for value injection
+        if (_injectableCandidates == null) {
+            return Collections.emptyList();
+        }
+        // First: find properties that have injection definition; but only retain
+        // definitions for Fields, Methods that are actually to be used
+        // Note: need to use `equals()`, as `AnnotatedMember`s are not canonical
+        final Map<AnnotatedMember, POJOPropertyBuilder> owners = new HashMap<>();
+        for (POJOPropertyBuilder prop : props.values()) {
+            final AnnotatedMember m = prop.findInjectionMember();
+            if ((m == null) || (m instanceof AnnotatedParameter)) {
+                continue;
+            }
+            if (_injectableCandidates.containsKey(m)) {
+                owners.put(m, prop);
+            } else {
+                prop.setInjection(null, null);
+            }
+        }
+        if (_injectableCandidates.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (_removedInjectableProperties != null) {
+            for (POJOPropertyBuilder prop : _removedInjectableProperties) {
+                owners.putIfAbsent(prop.findInjectionMember(), prop);
+            }
+        }
+        final List<BeanPropertyDefinition> result = new ArrayList<>(_injectableCandidates.size());
+        for (AnnotatedMember m : _injectableCandidates.keySet()) {
+            POJOPropertyBuilder prop = owners.get(m);
+            // Not mutator of any property (or of one that has another injection
+            // definition): need injection-only definition
+            if (prop == null) {
+                PropertyName name = (displaced == null) ? null : displaced.get(m);
+                if (name == null) {
+                    name = _propNameFromSimple(m.getName());
+                }
+                prop = _constructInjectionOnlyProperty(m, name);
+            }
+            result.add(prop);
+        }
+        return result;
+    }
+
+    /**
+     * Method called to resolve injection definitions of properties with Creator
+     * parameter, after annotations have been merged: Creator parameter may have gotten
+     * injection annotation from Field or Method of the property. If so, Creator
+     * parameter has precedence, but Field, Method is still to be used for injection,
+     * under name of the property.
+     *
+     * @return Fields, Methods for which injection definition of property was replaced
+     *    by that of Creator parameter, with name of the property; {@code null} if none
+     *
+     * @since 3.4
+     */
+    private Map<AnnotatedMember, PropertyName> _resolveCreatorInjections(
+            Map<String, POJOPropertyBuilder> props)
+    {
+        if (_forSerialization || (_creatorProperties == null) || _creatorProperties.isEmpty()) {
+            return null;
+        }
+        Map<AnnotatedMember, PropertyName> displaced = null;
+        for (POJOPropertyBuilder prop : props.values()) {
+            final AnnotatedParameter parameter = prop.getConstructorParameter();
+            if (parameter == null) {
+                continue;
+            }
+            final AnnotatedMember m = prop.findInjectionMember();
+            JacksonInject.Value injection = prop.findInjectionDefinition();
+            if (!(m instanceof AnnotatedParameter)) {
+                injection = _annotationIntrospector.findInjectableValue(_config, parameter);
+                if (injection == null) {
+                    continue;
+                }
+                if (m != null) {
+                    if (displaced == null) {
+                        displaced = new HashMap<>();
+                    }
+                    displaced.put(m, prop.getFullName());
+                }
+                prop.setInjection(injection, parameter);
+            }
+            // Creator properties (indexed by parameter) may refer to a property that
+            // has since been renamed and merged into this one: needs same definition
+            final POJOPropertyBuilder creatorProperty = _creatorProperties.get(parameter.getIndex());
+            if (creatorProperty != prop) {
+                creatorProperty.setInjection(injection, parameter);
+            }
+        }
+        return displaced;
+    }
+
+    // @since 3.4
+    private POJOPropertyBuilder _constructInjectionOnlyProperty(AnnotatedMember m,
+            PropertyName name)
+    {
+        final POJOPropertyBuilder prop = new POJOPropertyBuilder(_config,
+                _annotationIntrospector, _forSerialization, name);
+        if (m instanceof AnnotatedField f) {
+            prop.addField(f, name, false, false, false);
+        } else {
+            prop.addSetter((AnnotatedMethod) m, name, false, false, false);
+        }
+        prop.setInjection(_injectableCandidates.get(m), m);
+        return prop;
+    }
+
+    // Participate in masking without setting the JSON input policy.
+    private boolean _linkPrunedField(PrunedField p, POJOPropertyBuilder prop, boolean maySplit)
+    {
+        if ((prop == null) || (maySplit && (prop.findExplicitNames().size() > 1))) {
+            return false;
+        }
+        JacksonInject.Value value = (_injectableCandidates == null) ? null : _injectableCandidates.get(p.field());
+        if (value != null) {
+            prop.recordInjection(value, p.field());
+        }
+        return true;
+    }
+
+    // @since 3.4
+    private void _retainRemovedInjectable(POJOPropertyBuilder prop)
+    {
+        if (_prunedInjectables != null) {
+            _prunedInjectables.removeIf(p -> p.name().equals(prop.getName()) && _linkPrunedField(p, prop, false));
+        }
+        final AnnotatedMember m = prop.findInjectionMember();
+        if ((prop._injections != null) || ((m != null) && !(m instanceof AnnotatedParameter))) {
+            if (_removedInjectableProperties == null) {
+                _removedInjectableProperties = new ArrayList<>();
+            }
+            _removedInjectableProperties.add(prop);
+        }
+    }
+
+    // A rejected member must not mask a target accepted by a custom collector.
+    private Set<AnnotatedMember> _filterInjectables(Map<String, POJOPropertyBuilder> props)
+    {
+        Set<AnnotatedMember> excluded = (_injectableCandidates == null) ? null
+                : new HashSet<>(_injectableCandidates.keySet());
+        _addInjectables(props);
+        if (excluded != null) {
+            _injectableCandidates.values().removeIf(v ->
+                    (_injectables == null) || !_injectables.containsKey(v.getId()));
+            excluded.removeAll(_injectableCandidates.keySet());
+        }
+        return excluded;
+    }
+
+    protected void _addInjectables(Map<String, POJOPropertyBuilder> props)
+    {
+        if (_injectableCandidates == null) {
+            return;
+        }
+        _injectableCandidates.entrySet().removeIf(entry -> {
+            AnnotatedMember member = entry.getKey();
+            JacksonInject.Value value = entry.getValue();
+            _doAddInjectable(value, member);
+            return (_injectables == null) || !member.equals(_injectables.get(value.getId()));
+        });
+    }
+
+    private void _resolveInjectionTargets(Map<String, POJOPropertyBuilder> props,
+            PropertyNamingStrategy naming, Set<AnnotatedMember> excluded)
+    {
+        if ((_injectableCandidates == null) || _injectableCandidates.isEmpty()) {
+            return;
+        }
+        // Fields without a unique owner before renaming may now match one.
+        if (_prunedInjectables != null) {
+            for (PrunedField p : _prunedInjectables) {
+                String name = (naming == null) ? null : naming.nameForField(_config, p.field(), p.name());
+                _linkPrunedField(p, props.get((name == null) ? p.name() : name), false);
+            }
+            _prunedInjectables = null;
+        }
+        for (POJOPropertyBuilder prop : props.values()) {
+            _resolveInjectionTargets(prop, excluded);
+        }
+        if (_removedInjectableProperties != null) {
+            for (POJOPropertyBuilder prop : _removedInjectableProperties) {
+                _resolveInjectionTargets(prop, excluded);
+            }
+        }
+        // The deprecated single-target API exposes the first surviving member.
+        _injectables = new LinkedHashMap<>();
+        _injectableCandidates.forEach((member, value) -> _injectables.putIfAbsent(value.getId(), member));
+    }
+
+    // [databind#5217] Compare ids within a logical property, not across
+    // properties. Only explicit injections participate, not merged annotations.
+    private void _resolveInjectionTargets(POJOPropertyBuilder prop, Set<AnnotatedMember> excluded)
+    {
+        for (var a = prop._injections; a != null; a = a.next()) {
+            for (var b = a.next(); b != null; b = b.next()) {
+                if ((excluded != null) && (excluded.contains(a.member()) || excluded.contains(b.member()))) {
+                    continue;
+                }
+                if (!Objects.equals(a.value().getId(), b.value().getId())
+                        || a.member().equals(b.member())) {
+                    continue;
+                }
+                if (a.member().getClass() == b.member().getClass()) {
+                    if (a.member() instanceof AnnotatedParameter) {
+                        continue;
+                    }
+                    reportProblem("Duplicate injectable value with id '%s' for property '%s' (%s vs %s)",
+                            a.value().getId(), prop.getName(), b.member(), a.member());
+                }
+                // Creator parameters mask setters, which in turn mask fields.
+                boolean preferA = (a.member() instanceof AnnotatedParameter)
+                        || (b.member() instanceof AnnotatedField);
+                var winner = preferA ? a : b;
+                var masked = preferA ? b : a;
+                _injectableCandidates.remove(masked.member());
+                if ((winner.member() instanceof AnnotatedMethod)
+                        && masked.member().equals(prop.findInjectionMember())) {
+                    prop.setInjection(winner.value(), winner.member());
+                }
+            }
+        }
+    }
+
     protected void _doAddInjectable(JacksonInject.Value injectable, AnnotatedMember m)
     {
         if (injectable == null) {
             return;
         }
-        Object id = injectable.getId();
         if (_injectables == null) {
             _injectables = new LinkedHashMap<>();
         }
-        // [databind#5217] Allow multiple members with the same ID
-        _injectables.computeIfAbsent(id, k -> new ArrayList<>()).add(m);
+        _injectables.put(injectable.getId(), m);
     }
-
-    /**
-     * Remove field/setter injectables that belong to the same property as an
-     * injectable creator parameter. (Rule 3 - fixes #4218)
-     *
-     * Also handles invisible fields (like record fields) by checking field name
-     * matching the property name.
-     */
-    protected void _removeCreatorPropertyInjectables(Map<String, POJOPropertyBuilder> props,
-        IdentityHashMap<AnnotatedMember, String> memberToProp)
-    {
-        if (_creatorProperties == null) {
-            return;
-        }
-        for (POJOPropertyBuilder creatorProp : _creatorProperties) {
-            // [databind#5217] creatorProp can be null when creator parameter lacks
-            // explicit/implicit name (see _addCreatorParams where null is intentionally
-            // added as placeholder to maintain positional correspondence).
-            if (creatorProp == null) {
-                continue;
-            }
-            AnnotatedParameter param = creatorProp.getConstructorParameter();
-            if (param == null) {
-                continue;
-            }
-
-            JacksonInject.Value injectable = _annotationIntrospector.findInjectableValue(_config, param);
-            if (injectable == null) {
-                continue;
-            }
-
-            Object id = injectable.getId();
-            List<AnnotatedMember> members = _injectables.get(id);
-            if (members != null) {
-                // Remove members that belong to the same logical property as creator param.
-                // Avoid field-name hacks; instead reconcile via property membership/name mapping.
-                final String creatorPropName = creatorProp.getName();
-                members.removeIf(m -> {
-                    // Fast path: property already knows the member
-                    if (creatorProp.containsMember(m)) {
-                        return true;
-                    }
-
-                    // Fallback: record / invisible field fallback (field name == logical prop name)
-                    if ((m instanceof AnnotatedField) && creatorPropName.equals(m.getName())) {
-                        return true;
-                    }
-
-                    // Fallback: member -> property mapping (handles @JsonProperty rename if in props)
-                    String memberPropName = _findPropertyNameForMember(m, props, memberToProp);
-                    return creatorPropName.equals(memberPropName);
-                });
-                if (members.isEmpty()) {
-                    _injectables.remove(id);
-                }
-            }
-        }
-    }
-
-
-
-    private String _findPropertyNameForMember(AnnotatedMember m, Map<String, POJOPropertyBuilder> props,
-        IdentityHashMap<AnnotatedMember, String> memberToProp) {
-        if (memberToProp != null) {
-            final String cached = memberToProp.get(m);
-            if ((cached != null) || memberToProp.containsKey(m)) {
-                return cached;
-            }
-        }
-        for (Map.Entry<String, POJOPropertyBuilder> e : props.entrySet()) {
-            if (e.getValue().containsMember(m)) {
-                final String name = e.getKey();
-                if (memberToProp != null) {
-                    memberToProp.put(m, name);
-                }
-                return name;
-            }
-        }
-        if (memberToProp != null) {
-            memberToProp.put(m, null);
-        }
-        return null;
-    }
-
-
 
     private PropertyName _propNameFromSimple(String simpleName) {
         return PropertyName.construct(simpleName, null);
@@ -1587,6 +1907,7 @@ ctor.creator()));
             // First: if nothing visible, just remove altogether
             if (!prop.anyVisible()) {
                 it.remove();
+                _retainRemovedInjectable(prop);
                 continue;
             }
             // Otherwise, check ignorals
@@ -1610,12 +1931,22 @@ ctor.creator()));
                 //    only explicit inclusion by accessors OTHER than ones with ignoral marker
                 if (!prop.anyExplicitsWithoutIgnoral()) {
                     it.remove();
+                    _retainRemovedInjectable(prop);
                     _collectIgnorals(prop.getName());
                     continue;
                 }
                 // otherwise just remove ones marked to be ignored
                 prop.removeIgnored();
                 if (!prop.couldDeserialize()) {
+                    // [databind#5967]: Strip inferred non-visible field mutators to preserve
+                    // @JsonIgnore semantics: since couldDeserialize() is false, any remaining
+                    // fields are non-visible (kept only for INFER_PROPERTY_MUTATORS) and must
+                    // not be used to bypass the ignored setter.
+                    // But only for deserialization: for serialization fields are needed
+                    // for merging annotations (like @JsonInclude) into getter
+                    if (!_forSerialization) {
+                        prop.removeFields();
+                    }
                     _collectIgnorals(prop.getName());
                 }
             }
@@ -1646,18 +1977,39 @@ ctor.creator()));
 
     /**
      * Helper method called to record a per-property ignoral (from {@code @JsonIgnore}
-     * or read/write-only rules) into {@link #_ignoredPropertyNames}.
+     * or read/write-only rules) into {@link #_perPropertyIgnoredNames}.
      * Used by {@link #_renameProperties} to skip renaming ignored properties, and
      * surfaced externally via {@link #getIgnoredPropertyNames()}.
      */
     protected void _collectIgnorals(String name)
     {
         if (name != null) {
-            if (_ignoredPropertyNames == null) {
-                _ignoredPropertyNames = new HashSet<>();
+            if (_perPropertyIgnoredNames == null) {
+                _perPropertyIgnoredNames = new HashSet<>();
             }
-            _ignoredPropertyNames.add(name);
+            _perPropertyIgnoredNames.add(name);
         }
+    }
+
+    /**
+     * Returns {@code true} if the (already-collected) properties-based creator
+     * has a parameter currently bound to the given name. Used by
+     * {@link POJOPropertyBuilder#removeNonVisible} to skip {@code READ_ONLY}
+     * explicit-name ignorals that would shadow a sibling creator parameter
+     * ({@code [databind#5975]}).
+     *
+     * @since 3.2
+     */
+    public boolean hasCreatorBoundProperty(String name) {
+        if (_creatorProperties == null) {
+            return false;
+        }
+        for (POJOPropertyBuilder p : _creatorProperties) {
+            if (p != null && name.equals(p.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1665,7 +2017,9 @@ ctor.creator()));
      * full {@link com.fasterxml.jackson.annotation.JsonIgnoreProperties.Value}
      * (annotation + config overrides) in {@link #_propertyIgnorals} for reuse by
      * the factory layer, and copies the direction-specific property names into
-     * {@link #_ignoredPropertyNames} so that {@link #_renameProperties} can skip them.
+     * {@link #_classLevelIgnoredNames} (held separately from
+     * {@link #_perPropertyIgnoredNames} so the {@code [databind#2001]} creator-rename
+     * rescue does not strip them — class-level ignorals are absolute).
      *<p>
      * Uses {@link MapperConfig#getDefaultPropertyIgnorals} rather than calling
      * {@code findPropertyIgnoralByName()} directly, so that config-level overrides
@@ -1682,10 +2036,10 @@ ctor.creator()));
                     ? _propertyIgnorals.findIgnoredForSerialization()
                     : _propertyIgnorals.findIgnoredForDeserialization();
             if (_nonNullNonEmpty(ignored)) {
-                if (_ignoredPropertyNames == null) {
-                    _ignoredPropertyNames = new HashSet<>(ignored);
+                if (_classLevelIgnoredNames == null) {
+                    _classLevelIgnoredNames = new HashSet<>(ignored);
                 } else {
-                    _ignoredPropertyNames.addAll(ignored);
+                    _classLevelIgnoredNames.addAll(ignored);
                 }
             }
         }
@@ -1712,7 +2066,10 @@ ctor.creator()));
             //   on accessors that are NOT ignored (e.g., @JsonProperty on getter but @JsonIgnore on setter).
             //   NOTE: For Records we need to be more conservative as constructor parameters may have
             //   both annotations but generated accessors don't always inherit @JsonIgnore
-            if (_ignoredPropertyNames != null && _ignoredPropertyNames.contains(prop.getName())) {
+            // 04-May-2026: [databind#5952] Check both per-property and class-level
+            //   ignoral sets (previously a single combined set; now separated to keep
+            //   class-level names immune from creator-rename rescue).
+            if (_isIgnored(prop.getName())) {
                 // For Records: always skip (safer due to annotation inheritance issues)
                 // For regular classes: only skip if NO explicit names on non-ignored accessors
                 if (isRecordType() || !prop.anyExplicitsWithoutIgnoral()) {
@@ -1773,11 +2130,72 @@ ctor.creator()));
                     //    ignoral is ONLY removed if there was matching creator property.
                     //
                     //    Chances are this is not the last tweak we need but... that bridge then etc
-                    if (_ignoredPropertyNames != null) {
-                        _ignoredPropertyNames.remove(name);
-                    }
+
+                    // 04-May-2026, tatu: [databind#5952] Operates only on the
+                    //   per-property set (_perPropertyIgnoredNames). Class-level names
+                    //   (in _classLevelIgnoredNames) are absolute and must
+                    //   never be rescued — that is what previously required the
+                    //   factory layer to maintain a parallel un-stripped class-level
+                    //   loop. Snapshot the un-rescued per-property view here so
+                    //   getNonRescuedIgnoredPropertyNames() can still report it.
+                    _rescuePerPropertyIgnoral(name);
                 }
             }
+        }
+
+        // [databind#6031]: a creator property's @JsonAlias names are legitimate
+        // deserialization input names, so — like the creator-rename rescue above —
+        // they must not be suppressed by an unrelated per-property ignoral whose
+        // implicit name happens to coincide with one (e.g. a @JsonIgnore getter
+        // named "oldName" colliding with @JsonAlias("oldName") on a creator param).
+        // Deser-only: aliases never apply to serialization. Class-level ignorals
+        // (in _classLevelIgnoredNames) stay absolute and are deliberately untouched.
+        if (!_forSerialization) {
+            _rescueCreatorAliasIgnorals();
+        }
+    }
+
+    /**
+     * Removes from {@link #_perPropertyIgnoredNames} any name that is a
+     * {@code @JsonAlias} of a (live) properties-based creator parameter.
+     * Companion to the {@code [databind#2001]} creator-rename rescue in
+     * {@link #_renameProperties}; see {@code [databind#6031]}.
+     *
+     * @since 3.2.1
+     */
+    protected void _rescueCreatorAliasIgnorals()
+    {
+        if (_perPropertyIgnoredNames == null || _creatorProperties == null) {
+            return;
+        }
+        for (POJOPropertyBuilder creatorProp : _creatorProperties) {
+            if (creatorProp == null) {
+                continue;
+            }
+            for (PropertyName alias : creatorProp.findAliases()) {
+                _rescuePerPropertyIgnoral(alias.getSimpleName());
+            }
+        }
+    }
+
+    /**
+     * Removes a single name from {@link #_perPropertyIgnoredNames} (if present),
+     * snapshotting the pre-rescue view into {@link #_nonRescuedIgnoredPropertyNames}
+     * on the first removal so {@link #getNonRescuedIgnoredPropertyNames()} can still
+     * report names that <em>would</em> have been ignored but for the rescue. Shared
+     * by the {@code [databind#2001]} creator-rename rescue and the
+     * {@code [databind#6031]} creator-alias rescue. Class-level ignorals
+     * (in {@link #_classLevelIgnoredNames}) are intentionally never touched here.
+     *
+     * @since 3.2.1
+     */
+    private void _rescuePerPropertyIgnoral(String name)
+    {
+        if (_perPropertyIgnoredNames != null && _perPropertyIgnoredNames.contains(name)) {
+            if (_nonRescuedIgnoredPropertyNames == null) {
+                _nonRescuedIgnoredPropertyNames = new HashSet<>(_perPropertyIgnoredNames);
+            }
+            _perPropertyIgnoredNames.remove(name);
         }
     }
 
@@ -1788,7 +2206,7 @@ ctor.creator()));
         //  as OBJECT format
         // 06-Mar-2024, tatu: Should move format override introspection to this
         //   class, from [Basic]BeanDescription
-        if (_type.isEnumType() && (_findFormatShape() != JsonFormat.Shape.OBJECT)) {
+        if (_isEnumAsScalar()) {
             return;
         }
 
@@ -1822,6 +2240,11 @@ ctor.creator()));
             }
             final String simpleName;
             if ((rename != null) && !fullName.hasSimpleName(rename)) {
+                // [databind#5974]: preserve @JsonIgnore semantics through naming-strategy
+                // rename so the renamed key is also recognized as ignored.
+                if (_isIgnored(fullName.getSimpleName())) {
+                    _collectIgnorals(rename);
+                }
                 prop = prop.withSimpleName(rename);
                 simpleName = rename;
             } else {
@@ -1838,6 +2261,15 @@ ctor.creator()));
             // replace the creatorProperty too, if there is one
             _replaceCreatorProperty(_creatorProperties, prop);
         }
+    }
+
+    /**
+     * Helper method for checking whether type being introspected is an Enum
+     * type that is NOT serialized as JSON Object (that is, not using
+     * {@code @JsonFormat(shape = JsonFormat.Shape.OBJECT)}).
+     */
+    private boolean _isEnumAsScalar() {
+        return _type.isEnumType() && (_findFormatShape() != JsonFormat.Shape.OBJECT);
     }
 
     /**
@@ -1922,7 +2354,7 @@ ctor.creator()));
         final boolean useIndexOrdering = _anyIndexed(props.values())
                 && _config.isEnabled(MapperFeature.SORT_PROPERTIES_BY_INDEX);
         final boolean sortCreatorsFirst = (_creatorProperties != null)
-                && (!sortAlpha || _config.isEnabled(MapperFeature.SORT_CREATOR_PROPERTIES_FIRST));
+                && _config.isEnabled(MapperFeature.SORT_CREATOR_PROPERTIES_FIRST);
         final AnnotatedMember anyAccessor = _findAnyAccessor();
 
         String[] propertyOrder = intr.findSerializationPropertyOrder(_config, _classDef);
@@ -2123,7 +2555,7 @@ ctor.creator()));
 
     protected void reportProblem(String msg, Object... args) {
         if (args.length > 0) {
-            msg = String.format(msg, args);
+            msg = msg.formatted(args);
         }
         throw new IllegalArgumentException("Problem with definition of "+_classDef+": "+msg);
     }
@@ -2159,8 +2591,8 @@ ctor.creator()));
         if (namingDef == null) {
             return _config.getPropertyNamingStrategy();
         }
-        if (namingDef instanceof PropertyNamingStrategy) {
-            return (PropertyNamingStrategy) namingDef;
+        if (namingDef instanceof PropertyNamingStrategy strategy) {
+            return strategy;
         }
         // Alas, there's no way to force return type of "either class
         // X or Y" -- need to throw an exception after the fact
@@ -2213,5 +2645,44 @@ ctor.creator()));
     // @since 3.2
     private final static boolean _nonNullNonEmpty(Collection<?> coll) {
         return (coll != null) && !coll.isEmpty();
+    }
+
+    /**
+     * Returns true when {@code name} appears in either of the two ignoral sets
+     * (per-property or class-level), without merging them. Used by the rename
+     * gate in {@link #_renameProperties} where we only need a containment test
+     * and want to avoid the merge allocation that {@link #getIgnoredPropertyNames()}
+     * would do.
+     *
+     * @since 3.2
+     */
+    final boolean _isIgnored(String name) {
+        return (_perPropertyIgnoredNames != null && _perPropertyIgnoredNames.contains(name))
+                || (_classLevelIgnoredNames != null
+                    && _classLevelIgnoredNames.contains(name));
+    }
+
+    /**
+     * Returns the union of {@code base} (a per-property ignoral view) with
+     * {@link #_classLevelIgnoredNames}. Avoids allocation when one or both inputs
+     * are {@code null} or when only one of the two sets is present, and falls
+     * back to {@link Collections#emptySet()} when both are {@code null}. Shared
+     * by {@link #getIgnoredPropertyNames()} and
+     * {@link #getNonRescuedIgnoredPropertyNames()}.
+     *
+     * @since 3.2
+     */
+    private Set<String> _unionWithClassLevel(Set<String> base) {
+        if (_classLevelIgnoredNames == null) {
+            return (base == null) ? Collections.emptySet() : base;
+        }
+        if (base == null) {
+            return _classLevelIgnoredNames;
+        }
+        HashSet<String> result = new HashSet<>(base.size()
+                + _classLevelIgnoredNames.size());
+        result.addAll(base);
+        result.addAll(_classLevelIgnoredNames);
+        return result;
     }
 }

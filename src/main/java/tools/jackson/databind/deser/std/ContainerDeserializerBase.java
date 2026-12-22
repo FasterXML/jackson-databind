@@ -126,7 +126,7 @@ public abstract class ContainerDeserializerBase<T>
         if (vi == null || !vi.canCreateUsingDefault()) {
             JavaType type = getValueType();
             ctxt.reportBadDefinition(type,
-                    String.format("Cannot create empty instance of %s, no default Creator", type));
+                    "Cannot create empty instance of %s, no default Creator".formatted(type));
         }
         return vi.createUsingDefault(ctxt);
     }
@@ -136,6 +136,50 @@ public abstract class ContainerDeserializerBase<T>
     /* Shared methods for sub-classes
     /**********************************************************************
      */
+
+    /**
+     * Helper method for finding deserializer for the delegate type, if given
+     * instantiator uses delegating (or, if not, array-delegating) Creator.
+     *
+     * @param property Property to use for contextualizing the deserializer, if any
+     *
+     * @return Deserializer for the delegate type, if there is a delegating Creator;
+     *    {@code null} if not
+     *
+     * @since 3.1.11
+     */
+    protected ValueDeserializer<Object> _findDelegateDeserializer(DeserializationContext ctxt,
+            ValueInstantiator instantiator, BeanProperty property)
+    {
+        if (instantiator == null) {
+            return null;
+        }
+        final JavaType delegateType;
+        if (instantiator.canCreateUsingDelegate()) {
+            delegateType = instantiator.getDelegateType(ctxt.getConfig());
+            if (delegateType == null) {
+                _reportMissingDelegateType(ctxt, instantiator,
+                        "canCreateUsingDelegate()", "getDelegateType()");
+            }
+        } else if (instantiator.canCreateUsingArrayDelegate()) {
+            delegateType = instantiator.getArrayDelegateType(ctxt.getConfig());
+            if (delegateType == null) {
+                _reportMissingDelegateType(ctxt, instantiator,
+                        "canCreateUsingArrayDelegate()", "getArrayDelegateType()");
+            }
+        } else {
+            return null;
+        }
+        return findDeserializer(ctxt, delegateType, property);
+    }
+
+    private void _reportMissingDelegateType(DeserializationContext ctxt,
+            ValueInstantiator instantiator, String checkMethod, String typeMethod)
+    {
+        ctxt.reportBadDefinition(_containerType, String.format(
+                "Invalid delegate-creator definition for %s: value instantiator (%s) returned true for '%s', but null for '%s'",
+                _containerType, instantiator.getClass().getName(), checkMethod, typeMethod));
+    }
 
     /**
      * Helper method called by various Map(-like) deserializers when encountering

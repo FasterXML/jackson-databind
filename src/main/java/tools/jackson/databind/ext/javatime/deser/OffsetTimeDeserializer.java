@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -87,8 +88,7 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
     {
         OffsetTimeDeserializer deser = (OffsetTimeDeserializer)
             super._withFormatOverrides(ctxt, property, formatOverrides);
-        Boolean readTimestampsAsNanosOverride = formatOverrides.getFeature(
-            JsonFormat.Feature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        Boolean readTimestampsAsNanosOverride = _findReadTimestampsAsNanosOverride(formatOverrides);
         if (!Objects.equals(readTimestampsAsNanosOverride, deser._readTimestampsAsNanosOverride)) {
             return new OffsetTimeDeserializer(deser, deser._isLenient, deser._formatter,
                 deser._shape, readTimestampsAsNanosOverride);
@@ -103,7 +103,12 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
         OffsetTime result;
 
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = (_formatter == DateTimeFormatter.ISO_OFFSET_TIME)
+                    ? _fromTextBuffer(p, OffsetTimeDeserializer.class, IsoDateTimeParser::parseOffsetTime)
+                    : null;
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -164,7 +169,9 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
                 second = p.getIntValue();
                 if (p.nextToken() == JsonToken.VALUE_NUMBER_INT) {
                     partialSecond = p.getIntValue();
-                    if (partialSecond < 1_000 && !shouldReadTimestampsAsNanoseconds(ctxt)) {
+                    // [databind#6650]: only non-negative values are milliseconds (negative ones fail)
+                    if (partialSecond >= 0 && partialSecond < 1_000
+                            && !shouldReadTimestampsAsNanoseconds(ctxt)) {
                         partialSecond *= 1_000_000; // value is milliseconds, convert it to nanoseconds
                     }
                     p.nextToken();
@@ -175,9 +182,9 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
                     result = OffsetTime.of(hour, minute, second, partialSecond, ZoneOffset.of(p.getString()));
                 } catch (DateTimeException e) {
                     throw DateTimeParseException.from(p,
-                            String.format("Failed to deserialize %s from array value [%d,%d,...]: %s",
+                            "Failed to deserialize %s from array value [%d,%d,...]: %s".formatted(
                                     handledType().getName(), hour, minute, e.getMessage()),
-                            String.format("[%d,%d,...]", hour, minute),
+                            "[%d,%d,...]".formatted(hour, minute),
                             handledType(), e);
                 }
                 if (p.nextToken() != JsonToken.END_ARRAY) {
@@ -214,6 +221,13 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
             return _fromEmptyString(p, ctxt, string);
         }
         try {
+            if (_formatter == DateTimeFormatter.ISO_OFFSET_TIME) {
+                // Optimized handling for common valid cases; `null` for anything else
+                OffsetTime result = IsoDateTimeParser.parseOffsetTime(string);
+                if (result != null) {
+                    return result;
+                }
+            }
             return OffsetTime.parse(string, _formatter);
         } catch (DateTimeException e) {
             return _handleDateTimeFormatException(ctxt, e, _formatter, string);

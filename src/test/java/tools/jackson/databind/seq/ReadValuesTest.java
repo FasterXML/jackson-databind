@@ -59,14 +59,14 @@ public class ReadValuesTest extends DatabindTestUtil
     {
         switch (srcType) {
         case BYTE_ARRAY:
-            return r.readValues(json.getBytes("UTF-8"));
+            return r.readValues(utf8Bytes(json));
         case BYTE_ARRAY_OFFSET:
             {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 out.write(0);
                 out.write(0);
                 out.write(0);
-                out.write(json.getBytes("UTF-8"));
+                out.write(utf8Bytes(json));
                 out.write(0);
                 out.write(0);
                 out.write(0);
@@ -74,7 +74,7 @@ public class ReadValuesTest extends DatabindTestUtil
                 return r.readValues(b, 3, b.length-6);
             }
         case INPUT_STREAM:
-            return r.readValues(new ByteArrayInputStream(json.getBytes("UTF-8")));
+            return r.readValues(new ByteArrayInputStream(utf8Bytes(json)));
         case READER:
             return r.readValues(new StringReader(json));
         case STRING:
@@ -209,21 +209,17 @@ public class ReadValuesTest extends DatabindTestUtil
         assertEquals(3, value);
         assertFalse(it.hasNext());
         assertFalse(it.hasNext());
-    }
 
-    @Test
-    public void testHasNextWithEndArrayManagedParser() throws Exception {
-        final String JSON = "[1,3]";
-
-        Iterator<Integer> it = MAPPER.readerFor(Integer.class).readValues(JSON);
-        assertTrue(it.hasNext());
-        int value = it.next();
-        assertEquals(1, value);
-        assertTrue(it.hasNext());
-        value = it.next();
-        assertEquals(3, value);
-        assertFalse(it.hasNext());
-        assertFalse(it.hasNext());
+        // and with "managed" parser
+        Iterator<Integer> it2 = MAPPER.readerFor(Integer.class).readValues(JSON);
+        assertTrue(it2.hasNext());
+        int value2 = it2.next();
+        assertEquals(1, value2);
+        assertTrue(it2.hasNext());
+        value2 = it2.next();
+        assertEquals(3, value2);
+        assertFalse(it2.hasNext());
+        assertFalse(it2.hasNext());
     }
 
     /*
@@ -286,8 +282,9 @@ public class ReadValuesTest extends DatabindTestUtil
     @Test
     public void testNonRootMapsWithObjectReader() throws Exception
     {
-        String JSON = "[{ \"hi\": \"ho\", \"neighbor\": \"Joe\" },\n"
-            +"{\"boy\": \"howdy\", \"huh\": \"what\"}]";
+        String JSON = """
+            [{ "hi": "ho", "neighbor": "Joe" },
+            {"boy": "howdy", "huh": "what"}]""";
         final MappingIterator<Map<String, Object>> iterator = MAPPER
                 .reader()
                 .forType(new TypeReference<Map<String, Object>>(){})
@@ -304,14 +301,10 @@ public class ReadValuesTest extends DatabindTestUtil
     }
 
     @Test
-    public void testObjectReaderWithJsonReadFeatureFastDoubleParser() throws Exception
+    public void testObjectReaderWithJsonReadFeatureFastFPParsers() throws Exception
     {
         _testObjectReaderWithFastDoubleParser();
-    }
 
-    @Test
-    public void testObjectReaderWithJsonReadFeatureFastFloatParser() throws Exception
-    {
         _testObjectReaderWithFastFloatParser();
     }
 

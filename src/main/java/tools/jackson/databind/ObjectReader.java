@@ -1706,15 +1706,12 @@ public class ObjectReader
     /**
      * Overloaded version of {@link #readValue(InputStream)}.
      */
-    @SuppressWarnings("resource")
     public <T> MappingIterator<T> readValues(Reader src) throws JacksonException
     {
         _assertNotNull("src", src);
         DeserializationContextExt ctxt = _deserializationContext();
-        JsonParser p = _considerFilter(_parserFactory.createParser(ctxt, src), true);
-        _initForMultiRead(ctxt, p);
-        p.nextToken();
-        return _newIterator(p, ctxt, _findRootDeserializer(ctxt), true);
+        return _bindAndReadValues(ctxt,
+                _considerFilter(_parserFactory.createParser(ctxt, src), true));
     }
 
     /**
@@ -1722,15 +1719,12 @@ public class ObjectReader
      *
      * @param content String that contains JSON content to parse
      */
-    @SuppressWarnings("resource")
     public <T> MappingIterator<T> readValues(String content) throws JacksonException
     {
         _assertNotNull("content", content);
         DeserializationContextExt ctxt = _deserializationContext();
-        JsonParser p = _considerFilter(_parserFactory.createParser(ctxt, content), true);
-        _initForMultiRead(ctxt, p);
-        p.nextToken();
-        return _newIterator(p, ctxt, _findRootDeserializer(ctxt), true);
+        return _bindAndReadValues(ctxt,
+                _considerFilter(_parserFactory.createParser(ctxt, content), true));
     }
 
     /**
@@ -1797,6 +1791,44 @@ public class ObjectReader
     /* Misc conversion methods
     /**********************************************************************
      */
+
+    /**
+     * Convenience method for converting a Java value using this reader's target type
+     * and deserialization configuration, and the given writer's serialization
+     * configuration. An intermediate {@link TokenBuffer} is used instead of
+     * serializing to text or constructing a tree.
+     *<p>
+     * Functionally equivalent to calling
+     * {@code readValue(writer.writeValueIntoBuffer(fromValue))}.
+     *<p>
+     * NOTE: this method is NOT equivalent to {@link ObjectMapper#convertValue(Object, Class)},
+     * which adjusts some settings specifically for conversion. Differences include:
+     *<ul>
+     * <li>Root wrapping ({@link SerializationFeature#WRAP_ROOT_VALUE}) and unwrapping
+     *   ({@link DeserializationFeature#UNWRAP_ROOT_VALUE}) settings are honored, so
+     *   writer and reader settings must match
+     *  </li>
+     * <li>{@link DeserializationFeature#USE_BIG_DECIMAL_FOR_FLOATS} of this reader is
+     *   not applied to the intermediate buffer
+     *  </li>
+     * <li>A {@link TokenBuffer} passed as {@code fromValue} is serialized like any other
+     *   value, instead of being read directly
+     *  </li>
+     *</ul>
+     *
+     * @param fromValue Java value to convert; may be {@code null}
+     * @param writer Writer to use for serialization; must not be {@code null}
+     * @param <T> Result type, as configured for this reader
+     *
+     * @return Converted value, or the value configured with {@link #withValueToUpdate(Object)}
+     *
+     * @since 3.4
+     */
+    public <T> T convertValue(Object fromValue, ObjectWriter writer) throws JacksonException
+    {
+        _assertNotNull("writer", writer);
+        return readValue(writer.writeValueIntoBuffer(fromValue));
+    }
 
     public <T> T treeToValue(JsonNode n, Class<T> valueType) throws JacksonException
     {
@@ -2049,9 +2081,21 @@ public class ObjectReader
     protected <T> MappingIterator<T> _bindAndReadValues(DeserializationContextExt ctxt,
             JsonParser p) throws JacksonException
     {
-        _initForMultiRead(ctxt, p);
-        p.nextToken();
-        return _newIterator(p, ctxt, _findRootDeserializer(ctxt), true);
+        try {
+            _initForMultiRead(ctxt, p);
+            p.nextToken();
+            return _newIterator(p, ctxt, _findRootDeserializer(ctxt), true);
+        } catch (Throwable t) {
+            // 07-Sep-2026, pjfanning: Parser is "managed" (created by us, owns the
+            //   underlying input source), and no `MappingIterator` gets constructed
+            //   to close it later on: must close it here or resource leaks.
+            try {
+                p.close();
+            } catch (Throwable t2) {
+                t.addSuppressed(t2);
+            }
+            throw t;
+        }
     }
 
     /**
@@ -2112,7 +2156,7 @@ public class ObjectReader
 
     protected final void _assertNotNull(String paramName, Object src) {
         if (src == null){
-            throw new IllegalArgumentException(String.format("argument \"%s\" is null", paramName));
+            throw new IllegalArgumentException("argument \"%s\" is null".formatted(paramName));
         }
     }
 

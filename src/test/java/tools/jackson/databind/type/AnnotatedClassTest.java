@@ -1,5 +1,7 @@
 package tools.jackson.databind.type;
 
+import java.util.Iterator;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
@@ -97,6 +99,23 @@ public class AnnotatedClassTest
         }
     }
 
+    // [databind#6698]: Fields to be collected just once
+    @Test
+    public void fieldsCollectedOnlyOnce()
+    {
+        SerializationConfig config = MAPPER.serializationConfig();
+        JavaType t = MAPPER.constructType(FieldBean.class);
+        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, t, config);
+
+        Iterator<AnnotatedField> it1 = ac.fields().iterator();
+        Iterator<AnnotatedField> it2 = ac.fields().iterator();
+        // Same instances, not just equal ones
+        assertSame(it1.next(), it2.next());
+        assertSame(it1.next(), it2.next());
+        assertFalse(it1.hasNext());
+        assertFalse(it2.hasNext());
+    }
+
     // For [databind#1005]
     @Test
     public void testConstructorIntrospection()
@@ -111,7 +130,7 @@ public class AnnotatedClassTest
     }
 
     @Test
-    public void testArrayTypeIntrospection() throws Exception
+    public void testArrayAndRawClassIntrospection() throws Exception
     {
         AnnotatedClass ac = AnnotatedClassResolver.resolve(MAPPER.serializationConfig(),
                 MAPPER.constructType(int[].class), null);
@@ -119,16 +138,13 @@ public class AnnotatedClassTest
         //    certain points so
         assertFalse(ac.memberMethods().iterator().hasNext());
         assertFalse(ac.fields().iterator().hasNext());
-    }
 
-    @Test
-    public void testIntrospectionWithRawClass() throws Exception
-    {
-        AnnotatedClass ac = AnnotatedClassResolver.resolveWithoutSuperTypes(MAPPER.serializationConfig(),
+        AnnotatedClass ac2 = AnnotatedClassResolver.resolveWithoutSuperTypes(MAPPER.serializationConfig(),
                 String.class, null);
         // 09-Jun-2017, tatu: During 2.9 development, access methods were failing at
         //    certain points so
-        assertFalse(ac.memberMethods().iterator().hasNext());
-        assertFalse(ac.fields().iterator().hasNext());
+        assertFalse(ac2.memberMethods().iterator().hasNext());
+        assertFalse(ac2.fields().iterator().hasNext());
     }
+
 }

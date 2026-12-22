@@ -1,5 +1,7 @@
 package tools.jackson.databind.introspect;
 
+import java.io.Serial;
+
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
@@ -12,6 +14,7 @@ import com.fasterxml.jackson.annotation.PropertyAccessor;
 public class VisibilityChecker
     implements java.io.Serializable
 {
+    @Serial
     private static final long serialVersionUID = 1;
 
     /**
@@ -259,6 +262,8 @@ public class VisibilityChecker
      * Builder method that will return a checker instance that has
      * specified minimum visibility level for creator methods
      * (constructors, factory methods)
+     *<p>
+     * For implicit scalar constructors, use {@link #withScalarConstructorVisibility}.
      */
     public VisibilityChecker withCreatorVisibility(Visibility v) {
         if (v == Visibility.DEFAULT) v = DEFAULT._creatorMinLevel;
@@ -268,6 +273,12 @@ public class VisibilityChecker
     }
 
     /**
+     * Sets the minimum visibility for implicit scalar constructors.
+     * The default threshold (for the default checker) is {@link Visibility#NON_PRIVATE};
+     * passing {@link Visibility#DEFAULT} resets to that threshold.
+     *
+     * @see tools.jackson.databind.cfg.MapperBuilder#changeDefaultVisibility
+     *
      * @since 3.0
      */
     public VisibilityChecker withScalarConstructorVisibility(Visibility v) {
@@ -368,7 +379,7 @@ public class VisibilityChecker
 
     @Override
     public String toString() {
-        return String.format("[Visibility: field=%s,getter=%s,isGetter=%s,setter=%s,creator=%s,scalarConstructor=%s]",
+        return "[Visibility: field=%s,getter=%s,isGetter=%s,setter=%s,creator=%s,scalarConstructor=%s]".formatted(
                 _fieldMinLevel, _getterMinLevel, _isGetterMinLevel, _setterMinLevel,
                 _creatorMinLevel, _scalarConstructorMinLevel);
     }

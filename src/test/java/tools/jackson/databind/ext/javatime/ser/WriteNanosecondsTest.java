@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.DateTimeTestBase;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.assertj.core.api.Assertions.assertThat;
 
 public class WriteNanosecondsTest extends DateTimeTestBase
@@ -37,83 +37,23 @@ public class WriteNanosecondsTest extends DateTimeTestBase
     }
 
     @Test
-    public void testSerializeDurationWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<Duration> value = new DummyClass<>(Duration.ZERO);
-
-        String json = MAPPER.writer()
-                .with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
-                .writeValueAsString(value);
-
-        assertThat(json).contains("\"nanoseconds\":0.0");
-        assertThat(json).contains("\"notNanoseconds\":0");
+    public void testSerializeWithAndWithoutNanoseconds() throws Exception {
+        _verify(MAPPER.writer().with(DateTimeFeature.WRITE_DURATIONS_AS_TIMESTAMPS),
+                Duration.ZERO, "0.0", "0");
+        _verify(MAPPER.writer(), Instant.EPOCH, "0.0", "0");
+        // Nanos will only be written if it's non-zero
+        _verify(MAPPER.writer(), LocalDateTime.of(1970, 1, 1, 0, 0, 0, 1),
+                "[1970,1,1,0,0,0,1]", "[1970,1,1,0,0,0,0]");
+        _verify(MAPPER.writer(), LocalTime.of(0, 0, 0, 1), "[0,0,0,1]", "[0,0,0,0]");
+        _verify(MAPPER.writer(), OffsetDateTime.ofInstant(Instant.EPOCH, UTC), "0.0", "0");
+        _verify(MAPPER.writer(), OffsetTime.of(0, 0, 0, 1, ZoneOffset.UTC),
+                "[0,0,0,1,\"Z\"]", "[0,0,0,0,\"Z\"]");
+        _verify(MAPPER.writer(), ZonedDateTime.ofInstant(Instant.EPOCH, UTC), "0.0", "0");
     }
 
-    @Test
-    public void testSerializeInstantWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<Instant> input = new DummyClass<>(Instant.EPOCH);
-
-        String json = MAPPER.writeValueAsString(input);
-
-        assertTrue(json.contains("\"nanoseconds\":0.0"));
-        assertTrue(json.contains("\"notNanoseconds\":0"));
-    }
-
-    @Test
-    public void testSerializeLocalDateTimeWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<LocalDateTime> input = new DummyClass<>(
-                // Nanos will only be written if it's non-zero
-                LocalDateTime.of(1970, 1, 1, 0, 0, 0, 1)
-        );
-
-        String json = MAPPER.writeValueAsString(input);
-
-        assertTrue(json.contains("\"nanoseconds\":[1970,1,1,0,0,0,1]"));
-        assertTrue(json.contains("\"notNanoseconds\":[1970,1,1,0,0,0,0]"));
-    }
-
-    @Test
-    public void testSerializeLocalTimeWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<LocalTime> input = new DummyClass<>(
-                // Nanos will only be written if it's non-zero
-                LocalTime.of(0, 0, 0, 1)
-        );
-
-        String json = MAPPER.writeValueAsString(input);
-
-        assertTrue(json.contains("\"nanoseconds\":[0,0,0,1]"));
-        assertTrue(json.contains("\"notNanoseconds\":[0,0,0,0]"));
-    }
-
-    @Test
-    public void testSerializeOffsetDateTimeWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<OffsetDateTime> input = new DummyClass<>(OffsetDateTime.ofInstant(Instant.EPOCH, UTC));
-
-        String json = MAPPER.writeValueAsString(input);
-
-        assertTrue(json.contains("\"nanoseconds\":0.0"));
-        assertTrue(json.contains("\"notNanoseconds\":0"));
-    }
-
-    @Test
-    public void testSerializeOffsetTimeWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<OffsetTime> input = new DummyClass<>(
-                // Nanos will only be written if it's non-zero
-                OffsetTime.of(0,0,0, 1 , ZoneOffset.UTC)
-        );
-
-        String json = MAPPER.writeValueAsString(input);
-
-        assertTrue(json.contains("\"nanoseconds\":[0,0,0,1,\"Z\"]"));
-        assertTrue(json.contains("\"notNanoseconds\":[0,0,0,0,\"Z\"]"));
-    }
-
-    @Test
-    public void testSerializeZonedDateTimeWithAndWithoutNanoseconds() throws Exception {
-        DummyClass<ZonedDateTime> input = new DummyClass<>(ZonedDateTime.ofInstant(Instant.EPOCH, UTC));
-
-        String json = MAPPER.writeValueAsString(input);
-
-        assertTrue(json.contains("\"nanoseconds\":0.0"));
-        assertTrue(json.contains("\"notNanoseconds\":0"));
+    private void _verify(ObjectWriter w, Object value, String nanos, String notNanos) throws Exception {
+        String json = w.writeValueAsString(new DummyClass<>(value));
+        assertThat(json).contains("\"nanoseconds\":" + nanos);
+        assertThat(json).contains("\"notNanoseconds\":" + notNanos);
     }
 }

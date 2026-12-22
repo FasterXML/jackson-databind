@@ -6,16 +6,20 @@ import java.util.TimeZone;
 
 import com.fasterxml.jackson.annotation.*;
 
+import tools.jackson.core.util.InternCache;
 import tools.jackson.databind.cfg.DatatypeFeature;
 import tools.jackson.databind.cfg.DatatypeFeatures;
 import tools.jackson.databind.cfg.HandlerInstantiator;
 import tools.jackson.databind.cfg.MapperConfig;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.introspect.Annotated;
 import tools.jackson.databind.introspect.AnnotatedClass;
 import tools.jackson.databind.introspect.ClassIntrospector;
 import tools.jackson.databind.introspect.ObjectIdInfo;
 import tools.jackson.databind.jsontype.PolymorphicTypeValidator;
 import tools.jackson.databind.jsontype.PolymorphicTypeValidator.Validity;
+import tools.jackson.databind.jsontype.impl.ApprovedBaseTypeValidator;
+import tools.jackson.databind.jsontype.impl.SubTypeValidator;
 import tools.jackson.databind.type.TypeFactory;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.Converter;
@@ -49,10 +53,12 @@ public abstract class DatabindContext
     public abstract MapperConfig<?> getConfig();
 
     /**
-     * Convenience method for accessing serialization view in use (if any); equivalent to:
+     * Convenience method for accessing {@link AnnotationIntrospector} in use; equivalent to:
      *<pre>
      *   getConfig().getAnnotationIntrospector();
      *</pre>
+     *
+     * @return {@link AnnotationIntrospector} to use; never {@code null}
      */
     public abstract AnnotationIntrospector getAnnotationIntrospector();
 
@@ -180,7 +186,12 @@ public abstract class DatabindContext
             // 17-Aug-2017, tatu: As per [databind#1735] need to ensure assignment
             //    compatibility -- needed later anyway, and not doing so may open
             //    security issues.
-            JavaType t = getTypeFactory().constructFromCanonical(subClassName);
+            final JavaType t;
+            try {
+                t = getTypeFactory().constructFromCanonical(subClassName);
+            } catch (IllegalArgumentException e) { // [databind#6401]: malformed generic type id
+                throw _invalidTypeIdProblem(baseType, subClassName, e);
+            }
             if (t.isTypeOrSubTypeOf(baseType.getRawClass())) {
                 return t;
             }
@@ -191,13 +202,14 @@ public abstract class DatabindContext
             } catch (ClassNotFoundException e) { // let caller handle this problem
                 return null;
             } catch (Exception e) {
-                throw invalidTypeIdException(baseType, subClassName, String.format(
-                        "problem: (%s) %s",
-                        e.getClass().getName(),
-                        ClassUtil.exceptionMessage(e)));
+                throw _invalidTypeIdProblem(baseType, subClassName, e);
             }
             if (baseType.isTypeOrSuperTypeOf(cls)) {
-                return getTypeFactory().constructSpecializedType(baseType, cls);
+                try {
+                    return getTypeFactory().constructSpecializedType(baseType, cls);
+                } catch (IllegalArgumentException e) { // [databind#6401]: incompatible type bindings
+                    throw _invalidTypeIdProblem(baseType, subClassName, e);
+                }
             }
         }
         throw invalidTypeIdException(baseType, subClassName, "Not a subtype");
@@ -225,20 +237,45 @@ public abstract class DatabindContext
         } catch (ClassNotFoundException e) { // let caller handle this problem
             return null;
         } catch (Exception e) {
-            throw invalidTypeIdException(baseType, subClass, String.format(
-                    "problem: (%s) %s",
-                    e.getClass().getName(),
-                    ClassUtil.exceptionMessage(e)));
+            throw _invalidTypeIdProblem(baseType, subClass, e);
         }
         if (!baseType.isTypeOrSuperTypeOf(cls)) {
             return _throwNotASubtype(baseType, subClass);
         }
-        final JavaType subType = getTypeFactory().constructSpecializedType(baseType, cls);
+        final JavaType subType;
+        try {
+            subType = getTypeFactory().constructSpecializedType(baseType, cls);
+        } catch (IllegalArgumentException e) { // [databind#6401]: incompatible type bindings
+            throw _invalidTypeIdProblem(baseType, subClass, e);
+        }
         // May skip check if type was allowed by subclass name already
-        if (vld != Validity.ALLOWED) {
-            if (ptv.validateSubType(this, baseType, subType) != Validity.ALLOWED) {
+        if (vld == Validity.INDETERMINATE) {
+            vld = ptv.validateSubType(this, baseType, subType);
+            if (vld != Validity.ALLOWED) {
                 return _throwSubtypeClassNotAllowed(baseType, subClass, ptv);
             }
+        }
+        // [CVE-2026-110879]: element type of an array type id is attacker-selected
+        // as well and needs validation like type parameters of generic type ids
+        // (approval of array type, by base type or by sub-type, does not extend to it)
+        if (subType.isArrayType()) {
+            if (!_configuredValidator(ptv).isArrayTypeAllowedExplicitly(this, baseType, subType)) {
+                _validateArrayElementType(baseType, subClass, baseType, subType, ptv);
+            } else {
+                // [databind#6496]: explicit approval of array type covers its element
+                // type, but not key/content types its class declares (`[LMyGadgetList;`)
+                JavaType declaredType = baseType;
+                JavaType elementType = subType;
+                do {
+                    declaredType = _declaredContentType(declaredType);
+                    elementType = elementType.getContentType();
+                } while (elementType.isArrayType());
+                _validateDeclaredContentTypes(baseType, subClass, declaredType, elementType, ptv);
+            }
+        } else {
+            // [databind#6496]: key/content types from class declaration (like `Gadget` for
+            // `class MyGadgetList extends ArrayList<Gadget>`) need validation as well
+            _validateDeclaredContentTypes(baseType, subClass, baseType, subType, ptv);
         }
         return subType;
     }
@@ -253,7 +290,12 @@ public abstract class DatabindContext
         if (vld == Validity.DENIED) {
             return _throwSubtypeNameNotAllowed(baseType, subClass, ptv);
         }
-        JavaType subType = getTypeFactory().constructFromCanonical(subClass);
+        final JavaType subType;
+        try {
+            subType = getTypeFactory().constructFromCanonical(subClass);
+        } catch (IllegalArgumentException e) { // [databind#6401]: malformed generic type id
+            throw _invalidTypeIdProblem(baseType, subClass, e);
+        }
         if (!subType.isTypeOrSubTypeOf(baseType.getRawClass())) {
             return _throwNotASubtype(baseType, subClass);
         }
@@ -263,11 +305,339 @@ public abstract class DatabindContext
                 return _throwSubtypeClassNotAllowed(baseType, subClass, ptv);
             }
         }
+        // [databind#5988]: even when the container class is approved (by name or
+        // by sub-type matcher), the attacker-supplied type parameters must still
+        // be validated -- otherwise a name-based allow-list for a safe container
+        // (e.g. "java.util.ArrayList") can be bypassed by smuggling a gadget
+        // class as a type argument (e.g. "java.util.ArrayList<EvilGadget>").
+        // [CVE-2026-110879]: ... and validated as if named as a direct type id,
+        // see `_validateContainedType()`
+        _validateContainedTypes(baseType, subClass, subType, ptv);
+        // [databind#6496]: ... as well as key/content types from class declaration,
+        // which need not be type parameters (`class MyList<T> extends ArrayList<Gadget>`)
+        _validateDeclaredContentTypes(baseType, subClass, baseType, subType, ptv);
         return subType;
+    }
+
+    // Approval of base type does not extend to contained types: need configured validator
+    private static PolymorphicTypeValidator _configuredValidator(PolymorphicTypeValidator ptv) {
+        if (ptv instanceof ApprovedBaseTypeValidator) {
+            return ((ApprovedBaseTypeValidator) ptv).getTypeParameterValidator();
+        }
+        return ptv;
+    }
+
+    // Declared type of array elements: element type of declared type if it is an
+    // array type; `Object` for other declared types (which can only be `Object`,
+    // `Serializable` or `Cloneable`, supertypes of all arrays); `null` (none) if
+    // no declared type
+    private static JavaType _declaredContentType(JavaType declaredType) {
+        if (declaredType == null) {
+            return null;
+        }
+        if (declaredType.isArrayType()) {
+            return declaredType.getContentType();
+        }
+        return TypeFactory.unknownType();
+    }
+
+    /**
+     * Helper for [databind#5988]: validate all type parameters of given type,
+     * recursively (for nested generics like {@code Map<String, List<Evil>>}
+     * or {@code List<Evil[]>}).
+     *
+     * @since 3.1.8
+     */
+    private void _validateContainedTypes(JavaType baseType, String typeId, JavaType type,
+            PolymorphicTypeValidator ptv)
+    {
+        for (int i = 0, n = type.containedTypeCount(); i < n; ++i) {
+            _validateContainedType(baseType, typeId, null,
+                    type.containedType(i), ptv);
+        }
+    }
+
+    /**
+     * Helper for validating a class named in a type id as type parameter (or as element
+     * type of an array type): it gets the same checks a class named directly as type id
+     * would get. Unless it is a safe type (see {@link #_isSafeTypeParameter}) or exactly
+     * its declared type, the {@link SubTypeValidator} deny list applies, and:
+     *<ul>
+     * <li>If assignable to polymorphic base type, checked as if a direct type id for it
+     *   </li>
+     * <li>Otherwise checked by configured {@link PolymorphicTypeValidator} as a direct type
+     *   id for its declared type (element type of declared array type for array
+     *   elements; none -- validated as {@code Object} -- otherwise), starting with
+     *   {@link PolymorphicTypeValidator#validateBaseType}: approval of polymorphic base
+     *   type does not extend to it (except that approval of declared array type covers
+     *   subtypes of its element type, other than for {@code Object[]})
+     *   </li>
+     *</ul>
+     * Assignment compatibility with declared type parameters of the base type is
+     * NOT verified: classes named in the type id are the only attacker-selected
+     * ones (other types come from the declared base type or from class
+     * declarations), so validating them suffices to prevent instantiation of
+     * unapproved types.
+     *
+     * @param baseType Polymorphic base type
+     * @param declaredType Declared type of the contained type, if any ({@code null} if none)
+     * @param ptv Validator used for validating type id as subtype of {@code baseType}
+     *
+     * @since 3.1.8
+     */
+    @SuppressWarnings("deprecation") // SubTypeValidator
+    private void _validateContainedType(JavaType baseType, String typeId, JavaType declaredType,
+            JavaType param, PolymorphicTypeValidator ptv)
+    {
+        _checkContainedType(baseType, typeId, declaredType, param, ptv, false);
+        if (param.isArrayType()) {
+            _validateArrayElementType(baseType, typeId, declaredType, param, ptv);
+        } else {
+            _validateContainedTypes(baseType, typeId, param, ptv);
+            // [databind#6496]: ... and key/content types its class declares
+            _validateDeclaredContentTypes(baseType, typeId, declaredType, param, ptv);
+        }
+    }
+
+    /**
+     * Helper for checking a contained type itself (not its contained types), see
+     * {@link #_validateContainedType}.
+     *
+     * @param fromDeclaration Whether type comes from a class declaration (see
+     *   {@link #_validateDeclaredContentTypes}): if so, denial of its declared type as
+     *   base type (like of {@code Object} by {@code DefaultBaseTypeLimitingValidator})
+     *   does not deny it if allowed as subtype
+     *
+     * @since 3.1.10
+     */
+    private void _checkContainedType(JavaType baseType, String typeId, JavaType declaredType,
+            JavaType param, PolymorphicTypeValidator ptv,
+            boolean fromDeclaration)
+    {
+        if (!_isSafeTypeParameter(param)
+                && !((declaredType != null) && param.hasRawClass(declaredType.getRawClass()))) {
+            final PolymorphicTypeValidator vldr;
+            final JavaType vldBaseType;
+            Validity vld;
+            if (param.isTypeOrSubTypeOf(baseType.getRawClass())) {
+                // validity of base type itself already checked
+                vldr = ptv;
+                vldBaseType = baseType;
+                vld = Validity.INDETERMINATE;
+            } else if ((ptv instanceof ApprovedBaseTypeValidator)
+                    && (declaredType != null) && !ClassUtil.isArraySuperType(declaredType.getRawClass())
+                    && param.isTypeOrSubTypeOf(declaredType.getRawClass())) {
+                // Approval of base type (declared array type) covers subtypes of its
+                // element type (except for `Object[]`, `Serializable[]` and
+                // `Cloneable[]`, which would cover everything)
+                vldr = ptv;
+                vldBaseType = declaredType;
+                vld = Validity.ALLOWED;
+            } else {
+                vldr = _configuredValidator(ptv);
+                vldBaseType = (declaredType == null) ? TypeFactory.unknownType() : declaredType;
+                try {
+                    vld = vldr.validateBaseType(this, vldBaseType);
+                } catch (InvalidDefinitionException e) {
+                    // `DefaultBaseTypeLimitingValidator` reports unsafe base types (like
+                    // `Object`) this way: for contained types, report as denial of the type
+                    vld = Validity.DENIED;
+                }
+            }
+            if (((vld == Validity.INDETERMINATE) || (fromDeclaration && (vld == Validity.DENIED)))
+                    && _isApprovedSubType(vldr, vldBaseType, param)) {
+                vld = Validity.ALLOWED;
+            }
+            if (vld != Validity.ALLOWED) {
+                throw invalidTypeIdException(baseType, typeId,
+                        "Configured `PolymorphicTypeValidator` (of type "
+                                + ClassUtil.classNameOf(vldr)
+                                + ") denied resolution of contained type "
+                                + ClassUtil.getTypeDescription(param));
+            }
+            // NOTE: `BeanDeserializerFactory` also checks deny list for types it creates
+            // bean deserializers for, but not all contained types get one (Map keys,
+            // for example, may be deserialized via single-String constructor)
+            // (same exception as `BeanDeserializerFactory` would throw)
+            if (SubTypeValidator.instance().isIllegalType(param.getRawClass())) {
+                reportBadDefinition(param, String.format(
+                        "Illegal type (%s) to deserialize: prevented for security reasons",
+                        param.getRawClass().getName()));
+            }
+        }
+    }
+
+    /**
+     * Helper for [databind#6496]: validate key and content types of a Collection-,
+     * Map- or reference type named by type id (directly or as type parameter) that
+     * come from its class declaration (or ones it extends), like {@code Gadget} for
+     * {@code class MyGadgetList extends ArrayList<Gadget>} or for
+     * {@code class MyList<T> extends ArrayList<Gadget>}: approval of a container type
+     * (often by a rule matching all containers) does not cover them. They are validated
+     * by configured validator like type parameters named in type id (see
+     * {@link #_validateContainedType}), except that:
+     *<ul>
+     * <li>Parts that come from type parameters are not validated here: ones named in
+     *   type id are validated as such, and ones bound by declared base type come from
+     *   it, not from type id
+     *   </li>
+     * <li>Key/content type exactly like that of declared base type is not validated,
+     *   and approval of base type covers subtypes of it (as with arrays)
+     *   </li>
+     * <li>Explicit approval of the container class (see
+     *   {@link PolymorphicTypeValidator#isContainerTypeAllowedExplicitly}) covers them
+     *   </li>
+     *</ul>
+     *
+     * @param declaredType Declared type of {@code type} (polymorphic base type for
+     *   type named directly by type id, element type of declared array type for array
+     *   elements; {@code null} for type parameters)
+     *
+     * @since 3.1.10
+     */
+    private void _validateDeclaredContentTypes(JavaType baseType, String typeId,
+            JavaType declaredType, JavaType type,
+            PolymorphicTypeValidator ptv)
+    {
+        if (type.isArrayType()
+                || ((type.getKeyType() == null) && (type.getContentType() == null))) {
+            return;
+        }
+        final PolymorphicTypeValidator vldr = _configuredValidator(ptv);
+        if (vldr.isContainerTypeAllowedExplicitly(this, baseType, type)) {
+            return;
+        }
+        _validateDeclaredParts(baseType, typeId, declaredType, type,
+                getTypeFactory().constructType(type.getRawClass()), null, ptv);
+    }
+
+    // Walks key, content and type parameter types of `type`, in parallel with:
+    // - `declaredType`: declared type of `type`, if any: part same as declared needs no
+    //   validation, nor does approval of base type cover subtype of it
+    // - `unparameterized`: `type` as declared by enclosing class, without type
+    //   parameters: parts that differ from it (are type variable bounds there) come
+    //   from type parameters, not class declaration, and are not walked. This also keeps
+    //   validation linear wrt nesting depth of type id: type parameters are not walked
+    //   (again)
+    // - `covered`: `type` as declared by explicitly approved class (if any), without
+    //   type parameters: parts that match it come from its declaration, and need no
+    //   validation (but their parts may)
+    private void _validateDeclaredParts(JavaType baseType, String typeId, JavaType declaredType,
+            JavaType type, JavaType unparameterized, JavaType covered,
+            PolymorphicTypeValidator ptv)
+    {
+        final JavaType keyType = type.getKeyType();
+        final JavaType contentType = type.getContentType();
+        _validateDeclaredPart(baseType, typeId, _keyType(declaredType), keyType,
+                unparameterized.getKeyType(), _keyType(covered), ptv);
+        _validateDeclaredPart(baseType, typeId, _contentType(declaredType), contentType,
+                unparameterized.getContentType(), _contentType(covered), ptv);
+        for (int i = 0, n = type.containedTypeCount(); i < n; ++i) {
+            final JavaType param = type.containedType(i);
+            // (usually same as key or content type: no need to walk again)
+            if ((param != keyType) && (param != contentType)) {
+                _validateDeclaredPart(baseType, typeId, null, param,
+                        unparameterized.containedType(i),
+                        (covered == null) ? null : covered.containedType(i), ptv);
+            }
+        }
+    }
+
+    private void _validateDeclaredPart(JavaType baseType, String typeId, JavaType declaredType,
+            JavaType type, JavaType unparameterized, JavaType covered,
+            PolymorphicTypeValidator ptv)
+    {
+        if ((type == null) || (unparameterized == null)
+                || !type.hasRawClass(unparameterized.getRawClass())
+                || type.equals(declaredType)) {
+            return;
+        }
+        // Declared type only corresponds to subtypes of it (and parts of those)
+        if ((declaredType != null) && !type.isTypeOrSubTypeOf(declaredType.getRawClass())) {
+            declaredType = null;
+        }
+        if ((covered == null) || !type.hasRawClass(covered.getRawClass())) {
+            _checkContainedType(baseType, typeId, declaredType, type, ptv, true);
+            covered = _configuredValidator(ptv).isContainerTypeAllowedExplicitly(this, baseType, type)
+                    ? getTypeFactory().constructType(type.getRawClass()) : null;
+        }
+        _validateDeclaredParts(baseType, typeId, declaredType, type, unparameterized, covered,
+                ptv);
+    }
+
+    private static JavaType _keyType(JavaType type) {
+        return (type == null) ? null : type.getKeyType();
+    }
+
+    private static JavaType _contentType(JavaType type) {
+        return (type == null) ? null : type.getContentType();
+    }
+
+    /**
+     * Helper for validating element type of an array type: like other contained types
+     * (including abstract types: they may still be deserializable, via
+     * {@code @JsonDeserialize(as=...)} or factory methods). Approval of the array
+     * type does not by itself cover the element type: only the validator can say
+     * it does (see {@link PolymorphicTypeValidator#isArrayTypeAllowedExplicitly},
+     * checked by the caller for array types named by type id). Inner dimensions
+     * and array type parameters always get here.
+     *
+     * @param declaredType Declared type of the array, if any ({@code null} if none)
+     *
+     * @since 3.1.8
+     */
+    private void _validateArrayElementType(JavaType baseType, String typeId,
+            JavaType declaredType, JavaType arrayType,
+            PolymorphicTypeValidator ptv)
+    {
+        _validateContainedType(baseType, typeId, _declaredContentType(declaredType),
+                arrayType.getContentType(), ptv);
+    }
+
+    private boolean _isApprovedSubType(PolymorphicTypeValidator vldr,
+            JavaType baseType, JavaType subType)
+    {
+        Validity vld = vldr.validateSubClassName(this, baseType, subType.getRawClass().getName());
+        if (vld == Validity.INDETERMINATE) {
+            vld = vldr.validateSubType(this, baseType, subType);
+        }
+        return (vld == Validity.ALLOWED);
+    }
+
+    /**
+     * Types that may be used as type parameters without validation of the type
+     * itself: ones known to be safe (see {@link PolymorphicTypeValidator#isKnownSafeType}),
+     * as well as all array and {@code java.util} container (Collection, Map,
+     * reference) types, regardless of their contained types: those are validated
+     * separately.
+     */
+    private static boolean _isSafeTypeParameter(JavaType param)
+    {
+        if (param.isArrayType()) {
+            return true;
+        }
+        if ((param.isContainerType() || param.isReferenceType())
+                && param.getRawClass().getName().startsWith("java.util.")) {
+            return true;
+        }
+        return PolymorphicTypeValidator.isKnownSafeType(param);
     }
 
     protected <T> T _throwNotASubtype(JavaType baseType, String subType) throws DatabindException {
         throw invalidTypeIdException(baseType, subType, "Not a subtype");
+    }
+
+    /**
+     * Helper for constructing exception to throw when resolution of type id
+     * fails due to given (unexpected) exception.
+     *
+     * @since 3.3
+     */
+    private DatabindException _invalidTypeIdProblem(JavaType baseType, String typeId,
+            Exception e) {
+        return invalidTypeIdException(baseType, typeId, "problem: (%s) %s".formatted(
+                e.getClass().getName(),
+                ClassUtil.exceptionMessage(e)));
     }
 
     protected <T> T _throwSubtypeNameNotAllowed(JavaType baseType, String subType,
@@ -430,6 +800,25 @@ public abstract class DatabindContext
 
     /*
     /**********************************************************************
+    /* Misc helper methods
+    /**********************************************************************
+     */
+
+    /**
+     * Helper method for applying default canonicalization method (currently
+     * {@code String.intern()}) for String, returning canonical instance.
+     *
+     * @since 3.2
+     */
+    public String canonicalizeString(String str) {
+        if (str == null) {
+            return str;
+        }
+        return InternCache.instance.intern(str);
+    }
+
+    /*
+    /**********************************************************************
     /* Error reporting
     /**********************************************************************
      */
@@ -466,7 +855,7 @@ public abstract class DatabindContext
 
     protected final String _format(String msg, Object... msgArgs) {
         if (msgArgs.length > 0) {
-            return String.format(msg, msgArgs);
+            return msg.formatted(msgArgs);
         }
         return msg;
     }

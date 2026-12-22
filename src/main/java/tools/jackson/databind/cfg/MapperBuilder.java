@@ -857,7 +857,9 @@ public abstract class MapperBuilder<M extends ObjectMapper,
                 .disable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
                 .enable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
                 .enable(MapperFeature.ALLOW_FINAL_FIELDS_AS_MUTATORS)
+                .enable(MapperFeature.DEFAULT_VIEW_INCLUSION)
                 .disable(MapperFeature.DETECT_PARAMETER_NAMES) // [databind#5314]
+                .disable(MapperFeature.FIX_FIELD_NAME_UPPER_CASE_PREFIX) // [databind#6011]
                 .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
                 .enable(MapperFeature.USE_GETTERS_AS_SETTERS)
                 .enable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
@@ -1003,9 +1005,13 @@ public abstract class MapperBuilder<M extends ObjectMapper,
     }
 
     /**
-     * Method for setting default Setter configuration, regarding things like
-     * merging, null-handling; used for properties for which there are
-     * no per-type or per-property overrides (via annotations or config overrides).
+     * Sets the default value of {@link JsonFormat#lenient()} for types and
+     * properties without a more specific format override.
+     * Whether and how this setting is used depends on the deserializer;
+     * for example, date deserializers use it to control lenient date parsing.
+     *
+     * @param b {@link Boolean#TRUE} to enable leniency, {@link Boolean#FALSE}
+     *   to request strict handling, or {@code null} to leave the default unspecified
      */
     public B defaultLeniency(Boolean b) {
         _configOverrides.setDefaultLeniency(b);
@@ -1104,15 +1110,29 @@ public abstract class MapperBuilder<M extends ObjectMapper,
         }
 
         // 10-Sep-2019, tatu: [databind#2432] Module dependencies; need to add first
-        //   but unlike main module, do NOT replace module if already added
+        //   but unlike main module, do NOT replace module if already added.
+        // 24-Apr-2026, tatu: [databind#5941] Walk dependencies transitively to match
+        //   2.x recursive behavior
         for (JacksonModule dep : module.getDependencies()) {
-            _verifyModuleMetadata(dep);
-            _modules.putIfAbsent(dep.getRegistrationId(), dep);
+            _addDependency(dep);
         }
         _modules.put(moduleId, module);
         // [databind#5481]: invalidate cached state when modules are modified
         _savedState = null;
         return _this();
+    }
+
+    private void _addDependency(JacksonModule module)
+    {
+        _verifyModuleMetadata(module);
+        final Object moduleId = module.getRegistrationId();
+        if (_modules.containsKey(moduleId)) {
+            return;
+        }
+        for (JacksonModule dep : module.getDependencies()) {
+            _addDependency(dep);
+        }
+        _modules.put(moduleId, module);
     }
 
     private void _verifyModuleMetadata(JacksonModule module)
@@ -1142,8 +1162,11 @@ public abstract class MapperBuilder<M extends ObjectMapper,
     }
 
     /**
-     * Method for locating available methods, using JDK {@link ServiceLoader}
+     * Method for locating available modules, using JDK {@link ServiceLoader}
      * facility, along with module-provided SPI.
+     * All modules found are returned, including ones for which
+     * {@link JacksonModule#canAutoRegister()} returns {@code false}
+     * (those are only skipped by {@link #findAndAddModules()}).
      *<p>
      * Note that method does not do any caching, so calls should be considered
      * potentially expensive.
@@ -1153,8 +1176,11 @@ public abstract class MapperBuilder<M extends ObjectMapper,
     }
 
     /**
-     * Method for locating available methods, using JDK {@link ServiceLoader}
+     * Method for locating available modules, using JDK {@link ServiceLoader}
      * facility, along with module-provided SPI.
+     * All modules found are returned, including ones for which
+     * {@link JacksonModule#canAutoRegister()} returns {@code false}
+     * (those are only skipped by {@link #findAndAddModules()}).
      *<p>
      * Note that method does not do any caching, so calls should be considered
      * potentially expensive.
@@ -1189,13 +1215,15 @@ public abstract class MapperBuilder<M extends ObjectMapper,
      *<code>
      *   addModules(builder.findModules());
      *</code>
+     * except that modules for which {@link JacksonModule#canAutoRegister()}
+     * returns {@code false} are skipped.
      *<p>
      * As with {@link #findModules()}, no caching is done for modules, so for
      * performance reasons it may make sense to cache introspected set of modules
      * if needed multiple times.
      */
     public B findAndAddModules() {
-        return addModules(findModules());
+        return addModules(_autoRegisterable(findModules()));
     }
 
     /**
@@ -1203,13 +1231,22 @@ public abstract class MapperBuilder<M extends ObjectMapper,
      *<code>
      *   addModules(builder.findModules(classLoader));
      *</code>
+     * except that modules for which {@link JacksonModule#canAutoRegister()}
+     * returns {@code false} are skipped.
      *<p>
      * As with {@link #findModules(ClassLoader)}, no caching is done for modules, so for
      * performance reasons it may make sense to cache introspected set of modules
      * if needed multiple times.
      */
     public B findAndAddModules(ClassLoader cl) {
-        return addModules(findModules(cl));
+        return addModules(_autoRegisterable(findModules(cl)));
+    }
+
+    // [databind#6457]: allow modules to opt out of auto-registration
+    private static List<JacksonModule> _autoRegisterable(List<JacksonModule> modules) {
+        return modules.stream()
+                .filter(JacksonModule::canAutoRegister)
+                .toList();
     }
 
     /**
@@ -1241,6 +1278,9 @@ public abstract class MapperBuilder<M extends ObjectMapper,
      * may lead to unavailability of core Jackson annotations.
      * If you want to combine handling of multiple introspectors,
      * have a look at {@link tools.jackson.databind.introspect.AnnotationIntrospectorPair}.
+     *<p>
+     * Passing {@code null} disables annotation processing, same as disabling
+     * {@link MapperFeature#USE_ANNOTATIONS}.
      *
      * @see tools.jackson.databind.introspect.AnnotationIntrospectorPair
      */
@@ -1514,9 +1554,40 @@ public abstract class MapperBuilder<M extends ObjectMapper,
     /**
      * Method for overriding default locale to use for formatting.
      * Default value used is {@link Locale#getDefault()}.
+     *<p>
+     * NOTE: since 3.4 not used for case folding of property names: see
+     * {@link #propertyNameLocale(Locale)} for that.
      */
     public B defaultLocale(Locale locale) {
         _baseSettings = _baseSettings.with(locale);
+        return _this();
+    }
+
+    /**
+     * Method for overriding {@link Locale} to use for case folding of property
+     * names (and aliases), when names are matched case-insensitively
+     * (see {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}).
+     * Separate from {@link #defaultLocale(Locale)} which is used for values
+     * (like date/time values), and which can be changed on per-call basis.
+     * Default value used is {@link Locale#ROOT}.
+     *<p>
+     * NOTE: only used for names of properties (regular and Creator properties,
+     * and their aliases; also when used for
+     * {@link com.fasterxml.jackson.annotation.JsonTypeInfo.Id#DEDUCTION}): not for
+     * other names matched case-insensitively, like Type Id property names.
+     *<p>
+     * NOTE: with {@link Locale} that has special rules for case folding (like
+     * Turkish), names that differ only by case of ASCII letters do not necessarily
+     * match: for example, with Turkish rules name {@code "someid"} does not match
+     * property {@code "someId"} (in which "I" lower-cases to dotless small i).
+     *
+     * @param locale Locale to use (must not be {@code null})
+     *
+     * @since 3.4
+     */
+    public B propertyNameLocale(Locale locale) {
+        _baseSettings = _baseSettings.withPropertyNameLocale(
+                Objects.requireNonNull(locale, "locale"));
         return _this();
     }
 

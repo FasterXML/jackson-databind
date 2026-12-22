@@ -1,5 +1,7 @@
 package tools.jackson.databind.ser.impl;
 
+import java.io.Serial;
+
 import com.fasterxml.jackson.annotation.ObjectIdGenerator;
 import com.fasterxml.jackson.annotation.ObjectIdGenerators;
 
@@ -9,6 +11,7 @@ import tools.jackson.databind.ser.*;
 public class PropertyBasedObjectIdGenerator
     extends ObjectIdGenerators.PropertyGenerator
 {
+    @Serial
     private static final long serialVersionUID = 1L;
 
     protected final BeanPropertyWriter _property;
@@ -22,6 +25,21 @@ public class PropertyBasedObjectIdGenerator
     {
         super(scope);
         _property = prop;
+    }
+
+    /**
+     * Helper method for finding the property used as the Object Id by given
+     * {@link ObjectIdWriter}, if any (that is, if it uses a property-based generator).
+     *
+     * @return Object Id property, if any; {@code null} if none
+     *
+     * @since 3.3
+     */
+    public static BeanPropertyWriter findIdProperty(ObjectIdWriter oiw) {
+        if ((oiw != null) && (oiw.generator instanceof PropertyBasedObjectIdGenerator pg)) {
+            return pg._property;
+        }
+        return null;
     }
 
     /**

@@ -204,34 +204,19 @@ public class TestVisibleTypeId extends DatabindTestUtil
         assertEquals("ObjectType", result.type);
     }
 
+    // Type id from annotated field/method, for different inclusion types
     @Test
-    public void testTypeIdFromProperty() throws Exception
+    public void testTypeIdFromAccessor() throws Exception
     {
         assertEquals("{\"type\":\"SomeType\",\"a\":3}",
                 MAPPER.writeValueAsString(new TypeIdFromFieldProperty()));
-    }
-
-    @Test
-    public void testTypeIdFromArray() throws Exception
-    {
         assertEquals("[\"SomeType\",{\"a\":3}]",
                 MAPPER.writeValueAsString(new TypeIdFromFieldArray()));
-    }
-
-    @Test
-    public void testTypeIdFromObject() throws Exception
-    {
         assertEquals("{\"SomeType\":{\"a\":3}}",
                 MAPPER.writeValueAsString(new TypeIdFromMethodObject()));
-    }
-
-    @Test
-    public void testTypeIdFromExternal() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new ExternalIdWrapper2());
         // Implementation detail: type id written AFTER value, due to constraints
-        assertEquals("{\"bean\":{\"a\":2},\"type\":\"SomeType\"}", json);
-
+        assertEquals("{\"bean\":{\"a\":2},\"type\":\"SomeType\"}",
+                MAPPER.writeValueAsString(new ExternalIdWrapper2()));
     }
 
     @Test
@@ -242,8 +227,8 @@ public class TestVisibleTypeId extends DatabindTestUtil
 
         // then bring back:
         I263Base result = MAPPER.readValue("{\"age\":19,\"name\":\"bob\"}", I263Base.class);
-        assertInstanceOf(I263Impl.class, result);
-        assertEquals(19, ((I263Impl) result).age);
+        I263Impl impl = assertInstanceOf(I263Impl.class, result);
+        assertEquals(19, impl.age);
     }
 
     // [databind#408]

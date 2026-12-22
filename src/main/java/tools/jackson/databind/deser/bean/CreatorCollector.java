@@ -179,8 +179,7 @@ public class CreatorCollector
                     }
                     Integer old = names.put(name, Integer.valueOf(i));
                     if (old != null) {
-                        throw new IllegalArgumentException(String.format(
-                                "Duplicate creator property \"%s\" (index %s vs %d) for type %s ",
+                        throw new IllegalArgumentException("Duplicate creator property \"%s\" (index %s vs %d) for type %s ".formatted(
                                 name, old, i, ClassUtil.nameOf(_beanType.getRawClass())));
                     }
                 }
@@ -236,19 +235,17 @@ public class CreatorCollector
         //   type refinement(s) [databind#2016].
         JavaType baseType = creator.getParameterType(ix);
         AnnotationIntrospector intr = config.getAnnotationIntrospector();
-        if (intr != null) {
-            AnnotatedParameter delegate = creator.getParameter(ix);
+        AnnotatedParameter delegate = creator.getParameter(ix);
 
-            // First: custom deserializer(s):
-            Object deserDef = intr.findDeserializer(config, delegate);
-            if (deserDef != null) {
-                ValueDeserializer<Object> deser = ctxt.deserializerInstance(delegate, deserDef);
-                baseType = baseType.withValueHandler(deser);
-            } else {
-                // Second: type refinement(s), if no explicit deserializer was located
-                baseType = intr.refineDeserializationType(config,
-                        delegate, baseType);
-            }
+        // First: custom deserializer(s):
+        Object deserDef = intr.findDeserializer(config, delegate);
+        if (deserDef != null) {
+            ValueDeserializer<Object> deser = ctxt.deserializerInstance(delegate, deserDef);
+            baseType = baseType.withValueHandler(deser);
+        } else {
+            // Second: type refinement(s), if no explicit deserializer was located
+            baseType = intr.refineDeserializationType(config,
+                    delegate, baseType);
         }
         return baseType;
     }
@@ -338,8 +335,7 @@ public class CreatorCollector
     // @since 2.12
     protected void _reportDuplicateCreator(int typeIndex, boolean explicit,
             AnnotatedWithParams oldOne, AnnotatedWithParams newOne) {
-        throw new IllegalArgumentException(String.format(
-                "Conflicting %s creators: already had %s creator %s, encountered another: %s",
+        throw new IllegalArgumentException("Conflicting %s creators: already had %s creator %s, encountered another: %s".formatted(
                 TYPE_DESCS[typeIndex],
                 explicit ? "explicitly marked"
                         : "implicitly discovered",

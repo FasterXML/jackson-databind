@@ -1,4 +1,8 @@
 package tools.jackson.databind.util;
+import java.io.Serial;
+
+
+import java.io.Serial;
 
 /**
  * Node of a forward-only linked list.
@@ -6,6 +10,7 @@ package tools.jackson.databind.util;
 public final class LinkedNode<T>
     implements java.io.Serializable
 {
+    @Serial
     private static final long serialVersionUID = 3L;
 
     private final T value;
@@ -33,7 +38,10 @@ public final class LinkedNode<T>
     /**
      * Convenience method that can be used to check if a linked list
      * with given head node (which may be null to indicate empty list)
-     * contains given value
+     * contains given value.
+     *<p>
+     * NOTE: being linked list, method runs in O(N), i.e. inefficiently; to be only
+     * used for short lists or if expected match is typically in the earlier nodes.
      *
      * @param <ST> Type argument that defines contents of the linked list parameter
      * @param node Head node of the linked list

@@ -7,9 +7,11 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.DefaultTyping;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.testutil.DatabindTestUtil;
+import tools.jackson.databind.testutil.NoCheckSubTypeValidator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -286,11 +288,56 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
         public Iterable<Integer> values = new Iterable5369(1);
     }
 
+    // Wildcard-typed Iterable so that `_elementSerializer` stays null and
+    // per-element serializers are resolved dynamically at serialize time.
+    static class IterableOfObjects implements Iterable<Object>
+    {
+        private final List<Object> values;
+
+        IterableOfObjects(Object... items) { values = Arrays.asList(items); }
+
+        @Override
+        public Iterator<Object> iterator() { return values.iterator(); }
+    }
+
+    static class BeanWithIterableNonEmpty
+    {
+        @JsonInclude(content = JsonInclude.Include.NON_EMPTY)
+        public Iterable<Object> values;
+
+        BeanWithIterableNonEmpty(Object... items) {
+            values = new IterableOfObjects(items);
+        }
+    }
+
+    // [databind#5370]: content filtering must also apply on the typed (polymorphic)
+    // serialization path of `StringCollectionSerializer`, like the regular path and
+    // sibling `IndexedStringListSerializer` already do.
+    static class TypedStringCollectionNonEmpty {
+        @JsonInclude(content = JsonInclude.Include.NON_EMPTY)
+        public Collection<String> values;
+
+        TypedStringCollectionNonEmpty(Collection<String> v) { values = v; }
+    }
+
+    static class TypedStringCollectionNonNull {
+        @JsonInclude(content = JsonInclude.Include.NON_NULL)
+        public Collection<String> values;
+
+        TypedStringCollectionNonNull(Collection<String> v) { values = v; }
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // [databind#5369]
     private final ObjectMapper MAPPER_CONTAINERS = jsonMapperBuilder()
             .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS)
+            .build();
+
+    // [databind#5370]: default typing forces `serializeWithType` on the String collection
+    private final ObjectMapper MAPPER_CONTAINERS_TYPED = jsonMapperBuilder()
+            .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS)
+            .activateDefaultTyping(NoCheckSubTypeValidator.instance, DefaultTyping.NON_FINAL)
             .build();
 
     /*
@@ -314,94 +361,61 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
 
     // [databind#5369]
     @Test
-    public void testCustomFilterWithList() throws Exception {
+    public void testCustomFilterWithStringCollections() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new FooListBean().add("1").add("foo").add("2")));
+
+        assertEquals(a2q("{'items':['1','2']}"),
+                MAPPER_CONTAINERS.writeValueAsString(new FooSetBean().add("1").add("foo").add("2")));
+
+        assertEquals(a2q("{'items':[]}"),
+                MAPPER_CONTAINERS.writeValueAsString(new FooListBean()));
+
+        assertEquals(a2q("{'items':[]}"),
+                MAPPER_CONTAINERS.writeValueAsString(
+                        new FooListBean().add("foo").add("foo").add("foo")));
+
+        // Custom filter should not filter nulls (based on FooFilter.equals implementation)
+        assertEquals(a2q("{'items':['1',null,'2',null]}"),
+                MAPPER_CONTAINERS.writeValueAsString(
+                        new FooListBean().add("1").add(null).add("foo").add("2").add(null)));
     }
 
     @Test
-    public void testNonNullContentInclusion() throws Exception {
+    public void testStandardContentInclusion() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NonNullListBean().add("1").add(null).add("2")));
-    }
 
-    @Test
-    public void testNonEmptyContentInclusion() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NonEmptyListBean().add("1").add("").add("2")));
-    }
 
-    @Test
-    public void testNonDefaultContentInclusion() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NonDefaultListBean().add("1").add(null).add("2")));
     }
 
     @Test
-    public void testCustomFilterWithSet() throws Exception {
-        assertEquals(a2q("{'items':['1','2']}"),
-                MAPPER_CONTAINERS.writeValueAsString(new FooSetBean().add("1").add("foo").add("2")));
-    }
-
-    @Test
-    public void testCustomFilterWithIntegerList() throws Exception {
+    public void testCustomFilterWithNumberLists() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new IntegerListPojo().add(1).add(42).add(2)));
-    }
 
-    @Test
-    public void testCustomFilterWithShortList() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new ShortListPojo().add((short) 1).add((short) 7).add((short) 2)));
-    }
 
-    @Test
-    public void testCustomFilterWithByteList() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new ByteListPojo().add((byte) 1).add((byte) 9).add((byte) 2)));
-    }
 
-    @Test
-    public void testCustomFilterWithDoubleList() throws Exception {
         assertEquals(a2q("{'values':[0.5,2.5]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new DoubleListPojo().add(0.5).add(1.25).add(2.5)));
-    }
 
-    @Test
-    public void testCustomFilterWithLongList() throws Exception {
         assertEquals(a2q("{'values':[10,20]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new LongListPojo().add(10L).add(100L).add(20L)));
-    }
 
-    @Test
-    public void testCustomFilterWithNumbers() throws Exception {
         assertEquals(a2q("{'numbers':[1,3]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NumberListBean().add(1).add(42).add(3)));
-    }
-
-    @Test
-    public void testEmptyListWithCustomFilter() throws Exception {
-        assertEquals(a2q("{'items':[]}"),
-                MAPPER_CONTAINERS.writeValueAsString(new FooListBean()));
-    }
-
-    @Test
-    public void testAllFilteredOut() throws Exception {
-        assertEquals(a2q("{'items':[]}"),
-                MAPPER_CONTAINERS.writeValueAsString(
-                        new FooListBean().add("foo").add("foo").add("foo")));
-    }
-
-    @Test
-    public void testMixedNullsAndFiltered() throws Exception {
-        // Custom filter should not filter nulls (based on FooFilter.equals implementation)
-        assertEquals(a2q("{'items':['1',null,'2',null]}"),
-                MAPPER_CONTAINERS.writeValueAsString(
-                        new FooListBean().add("1").add(null).add("foo").add("2").add(null)));
     }
 
     @Test
@@ -453,4 +467,38 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
 
         assertEquals("{\"values\":[5369]}", MAPPER_CONTAINERS.writeValueAsString(pojo));
     }
+
+    // Regression: when `_elementSerializer` is not resolved statically (wildcard/Object element type),
+    // per-element dynamic serializer must be passed to `_shouldSerializeElement` so that
+    // `serializer.isEmpty(ctxt, elem)` is consulted for NON_EMPTY content inclusion.
+    @Test
+    public void testIterableNonEmptyWithWildcardElementType() throws Exception
+    {
+        BeanWithIterableNonEmpty pojo = new BeanWithIterableNonEmpty(
+                Collections.emptyMap(),
+                Collections.singletonMap("k", "v"),
+                Collections.emptyList(),
+                Collections.singletonList("x"));
+
+        assertEquals(a2q("{'values':[{'k':'v'},['x']]}"),
+                MAPPER_CONTAINERS.writeValueAsString(pojo));
+    }
+
+    // [databind#5370]: NON_EMPTY content filtering applied on typed (polymorphic) path,
+    // not just the regular `serialize()` path
+    @Test
+    public void testTypedStringCollection() throws Exception
+    {
+        Collection<String> set = new LinkedHashSet<>(Arrays.asList("1", "", "2"));
+        assertEquals(a2q("['tools.jackson.databind.ser.filter.JsonIncludeCollectionTest$TypedStringCollectionNonEmpty',"
+                        + "{'values':['java.util.LinkedHashSet',['1','2']]}]"),
+                MAPPER_CONTAINERS_TYPED.writeValueAsString(new TypedStringCollectionNonEmpty(set)));
+
+        // [databind#5370]: NON_NULL content filtering applied on typed (polymorphic) path
+        Collection<String> set2 = new LinkedHashSet<>(Arrays.asList("1", null, "2"));
+        assertEquals(a2q("['tools.jackson.databind.ser.filter.JsonIncludeCollectionTest$TypedStringCollectionNonNull',"
+                        + "{'values':['java.util.LinkedHashSet',['1','2']]}]"),
+                MAPPER_CONTAINERS_TYPED.writeValueAsString(new TypedStringCollectionNonNull(set2)));
+    }
+
 }

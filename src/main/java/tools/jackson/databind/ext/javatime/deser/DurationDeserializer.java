@@ -31,6 +31,7 @@ import tools.jackson.core.StreamReadCapability;
 import tools.jackson.core.io.NumberInput;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 import tools.jackson.databind.ext.javatime.util.DurationUnitConverter;
@@ -113,13 +114,11 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
                 unitConverter = DurationUnitConverter.from(pattern);
                 if (unitConverter == null) {
                     ctxt.reportBadDefinition(getValueType(ctxt),
-                            String.format(
-                                    "Bad 'pattern' definition (\"%s\") for `Duration`: expected one of [%s]",
+                            "Bad 'pattern' definition (\"%s\") for `Duration`: expected one of [%s]".formatted(
                                     pattern, DurationUnitConverter.descForAllowed()));
                 }
             }
-            timestampsAsNanosOverride =
-                format.getFeature(JsonFormat.Feature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+            timestampsAsNanosOverride = _findReadTimestampsAsNanosOverride(format);
         }
         if (leniency != _isLenient
             || !Objects.equals(unitConverter, _durationUnitConverter)
@@ -144,7 +143,7 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
                     result = DecimalUtils.extractSecondsAndNanos(value, Duration::ofSeconds, false);
                 } catch (DateTimeException | ArithmeticException e) {
                     throw DateTimeParseException.from(parser,
-                            String.format("Failed to deserialize %s from decimal value %s: %s",
+                            "Failed to deserialize %s from decimal value %s: %s".formatted(
                                     handledType().getName(), value, e.getMessage()),
                             value.toString(), handledType(), e);
                 }
@@ -153,7 +152,11 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
                 result = _fromTimestamp(context, parser.getLongValue());
                 break;
             case JsonTokenId.ID_STRING:
-                result = _fromString(parser, context, parser.getString());
+                result = _fromTextBuffer(parser, DurationDeserializer.class,
+                        IsoDateTimeParser::parseDuration);
+                if (result == null) {
+                    result = _fromString(parser, context, parser.getString());
+                }
                 break;
             case JsonTokenId.ID_EMBEDDED_OBJECT:
                 // 20-Apr-2016, tatu: Related to [databind#1208], can try supporting embedded
@@ -203,6 +206,11 @@ public class DurationDeserializer extends JSR310DeserializerBase<Duration>
             return _fromTimestamp(ctxt, NumberInput.parseLong(value));
         }
 
+        // Optimized handling for common valid cases; `null` for anything else
+        Duration result = IsoDateTimeParser.parseDuration(value);
+        if (result != null) {
+            return result;
+        }
         try {
             return Duration.parse(value);
         } catch (DateTimeException e) {

@@ -181,11 +181,11 @@ public class BeanUtil
 
         if (isJodaTimeClass(className)) {
             typeName =  "Joda date/time";
-            moduleName = "com.fasterxml.jackson.datatype:jackson-datatype-joda";
+            moduleName = "tools.jackson.datatype:jackson-datatype-joda";
         } else {
             return null;
         }
-        return String.format("%s type %s not supported by default: add Module \"%s\" to enable handling",
+        return "%s type %s not supported by default: add Module \"%s\" to enable handling".formatted(
                 typeName, ClassUtil.getTypeDescription(type), moduleName);
     }
     

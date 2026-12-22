@@ -29,6 +29,10 @@ public class TokenBufferDeserializer extends StdScalarDeserializer<TokenBuffer>
     public TokenBuffer deserialize(JsonParser p, DeserializationContext ctxt)
         throws JacksonException
     {
-        return ctxt.bufferForInputBuffering(p).deserialize(p, ctxt);
+        // [databind#6482]: Value is retained (as property value),
+        //   so must not refer to (and keep reachable) contents of source buffers
+        return ctxt.bufferForInputBuffering(p)
+                .allowSourceReferences(false)
+                .deserialize(p, ctxt);
     }
 }

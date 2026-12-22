@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import tools.jackson.core.*;
 
 import tools.jackson.databind.*;
+import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.deser.NullValueProvider;
 import tools.jackson.databind.deser.impl.NullsConstantProvider;
 import tools.jackson.databind.deser.std.StdDeserializer;
@@ -23,6 +24,7 @@ import tools.jackson.databind.util.AccessPattern;
  * to properly deal with recursive definition of "EnumSet&lt;K extends Enum&lt;K&gt;, V&gt;
  */
 @SuppressWarnings("rawtypes")
+@JacksonStdImpl
 public class EnumSetDeserializer
     extends StdDeserializer<EnumSet<?>>
 {
@@ -48,6 +50,15 @@ public class EnumSetDeserializer
      */
     protected final Boolean _unwrapSingle;
 
+    /**
+     * Specific override for this instance (from property annotations, or per-type
+     * defaults) of {@link DeserializationFeature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     * If null, left to global defaults.
+     *
+     * @since 3.4
+     */
+    protected final Boolean _failOnDuplicates;
+
     /*
     /**********************************************************************
     /* Life-cycle
@@ -65,20 +76,31 @@ public class EnumSetDeserializer
         }
         _enumDeserializer = (ValueDeserializer<Enum<?>>) deser;
         _unwrapSingle = null;
+        _failOnDuplicates = null;
         _nullProvider = null;
         _skipNullValues = false;
     }
 
-    @SuppressWarnings("unchecked" )
     protected EnumSetDeserializer(EnumSetDeserializer base,
             ValueDeserializer<?> deser,
             NullValueProvider nuller, Boolean unwrapSingle) {
+        this(base, deser, nuller, unwrapSingle, base._failOnDuplicates);
+    }
+
+    /**
+     * @since 3.4
+     */
+    @SuppressWarnings("unchecked" )
+    protected EnumSetDeserializer(EnumSetDeserializer base,
+            ValueDeserializer<?> deser,
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates) {
         super(base);
         _enumType = base._enumType;
         _enumDeserializer = (ValueDeserializer<Enum<?>>) deser;
         _nullProvider = nuller;
         _skipNullValues = NullsConstantProvider.isSkipper(nuller);
         _unwrapSingle = unwrapSingle;
+        _failOnDuplicates = failOnDuplicates;
     }
 
     public EnumSetDeserializer withDeserializer(ValueDeserializer<?> deser) {
@@ -88,6 +110,10 @@ public class EnumSetDeserializer
         return new EnumSetDeserializer(this, deser, _nullProvider, _unwrapSingle);
     }
 
+    /**
+     * @deprecated Since 3.4 use (and override) overload that also takes {@code failOnDuplicates}
+     */
+    @Deprecated
     protected EnumSetDeserializer withResolved(ValueDeserializer<?> deser,
             NullValueProvider nuller, Boolean unwrapSingle)
     {
@@ -97,6 +123,22 @@ public class EnumSetDeserializer
             return this;
         }
         return new EnumSetDeserializer(this, deser, nuller, unwrapSingle);
+    }
+
+    /**
+     * Variant that includes override for duplicate element handling: sub-classes
+     * need to override this method to support it (if not, the other
+     * {@code withResolved()} method is called and the override is ignored).
+     *
+     * @since 3.4
+     */
+    protected EnumSetDeserializer withResolved(ValueDeserializer<?> deser,
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
+    {
+        if (getClass() != EnumSetDeserializer.class) {
+            return withResolved(deser, nuller, unwrapSingle);
+        }
+        return new EnumSetDeserializer(this, deser, nuller, unwrapSingle, failOnDuplicates);
     }
 
     /*
@@ -148,8 +190,11 @@ public class EnumSetDeserializer
         // 07-May-2020, tatu: Is the argument `EnumSet.class` correct here?
         //    In a way seems like it should rather refer to value class... ?
         //    (as it's individual value of element type, not Container)...
-        final Boolean unwrapSingle = findFormatFeature(ctxt, property, EnumSet.class,
-                JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        final JsonFormat.Value format = findFormatOverrides(ctxt, property, EnumSet.class);
+        final Boolean unwrapSingle = (format == null) ? null
+                : format.getFeature(JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        final Boolean failOnDuplicates = (format == null) ? null
+                : format.getFeature(JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
         ValueDeserializer<?> deser = _enumDeserializer;
         // [databind#5870]: May have a content converter
         deser = findConvertingContentDeserializer(ctxt, property, deser);
@@ -159,7 +204,7 @@ public class EnumSetDeserializer
             deser = ctxt.handleSecondaryContextualization(deser, property, _enumType);
         }
         return withResolved(deser,
-                findContentNullProvider(ctxt, property, deser), unwrapSingle);
+                findContentNullProvider(ctxt, property, deser), unwrapSingle, failOnDuplicates);
     }
 
     /*
@@ -194,9 +239,12 @@ public class EnumSetDeserializer
     protected final EnumSet<?> _deserialize(JsonParser p, DeserializationContext ctxt,
             EnumSet result) throws JacksonException
     {
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
+        int index = 0;
         try {
             JsonToken t;
-            while ((t = p.nextToken()) != JsonToken.END_ARRAY) {
+            for (; (t = p.nextToken()) != JsonToken.END_ARRAY; ++index) {
                 // What to do with nulls? Fail or ignore? Fail, for now (note: would fail if we
                 // passed it to EnumDeserializer, too, but in general nulls should never be passed
                 // to non-container deserializers)
@@ -217,11 +265,13 @@ public class EnumSetDeserializer
                         throw InvalidNullException.from(ctxt, null, _enumType);
                     }
                 }
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, index);
+                }
             }
         } catch (Exception e) {
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(result, result.size()));
+                    new JacksonException.Reference(result, failOnDuplicate ? index : result.size()));
         }
         return result;
     }
@@ -245,9 +295,7 @@ public class EnumSetDeserializer
             EnumSet result)
         throws JacksonException
     {
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
 
         if (!canWrap) {
             return (EnumSet<?>) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
@@ -256,14 +304,18 @@ public class EnumSetDeserializer
         if (p.hasToken(JsonToken.VALUE_NULL)) {
             return (EnumSet<?>) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
         try {
             Enum<?> value = _enumDeserializer.deserialize(p, ctxt);
             if (value != null) {
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, 0);
+                }
             }
         } catch (Exception e) {
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(result, result.size()));
+                    new JacksonException.Reference(result, failOnDuplicate ? 0 : result.size()));
         }
         return result;
     }

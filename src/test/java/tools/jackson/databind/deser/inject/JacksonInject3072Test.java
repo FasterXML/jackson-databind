@@ -33,37 +33,34 @@ class JacksonInject3072Test extends DatabindTestUtil
     private final ObjectReader READER = newJsonMapper().readerFor(DtoWithOptional.class);
 
     @Test
-    void testOptionalFieldFound() throws Exception {
-        ObjectReader reader = READER
+    void testOptionalFieldFoundOrNot() throws Exception {
+        DtoWithOptional dto = READER
                 .with(new InjectableValues.Std()
                         .addValue("id", "idValue")
-                        .addValue("optionalField", "optionalFieldValue"));
-
-        DtoWithOptional dto = reader.readValue("{}");
-
+                        .addValue("optionalField", "optionalFieldValue"))
+                .readValue("{}");
         assertEquals("idValue", dto.id);
         assertEquals("optionalFieldValue", dto.optionalField);
-    }
 
-    @Test
-    void testOptionalFieldNotFound() throws Exception {
-        ObjectReader reader = READER
+        dto = READER
                 .with(new InjectableValues.Std()
-                        .addValue("id", "idValue"));
-
-        DtoWithOptional dto = reader.readValue("{}");
-
+                        .addValue("id", "idValue"))
+                .readValue("{}");
         assertEquals("idValue", dto.id);
         assertNull(dto.optionalField);
     }
 
     @Test
     void testMandatoryFieldNotFound() {
-        MissingInjectableValueException exception = assertThrows(
-                MissingInjectableValueException.class, () -> READER.readValue("{}"));
+        // with and without (empty) InjectableValues
+        for (ObjectReader reader : new ObjectReader[] {
+                READER, READER.with(new InjectableValues.Std()) }) {
+            MissingInjectableValueException exception = assertThrows(
+                    MissingInjectableValueException.class, () -> reader.readValue("{}"));
 
-        assertThat(exception.getMessage())
-            .startsWith("No injectable value with id 'id' found (for property 'id')");
+            assertThat(exception.getMessage())
+                .startsWith("No injectable value with id 'id' found (for property 'id')");
+        }
     }
 
     // Test for case of `optional = OptBoolean.FALSE`
@@ -97,51 +94,24 @@ class JacksonInject3072Test extends DatabindTestUtil
     }
 
     @Test
-    void testMandatoryFieldNotFoundWithInjectableValues() {
-        ObjectReader reader = READER
-                .with(new InjectableValues.Std());
-
-        MissingInjectableValueException exception = assertThrows(
-                MissingInjectableValueException.class, () -> reader.readValue("{}"));
-
-        assertThat(exception.getMessage())
-            .startsWith("No injectable value with id 'id' found (for property 'id')");
-    }
-
-    @Test
     void testMandatoryFieldNotFoundWithoutDeserializationFeature() throws Exception {
-        ObjectReader reader = READER
+        DtoWithOptional dto = READER
                 .with(new InjectableValues.Std()
                         .addValue("id", "idValue"))
-                .without(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE);
-
-        DtoWithOptional dto = reader.readValue("{}");
-
+                .without(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE)
+                .readValue("{}");
         assertEquals("idValue", dto.id);
         assertNull(dto.optionalField);
-    }
 
-    @Test
-    void testMandatoryFieldNotFoundWithInjectableValuesWithoutDeserializationFeature() throws Exception {
-        ObjectReader reader = READER
-                .with(new InjectableValues.Std())
-                .without(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE);
-
-        DtoWithOptional dto = reader.readValue("{}");
-
-        assertNull(dto.id);
-        assertNull(dto.optionalField);
-    }
-
-    @Test
-    void testOptionalFieldNotFoundWithoutInjectableValuesWithDeserializationFeature() throws Exception {
-        ObjectReader reader = READER
-                .without(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE);
-
-        DtoWithOptional dto = reader.readValue("{}");
-
-        assertNull(dto.id);
-        assertNull(dto.optionalField);
+        // with empty InjectableValues, as well as without any
+        for (ObjectReader reader : new ObjectReader[] {
+                READER.with(new InjectableValues.Std()), READER }) {
+            dto = reader
+                    .without(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE)
+                    .readValue("{}");
+            assertNull(dto.id);
+            assertNull(dto.optionalField);
+        }
     }
 
     @SuppressWarnings("deprecation")

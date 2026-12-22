@@ -494,4 +494,91 @@ public class WithPathTest extends DatabindTestUtil
             verifyException(e, "Cannot replace `JsonNode` of type ");
         }
     }
+
+    /*
+    /**********************************************************************
+    /* Test methods, very deep pointers [databind#6515]
+    /**********************************************************************
+     */
+
+    private final static int DEEP = 200_000;
+
+    // Very deep pointers must not cause StackOverflowError, either when
+    // constructing the path or when following existing one
+    @Test
+    public void withObjectVeryDeepPointer() throws Exception
+    {
+        final JsonPointer ptr = JsonPointer.compile(_deepExpr("/a"));
+        ObjectNode root = MAPPER.createObjectNode();
+        ObjectNode leaf = root.withObject(ptr);
+        assertTrue(leaf.isEmpty());
+        assertTrue(leaf == root.at(ptr));
+        // second time existing path is followed
+        assertTrue(leaf == root.withObject(ptr));
+
+        // replacement of `null` at the end of deep path is fine
+        leaf.putNull("x");
+        ObjectNode x = root.withObject(ptr.append(JsonPointer.compile("/x/y")));
+        assertTrue(x == leaf.get("x").get("y"));
+
+        // but not of a scalar (with default `OverwriteMode.NULLS`)
+        leaf.put("z", 1);
+        try {
+            root.withObject(ptr.append(JsonPointer.compile("/z/y")));
+            fail("Should not pass");
+        } catch (JsonNodeException e) {
+            verifyException(e, "Cannot replace `JsonNode` of type ");
+        }
+        assertEquals(1, leaf.get("z").intValue());
+    }
+
+    @Test
+    public void withArrayVeryDeepPointer() throws Exception
+    {
+        // With index segments, intermediate nodes are Arrays
+        final JsonPointer ptr = JsonPointer.compile(_deepExpr("/0"));
+        ArrayNode root = MAPPER.createArrayNode();
+        ArrayNode leaf = root.withArray(ptr);
+        assertTrue(leaf.isEmpty());
+        assertTrue(root.get(0).isArray());
+        assertTrue(leaf == root.at(ptr));
+        // second time existing path is followed
+        assertTrue(leaf == root.withArray(ptr));
+
+        // and with property segments, Objects
+        final JsonPointer ptr2 = JsonPointer.compile(_deepExpr("/a"));
+        ObjectNode root2 = MAPPER.createObjectNode();
+        ArrayNode leaf2 = root2.withArray(ptr2);
+        assertTrue(root2.get("a").isObject());
+        assertTrue(leaf2 == root2.at(ptr2));
+        assertTrue(leaf2 == root2.withArray(ptr2));
+    }
+
+    // [databind#6515]: failure message must refer to array element (not property)
+    @Test
+    public void withObjectReplaceFailureMessage() throws Exception
+    {
+        JsonNode root = MAPPER.readTree("{\"a\":[1, 2]}");
+        try {
+            root.withObject(JsonPointer.compile("/a/1/x"));
+            fail("Should not pass");
+        } catch (JsonNodeException e) {
+            verifyException(e, "Cannot replace `JsonNode` of type ");
+            verifyException(e, "for array element #1 in JSON Pointer \"/a/1/x\"");
+        }
+        try {
+            root.withArray(JsonPointer.compile("/a/x"));
+            fail("Should not pass");
+        } catch (JsonNodeException e) {
+            verifyException(e, "for property \"a\" in JSON Pointer \"/a/x\"");
+        }
+    }
+
+    private static String _deepExpr(String segment) {
+        StringBuilder sb = new StringBuilder(segment.length() * DEEP);
+        for (int i = 0; i < DEEP; ++i) {
+            sb.append(segment);
+        }
+        return sb.toString();
+    }
 }

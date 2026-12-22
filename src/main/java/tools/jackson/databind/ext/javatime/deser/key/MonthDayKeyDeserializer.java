@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatterBuilder;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 
 public class MonthDayKeyDeserializer extends Jsr310KeyDeserializer {
 
@@ -32,7 +33,8 @@ public class MonthDayKeyDeserializer extends Jsr310KeyDeserializer {
         throws JacksonException
     {
         try {
-            return MonthDay.parse(key, PARSER);
+            MonthDay result = IsoDateTimeParser.parseMonthDay(key);
+            return (result != null) ? result : MonthDay.parse(key, PARSER);
         } catch (DateTimeException e) {
             return _handleDateTimeException(ctxt, MonthDay.class, e, key);
         }

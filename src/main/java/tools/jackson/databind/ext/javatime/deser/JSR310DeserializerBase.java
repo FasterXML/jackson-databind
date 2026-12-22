@@ -20,6 +20,8 @@ import java.time.DateTimeException;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -40,6 +42,12 @@ import tools.jackson.databind.util.NumberUtil;
  */
 abstract class JSR310DeserializerBase<T> extends StdScalarDeserializer<T>
 {
+    // @since 3.4
+    @FunctionalInterface
+    interface TextBufferParser<V> {
+        V parse(char[] buf, int offset, int len);
+    }
+
     /**
      * Flag that indicates what leniency setting is enabled for this deserializer (either
      * due {@link com.fasterxml.jackson.annotation.JsonFormat.Shape} annotation on property or class, or due to per-type
@@ -77,10 +85,58 @@ abstract class JSR310DeserializerBase<T> extends StdScalarDeserializer<T>
     protected abstract JSR310DeserializerBase<T> withLeniency(Boolean leniency);
 
     /**
+     * Helper method for resolving per-property override for reading numeric timestamps
+     * as nanoseconds (or not): explicit
+     * {@link JsonFormat.Feature#READ_DATE_TIMESTAMPS_AS_NANOSECONDS} has precedence;
+     * if not defined, explicit numeric shape is used ({@link JsonFormat.Shape#NUMBER_INT}
+     * meaning "not as nanoseconds", {@link JsonFormat.Shape#NUMBER_FLOAT} "as nanoseconds")
+     * to match handling on serialization side.
+     * Returns {@code null} if neither is defined (to use global default).
+     *
+     * @since 3.3
+     */
+    protected static Boolean _findReadTimestampsAsNanosOverride(JsonFormat.Value format) {
+        Boolean b = format.getFeature(JsonFormat.Feature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        if (b == null) {
+            // [databind#6239]: match `JSR310FormattedSerializerBase.useNanoseconds()`
+            switch (format.getShape()) {
+            case NUMBER_INT:
+                return Boolean.FALSE;
+            case NUMBER_FLOAT:
+                return Boolean.TRUE;
+            default:
+            }
+        }
+        return b;
+    }
+
+    /**
      * @return {@code true} if lenient handling is enabled; {code false} if not (strict mode)
      */
     protected boolean isLenient() {
         return _isLenient;
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}). Only used for the standard
+     * deserializer class: sub-classes may override {@code _fromString()}.
+     *
+     * @param stdImpl Standard deserializer class calling this method
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     *
+     * @since 3.4
+     */
+    final T _fromTextBuffer(JsonParser p, Class<?> stdImpl,
+            TextBufferParser<? extends T> parser)
+    {
+        if ((getClass() == stdImpl) && p.hasStringCharacters()) {
+            return parser.parse(p.getStringCharacters(),
+                    p.getStringOffset(), p.getStringLength());
+        }
+        return null;
     }
 
     /**

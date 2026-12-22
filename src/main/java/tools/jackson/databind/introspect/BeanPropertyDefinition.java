@@ -3,6 +3,7 @@ package tools.jackson.databind.introspect;
 import java.util.Iterator;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JacksonInject;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import tools.jackson.databind.*;
@@ -242,6 +243,23 @@ public abstract class BeanPropertyDefinition
     public Class<?>[] findViews() { return null; }
 
     /**
+     * Method used to find an override view that should be activated when
+     * processing this property's value (and any nested values reached through
+     * it), as configured by {@code @JsonApplyView}.
+     *<p>
+     * Unlike {@link #findViews()} (which lists views in which the property
+     * itself is included), this returns the view to make active while the
+     * value is being serialized. Special marker
+     * {@code JsonApplyView.NONE} indicates that view processing should be
+     * disabled (active view set to {@code null}) for the property and its subtree.
+     *
+     * @return Override view to apply, or {@code null} if no override is configured
+     *
+     * @since 3.2
+     */
+    public Class<?> findApplyView() { return null; }
+
+    /**
      * Method used to find whether property is part of a bi-directional
      * reference.
      */
@@ -285,4 +303,30 @@ public abstract class BeanPropertyDefinition
      * @return {@code List} of aliases, if any; never null (empty list if no aliases found)
      */
     public abstract List<PropertyName> findAliases();
+
+    /**
+     * Method for finding definition of value injection for this property, if any:
+     * that is, whether one of mutators of this property is annotated to indicate
+     * that value for it is to be injected (see {@link JacksonInject}).
+     *
+     * @return Definition of value injection, if property has one; {@code null} if not
+     *
+     * @since 3.4
+     */
+    public JacksonInject.Value findInjectionDefinition() { return null; }
+
+    /**
+     * Method for finding mutator to use for assigning injected value, if this
+     * property has value injection definition (see {@link #findInjectionDefinition()}).
+     * For Creator properties this is the Creator parameter.
+     *<p>
+     * NOTE: not necessarily same as {@link #getMutator()}: Field annotated
+     * for injection is used even if property has a Setter.
+     *
+     * @return Mutator to use for value injection, if property has value
+     *    injection definition; {@code null} if not
+     *
+     * @since 3.4
+     */
+    public AnnotatedMember findInjectionMember() { return null; }
 }

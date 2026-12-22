@@ -11,6 +11,7 @@ import tools.jackson.databind.exc.MissingInjectableValueException;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JacksonInject1381Test extends DatabindTestUtil
@@ -112,10 +113,20 @@ class JacksonInject1381Test extends DatabindTestUtil
     private final String empty = "{}";
     private final String input = "{\"field\": \"input\"}";
 
+    // FAIL_ON_UNKNOWN_INJECT_VALUE enabled (default)
     private final ObjectMapper plainMapper = newJsonMapper();
     private final ObjectMapper injectedMapper = jsonMapperBuilder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE)
             .injectableValues(new InjectableValues.Std().addValue("key", "injected"))
+            .build();
+
+    // FAIL_ON_UNKNOWN_INJECT_VALUE disabled
+    private final ObjectMapper plainMapperNoFail = jsonMapperBuilder()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE)
+            .build();
+    private final ObjectMapper injectedMapperNoFail = jsonMapperBuilder()
+            .injectableValues(new InjectableValues.Std().addValue("key", "injected"))
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_INJECT_VALUE)
             .build();
 
     @Test
@@ -137,15 +148,29 @@ class JacksonInject1381Test extends DatabindTestUtil
                 () -> plainMapper.readValue(empty, InputFalseConstructor.class));
     }
 
+    // If we are not to fail on unknown injectable values, no exception either
     @Test
-    @DisplayName("input NO, injectable YES, useInput DEFAULT|TRUE|FALSE => injected")
+    @DisplayName("FAIL_ON_UNKNOWN_INJECT_VALUE NO, input NO, injectable NO, useInput DEFAULT|TRUE|FALSE => null")
+    void test1NoFail() throws Exception {
+        assertNull(plainMapperNoFail.readValue(empty, InputDefault.class).getField());
+        assertNull(plainMapperNoFail.readValue(empty, InputDefaultConstructor.class).getField());
+        assertNull(plainMapperNoFail.readValue(empty, InputTrue.class).getField());
+        assertNull(plainMapperNoFail.readValue(empty, InputTrueConstructor.class).getField());
+        assertNull(plainMapperNoFail.readValue(empty, InputFalse.class).getField());
+        assertNull(plainMapperNoFail.readValue(empty, InputFalseConstructor.class).getField());
+    }
+
+    @Test
+    @DisplayName("(FAIL_ON_UNKNOWN_INJECT_VALUE YES|NO) input NO, injectable YES, useInput DEFAULT|TRUE|FALSE => injected")
     void test2() throws Exception {
-        assertEquals("injected", injectedMapper.readValue(empty, InputDefault.class).getField());
-        assertEquals("injected", injectedMapper.readValue(empty, InputDefaultConstructor.class).getField());
-        assertEquals("injected", injectedMapper.readValue(empty, InputTrue.class).getField());
-        assertEquals("injected", injectedMapper.readValue(empty, InputTrueConstructor.class).getField());
-        assertEquals("injected", injectedMapper.readValue(empty, InputFalse.class).getField());
-        assertEquals("injected", injectedMapper.readValue(empty, InputFalseConstructor.class).getField());
+        for (ObjectMapper mapper : new ObjectMapper[] { injectedMapper, injectedMapperNoFail }) {
+            assertEquals("injected", mapper.readValue(empty, InputDefault.class).getField());
+            assertEquals("injected", mapper.readValue(empty, InputDefaultConstructor.class).getField());
+            assertEquals("injected", mapper.readValue(empty, InputTrue.class).getField());
+            assertEquals("injected", mapper.readValue(empty, InputTrueConstructor.class).getField());
+            assertEquals("injected", mapper.readValue(empty, InputFalse.class).getField());
+            assertEquals("injected", mapper.readValue(empty, InputFalseConstructor.class).getField());
+        }
     }
 
     @Test
@@ -163,25 +188,40 @@ class JacksonInject1381Test extends DatabindTestUtil
     }
 
     @Test
-    @DisplayName("input YES, injectable NO, useInput TRUE => input")
+    @DisplayName("FAIL_ON_UNKNOWN_INJECT_VALUE NO, input YES, injectable NO, useInput DEFAULT|FALSE => [varied]")
+    void test3NoFail() throws Exception {
+        assertEquals("input", plainMapperNoFail.readValue(input, InputDefault.class).getField());
+        assertEquals("input", plainMapperNoFail.readValue(input, InputDefaultConstructor.class).getField());
+        assertNull(plainMapperNoFail.readValue(input, InputFalse.class).getField());
+        assertNull(plainMapperNoFail.readValue(input, InputFalseConstructor.class).getField());
+    }
+
+    @Test
+    @DisplayName("(FAIL_ON_UNKNOWN_INJECT_VALUE YES|NO) input YES, injectable NO, useInput TRUE => input")
     void test4() throws Exception {
-        assertEquals("input", plainMapper.readValue(input, InputTrue.class).getField());
-        assertEquals("input", plainMapper.readValue(input, InputTrueConstructor.class).getField());
+        for (ObjectMapper mapper : new ObjectMapper[] { plainMapper, plainMapperNoFail }) {
+            assertEquals("input", mapper.readValue(input, InputTrue.class).getField());
+            assertEquals("input", mapper.readValue(input, InputTrueConstructor.class).getField());
+        }
     }
 
     @Test
-    @DisplayName("input YES, injectable YES, useInput DEFAULT|FALSE => injected")
+    @DisplayName("(FAIL_ON_UNKNOWN_INJECT_VALUE YES|NO) input YES, injectable YES, useInput DEFAULT|FALSE => injected")
     void test5() throws Exception {
-        assertEquals("injected", injectedMapper.readValue(input, InputDefault.class).getField());
-        assertEquals("injected", injectedMapper.readValue(input, InputDefaultConstructor.class).getField());
-        assertEquals("injected", injectedMapper.readValue(input, InputFalse.class).getField());
-        assertEquals("injected", injectedMapper.readValue(input, InputFalseConstructor.class).getField());
+        for (ObjectMapper mapper : new ObjectMapper[] { injectedMapper, injectedMapperNoFail }) {
+            assertEquals("injected", mapper.readValue(input, InputDefault.class).getField());
+            assertEquals("injected", mapper.readValue(input, InputDefaultConstructor.class).getField());
+            assertEquals("injected", mapper.readValue(input, InputFalse.class).getField());
+            assertEquals("injected", mapper.readValue(input, InputFalseConstructor.class).getField());
+        }
     }
 
     @Test
-    @DisplayName("input YES, injectable YES, useInput TRUE => input")
+    @DisplayName("(FAIL_ON_UNKNOWN_INJECT_VALUE YES|NO) input YES, injectable YES, useInput TRUE => input")
     void test6() throws Exception {
-        assertEquals("input", injectedMapper.readValue(input, InputTrue.class).getField());
-        assertEquals("input", injectedMapper.readValue(input, InputTrueConstructor.class).getField());
+        for (ObjectMapper mapper : new ObjectMapper[] { injectedMapper, injectedMapperNoFail }) {
+            assertEquals("input", mapper.readValue(input, InputTrue.class).getField());
+            assertEquals("input", mapper.readValue(input, InputTrueConstructor.class).getField());
+        }
     }
 }

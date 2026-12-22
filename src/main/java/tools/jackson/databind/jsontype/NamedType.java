@@ -1,5 +1,6 @@
 package tools.jackson.databind.jsontype;
 
+import java.io.Serial;
 import java.util.Objects;
 
 /**
@@ -8,10 +9,11 @@ import java.util.Objects;
  */
 public final class NamedType implements java.io.Serializable
 {
+    @Serial
     private static final long serialVersionUID = 1L;
 
     protected final Class<?> _class;
-    protected final int _hashCode;
+    protected int _hashCode;
 
     protected String _name;
 
@@ -19,13 +21,16 @@ public final class NamedType implements java.io.Serializable
 
     public NamedType(Class<?> c, String name) {
         _class = c;
-        _hashCode = c.getName().hashCode() + ((name == null) ? 0 : name.hashCode());
         setName(name);
     }
 
     public Class<?> getType() { return _class; }
     public String getName() { return _name; }
-    public void setName(String name) { _name = (name == null || name.isEmpty()) ? null : name; }
+    public void setName(String name) {
+        _name = (name == null || name.isEmpty()) ? null : name;
+        // [databind#6656]: hash code must follow name, as `equals()` compares it
+        _hashCode = _class.getName().hashCode() + ((_name == null) ? 0 : _name.hashCode());
+    }
 
     public boolean hasName() { return _name != null; }
 

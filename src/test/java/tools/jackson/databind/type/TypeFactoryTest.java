@@ -388,13 +388,28 @@ public class TypeFactoryTest extends DatabindTestUtil
     // for [databind#3876]
     @SuppressWarnings("rawtypes")
     @Test
-    public void testCollectionsHashCode()
+    public void testContainerTypesHashCode()
     {
         TypeFactory tf = newTypeFactory();
         JavaType listOfCollection = tf.constructType(new TypeReference<List<Collection>>() { });
         JavaType collectionOfList = tf.constructType(new TypeReference<Collection<List>>() { });
         assertNotEquals(listOfCollection, collectionOfList);
         assertNotEquals(listOfCollection.hashCode(), collectionOfList.hashCode());
+
+        // for [databind#3876]
+        TypeFactory tf2 = newTypeFactory();
+        JavaType mapStringInt = tf2.constructType(new TypeReference<Map<String,Integer>>() {});
+        JavaType mapIntString = tf2.constructType(new TypeReference<Map<Integer,String>>() {});
+        assertNotEquals(mapStringInt, mapIntString);
+        assertNotEquals(
+                mapStringInt.hashCode(),
+                mapIntString.hashCode(),
+                "hashCode should depend on parameter order");
+
+        JavaType mapStringString = tf2.constructType(new TypeReference<Map<String,String>>() {});
+        JavaType mapIntInt = tf2.constructType(new TypeReference<Map<Integer,Integer>>() {});
+        assertNotEquals(mapStringString, mapIntInt);
+        assertNotEquals(mapStringString.hashCode(), mapIntInt.hashCode());
     }
 
     /*
@@ -445,25 +460,6 @@ public class TypeFactoryTest extends DatabindTestUtil
         assertEqualsAndHash(type, tf.constructType(new TypeReference<Map<String,Boolean>>() { }));
     }
     
-    // for [databind#3876]
-    @Test
-    public void testMapsHashCode()
-    {
-        TypeFactory tf = newTypeFactory();
-        JavaType mapStringInt = tf.constructType(new TypeReference<Map<String,Integer>>() {});
-        JavaType mapIntString = tf.constructType(new TypeReference<Map<Integer,String>>() {});
-        assertNotEquals(mapStringInt, mapIntString);
-        assertNotEquals(
-                mapStringInt.hashCode(),
-                mapIntString.hashCode(),
-                "hashCode should depend on parameter order");
-
-        JavaType mapStringString = tf.constructType(new TypeReference<Map<String,String>>() {});
-        JavaType mapIntInt = tf.constructType(new TypeReference<Map<Integer,Integer>>() {});
-        assertNotEquals(mapStringString, mapIntInt);
-        assertNotEquals(mapStringString.hashCode(), mapIntInt.hashCode());
-    }
-
     // since 2.7
     @Test
     public void testMapTypesRefined()
@@ -497,6 +493,75 @@ public class TypeFactoryTest extends DatabindTestUtil
         assertEquals(String.class, superType.getKeyType().getRawClass());
         assertEquals(List.class, superType.getContentType().getRawClass());
         assertEquals(Integer.class, superType.getContentType().getContentType().getRawClass());
+    }
+
+    // [databind#6220]: key/content type refined without changing type bindings (as with
+    // `@JsonDeserialize(keyAs/contentAs)`) must be retained, not only for short-cut types
+    @Test
+    public void specializedTypeRetainsRefinedKeyAndContent()
+    {
+        TypeFactory tf = newTypeFactory();
+        MapType mapType = (MapType) tf.constructType(new TypeReference<Map<Object,Object>>() { });
+        JavaType refinedMap = mapType.withKeyType(tf.constructType(Integer.class))
+                .withContentType(tf.constructType(Long.class));
+
+        JavaType subMap = tf.constructSpecializedType(refinedMap, Hashtable.class);
+        assertEquals(Hashtable.class, subMap.getRawClass());
+        assertEquals(Integer.class, subMap.getKeyType().getRawClass());
+        assertEquals(Long.class, subMap.getContentType().getRawClass());
+
+        // but key type bound by subtype itself is not replaced
+        JavaType stringKeyMap = tf.constructSpecializedType(refinedMap, MyStringXMap.class);
+        assertEquals(String.class, stringKeyMap.getKeyType().getRawClass());
+        assertEquals(Long.class, stringKeyMap.getContentType().getRawClass());
+
+        JavaType listType = tf.constructType(new TypeReference<List<Object>>() { });
+        JavaType refinedList = listType.withContentType(tf.constructType(Long.class));
+        JavaType subList = tf.constructSpecializedType(refinedList, GenericList.class);
+        assertEquals(GenericList.class, subList.getRawClass());
+        assertEquals(Long.class, subList.getContentType().getRawClass());
+    }
+
+    // [databind#3288]: type variables of enclosing class are not bound for a non-static
+    // inner class: base type's more specific content type must be retained
+    @Test
+    public void specializedTypeRetainsContentForInnerClass()
+    {
+        TypeFactory tf = newTypeFactory();
+        JavaType base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
+        JavaType sub = tf.constructSpecializedType(base, MultiMap3288.AsMap.class);
+        assertEquals(MultiMap3288.AsMap.class, sub.getRawClass());
+        assertEquals(String.class, sub.getKeyType().getRawClass());
+        assertEquals(base.getContentType(), sub.getContentType());
+
+        // but type parameter bound by subtype itself is not replaced
+        sub = tf.constructSpecializedType(base, StringCollectionMap3288.class, true);
+        assertEquals(String.class, sub.getContentType().getContentType().getRawClass());
+
+        // ... including one explicitly bound to `Object`, by subtype that cannot have
+        // unbound type variables of enclosing class
+        sub = tf.constructSpecializedType(base, ObjectCollectionMap3288.class, true);
+        assertEquals(Object.class, sub.getContentType().getContentType().getRawClass());
+
+        // Refinement also works for deeper nesting
+        base = tf.constructType(new TypeReference<Map<String, Collection<List<Long>>>>() { });
+        sub = tf.constructSpecializedType(base, MultiMap3288.AsListMap.class);
+        assertEquals(base.getContentType(), sub.getContentType());
+    }
+
+    // [databind#3288]: same for local and anonymous classes, with type variables of
+    // enclosing method
+    @Test
+    public void specializedTypeRetainsContentForAnonymousClass()
+    {
+        TypeFactory tf = newTypeFactory();
+        JavaType base = tf.constructType(new TypeReference<Map<String, Collection<Long>>>() { });
+        JavaType sub = tf.constructSpecializedType(base, anonymousMap3288().getClass());
+        assertEquals(Long.class, sub.getContentType().getContentType().getRawClass());
+    }
+
+    private static <K, V> Map<K, Collection<V>> anonymousMap3288() {
+        return new HashMap<K, Collection<V>>() { };
     }
 
     @Test
@@ -579,8 +644,7 @@ public class TypeFactoryTest extends DatabindTestUtil
 
         field = SneakyBean.class.getDeclaredField("longList");
         type = TF.constructType(field.getGenericType());
-        assertInstanceOf(CollectionType.class, type);
-        CollectionType collectionType = (CollectionType) type;
+        CollectionType collectionType = assertInstanceOf(CollectionType.class, type);
         assertEquals(TF.constructType(Long.class), collectionType.getContentType());
     }
 
@@ -795,8 +859,31 @@ public class TypeFactoryTest extends DatabindTestUtil
     static class Left<V> extends Either<V, Void> { }
     static class Right<V> extends Either<Void, V> { }
 
+    // [databind#3288]
+
+    static class MultiMap3288<K, V> {
+        @SuppressWarnings("serial")
+        class AsMap extends HashMap<K, Collection<V>> { }
+        @SuppressWarnings("serial")
+        class AsListMap extends HashMap<K, Collection<List<V>>> { }
+    }
+
+    static class StringCollectionMap3288 extends HashMap<String, Collection<String>> { }
+
+    static class ObjectCollectionMap3288 extends HashMap<String, Collection<Object>> { }
+
+    // [databind#6463]
+
+    static class Outer6463<T> { }
+
+    static class Inner6463<Y> { }
+
+    // raw `Inner6463` in the supertype
+    @SuppressWarnings("rawtypes")
+    static class RawInnerOuter6463<X> extends Outer6463<Inner6463> { }
+
     @Test
-    public void testCustomTypesRefinedSimple()
+    public void testCustomTypesRefined()
     {
         TypeFactory tf = newTypeFactory();
         JavaType base = tf.constructType(new TypeReference<Data1604<List<Long>>>() { });
@@ -809,40 +896,32 @@ public class TypeFactoryTest extends DatabindTestUtil
         assertEquals(1, subtype.containedTypeCount());
         JavaType paramType = subtype.containedType(0);
         assertEquals(Long.class, paramType.getRawClass());
-    }
 
-    @Test
-    public void testCustomTypesRefinedNested()
-    {
-        TypeFactory tf = newTypeFactory();
-        JavaType base = tf.constructType(new TypeReference<Data1604<List<Long>>>() { });
-        assertEquals(Data1604.class, base.getRawClass());
+        TypeFactory tf2 = newTypeFactory();
+        JavaType base2 = tf2.constructType(new TypeReference<Data1604<List<Long>>>() { });
+        assertEquals(Data1604.class, base2.getRawClass());
 
-        JavaType subtype = tf.constructSpecializedType(base, RefinedDataList1604.class);
-        assertEquals(RefinedDataList1604.class, subtype.getRawClass());
-        assertEquals(DataList1604.class, subtype.getSuperClass().getRawClass());
+        JavaType subtype2 = tf2.constructSpecializedType(base2, RefinedDataList1604.class);
+        assertEquals(RefinedDataList1604.class, subtype2.getRawClass());
+        assertEquals(DataList1604.class, subtype2.getSuperClass().getRawClass());
 
-        assertEquals(1, subtype.containedTypeCount());
-        JavaType paramType = subtype.containedType(0);
-        assertEquals(Long.class, paramType.getRawClass());
-    }
+        assertEquals(1, subtype2.containedTypeCount());
+        JavaType paramType2 = subtype2.containedType(0);
+        assertEquals(Long.class, paramType2.getRawClass());
 
-    @Test
-    public void testCustomTypesRefinedSneaky()
-    {
-        TypeFactory tf = newTypeFactory();
-        JavaType base = tf.constructType(new TypeReference<Data1604<List<Long>>>() { });
-        assertEquals(Data1604.class, base.getRawClass());
+        TypeFactory tf3 = newTypeFactory();
+        JavaType base3 = tf3.constructType(new TypeReference<Data1604<List<Long>>>() { });
+        assertEquals(Data1604.class, base3.getRawClass());
 
-        JavaType subtype = tf.constructSpecializedType(base, SneakyDataList1604.class);
-        assertEquals(SneakyDataList1604.class, subtype.getRawClass());
-        assertEquals(2, subtype.containedTypeCount());
-        assertEquals(Long.class, subtype.containedType(1).getRawClass());
+        JavaType subtype3 = tf3.constructSpecializedType(base3, SneakyDataList1604.class);
+        assertEquals(SneakyDataList1604.class, subtype3.getRawClass());
+        assertEquals(2, subtype3.containedTypeCount());
+        assertEquals(Long.class, subtype3.containedType(1).getRawClass());
         // first one, "bogus", has to be essentially "unknown"
-        assertEquals(Object.class, subtype.containedType(0).getRawClass());
+        assertEquals(Object.class, subtype3.containedType(0).getRawClass());
 
         // and have correct parent too
-        assertEquals(Data1604.class, subtype.getSuperClass().getRawClass());
+        assertEquals(Data1604.class, subtype3.getSuperClass().getRawClass());
     }
 
     @Test
@@ -910,6 +989,40 @@ public class TypeFactoryTest extends DatabindTestUtil
         assertEquals(Object.class, params[1].getRawClass());
     }
 
+    // [databind#6463]: Specializing to a subtype whose supertype has a raw nested type
+    // argument used to fail with IndexOutOfBoundsException when verifying the nested
+    // type parameters: raw type should be handled as if bound to `Object`
+    @Test
+    public void testSpecializeWithRawNestedTypeArgument()
+    {
+        TypeFactory tf = newTypeFactory();
+        JavaType base = tf.constructType(new TypeReference<Outer6463<Inner6463<String>>>() { });
+
+        // Strict check: `Outer<Inner>` is not compatible with `Outer<Inner<String>>`
+        try {
+            tf.constructSpecializedType(base, RawInnerOuter6463.class);
+            fail("Should not pass");
+        } catch (IllegalArgumentException e) {
+            verifyException(e, "Failed to specialize base type");
+            verifyException(e, "Type parameter #1/1 differs");
+        }
+
+        // But relaxed check allows it, with unbound `X` as `Object`
+        JavaType spec = tf.constructSpecializedType(base, RawInnerOuter6463.class, true);
+        assertEquals(RawInnerOuter6463.class, spec.getRawClass());
+        assertEquals(1, spec.containedTypeCount());
+        assertEquals(Object.class, spec.containedType(0).getRawClass());
+
+        // And strict check passes if nested type parameter is `Object`
+        JavaType objBase = tf.constructType(new TypeReference<Outer6463<Inner6463<Object>>>() { });
+        spec = tf.constructSpecializedType(objBase, RawInnerOuter6463.class);
+        assertEquals(RawInnerOuter6463.class, spec.getRawClass());
+        assertEquals(1, spec.containedTypeCount());
+        assertEquals(Object.class, spec.containedType(0).getRawClass());
+        JavaType superType = spec.findSuperType(Outer6463.class);
+        assertEquals(Inner6463.class, superType.containedType(0).getRawClass());
+    }
+
     /*
     /**********************************************************
     /* Unit tests: canonical type descriptions [databind#3108]
@@ -928,34 +1041,22 @@ public class TypeFactoryTest extends DatabindTestUtil
 
     // [databind#3108] with custom Collection
     @Test
-    public void testCanonicalWithCustomCollection()
+    public void testCanonicalWithCustomTypes()
     {
-        JavaType stringListType = TF.constructType(StringList3108.class);
-        String canonical = stringListType.toCanonical();
-        JavaType type = TF.constructFromCanonical(canonical);
-        assertEquals(StringList3108.class, type.getRawClass());
+        JavaType type = _canonicalRoundTrip(StringList3108.class);
         assertTrue(type.isCollectionLikeType());
-    }
-
-    // [databind#3108] with custom Map
-    @Test
-    public void testCanonicalWithCustomMap()
-    {
-        JavaType stringListType = TF.constructType(StringStringMap3108.class);
-        String canonical = stringListType.toCanonical();
-        JavaType type = TF.constructFromCanonical(canonical);
-        assertEquals(StringStringMap3108.class, type.getRawClass());
+        // [databind#3108] with custom Map
+        type = _canonicalRoundTrip(StringStringMap3108.class);
         assertTrue(type.isMapLikeType());
+        // [databind#3108] with custom generic type
+        _canonicalRoundTrip(ConcreteType3108.class);
     }
 
-    // [databind#3108] with custom generic type
-    @Test
-    public void testCanonicalWithCustomGenericType()
+    private JavaType _canonicalRoundTrip(Class<?> raw)
     {
-        JavaType stringListType = TF.constructType(ConcreteType3108.class);
-        String canonical = stringListType.toCanonical();
-        JavaType type = TF.constructFromCanonical(canonical);
-        assertEquals(ConcreteType3108.class, type.getRawClass());
+        JavaType type = TF.constructFromCanonical(TF.constructType(raw).toCanonical());
+        assertEquals(raw, type.getRawClass());
+        return type;
     }
 
     /*

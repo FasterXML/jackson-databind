@@ -1,5 +1,6 @@
 package tools.jackson.databind.type;
 
+import java.io.Serial;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -65,6 +66,7 @@ public class TypeFactory
     implements Snapshottable<TypeFactory>,
         java.io.Serializable
 {
+    @Serial
     private static final long serialVersionUID = 3L;
 
     /**
@@ -352,7 +354,11 @@ public class TypeFactory
         }
         if (loader != null) {
             try {
-                return classForName(className, true, loader);
+                // Resolve only; do NOT initialize the class here. Class names come
+                // from input (Class-valued properties, polymorphic type ids), and a
+                // named class should not have its static initializer run just to
+                // resolve it -- initialization happens if/when it is actually used.
+                return classForName(className, false, loader);
             } catch (Exception e) {
                 prob = ClassUtil.getRootCause(e);
             }
@@ -370,11 +376,13 @@ public class TypeFactory
 
     protected Class<?> classForName(String name, boolean initialize,
             ClassLoader loader) throws ClassNotFoundException {
-        return Class.forName(name, true, loader);
+        return Class.forName(name, initialize, loader);
     }
 
     protected Class<?> classForName(String name) throws ClassNotFoundException {
-        return Class.forName(name);
+        // Match the loader used by `Class.forName(name)` (this class's loader) but
+        // without initializing the resolved class; see `findClass(...)`.
+        return Class.forName(name, false, TypeFactory.class.getClassLoader());
     }
 
     protected Class<?> _findPrimitive(String className)
@@ -449,7 +457,7 @@ public class TypeFactory
                 break;
             }
             if (!rawBase.isAssignableFrom(subclass)) {
-                throw new IllegalArgumentException(String.format("Class %s not subtype of %s",
+                throw new IllegalArgumentException("Class %s not subtype of %s".formatted(
                         ClassUtil.nameOf(subclass), ClassUtil.getTypeDescription(baseType)
                 ));
             }
@@ -501,10 +509,122 @@ public class TypeFactory
 
         } while (false);
 
+        // [databind#6220]: key/content type of base type may have been refined (like with
+        //   `@JsonDeserialize(keyAs/contentAs)`) without changing its type bindings, which
+        //   resolution above (other than short-cuts) is based on: retain such refinements
+        newType = _retainRefinedKeyAndContent(baseType, newType);
+
         // 25-Sep-2016, tatu: As per [databind#1384] also need to ensure handlers get
         //   copied as well
         newType = newType.withHandlersFrom(baseType);
         return newType;
+    }
+
+    private JavaType _retainRefinedKeyAndContent(JavaType baseType, JavaType newType)
+    {
+        // Only between same kinds of types (Map-like, Collection-like, reference)
+        if ((baseType.isMapLikeType() != newType.isMapLikeType())
+                || (baseType.isCollectionLikeType() != newType.isCollectionLikeType())
+                || (baseType.isReferenceType() != newType.isReferenceType())) {
+            return newType;
+        }
+        final Class<?> subclass = newType.getRawClass();
+        if (newType.isMapLikeType()) {
+            JavaType keyType = _refinedOrNull(baseType.getKeyType(), newType.getKeyType(),
+                    subclass);
+            if (keyType != null) {
+                newType = ((MapLikeType) newType).withKeyType(keyType);
+            }
+        }
+        JavaType contentType = _refinedOrNull(baseType.getContentType(), newType.getContentType(),
+                subclass);
+        if (contentType != null) {
+            newType = newType.withContentType(contentType);
+        }
+        return newType;
+    }
+
+    // Returns `baseType` if it is more specific than `resolved`: either a strict subtype,
+    // or (as per [databind#3288]) same class but with more specific type parameters, if
+    // `subclass` can have unbound type variables (from enclosing class or method);
+    // `null` otherwise
+    private JavaType _refinedOrNull(JavaType baseType, JavaType resolved, Class<?> subclass)
+    {
+        if ((baseType == null) || (resolved == null)) {
+            return null;
+        }
+        final Class<?> baseRaw = baseType.getRawClass();
+        if (resolved.hasRawClass(baseRaw)) {
+            // cheap check first: lookup of enclosing class/method is costlier
+            return (_hasRefinedTypeParameters(baseType, resolved)
+                    && _hasEnclosingTypeVariables(subclass)) ? baseType : null;
+        }
+        return resolved.getRawClass().isAssignableFrom(baseRaw) ? baseType : null;
+    }
+
+    // [databind#3288]: does given class have type variables of an enclosing class
+    // (if non-static inner class) or method (if local or anonymous class) in scope?
+    // Such variables are not bound when resolving the class, unlike its own.
+    private boolean _hasEnclosingTypeVariables(Class<?> cls)
+    {
+        try {
+            while (!Modifier.isStatic(cls.getModifiers())) {
+                Executable enclosing = cls.getEnclosingMethod();
+                if (enclosing == null) {
+                    enclosing = cls.getEnclosingConstructor();
+                }
+                if (enclosing != null) {
+                    if (enclosing.getTypeParameters().length > 0) {
+                        return true;
+                    }
+                    if (Modifier.isStatic(enclosing.getModifiers())) {
+                        return false;
+                    }
+                }
+                cls = cls.getEnclosingClass();
+                if (cls == null) {
+                    return false;
+                }
+                if (cls.getTypeParameters().length > 0) {
+                    return true;
+                }
+            }
+        } catch (LinkageError | TypeNotPresentException e) {
+            // Enclosing method/class lookup may fail on types not available at
+            // runtime: if so, no refinement (same as before [databind#3288])
+        }
+        return false;
+    }
+
+    // [databind#3288]: are types (of same class) such that each differing type parameter
+    // of `resolved` is either `Object` or (recursively) less specific than that of
+    // `baseType`; and at least one differs?
+    // NOTE: cannot tell an unbound type variable from explicitly declared `Object`
+    private boolean _hasRefinedTypeParameters(JavaType baseType, JavaType resolved)
+    {
+        final TypeBindings baseBindings = baseType.getBindings();
+        final TypeBindings resolvedBindings = resolved.getBindings();
+        final int count = baseBindings.size();
+        if (count != resolvedBindings.size()) {
+            return false;
+        }
+        boolean refined = false;
+        for (int i = 0; i < count; ++i) {
+            final JavaType baseParam = baseBindings.getBoundType(i);
+            final JavaType resolvedParam = resolvedBindings.getBoundType(i);
+            if (baseParam.equals(resolvedParam)) {
+                continue;
+            }
+            if (resolvedParam.hasRawClass(baseParam.getRawClass())) {
+                if (!_hasRefinedTypeParameters(baseParam, resolvedParam)) {
+                    return false;
+                }
+            } else if (!resolvedParam.hasRawClass(Object.class)) {
+                return false;
+            }
+            refined = true;
+        }
+        return refined;
     }
 
     private TypeBindings _bindingsForSubtype(JavaType baseType, int typeParamCount,
@@ -521,8 +641,8 @@ public class TypeFactory
         JavaType baseWithPlaceholders = tmpSub.findSuperType(baseType.getRawClass());
         if (baseWithPlaceholders == null) { // should be found but...
             throw new IllegalArgumentException(String.format(
-                    "Internal error: unable to locate supertype (%s) from resolved subtype %s", baseType.getRawClass().getName(),
-                    subclass.getName()));
+                    "Internal error: unable to locate supertype (%s) from resolved subtype %s",
+                    baseType.getRawClass().getName(), subclass.getName()));
         }
         // and traverse type hierarchies to both verify and to resolve placeholders
         String error = _resolveTypePlaceholders(baseType, baseWithPlaceholders);
@@ -587,8 +707,8 @@ public class TypeFactory
                         continue;
                     }
                 }
-                return String.format("Type parameter #%d/%d differs; cannot specialize %s with %s",
-                        (i+1), expCount, exp.toCanonical(), act.toCanonical());
+                return "Type parameter #%d/%d differs; cannot specialize %s with %s".formatted(
+                        (i + 1), expCount, exp.toCanonical(), act.toCanonical());
             }
         }
         return null;
@@ -609,9 +729,13 @@ public class TypeFactory
         // But we can check type parameters "blindly"
         List<JavaType> expectedTypes = exp.getBindings().getTypeParameters();
         List<JavaType> actualTypes = act.getBindings().getTypeParameters();
+        // [databind#6463]: A raw actual type (like `Inner` in `class Sub extends Outer<Inner>`)
+        // has no type parameters: handle the same way as `_resolveTypePlaceholders()`
+        // does, as if bound to `Object`
+        final int actCount = actualTypes.size();
         for (int i = 0, len = expectedTypes.size(); i < len; ++i) {
             JavaType exp2 = expectedTypes.get(i);
-            JavaType act2 = actualTypes.get(i);
+            JavaType act2 = (i < actCount) ? actualTypes.get(i) : unknownType();
             if (!_verifyAndResolvePlaceholders(exp2, act2)) {
                 return false;
             }
@@ -636,12 +760,10 @@ public class TypeFactory
         if (superType == null) {
             // Most likely, caller did not verify sub/super-type relationship
             if (!superClass.isAssignableFrom(rawBase)) {
-                throw new IllegalArgumentException(String.format(
-                        "Class %s not a super-type of %s", superClass.getName(), baseType));
+                throw new IllegalArgumentException("Class %s not a super-type of %s".formatted(superClass.getName(), baseType));
             }
             // 01-Nov-2015, tatu: Should never happen, but ch
-            throw new IllegalArgumentException(String.format(
-                    "Internal error: class %s not included as super-type for %s",
+            throw new IllegalArgumentException("Internal error: class %s not included as super-type for %s".formatted(
                     superClass.getName(), baseType));
         }
         return superType;
@@ -1137,9 +1259,8 @@ public class TypeFactory
                 vt = typeParams.get(1);
                 break;
             default:
-                throw new IllegalArgumentException(String.format(
-"Strange Map type %s with %d type parameter%s (%s), cannot resolve",
-ClassUtil.nameOf(rawClass), pc, (pc == 1) ? "" : "s", bindings));
+                throw new IllegalArgumentException("Strange Map type %s with %d type parameter%s (%s), cannot resolve".formatted(
+                        ClassUtil.nameOf(rawClass), pc, (pc == 1) ? "" : "s", bindings));
             }
         }
         return MapType.construct(rawClass, bindings, superClass, superInterfaces, kt, vt);
@@ -1311,8 +1432,7 @@ ClassUtil.nameOf(rawClass), pc, (pc == 1) ? "" : "s", bindings));
         for (TypeModifier mod : _modifiers) {
             JavaType t = mod.modifyType(resultType, srcType, b, this);
             if (t == null) {
-                throw new IllegalStateException(String.format(
-                        "TypeModifier %s (of type %s) return null for type %s",
+                throw new IllegalStateException("TypeModifier %s (of type %s) return null for type %s".formatted(
                         mod, mod.getClass().getName(), resultType));
             }
             resultType = t;

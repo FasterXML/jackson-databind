@@ -129,37 +129,25 @@ public class AnnotationBundlesTest extends DatabindTestUtil
     }
 
     @Test
-    public void testRecursiveBundlesField() throws Exception {
+    public void testRecursiveBundles() throws Exception {
+        // field
         assertEquals("{\"unimportant\":42}", MAPPER.writeValueAsString(new RecursiveHolder()));
-    }
-
-    @Test
-    public void testRecursiveBundlesMethod() throws Exception {
+        // method
         assertEquals("{\"value\":28}", MAPPER.writeValueAsString(new RecursiveHolder2()));
-    }
-
-    @Test
-    public void testRecursiveBundlesConstructor() throws Exception {
+        // constructor
         RecursiveHolder3 result = MAPPER.readValue("17", RecursiveHolder3.class);
         assertNotNull(result);
         assertEquals(17, result.x);
     }
 
     @Test
-    public void testBundledIgnore() throws Exception
+    public void testBundledAnnotations() throws Exception
     {
+        // ignoral
         assertEquals("{\"foobar\":13}", MAPPER.writeValueAsString(new Bean()));
-    }
-
-    @Test
-    public void testVisibilityBundle() throws Exception
-    {
+        // visibility
         assertEquals("{\"b\":5}", MAPPER.writeValueAsString(new NoAutoDetect()));
-    }
-
-    @Test
-    public void testIssue92() throws Exception
-    {
+        // [databind#92]
         assertEquals("{\"_id\":\"abc\"}", MAPPER.writeValueAsString(new Bean92()));
     }
 }

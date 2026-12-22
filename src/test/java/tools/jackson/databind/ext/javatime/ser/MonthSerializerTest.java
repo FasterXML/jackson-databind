@@ -2,12 +2,9 @@ package tools.jackson.databind.ext.javatime.ser;
 
 import java.time.Month;
 import java.time.temporal.TemporalAccessor;
-import java.util.stream.Stream;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
@@ -52,6 +49,13 @@ public class MonthSerializerTest
         public FrBean(Month v) { value = v; }
     }
 
+    static class ShapeStringBean {
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
+        public Month value;
+        public ShapeStringBean() { }
+        public ShapeStringBean(Month v) { value = v; }
+    }
+
     static class ShapeArrayBean {
         @JsonFormat(shape = JsonFormat.Shape.ARRAY)
         public Month value;
@@ -60,12 +64,24 @@ public class MonthSerializerTest
     }
 
     @Test
-    public void testSerializationFromEnum() throws Exception
+    public void testSerializationOneBasedVsZeroBased() throws Exception
     {
-        assertEquals("1", writerForOneBased()
-            .writeValueAsString(Month.JANUARY));
-        assertEquals("0", writerForZeroBased()
-            .writeValueAsString(Month.JANUARY));
+        // default emits 1-based ordinal
+        assertEquals("1", MAPPER.writeValueAsString(Month.JANUARY));
+
+        ObjectWriter zeroBased = JsonMapper.builder()
+                .disable(DateTimeFeature.ONE_BASED_MONTHS)
+                .build()
+                .writer();
+        assertEquals("0", zeroBased.writeValueAsString(Month.JANUARY));
+        assertEquals("{\"month\":0}", zeroBased.writeValueAsString(new Wrapper(Month.JANUARY)));
+
+        ObjectWriter oneBased = JsonMapper.builder()
+                .enable(DateTimeFeature.ONE_BASED_MONTHS)
+                .build()
+                .writer();
+        assertEquals("1", oneBased.writeValueAsString(Month.JANUARY));
+        assertEquals("{\"month\":1}", oneBased.writeValueAsString(new Wrapper(Month.JANUARY)));
     }
 
     @Test
@@ -79,91 +95,53 @@ public class MonthSerializerTest
     }
 
     @Test
-    public void testDefaultSerialization() throws Exception
-    {
-        // default emits 1-based ordinal
-        assertEquals("1", MAPPER.writeValueAsString(Month.JANUARY));
-    }
-
-    @ParameterizedTest(name = "oneBased={0}, expectedJson={1}, input={2}")
-    @MethodSource("oneBasedVsIndex")
-    public void testParameterizedOneBasedVsIndex(boolean oneBased, String expectedJson, Object input)
-            throws Exception
-    {
-        JsonMapper.Builder builder = JsonMapper.builder();
-
-        if (oneBased) { builder.enable(DateTimeFeature.ONE_BASED_MONTHS); }
-        else { builder.disable(DateTimeFeature.ONE_BASED_MONTHS); }
-
-        ObjectWriter writer = builder.build().writer();
-
-        assertEquals(expectedJson, writer.writeValueAsString(input));
-    }
-
-    @Test
-    public void testOneBasedSerialization() throws Exception
-    {
-        ObjectMapper disabled = mapperBuilder()
-                .disable(DateTimeFeature.ONE_BASED_MONTHS)
-                .build();
-
-        assertEquals("{\"month\":0}", disabled.writeValueAsString(new Wrapper(Month.JANUARY)));
-
-        ObjectMapper enabled = mapperBuilder()
-                .enable(DateTimeFeature.ONE_BASED_MONTHS)
-                .build();
-
-        assertEquals("{\"month\":1}", enabled.writeValueAsString(new Wrapper(Month.JANUARY)));
-    }
-
-    // ShapeInt Test
-    @Test
-    public void testSerializationWithShapeInt() throws Exception
+    public void testSerializationWithFormat() throws Exception
     {
         // One with shape
-        String json = MAPPER.writeValueAsString(new ShapeIntWrapper(Month.MARCH));
-        assertEquals("{\"value\":[3]}", json);
-
+        assertEquals("{\"value\":[3]}", MAPPER.writeValueAsString(new ShapeIntWrapper(Month.MARCH)));
         // One without shape
-        json = MAPPER.writeValueAsString(new NoShapeIntWrapper(Month.MARCH));
-        assertEquals("{\"value\":3}", json);
+        assertEquals("{\"value\":3}", MAPPER.writeValueAsString(new NoShapeIntWrapper(Month.MARCH)));
+        // Shape.ARRAY
+        assertEquals("{\"value\":[12]}", MAPPER.writeValueAsString(new ShapeArrayBean(Month.DECEMBER)));
+        // Pattern with French locale
+        assertEquals("{\"value\":\"mars\"}", MAPPER.writeValueAsString(new FrBean(Month.MARCH)));
     }
 
+    // [databind#6233]: explicit String shape (no pattern) writes Enum name;
+    // locale-independent so neither ONE_BASED_MONTHS nor default Locale matter
     @Test
-    public void testSerializationWithFrLocale() throws Exception
+    public void roundTripWithShapeString() throws Exception
     {
-        String json = MAPPER.writeValueAsString(new FrBean(Month.MARCH));
-        assertEquals("{\"value\":\"mars\"}", json);
+        for (boolean oneBased : new boolean[] { false, true }) {
+            ObjectMapper mapper = mapperBuilder()
+                    .configure(DateTimeFeature.ONE_BASED_MONTHS, oneBased)
+                    .defaultLocale(Locale.FRENCH)
+                    .build();
+            for (Month month : Month.values()) {
+                String json = mapper.writeValueAsString(new ShapeStringBean(month));
+                assertEquals("""
+                        {"value":"%s"}""".formatted(month.name()), json, "oneBased="+oneBased);
+                assertEquals(month, mapper.readValue(json, ShapeStringBean.class).value,
+                        "oneBased="+oneBased);
+            }
+        }
     }
 
+    // [databind#6233]: same as above but via config override, no annotation
     @Test
-    public void testSerializationWithShapeArray() throws Exception
+    public void roundTripWithConfigOverrideShapeString() throws Exception
     {
-        String json = MAPPER.writeValueAsString(new ShapeArrayBean(Month.DECEMBER));
-        assertEquals("{\"value\":[12]}", json);
-    }
-
-    private static Stream<Arguments> oneBasedVsIndex() {
-        return Stream.of(
-                // oneBased, writeIndex, expectedJson
-                Arguments.of(false, "0", Month.JANUARY),
-                Arguments.of(true , "1", Month.JANUARY),
-                Arguments.of(false, "{\"month\":0}", new Wrapper(Month.JANUARY)),
-                Arguments.of(true , "{\"month\":1}", new Wrapper(Month.JANUARY))
-        );
-    }
-
-    private ObjectWriter writerForZeroBased() {
-        return JsonMapper.builder()
-                .disable(DateTimeFeature.ONE_BASED_MONTHS)
-                .build()
-                .writer();
-    }
-
-    private ObjectWriter writerForOneBased() {
-        return JsonMapper.builder()
-                .enable(DateTimeFeature.ONE_BASED_MONTHS)
-                .build()
-                .writer();
+        for (boolean oneBased : new boolean[] { false, true }) {
+            ObjectMapper mapper = mapperBuilder()
+                    .configure(DateTimeFeature.ONE_BASED_MONTHS, oneBased)
+                    .withConfigOverride(Month.class, o -> o.setFormat(
+                            JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
+                    .build();
+            for (Month month : Month.values()) {
+                String json = mapper.writeValueAsString(month);
+                assertEquals(q(month.name()), json, "oneBased="+oneBased);
+                assertEquals(month, mapper.readValue(json, Month.class), "oneBased="+oneBased);
+            }
+        }
     }
 }

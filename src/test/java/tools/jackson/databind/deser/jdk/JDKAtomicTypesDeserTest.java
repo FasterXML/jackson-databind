@@ -16,12 +16,14 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.deser.std.StdScalarDeserializer;
+import tools.jackson.databind.module.SimpleModule;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import static tools.jackson.databind.testutil.DatabindTestUtil.a2q;
 import static tools.jackson.databind.testutil.DatabindTestUtil.jsonMapperBuilder;
 import static tools.jackson.databind.testutil.DatabindTestUtil.newJsonMapper;
+import static tools.jackson.databind.testutil.DatabindTestUtil.q;
 
 public class JDKAtomicTypesDeserTest
 {
@@ -156,6 +158,20 @@ public class JDKAtomicTypesDeserTest
         }
     }
 
+    static class AtomicScalarsAsEmptyBean {
+        @JsonSetter(nulls = Nulls.AS_EMPTY)
+        public AtomicInteger i;
+        @JsonSetter(nulls = Nulls.AS_EMPTY)
+        public AtomicLong l;
+        @JsonSetter(nulls = Nulls.AS_EMPTY)
+        public AtomicBoolean b;
+    }
+
+    static class AtomicContentAsEmptyBean {
+        @JsonSetter(contentNulls = Nulls.AS_EMPTY)
+        public List<AtomicInteger> values;
+    }
+
     /*
     /**********************************************************************
     /* Test methods
@@ -165,24 +181,17 @@ public class JDKAtomicTypesDeserTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testAtomicBoolean() throws Exception
+    public void atomicScalars() throws Exception
     {
-        AtomicBoolean b = MAPPER.readValue("true", AtomicBoolean.class);
-        assertTrue(b.get());
-    }
+        assertTrue(MAPPER.readValue("true", AtomicBoolean.class).get());
+        assertEquals(13, MAPPER.readValue("13", AtomicInteger.class).get());
+        assertEquals(12345678901L, MAPPER.readValue("12345678901", AtomicLong.class).get());
 
-    @Test
-    public void testAtomicInt() throws Exception
-    {
-        AtomicInteger value = MAPPER.readValue("13", AtomicInteger.class);
-        assertEquals(13, value.get());
-    }
-
-    @Test
-    public void testAtomicLong() throws Exception
-    {
-        AtomicLong value = MAPPER.readValue("12345678901", AtomicLong.class);
-        assertEquals(12345678901L, value.get());
+        // Coerced-from-String / coerced-from-Float paths went through
+        // `_parseLong` + `Long.intValue()`, silently truncating values above
+        // `Integer.MAX_VALUE`.
+        assertEquals(9999999999L, MAPPER.readValue("\"9999999999\"", AtomicLong.class).get());
+        assertEquals(12345678901L, MAPPER.readValue("12345678901.25", AtomicLong.class).get());
     }
 
     @Test
@@ -202,7 +211,7 @@ public class JDKAtomicTypesDeserTest
 
     // for [databind#811]
     @Test
-    public void testAbsentExclusion() throws Exception
+    public void absentExclusion() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_ABSENT))
@@ -211,50 +220,19 @@ public class JDKAtomicTypesDeserTest
                 mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
         assertEquals(a2q("{}"),
                 mapper.writeValueAsString(new SimpleWrapper(null)));
-    }
 
-    @Test
-    public void testSerPropInclusionAlways() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.ALWAYS))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonNull() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_NULL))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonAbsent() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_ABSENT))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
-    }
-
-    @Test
-    public void testSerPropInclusionNonEmpty() throws Exception
-    {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .changeDefaultPropertyInclusion(
-                        i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_EMPTY))
-                .build();
-        assertEquals(a2q("{'value':true}"),
-                mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)));
+        // and with various content inclusion settings
+        for (JsonInclude.Include contentIncl : new JsonInclude.Include[] {
+                JsonInclude.Include.ALWAYS, JsonInclude.Include.NON_NULL,
+                JsonInclude.Include.NON_ABSENT, JsonInclude.Include.NON_EMPTY
+        }) {
+            mapper = jsonMapperBuilder()
+                    .changeDefaultPropertyInclusion(
+                            i -> JsonInclude.Value.construct(JsonInclude.Include.NON_ABSENT, contentIncl))
+                    .build();
+            assertEquals(a2q("{'value':true}"),
+                    mapper.writeValueAsString(new SimpleWrapper(Boolean.TRUE)), contentIncl.name());
+        }
     }
 
     // [databind#340]
@@ -451,5 +429,59 @@ public class JDKAtomicTypesDeserTest
                 .with(DeserializationFeature.USE_NULL_FOR_MISSING_REFERENCE_VALUES)
                 .readValue("{}");
         assertNull(bean._atomicNode);
+    }
+
+    // [databind#6437]: "empty" Atomic values are mutable, so must not be shared
+    @Test
+    public void atomicScalarsAsEmptyNotShared() throws Exception
+    {
+        final String json = """
+                {"i":null,"l":null,"b":null}
+                """;
+        ObjectReader r = MAPPER.readerFor(AtomicScalarsAsEmptyBean.class);
+        AtomicScalarsAsEmptyBean first = r.readValue(json);
+        AtomicScalarsAsEmptyBean second = r.readValue(json);
+
+        assertEquals(0, first.i.get());
+        assertEquals(0L, first.l.get());
+        assertFalse(first.b.get());
+
+        assertNotSame(first.i, second.i);
+        assertNotSame(first.l, second.l);
+        assertNotSame(first.b, second.b);
+    }
+
+    // [databind#6437]: same for content nulls
+    @Test
+    public void atomicContentAsEmptyNotShared() throws Exception
+    {
+        AtomicContentAsEmptyBean bean = MAPPER.readValue("""
+                {"values":[null,null]}
+                """, AtomicContentAsEmptyBean.class);
+        assertEquals(2, bean.values.size());
+        assertEquals(0, bean.values.get(0).get());
+        assertNotSame(bean.values.get(0), bean.values.get(1));
+    }
+
+    // Value deserializer that keeps the default "don't know" (null) answer of supportsUpdate()
+    static class NoOpinionStringDeserializer extends StringDeserializer {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Boolean supportsUpdate(DeserializationConfig config) {
+            return null;
+        }
+    }
+
+    @Test
+    public void testUpdateWithValueDeserializerWithoutUpdateOpinion() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule().addDeserializer(String.class, new NoOpinionStringDeserializer()))
+                .build();
+        AtomicReference<String> ref = new AtomicReference<>("a");
+        AtomicReference<String> result = mapper.readerForUpdating(ref).readValue(q("b"));
+        assertSame(ref, result);
+        assertEquals("b", result.get());
     }
 }

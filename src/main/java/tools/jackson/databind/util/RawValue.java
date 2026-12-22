@@ -70,9 +70,10 @@ public class RawValue
     {
         if (_value instanceof JacksonSerializable jacksonSerializable) {
             jacksonSerializable.serializeWithType(gen, serializers, typeSer);
-        } else if (_value instanceof SerializableString) {
+        } else {
             /* Since these are not really to be deserialized (with or without type info),
              * just re-route as regular write, which will create one... hopefully it works
+             * (both `SerializableString` and `String` values)
              */
             serialize(gen, serializers);
         }
@@ -116,6 +117,6 @@ public class RawValue
 
     @Override
     public String toString() {
-        return String.format("[RawValue of type %s]", ClassUtil.classNameOf(_value));
+        return "[RawValue of type %s]".formatted(ClassUtil.classNameOf(_value));
     }
 }

@@ -36,6 +36,7 @@ import tools.jackson.core.io.NumberInput;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 
@@ -238,8 +239,7 @@ public class InstantDeserializer<T extends Temporal>
                 property, formatOverrides);
         Boolean adjustToContextTZOverride = formatOverrides.getFeature(
             JsonFormat.Feature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
-        Boolean readTimestampsAsNanosOverride = formatOverrides.getFeature(
-            JsonFormat.Feature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        Boolean readTimestampsAsNanosOverride = _findReadTimestampsAsNanosOverride(formatOverrides);
         if (!Objects.equals(adjustToContextTZOverride, deser._adjustToContextTZOverride)
             || !Objects.equals(readTimestampsAsNanosOverride, deser._readTimestampsAsNanosOverride)) {
             return new InstantDeserializer<>(deser, deser._isLenient, deser._formatter,
@@ -265,7 +265,10 @@ public class InstantDeserializer<T extends Temporal>
                 result = _fromLong(ctxt, p.getLongValue());
                 break;
             case JsonTokenId.ID_STRING:
-                result = _fromString(p, ctxt, p.getString());
+                result = _fromDefaultFormat(p, ctxt);
+                if (result == null) {
+                    result = _fromString(p, ctxt, p.getString());
+                }
                 break;
             case JsonTokenId.ID_EMBEDDED_OBJECT:
                 // 20-Apr-2016, tatu: Related to [databind#1208], can try supporting embedded
@@ -366,9 +369,11 @@ public class InstantDeserializer<T extends Temporal>
             if (dots >= 0) { // negative if not simple number
                 try {
                     if (dots == 0) {
+                        _validateTimestampLength(ctxt, string);
                         return _fromLong(ctxt, NumberInput.parseLong(string));
                     }
                     if (dots == 1) {
+                        _validateTimestampLength(ctxt, string);
                         return _fromDecimal(ctxt, NumberInput.parseBigDecimal(string, false));
                     }
                 } catch (NumberFormatException e) {
@@ -392,8 +397,12 @@ public class InstantDeserializer<T extends Temporal>
 
         T value;
         try {
-            TemporalAccessor acc = _formatter.parse(string);
-            value = parsedToValue.apply(acc);
+            // Optimized handling for common valid cases; `null` for anything else
+            value = _parseWithDefaultFormat(string.toCharArray(), 0, string.length());
+            if (value == null) {
+                TemporalAccessor acc = _formatter.parse(string);
+                value = parsedToValue.apply(acc);
+            }
             if (shouldAdjustToContextTimezone(ctxt)) {
                 return adjust.apply(value, getZone(ctxt));
             }
@@ -401,6 +410,65 @@ public class InstantDeserializer<T extends Temporal>
             value = _handleDateTimeFormatException(ctxt, e, _formatter, string);
         }
         return value;
+    }
+
+    /**
+     * Optimized handling of the default format, directly from parser's text buffer
+     * (to avoid constructing a {@code String}).
+     *
+     *<p>
+     * NOTE: pre-processing that {@code _fromString()} does is not needed: none of it
+     * has effect on input this method handles (other than replacing of zero offset
+     * with "Z", which results in the same value).
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case regular
+     *    handling via {@code _fromString()} is to be used
+     */
+    private T _fromDefaultFormat(JsonParser p, DeserializationContext ctxt)
+    {
+        // Only for standard class: sub-classes may override `_fromString()`
+        if ((getClass() != InstantDeserializer.class) || !p.hasStringCharacters()) {
+            return null;
+        }
+        final T value = _parseWithDefaultFormat(p.getStringCharacters(),
+                p.getStringOffset(), p.getStringLength());
+        if ((value != null) && shouldAdjustToContextTimezone(ctxt)) {
+            try {
+                return adjust.apply(value, getZone(ctxt));
+            } catch (DateTimeException e) {
+                // leave for regular handling to report
+                return null;
+            }
+        }
+        return value;
+    }
+
+    /**
+     * Optimized alternative to parsing with one of standard default formatters
+     * (and conversion to value), for the standard value types.
+     * Only used with standard {@code parsedToValue} converters: custom ones (from
+     * sub-classes) need to be called with result of regular parsing.
+     *
+     * @return Value parsed; or {@code null} if not handled, in which case
+     *    regular parsing is to be used
+     */
+    @SuppressWarnings("unchecked")
+    private T _parseWithDefaultFormat(char[] buf, int offset, int len)
+    {
+        if (_hasSameFormatAs(OFFSET_DATE_TIME)) {
+            return (T) IsoDateTimeParser.parseOffsetDateTime(buf, offset, len);
+        }
+        if (_hasSameFormatAs(ZONED_DATE_TIME)) {
+            return (T) IsoDateTimeParser.parseZonedDateTime(buf, offset, len);
+        }
+        if (_hasSameFormatAs(INSTANT)) {
+            return (T) IsoDateTimeParser.parseInstant(buf, offset, len);
+        }
+        return null;
+    }
+
+    private boolean _hasSameFormatAs(InstantDeserializer<?> std) {
+        return (_formatter == std._formatter) && (parsedToValue == std.parsedToValue);
     }
 
     protected T _fromLong(DeserializationContext context, long timestamp)
@@ -415,7 +483,7 @@ public class InstantDeserializer<T extends Temporal>
                     timestamp, this.getZone(context)));
         } catch (DateTimeException e) {
             throw DateTimeParseException.from(context.getParser(),
-                    String.format("Failed to deserialize %s from timestamp value %d: %s",
+                    "Failed to deserialize %s from timestamp value %d: %s".formatted(
                             handledType().getName(), timestamp, e.getMessage()),
                     String.valueOf(timestamp), handledType(), e);
         }
@@ -432,7 +500,7 @@ public class InstantDeserializer<T extends Temporal>
             return fromNanoseconds.apply(args);
         } catch (DateTimeException | ArithmeticException e) {
             throw DateTimeParseException.from(context.getParser(),
-                    String.format("Failed to deserialize %s from decimal value %s: %s",
+                    "Failed to deserialize %s from decimal value %s: %s".formatted(
                             handledType().getName(), value, e.getMessage()),
                     value.toString(), handledType(), e);
         }

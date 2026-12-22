@@ -318,9 +318,7 @@ public final class StringArrayDeserializer
     private final String[] handleNonArray(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
         // implicit arrays from single values?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (canWrap) {
             String value;
             if (p.hasToken(JsonToken.VALUE_NULL)) {
@@ -329,7 +327,8 @@ public final class StringArrayDeserializer
                 if (p.hasToken(JsonToken.VALUE_STRING)) {
                     String textValue = p.getString();
                     // https://github.com/FasterXML/jackson-dataformat-xml/issues/513
-                    if (textValue.isEmpty()) {
+                    // (and textValue may be null for some parsers, like Ion for corrupt content)
+                    if ((textValue != null) && textValue.isEmpty()) {
                         final CoercionAction act = ctxt.findCoercionAction(logicalType(), handledType(),
                                 CoercionInputShape.EmptyString);
                         if (act != CoercionAction.Fail) {

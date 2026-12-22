@@ -285,15 +285,17 @@ public abstract class JsonNode
     @Override
     public final JsonNode at(JsonPointer ptr)
     {
+        // Iterative (not recursive) to avoid StackOverflowError with very deep pointers
+        JsonNode n = this;
         // Basically: value nodes only match if we have "empty" path left
-        if (ptr.matches()) {
-            return this;
+        while (!ptr.matches()) {
+            n = n._at(ptr);
+            if (n == null) {
+                return MissingNode.getInstance();
+            }
+            ptr = ptr.tail();
         }
-        JsonNode n = _at(ptr);
-        if (n == null) {
-            return MissingNode.getInstance();
-        }
-        return n.at(ptr.tail());
+        return n;
     }
 
     /**
@@ -1024,6 +1026,9 @@ public abstract class JsonNode
      * @return {@code BigInteger} value this node represents, if possible to accurately represent
      *
      * @throws JsonNodeException if node value cannot be converted to Java {@code BigInteger}
+     * @throws tools.jackson.core.exc.StreamConstraintsException if conversion would exceed
+     *   the {@code StreamReadConstraints} limit on {@code BigDecimal} scale magnitude
+     *   (note: this is <b>not</b> a {@link JsonNodeException})
      */
     public abstract BigInteger bigIntegerValue();
 
@@ -1067,8 +1072,12 @@ public abstract class JsonNode
      *   </li>
      *  </ul>
      *
-     * @return {@link BigInteger} value this node represents, if possible to accurately convert;
-     *   {@code defaultValue} otherwise
+     * @return {@link BigInteger} value this node represents, if possible to accurately convert
+     *
+     * @throws JsonNodeException if node value cannot be coerced to Java {@code BigInteger}
+     * @throws tools.jackson.core.exc.StreamConstraintsException if conversion would exceed
+     *   the {@code StreamReadConstraints} limit on {@code BigDecimal} scale magnitude
+     *   (note: this is <b>not</b> a {@link JsonNodeException})
      */
     public abstract BigInteger asBigInteger();
 
@@ -2275,10 +2284,10 @@ public abstract class JsonNode
      * methods).
      */
     protected <T> T _reportRequiredViolation(String msgTemplate, Object...args) {
-        throw JsonNodeException.from(this, String.format(msgTemplate, args));
+        throw JsonNodeException.from(this, msgTemplate.formatted(args));
     }
 
     protected <T> T _reportUnsupportedOperation(String msgTemplate, Object...args) {
-        throw JsonNodeException.from(this, String.format(msgTemplate, args));
+        throw JsonNodeException.from(this, msgTemplate.formatted(args));
     }
 }

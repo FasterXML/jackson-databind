@@ -99,13 +99,36 @@ public abstract class BeanDescription
     public abstract List<BeanPropertyDefinition> findProperties();
 
     /**
-     * Returns the combined set of property names that are marked to be ignored,
-     * from both per-property {@code @JsonIgnore} markers and class-level
-     * {@code @JsonIgnoreProperties} (annotation and config overrides).
-     * Note that the set is direction-specific: a name may appear for serialization
-     * but not deserialization, depending on the annotation attributes.
+     * Returns the full set of property names marked ignored — combining per-property
+     * {@code @JsonIgnore} markers, class-level {@code @JsonIgnoreProperties}
+     * (annotation and config overrides), and read/write-only access rules. The set
+     * is direction-specific: a name may appear for serialization but not
+     * deserialization, depending on the annotation attributes.
+     *<p>
+     * Per-property names that have been "rescued" by a creator parameter renamed
+     * to the same name (see {@code [databind#2001]}) are excluded; class-level
+     * names are absolute and always appear. This is the canonical accessor for
+     * building a deserializer's runtime ignore-list — factory code does not need
+     * to combine it with {@link #getPropertyIgnorals()}.
      */
     public abstract Set<String> getIgnoredPropertyNames();
+
+    /**
+     * Returns the un-rescued view of {@link #getIgnoredPropertyNames()}: includes
+     * per-property names that {@code [databind#2001]} would later rescue when a
+     * creator parameter is renamed to the same name. Class-level names are
+     * included exactly as in the rescued view (they are absolute either way).
+     *<p>
+     * Default implementation returns {@link #getIgnoredPropertyNames()}; subclasses
+     * backed by a property collector override to return the un-rescued set. Most
+     * callers should use {@link #getIgnoredPropertyNames()}; this exists for
+     * tooling that needs to inspect the original ignoral declarations.
+     *
+     * @since 3.2
+     */
+    public Set<String> getNonRescuedIgnoredPropertyNames() {
+        return getIgnoredPropertyNames();
+    }
 
     /**
      * Returns the class-level property ignorals value (annotation plus config overrides),
@@ -113,8 +136,10 @@ public abstract class BeanDescription
      * {@code findPropertyIgnoralByName()} in factory code since the result is cached.
      * Returns {@code null} when neither annotation nor config override defines any ignorals.
      *<p>
-     * Note: per-property {@code @JsonIgnore} names are NOT included here; see
-     * {@link #getIgnoredPropertyNames()} for the full combined set.
+     * Equivalent to the class-level subset of {@link #getIgnoredPropertyNames()}
+     * but in {@link JsonIgnoreProperties.Value} form, which additionally carries
+     * the {@code ignoreUnknown}, {@code allowGetters}, {@code allowSetters}, and
+     * {@code merge} attributes.
      */
     public JsonIgnoreProperties.Value getPropertyIgnorals() {
         return null;
@@ -263,40 +288,33 @@ public abstract class BeanDescription
      */
 
     /**
-     * Method for finding injectable values. If multiple targets exist for the same
-     * injectable ID, only one is exposed by this legacy method.
+     * Method for finding Fields and Methods to use for value injection (but not
+     * Creator parameters), keyed by injection id. For a shared id, only the first
+     * member is returned.
      *
-     * @return Map from injectable ID to single target member
-     * @deprecated Since 3.1: Use {@link #findAllInjectables()} to access all injection targets.
+     * @deprecated Since 3.4 use {@link #findInjectableProperties()} instead: injection
+     *    id is available via {@link BeanPropertyDefinition#findInjectionDefinition()},
+     *    member via {@link BeanPropertyDefinition#findInjectionMember()}.
      */
-    @Deprecated
+    @Deprecated // since 3.4
     public abstract Map<Object, AnnotatedMember> findInjectables();
 
     /**
-     * Method for finding all injectable values, where a single injectable ID
-     * can map to multiple target members.
-     * <p>
-     * Default implementation wraps single members from {@link #findInjectables()}
-     * into singleton lists for backward compatibility with custom implementations
-     * that only override the deprecated {@code findInjectables()} method.
-     * <p>
-     * Note: Returned {@link Map} is unmodifiable and value {@link List}s are read-only views.
+     * Method for finding definitions of properties for which value injection is to be
+     * done via Field or Method (but not ones injected via Creator parameters).
+     * Multiple properties may share the same injection id.
+     * These are either actual properties (also included in {@link #findProperties()}),
+     * or, for injectable Fields and Methods that are not mutators of any property,
+     * injection-only definitions.
+     * In both cases {@link BeanPropertyDefinition#findInjectionDefinition()} and
+     * {@link BeanPropertyDefinition#findInjectionMember()} return non-{@code null} values.
      *
-     * @return Map from injectable ID to list of target members
-     * @since 3.1
+     * @return Property definitions with value injection; never {@code null}
+     *
+     * @since 3.4
      */
-    public Map<Object, List<AnnotatedMember>> findAllInjectables() {
-        Map<Object, AnnotatedMember> single = findInjectables();
-        if (single == null || single.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        LinkedHashMap<Object, List<AnnotatedMember>> result = new LinkedHashMap<>();
-        for (Map.Entry<Object, AnnotatedMember> entry : single.entrySet()) {
-            if (entry.getValue() != null) {
-                result.put(entry.getKey(), Collections.singletonList(entry.getValue()));
-            }
-        }
-        return Collections.unmodifiableMap(result);
+    public List<BeanPropertyDefinition> findInjectableProperties() {
+        return Collections.emptyList();
     }
 
     /**

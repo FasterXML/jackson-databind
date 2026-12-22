@@ -8,6 +8,7 @@ import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.impl.PropertySerializerMap;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.Converter;
+import tools.jackson.databind.util.NameTransformer;
 
 /**
  * Serializer implementation where given Java type is first converted
@@ -133,11 +134,42 @@ public class StdConvertingSerializer
         if (delSer != null) {
             delSer = ctxt.handleSecondaryContextualization(delSer, property);
         }
-        if ((delSer == _delegateSerializer)
+        // [databind#6395]: for dynamic case (no delegate serializer) need a new instance
+        //   to avoid sharing `_dynamicValueSerializers` with other contexts (like
+        //   other mappers, if this instance was registered directly)
+        if ((delSer != null) && (delSer == _delegateSerializer)
                 && (delegateType == _delegateType) && (property == _property)) {
             return this;
         }
         return withDelegate(_converter, delegateType, delSer, property);
+    }
+
+    /**
+     * Overridden to support [databind#6017]: if the value the {@link Converter}
+     * produces is serialized using an unwrapping serializer (for example a POJO
+     * combined with {@code @JsonUnwrapped}), this serializer should likewise
+     * become unwrapping by delegating to an unwrapping variant of the delegate
+     * serializer.
+     *
+     * @since 3.2
+     */
+    @Override
+    public ValueSerializer<Object> unwrappingSerializer(NameTransformer unwrapper)
+    {
+        if (_delegateSerializer == null) {
+            return this;
+        }
+        ValueSerializer<?> unwrapping = _delegateSerializer.unwrappingSerializer(unwrapper);
+        if (unwrapping == _delegateSerializer) {
+            return this;
+        }
+        return withDelegate(_converter, _delegateType, unwrapping, _property);
+    }
+
+    // @since 3.2
+    @Override
+    public boolean isUnwrappingSerializer() {
+        return (_delegateSerializer != null) && _delegateSerializer.isUnwrappingSerializer();
     }
 
     /*
@@ -260,9 +292,13 @@ public class StdConvertingSerializer
      */
     protected ValueSerializer<Object> _findSerializer(Object value, SerializationContext ctxt)
     {
-        // 17-Apr-2018, tatu: Basically inline `_findAndAddDynamic(...)`
+        final Class<?> cc = value.getClass();
+        // [databind#6395]: must check for already resolved serializer first
+        ValueSerializer<Object> ser = _dynamicValueSerializers.serializerFor(cc);
+        if (ser != null) {
+            return ser;
+        }
         // 17-Apr-2018, tatu: difficult to know if these are primary or secondary serializers...
-        Class<?> cc = value.getClass();
         PropertySerializerMap.SerializerAndMapResult result = _dynamicValueSerializers.findAndAddSecondarySerializer(cc,
                 ctxt, _property);
         if (_dynamicValueSerializers != result.map) {

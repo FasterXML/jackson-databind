@@ -150,42 +150,29 @@ public class MapFormatShapeTest extends DatabindTestUtil
 
     final private ObjectMapper MAPPER = newJsonMapper();
 
-    // for [databind#476]: Maps as POJOs
+    // for [databind#476]: Maps as POJOs (via class), and [databind#5405]
+    // property overrides for @JsonFormat.shape for Maps
     @Test
-    public void testSerializeAsPOJOViaClass() throws Exception
+    public void testSerializeAsPOJO() throws Exception
     {
-        String result = MAPPER.writeValueAsString(new Bean476Container(1,2,0));
-        assertEquals(a2q("{'a':{'extra':13,'empty':false},'b':{'value':2}}"),
-                result);
-    }
-
-    // [databind#5405]: property overrides for @JsonFormat.shape for Maps
-    @Test
-    public void testSerializeAsPOJOViaProperty() throws Exception
-    {
-        String result = MAPPER.writeValueAsString(new Bean476Container(1,0,3));
+        // NOTE: order matters, to cover both non-cached and cached serializer
+        // cases for property-level override
         assertEquals(a2q(
                 "{'a':{'extra':13,'empty':false},'c':{'extra':13,'empty':false}}"),
-                result);
-    }
-
-    // [databind#5405]
-    @Test
-    public void testSerializeAsPOJOViaFullProperty() throws Exception
-    {
-        String result = MAPPER.writeValueAsString(new Bean476Container(1,2,3));
+                MAPPER.writeValueAsString(new Bean476Container(1,0,3)));
+        assertEquals(a2q("{'a':{'extra':13,'empty':false},'b':{'value':2}}"),
+                MAPPER.writeValueAsString(new Bean476Container(1,2,0)));
         assertEquals(a2q(
                 "{'a':{'extra':13,'empty':false},'b':{'value':2},'c':{'extra':13,'empty':false}}"),
-                result);
+                MAPPER.writeValueAsString(new Bean476Container(1,2,3)));
     }
 
     // [databind#5405]
     @Test
     public void testSerializeNaturalViaOverride() throws Exception
     {
-        String result = MAPPER.writeValueAsString(new Bean476Override(123));
         assertEquals(a2q("{'stuff':{'value':123}}"),
-                result);
+                MAPPER.writeValueAsString(new Bean476Override(123)));
     }
 
     /*

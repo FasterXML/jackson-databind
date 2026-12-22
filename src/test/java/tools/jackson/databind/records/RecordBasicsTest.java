@@ -8,10 +8,15 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
 
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonNaming;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.deser.std.StdScalarDeserializer;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ser.std.StdScalarSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 import tools.jackson.databind.type.TypeFactory;
 import tools.jackson.databind.util.Converter;
@@ -58,6 +63,42 @@ public class RecordBasicsTest extends DatabindTestUtil
             @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String email) {
     }
 
+    // [databind#4175]
+    private static record PrivateTextRecord4175(String text) { }
+
+    // [databind#5967]
+    public record RenamedRecord5967(@JsonProperty("renamedProp") String prop) {}
+
+    // [jackson#188]
+    record Animal188(
+            @JsonDeserialize(using = PrefixStringDeserializer.class)
+            @JsonSerialize(using = PrefixStringSerializer.class)
+            String name,
+            Integer age
+    ) { }
+
+    static class PrefixStringSerializer extends StdScalarSerializer<String> {
+        protected PrefixStringSerializer() {
+            super(String.class);
+        }
+
+        @Override
+        public void serialize(String value, JsonGenerator jgen, SerializationContext provider) {
+            jgen.writeString("custom " + value);
+        }
+    }
+
+    static class PrefixStringDeserializer extends StdScalarDeserializer<String> {
+        protected PrefixStringDeserializer() {
+            super(String.class);
+        }
+
+        @Override
+        public String deserialize(JsonParser jp, DeserializationContext ctxt) {
+            return "custom-deser" + jp.getString();
+        }
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     /*
@@ -82,40 +123,34 @@ public class RecordBasicsTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeSimpleRecord() throws Exception {
+    public void testSimpleRecord() throws Exception {
         String json = MAPPER.writeValueAsString(new SimpleRecord(123, "Bob"));
         final Object EXP = map("id", Integer.valueOf(123), "name", "Bob");
         assertEquals(EXP, MAPPER.readValue(json, Object.class));
-    }
 
-    @Test
-    public void testDeserializeSimpleRecord() throws Exception {
+        // and deserialization
         assertEquals(new SimpleRecord(123, "Bob"),
                 MAPPER.readValue("{\"id\":123,\"name\":\"Bob\"}", SimpleRecord.class));
     }
 
     @Test
-    public void testSerializeEmptyRecord() throws Exception {
+    public void testEmptyRecord() throws Exception {
         assertEquals("{}", MAPPER.writeValueAsString(new EmptyRecord()));
-    }
 
-    @Test
-    public void testDeserializeEmptyRecord() throws Exception {
+        // and deserialization
         assertEquals(new EmptyRecord(),
                 MAPPER.readValue("{}", EmptyRecord.class));
     }
 
     @Test
-    public void testSerializeRecordOfRecord() throws Exception {
+    public void testRecordOfRecord() throws Exception {
         RecordOfRecord record = new RecordOfRecord(new SimpleRecord(123, "Bob"));
         String json = MAPPER.writeValueAsString(record);
         final Object EXP = Collections.singletonMap("record",
                 map("id", Integer.valueOf(123), "name", "Bob"));
         assertEquals(EXP, MAPPER.readValue(json, Object.class));
-    }
 
-    @Test
-    public void testDeserializeRecordOfRecord() throws Exception {
+        // and deserialization
         assertEquals(new RecordOfRecord(new SimpleRecord(123, "Bob")),
                 MAPPER.readValue("{\"record\":{\"id\":123,\"name\":\"Bob\"}}",
                         RecordOfRecord.class));
@@ -128,7 +163,7 @@ public class RecordBasicsTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeSimpleRecord_DisableAnnotationIntrospector() throws Exception {
+    public void testSimpleRecord_DisableAnnotationIntrospector() throws Exception {
         SimpleRecord record = new SimpleRecord(123, "Bob");
 
         JsonMapper mapper = JsonMapper.builder()
@@ -137,14 +172,12 @@ public class RecordBasicsTest extends DatabindTestUtil
         String json = mapper.writeValueAsString(record);
 
         assertEquals("{\"id\":123,\"name\":\"Bob\"}", json);
-    }
 
-    @Test
-    public void testDeserializeSimpleRecord_DisableAnnotationIntrospector() throws Exception {
-        JsonMapper mapper = JsonMapper.builder()
+        // and deserialization
+        JsonMapper mapper2 = JsonMapper.builder()
                 .configure(MapperFeature.USE_ANNOTATIONS, false)
                 .build();
-        SimpleRecord value = mapper.readValue("{\"id\":123,\"name\":\"Bob\"}", SimpleRecord.class);
+        SimpleRecord value = mapper2.readValue("{\"id\":123,\"name\":\"Bob\"}", SimpleRecord.class);
 
         assertEquals(new SimpleRecord(123, "Bob"), value);
     }
@@ -156,14 +189,12 @@ public class RecordBasicsTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerializeJsonRename() throws Exception {
+    public void testJsonRename() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordWithRename(123, "Bob"));
         final Object EXP = map("id", Integer.valueOf(123), "rename", "Bob");
         assertEquals(EXP, MAPPER.readValue(json, Object.class));
-    }
 
-    @Test
-    public void testDeserializeJsonRename() throws Exception {
+        // and deserialization
         RecordWithRename value = MAPPER.readValue("{\"id\":123,\"rename\":\"Bob\"}",
                 RecordWithRename.class);
         assertEquals(new RecordWithRename(123, "Bob"), value);
@@ -224,29 +255,25 @@ public class RecordBasicsTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSerialize_SingleWriteOnlyParameter() throws Exception {
+    public void testSingleWriteOnlyParameter() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordSingleWriteOnly(123));
 
         assertEquals("{}", json);
-    }
 
-    // [databind#3897]
-    @Test
-    public void testDeserialize_SingleWriteOnlyParameter() throws Exception {
+        // and deserialization
+        // [databind#3897]
         RecordSingleWriteOnly value = MAPPER.readValue("{\"id\":123}", RecordSingleWriteOnly.class);
 
         assertEquals(new RecordSingleWriteOnly(123), value);
     }
 
     @Test
-    public void testSerialize_SomeWriteOnlyParameter() throws Exception {
+    public void testSomeWriteOnlyParameter() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordSomeWriteOnly(123, "Bob", "bob@example.com"));
 
         assertEquals("{\"email\":\"bob@example.com\"}", json);
-    }
 
-    @Test
-    public void testDeserialize_SomeWriteOnlyParameter() throws Exception {
+        // and deserialization
         RecordSomeWriteOnly value = MAPPER.readValue(
                 "{\"id\":123,\"name\":\"Bob\",\"email\":\"bob@example.com\"}",
                 RecordSomeWriteOnly.class);
@@ -255,14 +282,12 @@ public class RecordBasicsTest extends DatabindTestUtil
     }
 
     @Test
-    public void testSerialize_AllWriteOnlyParameter() throws Exception {
+    public void testAllWriteOnlyParameter() throws Exception {
         String json = MAPPER.writeValueAsString(new RecordAllWriteOnly(123, "Bob", "bob@example.com"));
 
         assertEquals("{}", json);
-    }
 
-    @Test
-    public void testDeserialize_AllWriteOnlyParameter() throws Exception {
+        // and deserialization
         RecordAllWriteOnly value = MAPPER.readValue(
                 "{\"id\":123,\"name\":\"Bob\",\"email\":\"bob@example.com\"}",
                 RecordAllWriteOnly.class);
@@ -285,6 +310,72 @@ public class RecordBasicsTest extends DatabindTestUtil
         var input = new SimpleRecord(123, "Bob");
         assertEquals(MAPPER.writeValueAsString(input),
                 mapperWithSetters.writeValueAsString(input));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, private records [databind#4175]
+    /**********************************************************************
+     */
+
+    // [databind#4175]
+    @Test
+    public void testPrivateTextRecord() throws Exception {
+        PrivateTextRecord4175 textRecord = new PrivateTextRecord4175("anything");
+        String json = MAPPER.writeValueAsString(textRecord);
+        final Object EXP = Collections.singletonMap("text", "anything");
+        assertEquals(EXP, MAPPER.readValue(json, Object.class));
+
+        // and deserialization
+        // [databind#4175]
+        assertEquals(new PrivateTextRecord4175("anything"),
+                MAPPER.readValue("{\"text\":\"anything\"}", PrivateTextRecord4175.class));
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, renamed-property regression [databind#5967]
+    /**********************************************************************
+     */
+
+    // [databind#5967] Records take a different path in
+    // POJOPropertiesCollector#_renameProperties (always skipped by isRecordType()
+    // when the property name is in _ignoredPropertyNames), so the field-stripping
+    // fix added for non-records must not regress record renaming.
+    @Test
+    public void recordWithRenamedPropertyRoundTrips() throws Exception
+    {
+        RenamedRecord5967 original = new RenamedRecord5967("someValue");
+        String json = MAPPER.writeValueAsString(original);
+        assertEquals("{\"renamedProp\":\"someValue\"}", json);
+
+        RenamedRecord5967 result = MAPPER.readValue(json, RenamedRecord5967.class);
+        assertEquals("someValue", result.prop());
+    }
+
+    /*
+    /**********************************************************************
+    /* Test methods, custom @JsonSerialize/@JsonDeserialize [jackson#188]
+    /**********************************************************************
+     */
+
+    // [jackson#188]
+    @Test
+    void testJsonSerializeOnRecord() throws Exception
+    {
+        Animal188 input = new Animal188("dog", 3);
+        String JSON = MAPPER.writeValueAsString(input);
+        assertEquals(a2q("{'name':'custom dog','age':3}"), JSON);
+    }
+
+    // [jackson#188]
+    @Test
+    void testJsonDeserializeOnRecord() throws Exception
+    {
+        String JSON = a2q("{'name':'cat','age':4}");
+        Animal188 result = MAPPER.readValue(JSON, Animal188.class);
+        assertEquals("custom-desercat", result.name());
+        assertEquals(4, result.age());
     }
 
     /*

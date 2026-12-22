@@ -1,6 +1,8 @@
 package tools.jackson.databind.module;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.core.Version;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,6 +85,22 @@ public class TestAbstractTypes extends DatabindTestUtil
         }
     }
 
+    // [databind#6220]
+    static class LongContentListHolder {
+        @JsonDeserialize(contentAs = Long.class)
+        public List<Object> list;
+    }
+
+    static class IntKeyMapHolder {
+        @JsonDeserialize(keyAs = Integer.class)
+        public Map<Object, String> map;
+    }
+
+    static class LongContentMapHolder {
+        @JsonDeserialize(contentAs = Long.class)
+        public Map<String, Object> map;
+    }
+
     /*
     /**********************************************************************
     /* Test methods
@@ -89,7 +108,7 @@ public class TestAbstractTypes extends DatabindTestUtil
      */
 
     @Test
-    public void testCollectionDefaulting() throws Exception
+    public void testCollectionAndMapDefaulting() throws Exception
     {
         SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
         // let's ensure we get hierarchic mapping
@@ -100,19 +119,15 @@ public class TestAbstractTypes extends DatabindTestUtil
                 .build();
         Collection<?> result = mapper.readValue("[]", Collection.class);
         assertEquals(LinkedList.class, result.getClass());
-    }
 
-    @Test
-    public void testMapDefaultingBasic() throws Exception
-    {
-        SimpleModule mod = new SimpleModule("test", Version.unknownVersion());
-        // default is HashMap, so:
+        // Map: default is HashMap, so:
+        mod = new SimpleModule("test", Version.unknownVersion());
         mod.addAbstractTypeMapping(Map.class, TreeMap.class);
-        ObjectMapper mapper = jsonMapperBuilder()
+        mapper = jsonMapperBuilder()
                 .addModule(mod)
                 .build();
-        Map<?,?> result = mapper.readValue("{}", Map.class);
-        assertEquals(TreeMap.class, result.getClass());
+        Map<?,?> mapResult = mapper.readValue("{}", Map.class);
+        assertEquals(TreeMap.class, mapResult.getClass());
     }
 
     // [databind#700]
@@ -189,5 +204,45 @@ public class TestAbstractTypes extends DatabindTestUtil
 
         Datatype2 value2 = mapper.readValue(JSON_EXAMPLE, Datatype2.class);
         assertNotNull(value2);
+    }
+
+    // [databind#6220]: `@JsonDeserialize(keyAs/contentAs)` must be retained when mapping
+    // to a container type `TypeFactory` has no short-cut for (unlike `ArrayList`, `HashMap`)
+
+    @Test
+    public void contentAsRetainedForMappedCollection()
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule()
+                        .addAbstractTypeMapping(List.class, CopyOnWriteArrayList.class))
+                .build();
+        LongContentListHolder result = mapper.readValue("""
+                {"list":[1,2]}
+                """, LongContentListHolder.class);
+        assertEquals(CopyOnWriteArrayList.class, result.list.getClass());
+        assertEquals(Arrays.asList(1L, 2L), result.list);
+        assertEquals(Long.class, result.list.get(0).getClass());
+    }
+
+    @Test
+    public void keyAndContentAsRetainedForMappedMap()
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule()
+                        .addAbstractTypeMapping(Map.class, ConcurrentHashMap.class))
+                .build();
+        IntKeyMapHolder result = mapper.readValue("""
+                {"map":{"1":"a"}}
+                """, IntKeyMapHolder.class);
+        assertEquals(ConcurrentHashMap.class, result.map.getClass());
+        assertEquals(Integer.class, result.map.keySet().iterator().next().getClass());
+        assertEquals("a", result.map.get(1));
+
+        // contentAs
+        LongContentMapHolder contentResult = mapper.readValue("""
+                {"map":{"a":1}}
+                """, LongContentMapHolder.class);
+        assertEquals(ConcurrentHashMap.class, contentResult.map.getClass());
+        assertEquals(Long.class, contentResult.map.get("a").getClass());
     }
 }

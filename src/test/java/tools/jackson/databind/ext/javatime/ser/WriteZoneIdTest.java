@@ -33,19 +33,10 @@ public class WriteZoneIdTest extends DateTimeTestBase
     private static ObjectMapper MAPPER = newMapper();
 
     @Test
-    public void testSerialization01() throws Exception
+    public void testSerialization() throws Exception
     {
-        ZoneId id = ZoneId.of("America/Chicago");
-        String value = MAPPER.writeValueAsString(id);
-        assertEquals("\"America/Chicago\"", value);
-    }
-
-    @Test
-    public void testSerialization02() throws Exception
-    {
-        ZoneId id = ZoneId.of("America/Anchorage");
-        String value = MAPPER.writeValueAsString(id);
-        assertEquals("\"America/Anchorage\"", value);
+        assertEquals(q("America/Chicago"), MAPPER.writeValueAsString(ZoneId.of("America/Chicago")));
+        assertEquals(q("America/Anchorage"), MAPPER.writeValueAsString(ZoneId.of("America/Anchorage")));
     }
 
     @Test
@@ -73,7 +64,7 @@ public class WriteZoneIdTest extends DateTimeTestBase
         if (!json.contains("\"01-01-1970T")) {
             fail("Should contain time prefix, did not: "+json);
         }
-        String match = String.format("[%s]", ZONE_ID_STR);
+        String match = "[%s]".formatted(ZONE_ID_STR);
         if (!json.contains(match)) {
             fail("Should contain zone id "+match+", does not: "+json);
         }

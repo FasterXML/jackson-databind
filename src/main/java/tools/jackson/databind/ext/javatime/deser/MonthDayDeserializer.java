@@ -10,6 +10,7 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -63,7 +64,10 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            MonthDay result = (_formatter == null)
+                    ? _fromTextBuffer(p, MonthDayDeserializer.class, IsoDateTimeParser::parseMonthDay)
+                    : null;
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -105,9 +109,9 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
                 return MonthDay.of(month, day);
             } catch (DateTimeException e) {
                 throw DateTimeParseException.from(p,
-                        String.format("Failed to deserialize %s from array value [%d,%d]: %s",
+                        "Failed to deserialize %s from array value [%d,%d]: %s".formatted(
                                 handledType().getName(), month, day, e.getMessage()),
-                        String.format("[%d,%d]", month, day),
+                        "[%d,%d]".formatted(month, day),
                         handledType(), e);
             }
         } else if (p.hasToken(JsonToken.VALUE_EMBEDDED_OBJECT)) {
@@ -130,7 +134,9 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
         }
         try {
             if (_formatter == null) {
-                return MonthDay.parse(string);
+                // Optimized handling for common valid cases; `null` for anything else
+                MonthDay result = IsoDateTimeParser.parseMonthDay(string);
+                return (result != null) ? result : MonthDay.parse(string);
             }
             return MonthDay.parse(string, _formatter);
         } catch (DateTimeException e) {

@@ -89,25 +89,10 @@ public class TreeTraversingParserTest
         assertEquals(NumberType.DOUBLE, p.getNumberType());
         assertEquals(NumberTypeFP.DOUBLE64, p.getNumberTypeFP());
         assertFalse(p.isNaN());
-        try {
-            p.getShortValue();
-            fail("Should not pass");
-        } catch (InputCoercionException e) {
-            verifyException(e, "has fractional part; cannot convert to `short`");
-        }
-        try {
-            p.getIntValue();
-            fail("Should not pass");
-        } catch (InputCoercionException e) {
-            verifyException(e, "has fractional part; cannot convert to `int`");
-        }
+        assertEquals((short) 12, p.getShortValue());
+        assertEquals(12, p.getIntValue());
         assertEquals(12, p.getValueAsInt(1));
-        try {
-            p.getLongValue();
-            fail("Should not pass");
-        } catch (InputCoercionException e) {
-            verifyException(e, "has fractional part; cannot convert to `long`");
-        }
+        assertEquals(12L, p.getLongValue());
         assertEquals(12L, p.getValueAsLong(2L));
         assertEquals("12.25", p.getString());
 
@@ -306,10 +291,12 @@ public class TreeTraversingParserTest
     public void testDataBind() throws Exception
     {
         JsonNode tree = MAPPER.readTree
-            ("{ \"name\" : \"Tatu\", \n"
-             +"\"magicNumber\" : 42,"
-             +"\"kids\" : [ \"Leo\", \"Lila\", \"Leia\" ] \n"
-             +"}");
+            ("""
+             { "name" : "Tatu",\s
+             "magicNumber" : 42,\
+             "kids" : [ "Leo", "Lila", "Leia" ]\s
+             }
+             """);
         Person tatu = MAPPER.treeToValue(tree, Person.class);
         assertNotNull(tatu);
         assertEquals(42, tatu.magicNumber);
@@ -333,6 +320,42 @@ public class TreeTraversingParserTest
     }
 
     // // // Numeric coercion checks, [databind#2189]
+
+    @Test
+    public void testFractionalNumbersTruncateLikeStreamingParser() throws Exception
+    {
+        for (String input : List.of("1.5", "-1.5", "255.9", "32767.9")) {
+            try (JsonParser tree = MAPPER.treeAsTokens(MAPPER.readTree(input));
+                    JsonParser stream = MAPPER.createParser(input)) {
+                assertToken(JsonToken.VALUE_NUMBER_FLOAT, tree.nextToken());
+                assertToken(JsonToken.VALUE_NUMBER_FLOAT, stream.nextToken());
+                if (stream.getIntValue() <= 255) {
+                    assertEquals(stream.getByteValue(), tree.getByteValue());
+                }
+                assertEquals(stream.getShortValue(), tree.getShortValue());
+                assertEquals(stream.getIntValue(), tree.getIntValue());
+                assertEquals(stream.getLongValue(), tree.getLongValue());
+                assertEquals(stream.getBigIntegerValue(), tree.getBigIntegerValue());
+            }
+        }
+    }
+
+    // [databind#6558]
+    @Test
+    public void nonFiniteAsBigIntegerFails() throws Exception
+    {
+        final JsonNodeFactory nodes = MAPPER.getNodeFactory();
+        for (JsonNode node : List.of(nodes.numberNode(Double.NaN),
+                nodes.numberNode(Double.POSITIVE_INFINITY),
+                nodes.numberNode(Float.NEGATIVE_INFINITY))) {
+            try (JsonParser p = MAPPER.treeAsTokens(node)) {
+                p.nextToken();
+                InputCoercionException e = assertThrows(InputCoercionException.class,
+                        p::getBigIntegerValue);
+                verifyException(e, "Non-finite value cannot be converted to `BigInteger`");
+            }
+        }
+    }
 
     @Test
     public void testNumberOverflowInt() throws Exception

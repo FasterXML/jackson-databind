@@ -2,10 +2,13 @@ package tools.jackson.databind.ext.javatime.misc;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.Month;
 import java.time.ZonedDateTime;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.*;
@@ -66,10 +69,16 @@ public class DateTimeSchemasTest extends DateTimeTestBase
 
         @Override
         public JsonStringFormatVisitor expectStringFormat(JavaType type) {
+            traversedProperties.put(baseName, "STRING");
             return new JsonStringFormatVisitor.Base() {
                 @Override
                 public void format(JsonValueFormat format) {
                     traversedProperties.put(baseName, "STRING/"+format.name());
+                }
+
+                @Override
+                public void enumTypes(Set<String> enums) {
+                    traversedProperties.put(baseName, "STRING/ENUM"+enums);
                 }
             };
         }
@@ -143,41 +152,69 @@ public class DateTimeSchemasTest extends DateTimeTestBase
 
     // [modules-java8#105]
     @Test
-    public void testLocalTimeSchema() throws Exception
+    public void testLocalTimeAndDateSchema() throws Exception
     {
-        VisitorWrapper wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer().acceptJsonFormatVisitor(LocalTime.class, wrapper);
-        Map<String, String> properties = wrapper.getTraversedProperties();
-
         // By default, serialized as an int array, so:
+        Map<String, String> properties = _visit(MAPPER.writer(), LocalTime.class);
+        assertEquals(1, properties.size());
+        _verifyIntArrayType(properties.get(""));
+        properties = _visit(MAPPER.writer(), LocalDate.class);
         assertEquals(1, properties.size());
         _verifyIntArrayType(properties.get(""));
 
         // but becomes date/time
-        wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .acceptJsonFormatVisitor(LocalTime.class, wrapper);
-        properties = wrapper.getTraversedProperties();
-        _verifyTimeType(properties.get(""));
+        ObjectWriter w = MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+        _verifyTimeType(_visit(w, LocalTime.class).get(""));
+        _verifyDateType(_visit(w, LocalDate.class).get(""));
     }
 
+    // [databind#6233]: schema must match actual serialization
     @Test
-    public void testLocalDateSchema() throws Exception
+    public void monthSchema() throws Exception
     {
-        VisitorWrapper wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer().acceptJsonFormatVisitor(LocalDate.class, wrapper);
-        Map<String, String> properties = wrapper.getTraversedProperties();
+        // By default serialized as int, regardless of WRITE_DATES_AS_TIMESTAMPS
+        for (boolean asTimestamps : new boolean[] { false, true }) {
+            ObjectMapper mapper = mapperBuilder()
+                    .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, asTimestamps)
+                    .build();
+            Map<String, String> properties = _visitMonth(mapper);
+            assertEquals(1, properties.size());
+            assertEquals("INTEGER/INT", properties.get("numberType"));
+        }
 
-        // By default, serialized as an int array, so:
+        // Explicit String shape: Enum names
+        Map<String, String> properties = _visitMonth(mapperBuilder()
+                .withConfigOverride(Month.class, o -> o.setFormat(
+                        JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
+                .build());
+        assertEquals(1, properties.size());
+        assertEquals("STRING/ENUM" + Arrays.toString(Month.values()), properties.get(""));
+
+        // Pattern: String without specific format
+        properties = _visitMonth(mapperBuilder()
+                .withConfigOverride(Month.class, o -> o.setFormat(
+                        JsonFormat.Value.forPattern("MMMM")))
+                .build());
+        assertEquals(1, properties.size());
+        assertEquals("STRING", properties.get(""));
+
+        // Array shape: array of ints
+        properties = _visitMonth(mapperBuilder()
+                .withConfigOverride(Month.class, o -> o.setFormat(
+                        JsonFormat.Value.forShape(JsonFormat.Shape.ARRAY)))
+                .build());
         assertEquals(1, properties.size());
         _verifyIntArrayType(properties.get(""));
+    }
 
-        // but becomes date/time
-        wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .acceptJsonFormatVisitor(LocalDate.class, wrapper);
-        properties = wrapper.getTraversedProperties();
-        _verifyDateType(properties.get(""));
+    private Map<String, String> _visitMonth(ObjectMapper mapper) throws Exception {
+        return _visit(mapper.writer(), Month.class);
+    }
+
+    private Map<String, String> _visit(ObjectWriter w, Class<?> type) throws Exception {
+        VisitorWrapper wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
+        w.acceptJsonFormatVisitor(type, wrapper);
+        return wrapper.getTraversedProperties();
     }
 
     // // // Zoned date/time types
@@ -185,28 +222,20 @@ public class DateTimeSchemasTest extends DateTimeTestBase
     @Test
     public void testDateTimeSchema() throws Exception
     {
-        VisitorWrapper wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer().acceptJsonFormatVisitor(ZonedDateTime.class, wrapper);
-        Map<String, String> properties = wrapper.getTraversedProperties();
-
         // By default, serialized as an int array, so:
+        Map<String, String> properties = _visit(MAPPER.writer(), ZonedDateTime.class);
         assertEquals(1, properties.size());
         _verifyBigDecimalType(properties.get(""));
 
         // but becomes long
-        wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer()
-                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS)
-                .acceptJsonFormatVisitor(ZonedDateTime.class, wrapper);
-        properties = wrapper.getTraversedProperties();
+        properties = _visit(MAPPER.writer()
+                .without(DateTimeFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS), ZonedDateTime.class);
         _verifyLongType(properties.get("numberType"));
         _verifyLongFormat(properties.get("format"));
 
         // but becomes date/time
-        wrapper = new VisitorWrapper(null, "", new HashMap<String, String>());
-        MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .acceptJsonFormatVisitor(ZonedDateTime.class, wrapper);
-        properties = wrapper.getTraversedProperties();
+        properties = _visit(MAPPER.writer().without(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS),
+                ZonedDateTime.class);
         _verifyDateTimeType(properties.get(""));
     }
 

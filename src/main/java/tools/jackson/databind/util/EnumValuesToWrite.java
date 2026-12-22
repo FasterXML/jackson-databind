@@ -2,6 +2,7 @@ package tools.jackson.databind.util;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 
 import tools.jackson.core.SerializableString;
@@ -146,6 +147,11 @@ public class EnumValuesToWrite
 
     private String _toStringWithStrategy(MapperConfig<?> config, Enum<?> en) {
         String str = en.toString();
+        // [databind#6309]: as with 2.x (see [databind#4355]), coerce `null`
+        //   into "" for backwards compatibility
+        if (str == null) {
+            str = "";
+        }
         if (_enumNamingStrategy != null) {
             str = _enumNamingStrategy.convertEnumToExternalName(config, _annotatedClass, str);
         }
@@ -161,7 +167,7 @@ public class EnumValuesToWrite
             if (ser == null) {
                 String str = accessor.apply(_enumConstants[i]);
                 if (lowerCase) {
-                    str = str.toLowerCase();
+                    str = str.toLowerCase(Locale.ROOT);
                 }
                 ser = config.compileString(str);
             }

@@ -1,11 +1,11 @@
 package tools.jackson.databind;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
+import java.nio.file.Path;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -15,32 +15,26 @@ import tools.jackson.core.*;
 import tools.jackson.core.io.SerializedString;
 import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapperTest.CloseableValue;
 import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import static tools.jackson.databind.testutil.DatabindTestUtil.*;
+import static tools.jackson.databind.ObjectMapperTest.assertNullArgFails;
+import static tools.jackson.databind.ObjectMapperTest.verifyWrites;
 
 /**
  * Unit tests for checking features added to {@link ObjectWriter}, such
  * as adding of explicit pretty printer.
  */
-public class ObjectWriterTest
+public class ObjectWriterTest extends DatabindTestUtil
 {
-    static class CloseableValue implements Closeable
-    {
-        public int x;
-
-        public boolean closed;
-
-        @Override
-        public void close() throws IOException {
-            closed = true;
-        }
-    }
-
     private final ObjectMapper MAPPER = newJsonMapper();
+
+    @TempDir
+    Path tempDir;
 
     // [databind#1687] Views for valueToTree
     static class ViewA { }
@@ -86,18 +80,18 @@ public class ObjectWriterTest
         data.put("a", 1);
 
         // default: no indentation
-        assertEquals("{\"a\":1}", writer.writeValueAsString(data));
+        assertEquals(a2q("{'a':1}"), writer.writeValueAsString(data));
 
         // and then with standard
         writer = writer.withDefaultPrettyPrinter();
 
         // pretty printer uses system-specific line feeds, so we do that as well.
-        String lf = System.getProperty("line.separator");
-        assertEquals("{" + lf + "  \"a\" : 1" + lf + "}", writer.writeValueAsString(data));
+        String lf = System.lineSeparator();
+        assertEquals(a2q("{" + lf + "  'a' : 1" + lf + "}"), writer.writeValueAsString(data));
 
         // and finally, again without indentation
         writer = writer.with((PrettyPrinter) null);
-        assertEquals("{\"a\":1}", writer.writeValueAsString(data));
+        assertEquals(a2q("{'a':1}"), writer.writeValueAsString(data));
     }
 
     @Test
@@ -118,7 +112,7 @@ public class ObjectWriterTest
         map.put("a", 1);
         assertEquals("{a:1}", writer.writeValueAsString(map));
         // but can also reconfigure
-        assertEquals("{\"a\":1}", writer.with(JsonWriteFeature.QUOTE_PROPERTY_NAMES)
+        assertEquals(a2q("{'a':1}"), writer.with(JsonWriteFeature.QUOTE_PROPERTY_NAMES)
                 .writeValueAsString(map));
     }
 
@@ -131,7 +125,7 @@ public class ObjectWriterTest
         stuff.put("a", 5);
         ObjectWriter writer = MAPPER.writerFor(JsonNode.class);
         String json = writer.writeValueAsString(stuff);
-        assertEquals("{\"a\":5}", json);
+        assertEquals(a2q("{'a':5}"), json);
 
         assertTrue(W.createArrayNode().isArray());
     }
@@ -163,9 +157,9 @@ public class ObjectWriterTest
         ObjectWriter w = MAPPER.writer()
                 .without(SerializationFeature.EAGER_SERIALIZER_FETCH);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        w.writeValue(out, Integer.valueOf(3));
+        w.writeValue(out, 3);
         out.close();
-        assertEquals("3", out.toString("UTF-8"));
+        assertEquals("3", utf8String(out));
     }
 
     @Test
@@ -358,7 +352,7 @@ public class ObjectWriterTest
             w.acceptJsonFormatVisitor((JavaType) null, null);
             fail("Should not pass");
         } catch (IllegalArgumentException e) {
-            verifyException(e, "argument \"type\" is null");
+            verifyException(e, a2q("argument 'type' is null"));
         }
     }
 
@@ -384,362 +378,123 @@ public class ObjectWriterTest
         assertNotNull(MAPPER.writer((FormatSchema) null));
     }
 
-    @Test
-    public void test_createGenerator_OutputStream() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        JsonGenerator jsonGenerator = MAPPER.writer().createGenerator(outputStream);
-
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the stream has not been closed by close
-        outputStream.write(1);
-    }
+    /*
+    /**********************************************************
+    /* Test methods, output variants
+    /**********************************************************
+     */
 
     @Test
-    public void test_createGenerator_File() throws Exception
+    public void createGeneratorVariants() throws Exception
     {
-        Path path = Files.createTempFile("", "");
-        JsonGenerator jsonGenerator = MAPPER.writer().createGenerator(path.toFile(), JsonEncoding.UTF8);
-
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
+        final ObjectWriter W = MAPPER.writer();
+        verifyWrites(tempDir, q("value"),
+                out -> _writeString(W.createGenerator(out)),
+                out -> _writeString(W.createGenerator(out)),
+                f -> _writeString(W.createGenerator(f, JsonEncoding.UTF8)),
+                p -> _writeString(W.createGenerator(p, JsonEncoding.UTF8)),
+                w -> _writeString(W.createGenerator(w)));
     }
 
-    @Test
-    public void test_createGenerator_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        JsonGenerator jsonGenerator = MAPPER.writer().createGenerator(path, JsonEncoding.UTF8);
-
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_createGenerator_Writer() throws Exception
-    {
-        Writer writer = new StringWriter();
-        JsonGenerator jsonGenerator = MAPPER.writer().createGenerator(writer);
-
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(writer.toString(), "\"value\"");
-
-        // the writer has not been closed by close
-        writer.append('1');
-    }
-
-    @Test
-    public void test_createGenerator_DataOutput() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutput dataOutput = new DataOutputStream(outputStream);
-        JsonGenerator jsonGenerator = MAPPER.writer().createGenerator(dataOutput);
-
-        jsonGenerator.writeString("value");
-        jsonGenerator.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the data output has not been closed by close
-        dataOutput.write(1);
-    }
-
-    @Test
-    public void test_createGenerator_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectWriter objectWriter = MAPPER.writer();
-        test_method_failsIfArgumentIsNull(() -> objectWriter.createGenerator((OutputStream) null));
-        test_method_failsIfArgumentIsNull(() -> objectWriter.createGenerator((OutputStream) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectWriter.createGenerator((DataOutput) null));
-        test_method_failsIfArgumentIsNull(() -> objectWriter.createGenerator((Path) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectWriter.createGenerator((File) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectWriter.createGenerator((Writer) null));
-    }
-
-    @Test
-    public void test_writeValue_OutputStream() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        MAPPER.writer().writeValue(outputStream, "value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the stream has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValue_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        MAPPER.writer().writeValue(path.toFile(), "value");
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_writeValue_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        MAPPER.writer().writeValue(path, "value");
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_writeValue_Writer() throws Exception
-    {
-        Writer writer = new StringWriter();
-        MAPPER.writer().writeValue(writer, "value");
-
-        assertEquals(writer.toString(), "\"value\"");
-
-        // the writer has not been closed by close
-        writer.append('1');
-    }
-
-    @Test
-    public void test_writeValue_DataOutput() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutput dataOutput = new DataOutputStream(outputStream);
-        MAPPER.writer().writeValue(dataOutput, "value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the data output has not been closed by close
-        dataOutput.write(1);
-    }
-
-    @Test
-    public void test_writeValue_JsonGenerator() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(outputStream);
-        MAPPER.writer().writeValue(jsonGenerator, "value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the output stream has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValue_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValue((OutputStream) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValue((DataOutput) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValue((Path) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValue((File) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValue((Writer) null, null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValue((JsonGenerator) null, null));
-    }
-
-    @Test
-    public void test_writeValues_OutputStream() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValues(outputStream);
-        sequenceWriter.write("value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the stream has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValues_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValues(path.toFile());
-        sequenceWriter.write("value");
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_writeValues_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValues(path);
-        sequenceWriter.write("value");
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "\"value\"");
-    }
-
-    @Test
-    public void test_writeValues_Writer() throws Exception
-    {
-        Writer writer = new StringWriter();
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValues(writer);
-        sequenceWriter.write("value");
-
-        assertEquals(writer.toString(), "\"value\"");
-
-        // the writer has not been closed by close
-        writer.append('1');
-    }
-
-    @Test
-    public void test_writeValues_DataOutput() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutput dataOutput = new DataOutputStream(outputStream);
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValues(dataOutput);
-        sequenceWriter.write("value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the data output has not been closed by close
-        dataOutput.write(1);
-    }
-
-    @Test
-    public void test_writeValues_JsonGenerator() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(outputStream);
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValues(jsonGenerator);
-        sequenceWriter.write("value");
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "\"value\"");
-
-        // the data output has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValues_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValues((OutputStream) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValues((DataOutput) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValues((Path) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValues((File) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValues((Writer) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValues((JsonGenerator) null));
-    }
-
-    @Test
-    public void test_writeValuesAsArray_OutputStream() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValuesAsArray(outputStream);
-        sequenceWriter.write("value");
-        sequenceWriter.flush();
-        sequenceWriter.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "[\"value\"]");
-
-        // the stream has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValuesAsArray_File() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValuesAsArray(path.toFile());
-        sequenceWriter.write("value");
-        sequenceWriter.flush();
-        sequenceWriter.close();
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "[\"value\"]");
-    }
-
-    @Test
-    public void test_writeValuesAsArray_Path() throws Exception
-    {
-        Path path = Files.createTempFile("", "");
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValuesAsArray(path);
-        sequenceWriter.write("value");
-        sequenceWriter.flush();
-        sequenceWriter.close();
-
-        assertEquals(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), "[\"value\"]");
-    }
-
-    @Test
-    public void test_writeValuesAsArray_Writer() throws Exception
-    {
-        Writer writer = new StringWriter();
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValuesAsArray(writer);
-        sequenceWriter.write("value");
-        sequenceWriter.flush();
-        sequenceWriter.close();
-
-        assertEquals(writer.toString(), "[\"value\"]");
-
-        // the writer has not been closed by close
-        writer.append('1');
-    }
-
-    @Test
-    public void test_writeValuesAsArray_DataOutput() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        DataOutput dataOutput = new DataOutputStream(outputStream);
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValuesAsArray(dataOutput);
-        sequenceWriter.write("value");
-        sequenceWriter.flush();
-        sequenceWriter.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "[\"value\"]");
-
-        // the data output has not been closed by close
-        dataOutput.write(1);
-    }
-
-    @Test
-    public void test_writeValuesAsArray_JsonGenerator() throws Exception
-    {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        JsonGenerator jsonGenerator = MAPPER.createGenerator(outputStream);
-        SequenceWriter sequenceWriter = MAPPER.writer().writeValuesAsArray(jsonGenerator);
-        sequenceWriter.write("value");
-        sequenceWriter.flush();
-        sequenceWriter.close();
-        jsonGenerator.flush();
-        jsonGenerator.close();
-
-        assertEquals(new String(outputStream.toByteArray(), StandardCharsets.UTF_8), "[\"value\"]");
-
-        // the data output has not been closed by close
-        outputStream.write(1);
-    }
-
-    @Test
-    public void test_writeValuesAsArray_failsIfArgumentIsNull() throws Exception
-    {
-        ObjectMapper objectMapper = MAPPER;
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValuesAsArray((OutputStream) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValuesAsArray((DataOutput) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValuesAsArray((Path) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValuesAsArray((File) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValuesAsArray((Writer) null));
-        test_method_failsIfArgumentIsNull(() -> objectMapper.writer().writeValuesAsArray((JsonGenerator) null));
-    }
-
-    private static void test_method_failsIfArgumentIsNull(Runnable runnable) throws Exception
-    {
-        try {
-            runnable.run();
-            fail("IllegalArgumentException expected.");
-        } catch (IllegalArgumentException expected) {
-            verifyException(expected, "Argument \"");
-            verifyException(expected, "\" is null");
+    private void _writeString(JsonGenerator g) {
+        try (g) {
+            g.writeString("value");
         }
+    }
+
+    @Test
+    public void writeValueVariants() throws Exception
+    {
+        final ObjectWriter W = MAPPER.writer();
+        verifyWrites(tempDir, q("value"),
+                out -> W.writeValue(out, "value"),
+                out -> W.writeValue(out, "value"),
+                f -> W.writeValue(f, "value"),
+                p -> W.writeValue(p, "value"),
+                w -> W.writeValue(w, "value"));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (JsonGenerator g = MAPPER.createGenerator(bytes)) {
+            W.writeValue(g, "value");
+            assertEquals(q("value"), utf8String(bytes));
+        }
+    }
+
+    @Test
+    public void writeValuesVariants() throws Exception
+    {
+        final ObjectWriter W = MAPPER.writer();
+        verifyWrites(tempDir, q("value"),
+                out -> _writeSequence(W.writeValues(out)),
+                out -> _writeSequence(W.writeValues(out)),
+                f -> _writeSequence(W.writeValues(f)),
+                p -> _writeSequence(W.writeValues(p)),
+                w -> _writeSequence(W.writeValues(w)));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (JsonGenerator g = MAPPER.createGenerator(bytes)) {
+            // written (and flushed) without closing SequenceWriter
+            W.writeValues(g).write("value");
+            assertEquals(q("value"), utf8String(bytes));
+        }
+    }
+
+    @Test
+    public void writeValuesAsArrayVariants() throws Exception
+    {
+        final ObjectWriter W = MAPPER.writer();
+        verifyWrites(tempDir, a2q("['value']"),
+                out -> _writeSequence(W.writeValuesAsArray(out)),
+                out -> _writeSequence(W.writeValuesAsArray(out)),
+                f -> _writeSequence(W.writeValuesAsArray(f)),
+                p -> _writeSequence(W.writeValuesAsArray(p)),
+                w -> _writeSequence(W.writeValuesAsArray(w)));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (JsonGenerator g = MAPPER.createGenerator(bytes)) {
+            _writeSequence(W.writeValuesAsArray(g));
+        }
+        assertEquals(a2q("['value']"), utf8String(bytes));
+    }
+
+    private void _writeSequence(SequenceWriter w) {
+        try (w) {
+            w.write("value");
+            w.flush();
+        }
+    }
+
+    @Test
+    public void nullArgumentsFail() throws Exception
+    {
+        final ObjectWriter w = MAPPER.writer();
+
+        assertNullArgFails(() -> w.createGenerator((OutputStream) null));
+        assertNullArgFails(() -> w.createGenerator((OutputStream) null, null));
+        assertNullArgFails(() -> w.createGenerator((DataOutput) null));
+        assertNullArgFails(() -> w.createGenerator((Path) null, null));
+        assertNullArgFails(() -> w.createGenerator((File) null, null));
+        assertNullArgFails(() -> w.createGenerator((Writer) null));
+
+        assertNullArgFails(() -> w.writeValue((OutputStream) null, null));
+        assertNullArgFails(() -> w.writeValue((DataOutput) null, null));
+        assertNullArgFails(() -> w.writeValue((Path) null, null));
+        assertNullArgFails(() -> w.writeValue((File) null, null));
+        assertNullArgFails(() -> w.writeValue((Writer) null, null));
+        assertNullArgFails(() -> w.writeValue((JsonGenerator) null, null));
+
+        assertNullArgFails(() -> w.writeValues((OutputStream) null));
+        assertNullArgFails(() -> w.writeValues((DataOutput) null));
+        assertNullArgFails(() -> w.writeValues((Path) null));
+        assertNullArgFails(() -> w.writeValues((File) null));
+        assertNullArgFails(() -> w.writeValues((Writer) null));
+        assertNullArgFails(() -> w.writeValues((JsonGenerator) null));
+
+        assertNullArgFails(() -> w.writeValuesAsArray((OutputStream) null));
+        assertNullArgFails(() -> w.writeValuesAsArray((DataOutput) null));
+        assertNullArgFails(() -> w.writeValuesAsArray((Path) null));
+        assertNullArgFails(() -> w.writeValuesAsArray((File) null));
+        assertNullArgFails(() -> w.writeValuesAsArray((Writer) null));
+        assertNullArgFails(() -> w.writeValuesAsArray((JsonGenerator) null));
     }
 }

@@ -1,5 +1,6 @@
 package tools.jackson.databind.deser;
 
+import java.io.Serial;
 import java.util.*;
 
 import com.fasterxml.jackson.annotation.*;
@@ -35,6 +36,7 @@ public class BeanDeserializerFactory
     extends BasicDeserializerFactory
     implements java.io.Serializable // since 2.1
 {
+    @Serial
     private static final long serialVersionUID = 1;
 
     /**
@@ -419,11 +421,13 @@ public class BeanDeserializerFactory
                 if (beanDescRef.getType().isAbstract()) {
                     return;
                 }
-                throw new IllegalArgumentException(String.format(
-"Invalid Object Id definition for %s: cannot find property with name %s",
-ClassUtil.getTypeDescription(beanDescRef.getType()),
-ClassUtil.name(propName)));
+                throw new IllegalArgumentException("Invalid Object Id definition for %s: cannot find property with name %s".formatted(
+                        ClassUtil.getTypeDescription(beanDescRef.getType()),
+                        ClassUtil.name(propName)));
             }
+            // [databind#6410]: Object Id is metadata, not affected by Views
+            // (matters for Creator properties; others are replaced by `ObjectIdValueProperty`)
+            idProp.setViews(null);
             idType = idProp.getType();
             gen = new PropertyBasedObjectIdGenerator(objectIdInfo.getScope());
         } else {
@@ -450,6 +454,35 @@ ClassUtil.name(propName)));
         addBeanProps(ctxt, beanDescRef, deserBuilder);
         // (and assume there won't be any back references)
 
+        // [databind#6190]: Standard Throwable properties without explicit @JsonView
+        // must not have default views (NO_VIEWS) forced on them, so they remain
+        // included under any active view.
+        final BeanDescription beanDesc = beanDescRef.get();
+        // ... but a class-level `@JsonView` is explicit intent covering every property of
+        // the class, so it must be honored too (see `explicitClassViews()` for why the
+        // "no annotation at all" case cannot simply be read off `findDefaultViews()`)
+        final Class<?>[] classViews = ThrowableDeserializer.explicitClassViews(config, beanDesc);
+        // Explicit views on the "cause" property, if any: captured in this same pass, for
+        // use below where the property is replaced with the `initCause()`-backed one
+        Class<?>[] causeViews = null;
+        for (BeanPropertyDefinition propDef : beanDesc.findProperties()) {
+            final String internalName = propDef.getInternalName();
+            if (!ThrowableDeserializer.STD_PROP_NAMES.contains(internalName)) {
+                continue;
+            }
+            final Class<?>[] propViews = propDef.findViews();
+            if ((causeViews == null) && (propViews != null)
+                    && ThrowableDeserializer.PROP_NAME_CAUSE.equals(internalName)) {
+                causeViews = propViews;
+            }
+            if ((propViews == null) && (classViews == null)) {
+                SettableBeanProperty prop = deserBuilder.findProperty(PropertyName.construct(propDef.getName()));
+                if (prop != null) {
+                    prop.setViews(null);
+                }
+            }
+        }
+
         // But then let's decorate things a bit
         // Need to add "initCause" as setter for exceptions (sub-classes of Throwable).
         // 26-May-2022, tatu: [databind#3275] Looks like JDK 12 added "setCause()"
@@ -463,7 +496,7 @@ ClassUtil.name(propName)));
                 break;
             }
         }
-        AnnotatedMethod am = beanDescRef.get().findMethod("initCause", INIT_CAUSE_PARAMS);
+        AnnotatedMethod am = beanDesc.findMethod("initCause", INIT_CAUSE_PARAMS);
         if (am != null) { // should never be null
             SettableBeanProperty causeCreatorProp = deserBuilder.findProperty(PropertyName.construct("cause"));
             // [databind#4827] : Consider case where sub-classed `Exception` has `JsonCreator` with `cause` parameter
@@ -482,6 +515,16 @@ ClassUtil.name(propName)));
                 SettableBeanProperty prop = constructSettableProperty(ctxt, beanDescRef, propDef,
                         am.getParameterType(0));
                 if (prop != null) {
+                    // [databind#6190]: If cause has explicit @JsonView on initCause or getCause, honor it
+                    Class<?>[] views = propDef.findViews();
+                    if (views == null) {
+                        // ...else views found on the "cause" property above, else the
+                        // class-level `@JsonView` (if any)
+                        views = (causeViews != null) ? causeViews : classViews;
+                    }
+                    if (views != null) {
+                        prop.setViews(views);
+                    }
                     // 21-Aug-2011, tatus: We may actually have found 'cause' property
                     //   to set... but let's replace it just in case, otherwise can end up with odd errors.
                     deserBuilder.addOrReplaceProperty(prop, true);
@@ -499,7 +542,7 @@ ClassUtil.name(propName)));
         // At this point it ought to be a BeanDeserializer; if not, must assume
         // it's some other thing that can handle deserialization ok...
         if (deserializer instanceof BeanDeserializer beanDeserializer) {
-            deserializer = ThrowableDeserializer.construct(ctxt, beanDeserializer);
+            deserializer = ThrowableDeserializer.construct(ctxt, beanDeserializer, beanDescRef);
         }
 
         // may have modifier(s) that wants to modify or replace serializer we just built:
@@ -545,15 +588,13 @@ ClassUtil.name(propName)));
         final boolean hasCreatorProps = (creatorProps != null);
 
         // Class-level ignorals (annotation + config overrides): pre-computed during
-        // property collection, so no second findPropertyIgnoralByName() call needed.
+        // property collection. Surface the direction-specific name set so we can
+        // pass it to filterBeanProps() and the ignoreUnknown flag to the builder.
         JsonIgnoreProperties.Value ignorals = beanDesc.getPropertyIgnorals();
         Set<String> ignored;
         if (ignorals != null) {
             builder.setIgnoreUnknownProperties(ignorals.getIgnoreUnknown());
             ignored = ignorals.findIgnoredForDeserialization();
-            for (String propName : ignored) {
-                builder.addIgnorable(propName);
-            }
         } else {
             ignored = Collections.emptySet();
         }
@@ -574,20 +615,15 @@ ClassUtil.name(propName)));
         SettableAnyProperty anySetter = _resolveAnySetter(ctxt, beanDescRef, creatorProps);
         if (anySetter != null) {
             builder.setAnySetter(anySetter);
-        } else {
-            // 23-Jan-2018, tatu: although [databind#1805] would suggest we should block
-            //   properties regardless, for now only consider unless there's any setter...
-            // NOTE: getIgnoredPropertyNames() adds per-property @JsonIgnore names on top
-            //   of the class-level names already registered above; the overlap is harmless
-            //   (builder uses a Set internally).
-            Collection<String> ignored2 = beanDesc.getIgnoredPropertyNames();
-            if (ignored2 != null) {
-                for (String propName : ignored2) {
-                    // allow ignoral of similarly named JSON property, but do not force;
-                    // latter means NOT adding this to 'ignored':
-                    builder.addIgnorable(propName);
-                }
-            }
+        }
+        // [databind#5952]: register the full deser-side ignore-list (per-property
+        // @JsonIgnore, class-level @JsonIgnoreProperties, read-only access rules)
+        // unconditionally, so the any-setter does not receive properties the user
+        // explicitly marked as ignored. getIgnoredPropertyNames() returns the
+        // already-merged set with the [databind#2001] creator-rename rescue
+        // applied to per-property names only — class-level names remain absolute.
+        for (String propName : beanDesc.getIgnoredPropertyNames()) {
+            builder.addIgnorable(propName);
         }
         final boolean useGettersAsSetters = ctxt.isEnabled(MapperFeature.USE_GETTERS_AS_SETTERS);
         // 24-Sep-2017, tatu: Legacy setting removed from 3.x, not sure if other visibility checks
@@ -703,17 +739,32 @@ ClassUtil.name(propName)));
             for (SettableBeanProperty prop : creatorProps) {
                 AnnotatedMember member = prop.getMember();
                 if (member != null && Boolean.TRUE.equals(ctxt.getAnnotationIntrospector().hasAnySetter(ctxt.getConfig(), member))) {
-                    return constructAnySetter(ctxt, beanDescRef, member);
+                    return _withAnySetterInclusion(ctxt, member,
+                            constructAnySetter(ctxt, beanDescRef, member));
                 }
             }
         }
         // else find the regular method/field level any-setter
         AnnotatedMember anySetter = beanDescRef.get().findAnySetterAccessor();
         if (anySetter != null) {
-            return constructAnySetter(ctxt, beanDescRef, anySetter);
+            return _withAnySetterInclusion(ctxt, anySetter,
+                    constructAnySetter(ctxt, beanDescRef, anySetter));
         }
         // not found, that's fine, too
         return null;
+    }
+
+    // [databind#6264]: apply `@JsonIgnoreProperties` / `@JsonIncludeProperties` declared
+    // on the any-setter itself to the property names it accepts.
+    private SettableAnyProperty _withAnySetterInclusion(DeserializationContext ctxt,
+            AnnotatedMember mutator, SettableAnyProperty anySetter)
+    {
+        if (anySetter == null) {
+            return null;
+        }
+        IgnorePropertiesUtil.Checker checker = IgnorePropertiesUtil.buildCheckerFor(
+                ctxt.getConfig(), mutator, false);
+        return (checker == null) ? anySetter : anySetter.withInclusionChecker(checker);
     }
 
     private boolean _isSetterlessType(Class<?> rawType) {
@@ -738,6 +789,7 @@ ClassUtil.name(propName)));
         ArrayList<BeanPropertyDefinition> result = new ArrayList<BeanPropertyDefinition>(
                 Math.max(4, propDefsIn.size()));
         HashMap<Class<?>,Boolean> ignoredTypes = new HashMap<Class<?>,Boolean>();
+        Set<String> ignoredAliases = new HashSet<>();
         // These are all valid setters, but we do need to introspect bit more
         for (BeanPropertyDefinition property : propDefsIn) {
             String name = property.getName();
@@ -745,19 +797,53 @@ ClassUtil.name(propName)));
             if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
                 continue;
             }
-            if (!property.hasConstructorParameter()) { // never skip constructor params
+            // [databind#6201]: `@JacksonInject(useInput=OptBoolean.FALSE)` on Field or
+            // Method means value from input is to be ignored: drop the property so
+            // nothing can bind it (`ValueInjector` still assigns the injected value).
+            // Creator properties handle this themselves.
+            boolean drop = !property.hasConstructorParameter() && _isInjectionOnly(property);
+            if (!drop) {
                 Class<?> rawPropertyType = property.getRawPrimaryType();
                 // Some types are declared as ignorable as well
-                if ((rawPropertyType != null)
-                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes)) {
-                    // important: make ignorable, to avoid errors if value is actually seen
-                    builder.addIgnorable(name);
-                    continue;
+                // (including Creator properties: registering name as ignorable gets Creator
+                // property marked as such, see `BeanDeserializerBase.resolve()`)
+                drop = (rawPropertyType != null)
+                        && isIgnorableType(ctxt, property, rawPropertyType, ignoredTypes);
+            }
+            if (drop) {
+                // important: make ignorable, to avoid errors if value is actually seen;
+                // aliases too, as they would otherwise have matched this property
+                builder.addIgnorable(name);
+                for (PropertyName alias : property.findAliases()) {
+                    ignoredAliases.add(alias.getSimpleName());
                 }
+                continue;
             }
             result.add(property);
         }
+        // [databind#6361]: value may be seen under an alias too; must not be passed to
+        // "any setter" or reported as unknown. But actual property name has precedence
+        for (BeanPropertyDefinition property : result) {
+            ignoredAliases.remove(property.getName());
+        }
+        for (String alias : ignoredAliases) {
+            builder.addIgnorable(alias);
+        }
         return result;
+    }
+
+    /**
+     * Helper method for [databind#6201]: checks whether given property has a Field
+     * or Method annotated with {@code @JacksonInject(useInput = OptBoolean.FALSE)},
+     * that is, one for which the value from input must be ignored in favor of the
+     * injected value.
+     *
+     * @since 3.4
+     */
+    private boolean _isInjectionOnly(BeanPropertyDefinition property)
+    {
+        final JacksonInject.Value injection = property.findInjectionDefinition();
+        return (injection != null) && !injection.willUseInput(true);
     }
 
     /**
@@ -832,28 +918,17 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
     protected void addInjectables(DeserializationContext ctxt,
             BeanDescription.Supplier beanDescRef, BeanDeserializerBuilder builder)
     {
-        Map<Object, List<AnnotatedMember>> raw = beanDescRef.get().findAllInjectables();
-        if (raw != null) {
-            final AnnotationIntrospector introspector = ctxt.getAnnotationIntrospector();
+        // [databind#6695]: use property definitions, to get logical property name
+        for (BeanPropertyDefinition propDef : beanDescRef.get().findInjectableProperties()) {
+            final JacksonInject.Value injection = propDef.findInjectionDefinition();
+            final AnnotatedMember m = propDef.findInjectionMember();
+            // For Methods need type of the (single) parameter, not return type
+            final JavaType type = (m instanceof AnnotatedMethod am)
+                    ? am.getParameterType(0) : m.getType();
 
-            // 23-Jan-2026, tatu: [databind#5217] Allow multiple injections of same value
-            for (Map.Entry<Object, List<AnnotatedMember>> entry : raw.entrySet()) {
-                for (AnnotatedMember m : entry.getValue()) {
-                    final JacksonInject.Value injectableValue = introspector.findInjectableValue(ctxt.getConfig(), m);
-                    final Boolean optional, useInput;
-
-                    if (injectableValue == null) {
-                        optional = useInput = null;
-                    } else {
-                        optional = injectableValue.getOptional();
-                        useInput = injectableValue.getUseInput();
-                    }
-
-                    builder.addInjectable(PropertyName.construct(m.getName()),
-                            m.getType(),
-                            beanDescRef.getClassAnnotations(), m, entry.getKey(), optional, useInput);
-                }
-            }
+            builder.addInjectable(propDef.getFullName(), type,
+                    beanDescRef.getClassAnnotations(), m, injection.getId(),
+                    injection.getOptional(), injection.getUseInput());
         }
     }
 
@@ -885,9 +960,7 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
             valueType = am.getParameterType(1);
             // Need to resolve for possible generic types (like Maps, Collections)
             valueType = resolveMemberAndTypeAnnotations(ctxt, mutator, valueType);
-            prop = new BeanProperty.Std(PropertyName.construct(mutator.getName()),
-                    valueType, null, mutator,
-                    PropertyMetadata.STD_OPTIONAL);
+            prop = _constructAnySetterProperty(ctxt, mutator, valueType);
 
         } else if (isField) {
             AnnotatedField af = (AnnotatedField) mutator;
@@ -898,15 +971,13 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
                 fieldType = resolveMemberAndTypeAnnotations(ctxt, mutator, fieldType);
                 keyType = fieldType.getKeyType();
                 valueType = fieldType.getContentType();
-                prop = new BeanProperty.Std(PropertyName.construct(mutator.getName()),
-                        fieldType, null, mutator, PropertyMetadata.STD_OPTIONAL);
+                prop = _constructAnySetterProperty(ctxt, mutator, valueType);
             } else if (fieldType.hasRawClass(JsonNode.class)
                     || fieldType.hasRawClass(ObjectNode.class)) {
                 fieldType = resolveMemberAndTypeAnnotations(ctxt, mutator, fieldType);
                 // Deserialize is individual values of ObjectNode, not full ObjectNode, so:
                 valueType = ctxt.constructType(JsonNode.class);
-                prop = new BeanProperty.Std(PropertyName.construct(mutator.getName()),
-                        fieldType, null, mutator, PropertyMetadata.STD_OPTIONAL);
+                prop = _constructAnySetterProperty(ctxt, mutator, valueType);
 
                 // Unlike with more complicated types, here we do not allow any annotation
                 // overrides etc but instead short-cut handling:
@@ -927,14 +998,12 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
                 paramType = resolveMemberAndTypeAnnotations(ctxt, mutator, paramType);
                 keyType = paramType.getKeyType();
                 valueType = paramType.getContentType();
-                prop = new BeanProperty.Std(PropertyName.construct(mutator.getName()),
-                        paramType, null, mutator, PropertyMetadata.STD_OPTIONAL);
+                prop = _constructAnySetterProperty(ctxt, mutator, valueType);
             } else if (paramType.hasRawClass(JsonNode.class) || paramType.hasRawClass(ObjectNode.class)) {
                 paramType = resolveMemberAndTypeAnnotations(ctxt, mutator, paramType);
                 // Deserialize is individual values of ObjectNode, not full ObjectNode, so:
                 valueType = ctxt.constructType(JsonNode.class);
-                prop = new BeanProperty.Std(PropertyName.construct(mutator.getName()),
-                        paramType, null, mutator, PropertyMetadata.STD_OPTIONAL);
+                prop = _constructAnySetterProperty(ctxt, mutator, valueType);
 
                 // Unlike with more complicated types, here we do not allow any annotation
                 // overrides etc but instead short-cut handling:
@@ -942,12 +1011,11 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
                         ctxt.findRootValueDeserializer(valueType), parameterIndex);
             } else {
                 return ctxt.reportBadDefinition(beanDescRef.getType(), String.format(
-                    "Unsupported type for any-setter: %s -- only support `Map`s, `JsonNode` and `ObjectNode` ",
-                    ClassUtil.getTypeDescription(paramType)));
+                        "Unsupported type for any-setter: %s -- only support `Map`s, `JsonNode` and `ObjectNode` ",
+                        ClassUtil.getTypeDescription(paramType)));
             }
         } else {
-            return ctxt.reportBadDefinition(beanDescRef.getType(), String.format(
-                    "Unrecognized mutator type for any-setter: %s",
+            return ctxt.reportBadDefinition(beanDescRef.getType(), "Unrecognized mutator type for any-setter: %s".formatted(
                     ClassUtil.nameOf(mutator.getClass())));
         }
 
@@ -987,6 +1055,19 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
         }
         return SettableAnyProperty.constructForMethod(ctxt,
                 prop, mutator, valueType, keyDeser, deser, typeDeser);
+    }
+
+    private BeanProperty.Std _constructAnySetterProperty(DeserializationContext ctxt,
+            AnnotatedMember mutator, JavaType propType)
+    {
+        PropertyName name = PropertyName.construct(mutator.getName());
+        BeanProperty.Std prop = new BeanProperty.Std(name, propType, null, mutator,
+                PropertyMetadata.STD_OPTIONAL);
+        PropertyMetadata metadata = _getSetterInfo(ctxt.getConfig(), prop, prop.getMetadata());
+        if (metadata != prop.getMetadata()) {
+            prop = new BeanProperty.Std(name, propType, null, mutator, metadata);
+        }
+        return prop;
     }
 
     /**
@@ -1117,6 +1198,7 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
         return status.booleanValue();
     }
 
+    @SuppressWarnings("deprecation")
     protected void _validateSubType(DeserializationContext ctxt, JavaType type,
             BeanDescription.Supplier beanDescRef)
     {

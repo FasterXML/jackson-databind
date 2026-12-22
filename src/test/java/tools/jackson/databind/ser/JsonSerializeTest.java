@@ -514,32 +514,20 @@ public class JsonSerializeTest
     }
 
     @Test
-    public void testStaticTypingWithMap() throws Exception
+    public void testStaticTypingWithContainers() throws Exception
     {
         ValueMap map = new ValueMap();
         map.put("a", new ValueClass());
         assertEquals("{\"a\":{\"x\":3}}", STATIC_MAPPER.writeValueAsString(map));
-    }
 
-    @Test
-    public void testStaticTypingWithArrayList() throws Exception
-    {
         ValueList list = new ValueList();
         list.add(new ValueClass());
         assertEquals("[{\"x\":3}]", STATIC_MAPPER.writeValueAsString(list));
-    }
 
-    @Test
-    public void testStaticTypingWithLinkedList() throws Exception
-    {
-        ValueLinkedList list = new ValueLinkedList();
-        list.add(new ValueClass());
-        assertEquals("[{\"x\":3}]", STATIC_MAPPER.writeValueAsString(list));
-    }
+        ValueLinkedList list2 = new ValueLinkedList();
+        list2.add(new ValueClass());
+        assertEquals("[{\"x\":3}]", STATIC_MAPPER.writeValueAsString(list2));
 
-    @Test
-    public void testStaticTypingWithArray() throws Exception
-    {
         ValueInterface[] array = new ValueInterface[] { new ValueClass() };
         assertEquals("[{\"x\":3}]", STATIC_MAPPER.writeValueAsString(array));
     }
@@ -575,66 +563,42 @@ public class JsonSerializeTest
 
     // test value annotation applied to List value class
     @Test
-    public void testSerializedAsListWithClassAnnotations() throws IOException
+    public void testSerializedAsList() throws IOException
     {
         SimpleValueList list = new SimpleValueList();
         list.add(new ActualValue("foo"));
         assertEquals("[{\"value\":\"foo\"}]", MAPPER.writeValueAsString(list));
+
+        // test Serialization annotation with List
+        SimpleValueListWithSerializer list2 = new SimpleValueListWithSerializer();
+        list2.add(new ActualValue("foo"));
+        assertEquals("[\"value foo\"]", MAPPER.writeValueAsString(list2));
+
+        ListWrapperSimple input = new ListWrapperSimple("bar");
+        assertEquals("{\"values\":[{\"value\":\"bar\"}]}", MAPPER.writeValueAsString(input));
+
+        ListWrapperWithSerializer input2 = new ListWrapperWithSerializer("abc");
+        assertEquals("{\"values\":[\"value abc\"]}", MAPPER.writeValueAsString(input2));
     }
 
     // test value annotation applied to Map value class
     @Test
-    public void testSerializedAsMapWithClassAnnotations() throws IOException
+    public void testSerializedAsMap() throws IOException
     {
         SimpleValueMap map = new SimpleValueMap();
         map.put(new SimpleKey("x"), new ActualValue("y"));
         assertEquals("{\"toString:x\":{\"value\":\"y\"}}", MAPPER.writeValueAsString(map));
-    }
 
-    // test Serialization annotation with List
-    @Test
-    public void testSerializedAsListWithClassSerializer() throws IOException
-    {
-        SimpleValueListWithSerializer list = new SimpleValueListWithSerializer();
-        list.add(new ActualValue("foo"));
-        assertEquals("[\"value foo\"]", MAPPER.writeValueAsString(list));
-    }
+        SimpleValueMapWithSerializer map2 = new SimpleValueMapWithSerializer();
+        map2.put(new SimpleKey("abc"), new ActualValue("123"));
+        assertEquals("{\"key abc\":\"value 123\"}", MAPPER.writeValueAsString(map2));
 
-    @Test
-    public void testSerializedAsListWithPropertyAnnotations() throws IOException
-    {
-        ListWrapperSimple input = new ListWrapperSimple("bar");
-        assertEquals("{\"values\":[{\"value\":\"bar\"}]}", MAPPER.writeValueAsString(input));
-    }
-
-    @Test
-    public void testSerializedAsMapWithClassSerializer() throws IOException
-    {
-        SimpleValueMapWithSerializer map = new SimpleValueMapWithSerializer();
-        map.put(new SimpleKey("abc"), new ActualValue("123"));
-        assertEquals("{\"key abc\":\"value 123\"}", MAPPER.writeValueAsString(map));
-    }
-
-    @Test
-    public void testSerializedAsMapWithPropertyAnnotations() throws IOException
-    {
         MapWrapperSimple input = new MapWrapperSimple("a", "b");
         assertEquals("{\"values\":{\"toString:a\":{\"value\":\"b\"}}}",
                 MAPPER.writeValueAsString(input));
-    }
 
-    @Test
-    public void testSerializedAsListWithPropertyAnnotations2() throws IOException
-    {
-        ListWrapperWithSerializer input = new ListWrapperWithSerializer("abc");
-        assertEquals("{\"values\":[\"value abc\"]}", MAPPER.writeValueAsString(input));
-    }
-
-    @Test
-    public void testSerializedAsMapWithPropertyAnnotations2() throws IOException
-    {
-        MapWrapperWithSerializer input = new MapWrapperWithSerializer("foo", "b");
-        assertEquals("{\"values\":{\"key foo\":\"value b\"}}", MAPPER.writeValueAsString(input));
+        MapWrapperWithSerializer input2 = new MapWrapperWithSerializer("foo", "b");
+        assertEquals("{\"values\":{\"key foo\":\"value b\"}}", MAPPER.writeValueAsString(input2));
     }
 
     @Test
@@ -689,45 +653,30 @@ public class JsonSerializeTest
      */
 
     @Test
-    public void testSerializeAsInClass() throws Exception {
+    public void testSerializeAs() throws Exception {
         assertEquals("{\"foo\":42}", WRITER.writeValueAsString(new FooImpl()));
-    }
 
-    @Test
-    public void testSerializeAsForArrayProp() throws Exception {
         assertEquals("{\"foos\":[{\"foo\":42}]}",
                 WRITER.writeValueAsString(new Fooables()));
-    }
 
-    @Test
-    public void testSerializeAsForSimpleProp() throws Exception {
         assertEquals("{\"foo\":{\"foo\":42}}",
                 WRITER.writeValueAsString(new FooableWrapper()));
-    }
 
-    @Test
-    public void testSerializeWithFieldAnno() throws Exception {
         assertEquals("{\"foo\":{\"foo\":42}}",
                 WRITER.writeValueAsString(new FooableWithFieldWrapper()));
     }
 
     // Test for content parameter
     @Test
-    public void testSpecializedContentAs() throws Exception {
+    public void testSpecializedAs() throws Exception {
         assertEquals(a2q("{'values':[{'a':1,'b':2}]}"),
                 WRITER.writeValueAsString(new Bean5476Wrapper(1)));
-    }
 
-    // Test for value parameter
-    @Test
-    public void testSpecializedAsIntermediate() throws Exception {
+        // Test for value parameter
         assertEquals(a2q("{'value':{'a':1,'b':2}}"),
                 WRITER.writeValueAsString(new Bean5476Holder()));
-    }
 
-    // Test for key parameter
-    @Test
-    public void testSpecializedKeyAs() throws Exception {
+        // Test for key parameter
         String json = WRITER.writeValueAsString(new MapKeyWrapper());
         assertTrue(json.contains("\"values\""), "Should contain 'values' field");
     }
@@ -739,40 +688,29 @@ public class JsonSerializeTest
      */
 
     @Test
-    public void testLegacySerializeAsInClass() throws Exception {
+    public void testLegacySerializeAs() throws Exception {
         assertEquals("{\"foo\":42}", WRITER.writeValueAsString(new LegacyFooImpl()));
-    }
 
-    @Test
-    public void testLegacySerializeAsForArrayProp() throws Exception {
         assertEquals("{\"foos\":[{\"foo\":42}]}",
                 WRITER.writeValueAsString(new LegacyFooables()));
-    }
 
-    @Test
-    public void testLegacySerializeAsForSimpleProp() throws Exception {
         assertEquals("{\"foo\":{\"foo\":42}}",
                 WRITER.writeValueAsString(new LegacyFooableWrapper()));
-    }
 
-    // for [databind#1023]
-    @Test
-    public void testLegacySerializeWithFieldAnno() throws Exception {
+        // for [databind#1023]
         assertEquals("{\"foo\":{\"foo\":42}}",
                 WRITER.writeValueAsString(new LegacyFooableWithFieldWrapper()));
     }
 
     // for [databind#1178]
     @Test
-    public void testLegacySpecializedContentAs1178() throws Exception {
+    public void testLegacySpecializedAs() throws Exception {
         assertEquals(a2q("{'values':[{'a':1,'b':2}]}"),
                 WRITER.writeValueAsString(new Bean1178Wrapper(1)));
-    }
 
-    // for [databind#1231] (and continuation of [databind#1178])
-    @Test
-    public void testLegacySpecializedAsIntermediate1231() throws Exception {
+        // for [databind#1231] (and continuation of [databind#1178])
         assertEquals(a2q("{'value':{'a':1,'b':2}}"),
                 WRITER.writeValueAsString(new Bean1178Holder()));
     }
+
 }

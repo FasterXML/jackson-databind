@@ -1,6 +1,7 @@
 package tools.jackson.databind;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.ThrowingConsumer;
 
 import com.fasterxml.jackson.annotation.*;
 
@@ -49,92 +50,48 @@ public class RootNameTest
         RootBeanWithEmpty bean2 = mapper.readValue(json, RootBeanWithEmpty.class);
         assertNotNull(bean2);
         assertEquals(2, bean2.a);
+
+        // and via ObjectWriter, ObjectReader
+        json = mapper.writer().writeValueAsString(new Bean());
+        assertEquals("{\"rudy\":{\"a\":3}}", json);
+        bean = mapper.readerFor(Bean.class).readValue(json);
+        assertNotNull(bean);
     }
 
     @Test
-    public void testRootViaMapperFails() throws Exception
+    public void testRootViaMapperAndReaderFails() throws Exception
     {
         final ObjectMapper mapper = rootMapper();
-        // First kind of fail, wrong name
-        try {
-            mapper.readValue(a2q("{'notRudy':{'a':3}}"), Bean.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Root name ('notRudy') does not match expected ('rudy')");
-        }
-
-        // second: non-Object
-        try {
-            mapper.readValue(a2q("[{'rudy':{'a':3}}]"), Bean.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Unexpected token (`JsonToken.START_ARRAY`");
-        }
-
-        // Third: empty Object
-        try {
-            mapper.readValue(a2q("{}]"), Bean.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Current token not `JsonToken.PROPERTY_NAME`");
-        }
-
-        // Fourth, stuff after wrapped
-        try {
-            mapper.readValue(a2q("{'rudy':{'a':3}, 'extra':3}"), Bean.class);
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Unexpected token");
-            verifyException(e, "Current token not `JsonToken.END_OBJECT` (to match wrapper");
-        }
+        _verifyRootFailures(json -> mapper.readValue(json, Bean.class));
+        final ObjectReader reader = mapper.readerFor(Bean.class);
+        _verifyRootFailures(json -> reader.readValue(json));
     }
 
-    @Test
-    public void testRootViaReaderFails() throws Exception
+    private void _verifyRootFailures(ThrowingConsumer<String> read)
     {
-        final ObjectReader reader = rootMapper().readerFor(Bean.class);
         // First kind of fail, wrong name
-        try {
-            reader.readValue(a2q("{'notRudy':{'a':3}}"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Root name ('notRudy') does not match expected ('rudy')");
-        }
-
+        _verifyRootFailure(read, a2q("{'notRudy':{'a':3}}"),
+                "Root name ('notRudy') does not match expected ('rudy')");
         // second: non-Object
-        try {
-            reader.readValue(a2q("[{'rudy':{'a':3}}]"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Unexpected token (`JsonToken.START_ARRAY`");
-        }
-
+        _verifyRootFailure(read, a2q("[{'rudy':{'a':3}}]"),
+                "Unexpected token (`JsonToken.START_ARRAY`");
         // Third: empty Object
-        try {
-            reader.readValue(a2q("{}]"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Current token not `JsonToken.PROPERTY_NAME`");
-        }
-
+        _verifyRootFailure(read, a2q("{}]"),
+                "Current token not `JsonToken.PROPERTY_NAME`");
         // Fourth, stuff after wrapped
-        try {
-            reader.readValue(a2q("{'rudy':{'a':3}, 'extra':3}"));
-            fail("Should not pass");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Unexpected token");
-            verifyException(e, "Current token not `JsonToken.END_OBJECT` (to match wrapper");
-        }
+        _verifyRootFailure(read, a2q("{'rudy':{'a':3}, 'extra':3}"),
+                "Unexpected token",
+                "Current token not `JsonToken.END_OBJECT` (to match wrapper");
     }
 
-    @Test
-    public void testRootViaWriterAndReader() throws Exception
+    private void _verifyRootFailure(ThrowingConsumer<String> read, String json,
+            String... expMsgs)
     {
-        ObjectMapper mapper = rootMapper();
-        String json = mapper.writer().writeValueAsString(new Bean());
-        assertEquals("{\"rudy\":{\"a\":3}}", json);
-        Bean bean = mapper.readerFor(Bean.class).readValue(json);
-        assertNotNull(bean);
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> read.accept(json));
+        for (String msg : expMsgs) {
+            verifyException(e, msg);
+        }
     }
 
     @Test

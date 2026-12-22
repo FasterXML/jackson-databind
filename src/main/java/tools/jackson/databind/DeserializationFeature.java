@@ -302,7 +302,7 @@ public enum DeserializationFeature implements ConfigFeature
      * {@link com.fasterxml.jackson.annotation.JsonSubTypes}).
      *<p>
      * Note that for Type Name - based Type Id mechanism ({@code JsonTypeInfo.Id.NAME})
-     * you already need to register the subtypes but with so this feature has no effect.
+     * you already need to register the subtypes so this feature has no effect.
      *<p>
      * Feature is disabled by default.
      */
@@ -480,7 +480,29 @@ public enum DeserializationFeature implements ConfigFeature
      *<p>
      * Feature is enabled by default.
      */
-    EAGER_DESERIALIZER_FETCH(true)
+    EAGER_DESERIALIZER_FETCH(true),
+
+    /**
+     * Feature that determines whether standard {@link java.util.Set} deserialization
+     * fails if the set declines to add a deserialized array element as a duplicate.
+     * The check uses the set's own comparison rules after content deserialization
+     * and null handling. When updating a set, its existing elements are included
+     * in the check. A single value accepted as an implicit array (see
+     * {@link #ACCEPT_SINGLE_VALUE_AS_ARRAY}) is checked the same way.
+     *<p>
+     * Note that custom {@link java.util.Set} types constructed using a delegating
+     * Creator that takes a {@link java.util.List} (or other non-{@code Set} type)
+     * are not checked: elements are then added by the Creator, not by the deserializer.
+     *<p>
+     * Feature can be overridden on per-property basis (or per-type, using config overrides
+     * for {@link java.util.Set} or {@link java.util.EnumSet}) with
+     * {@link com.fasterxml.jackson.annotation.JsonFormat.Feature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     *<p>
+     * Feature is disabled by default.
+     *
+     * @since 3.4
+     */
+    FAIL_ON_DUPLICATE_SET_ELEMENTS(false)
 
     ;
 

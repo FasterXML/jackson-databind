@@ -101,8 +101,9 @@ public class EnumSetSerializer
             SerializationContext ctxt)
         throws JacksonException
     {
+        // NOTE: must not assign "current value" here: callers do that if (and only if)
+        // there is enclosing Array (that is, not when unwrapping single element)
         final boolean needsFiltering = _needToCheckFiltering(ctxt);
-        g.assignCurrentValue(value);
         ValueSerializer<Object> enumSer = _elementSerializer;
         // Need to dynamically find instance serializer; unfortunately that seems
         // to be the only way to figure out type (no accessors to the enum class that set knows)

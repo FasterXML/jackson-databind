@@ -251,10 +251,11 @@ public class MapEntrySerializer
             SerializationContext ctxt, TypeSerializer typeSer)
         throws JacksonException
     {
-        // [databind#631]: Assign current value, to be accessible by custom serializers
-        g.assignCurrentValue(value);
         WritableTypeId typeIdDef = typeSer.writeTypePrefix(g, ctxt,
                 typeSer.typeId(value, JsonToken.START_OBJECT));
+        // [databind#631]: Assign current value, to be accessible by custom serializers
+        // (but only after type prefix, to avoid overwriting that of parent context)
+        g.assignCurrentValue(value);
         serializeDynamic(value, g, ctxt);
         typeSer.writeTypeSuffix(g, ctxt, typeIdDef);
     }

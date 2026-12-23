@@ -11,6 +11,9 @@ import tools.jackson.databind.util.BeanUtil;
  * Value class for resolved content inclusion settings (from
  * {@link JsonInclude#content()} and equivalent defaults) of container and
  * reference type serializers: which content values, if any, to suppress.
+ *<p>
+ * NOTE: only {@code public} because it is used from multiple packages:
+ * internal helper, not part of public API.
  *
  * @param suppressableValue Value to suppress; {@link #MARKER_FOR_EMPTY} to
  *    suppress "empty" values; or {@code null} for no value-based suppression

@@ -308,6 +308,13 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
         }
     }
 
+    // [databind#6715]
+    @SuppressWarnings("rawtypes")
+    static class NonDefaultRawEnumSet6715 {
+        @JsonInclude(content = JsonInclude.Include.NON_DEFAULT)
+        public EnumSet enums = EnumSet.of(ABC.A, ABC.B);
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // [databind#5369]
@@ -490,5 +497,29 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
 
         assertEquals(a2q("{'values':[{'k':'v'},['x']]}"),
                 MAPPER_CONTAINERS.writeValueAsString(pojo));
+    }
+
+    // [databind#6715]: element type not known for raw `EnumSet`
+    @Test
+    public void nonDefaultContentWithRawEnumSet6715() throws Exception
+    {
+        final String EXP = """
+                {"enums":["A","B"]}""";
+        // Used to fail regardless of whether content filtering enabled
+        assertEquals(EXP, MAPPER.writeValueAsString(new NonDefaultRawEnumSet6715()));
+        assertEquals(EXP, MAPPER_CONTAINERS.writeValueAsString(new NonDefaultRawEnumSet6715()));
+    }
+
+    // [databind#6715]: nor for root value
+    @Test
+    public void nonDefaultContentWithRootEnumSet6715() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .changeDefaultPropertyInclusion(
+                        incl -> incl.withContentInclusion(JsonInclude.Include.NON_DEFAULT))
+                .build();
+        assertEquals("""
+                ["A","B"]""",
+                mapper.writeValueAsString(EnumSet.of(ABC.A, ABC.B)));
     }
 }

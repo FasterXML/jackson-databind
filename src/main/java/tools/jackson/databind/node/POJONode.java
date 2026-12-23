@@ -158,8 +158,9 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Short.MIN_VALUE || L > Short.MAX_VALUE) {
+        Long L = _extractAsLongInRange(Short.MIN_VALUE, Short.MAX_VALUE,
+                BD_MIN_SHORT, BD_MAX_SHORT);
+        if (L == null) {
             // report range fail
             _reportShortConversionRangeFail("asShort()");
         }
@@ -178,8 +179,9 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Short.MIN_VALUE || L > Short.MAX_VALUE) {
+        Long L = _extractAsLongInRange(Short.MIN_VALUE, Short.MAX_VALUE,
+                BD_MIN_SHORT, BD_MAX_SHORT);
+        if (L == null) {
             return defaultValue;
         }
         return L.shortValue();
@@ -198,8 +200,9 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Short.MIN_VALUE || L > Short.MAX_VALUE) {
+        Long L = _extractAsLongInRange(Short.MIN_VALUE, Short.MAX_VALUE,
+                BD_MIN_SHORT, BD_MAX_SHORT);
+        if (L == null) {
             return Optional.empty();
         }
         return Optional.of(L.shortValue());
@@ -221,8 +224,9 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Integer.MIN_VALUE || L > Integer.MAX_VALUE) {
+        Long L = _extractAsLongInRange(Integer.MIN_VALUE, Integer.MAX_VALUE,
+                BD_MIN_INTEGER, BD_MAX_INTEGER);
+        if (L == null) {
             // report range fail
             _reportIntConversionRangeFail("asInt()");
         }
@@ -238,8 +242,9 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Integer.MIN_VALUE || L > Integer.MAX_VALUE) {
+        Long L = _extractAsLongInRange(Integer.MIN_VALUE, Integer.MAX_VALUE,
+                BD_MIN_INTEGER, BD_MAX_INTEGER);
+        if (L == null) {
             return defaultValue;
         }
         return L.intValue();
@@ -254,8 +259,9 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Integer.MIN_VALUE || L > Integer.MAX_VALUE) {
+        Long L = _extractAsLongInRange(Integer.MIN_VALUE, Integer.MAX_VALUE,
+                BD_MIN_INTEGER, BD_MAX_INTEGER);
+        if (L == null) {
             return OptionalInt.empty();
         }
         return OptionalInt.of(L.intValue());
@@ -540,6 +546,29 @@ public class POJONode
             }
         }
         return null;
+    }
+
+    // Like `_extractAsLong()`, but returns null if value is outside of given range.
+    // Range is checked BEFORE truncating fraction (as `DoubleNode` and `DecimalNode`
+    // do), so that, for example, `32767.5` is not within `short` range.
+    protected Long _extractAsLongInRange(long min, long max,
+            BigDecimal bdMin, BigDecimal bdMax) {
+        if (_value instanceof BigDecimal dec) {
+            if ((dec.compareTo(bdMin) < 0) || (dec.compareTo(bdMax) > 0)) {
+                return null;
+            }
+        } else if ((_value instanceof Number N) && _isFloatingPoint(N)) {
+            // NaN fails both comparisons
+            final double d = N.doubleValue();
+            if (!((d >= min) && (d <= max))) {
+                return null;
+            }
+        }
+        Long L = _extractAsLong();
+        if ((L == null) || (L < min) || (L > max)) {
+            return null;
+        }
+        return L;
     }
 
     // extract BigInteger from Number, or return null if not a Number or if

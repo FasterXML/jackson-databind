@@ -9,9 +9,8 @@ import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.introspect.Annotated;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.type.ReferenceType;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 import tools.jackson.databind.util.NameTransformer;
 
 /**
@@ -186,54 +185,14 @@ public abstract class ReferenceTypeSerializer<T>
 
         // and then see if we have property-inclusion overrides
         if (property != null) {
-            JsonInclude.Value inclV = property.findPropertyInclusion(ctxt.getConfig(), handledType());
-            if (inclV != null) {
-                JsonInclude.Include incl = inclV.getContentInclusion();
-
-                if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                    Object valueToSuppress;
-                    boolean suppressNulls;
-                    switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _referredType);
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    case NON_ABSENT:
-                        suppressNulls = true;
-                        valueToSuppress = _referredType.isReferenceType() ? MARKER_FOR_EMPTY : null;
-                        break;
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) { // is this legal?
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS: // default
-                    default:
-                        valueToSuppress = null;
-                        suppressNulls = false;
-                        break;
-                    }
-                    if ((_suppressableValue != valueToSuppress)
-                            || (_suppressNulls != suppressNulls)) {
-                        refSer = refSer.withContentInclusion(valueToSuppress, suppressNulls);
-                    }
-                }
+            ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                    property.findPropertyInclusion(ctxt.getConfig(), handledType()),
+                    _referredType, false);
+            if ((inclusion != null)
+                    && ((_suppressableValue != inclusion.suppressableValue())
+                        || (_suppressNulls != inclusion.suppressNulls()))) {
+                refSer = refSer.withContentInclusion(inclusion.suppressableValue(),
+                        inclusion.suppressNulls());
             }
         }
         return refSer;

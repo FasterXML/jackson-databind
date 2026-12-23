@@ -119,10 +119,7 @@ public abstract class StdSerializer<T>
         // TODO: make work either as String/base64, or array of numbers,
         //   with a qualifier that can be used to determine it's byte[]
 
-        JsonArrayFormatVisitor v2 = visitor.expectArrayFormat(typeHint);
-        if (v2 != null) {
-            v2.itemsFormat(JsonFormatTypes.INTEGER);
-        }
+        visitArrayFormat(visitor, typeHint, JsonFormatTypes.INTEGER);
     }
 
     /*
@@ -176,10 +173,7 @@ public abstract class StdSerializer<T>
     protected void visitIntFormat(JsonFormatVisitorWrapper visitor, JavaType typeHint,
             NumberType numberType)
     {
-        JsonIntegerFormatVisitor v2 = visitor.expectIntegerFormat(typeHint);
-        if (_neitherNull(v2, numberType)) {
-            v2.numberType(numberType);
-        }
+        visitIntFormat(visitor, typeHint, numberType, null);
     }
 
     /**
@@ -253,6 +247,21 @@ public abstract class StdSerializer<T>
             Throwable t, Object bean, String fieldName)
         throws JacksonException
     {
+        _wrapAndThrow(ctxt, t, new JacksonException.Reference(bean, fieldName));
+    }
+
+    public void wrapAndThrow(SerializationContext ctxt,
+            Throwable t, Object bean, int index)
+        throws JacksonException
+    {
+        _wrapAndThrow(ctxt, t, new JacksonException.Reference(bean, index));
+    }
+
+    // @since 3.4
+    private void _wrapAndThrow(SerializationContext ctxt, Throwable t,
+            JacksonException.Reference ref)
+        throws JacksonException
+    {
         // 05-Mar-2009, tatu: But one nasty edge is when we get
         //   StackOverflow: usually due to infinite loop. But that
         //   usually gets hidden within an InvocationTargetException...
@@ -272,31 +281,7 @@ public abstract class StdSerializer<T>
             }
         }
         // Need to add reference information
-        throw DatabindException.wrapWithPath(ctxt, t,
-                new JacksonException.Reference(bean, fieldName));
-    }
-
-    public void wrapAndThrow(SerializationContext ctxt,
-            Throwable t, Object bean, int index)
-        throws JacksonException
-    {
-        while (t instanceof InvocationTargetException && t.getCause() != null) {
-            t = t.getCause();
-        }
-        while (t instanceof JacksonIOException && t.getCause() != null) {
-            t = t.getCause();
-        }
-        // Errors to be passed as is, most others not
-        ClassUtil.throwIfError(t);
-        if (!(t instanceof JacksonException)) {
-            boolean wrap = (ctxt == null) || ctxt.isEnabled(SerializationFeature.WRAP_EXCEPTIONS);
-            if (!wrap) {
-                ClassUtil.throwIfRTE(t);
-            }
-        }
-        // Need to add reference information
-        throw DatabindException.wrapWithPath(ctxt, t,
-                new JacksonException.Reference(bean, index));
+        throw DatabindException.wrapWithPath(ctxt, t, ref);
     }
 
     /*
@@ -457,6 +442,26 @@ public abstract class StdSerializer<T>
      */
     protected boolean isDefaultSerializer(ValueSerializer<?> serializer) {
         return ClassUtil.isJacksonStdImpl(serializer);
+    }
+
+    /**
+     * Helper method for checking whether array/collection with a single element
+     * should be written unwrapped (without enclosing JSON Array): explicit
+     * override used if there is one, otherwise the global default from
+     * {@link SerializationFeature#WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED}.
+     *
+     * @param unwrapSingle Explicit per-type or per-property override, if any;
+     *    {@code null} if none
+     *
+     * @since 3.4
+     */
+    protected final static boolean _shouldUnwrapSingle(SerializationContext ctxt,
+            Boolean unwrapSingle)
+    {
+        if (unwrapSingle == null) {
+            return ctxt.isEnabled(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
+        }
+        return unwrapSingle.booleanValue();
     }
 
     protected final static boolean _neitherNull(Object a, Object b) {

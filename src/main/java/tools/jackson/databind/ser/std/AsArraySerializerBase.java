@@ -9,11 +9,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.core.*;
 import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
-import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsontype.TypeSerializer;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 
 /**
  * Base class for serializers that will output contents as JSON
@@ -216,22 +214,10 @@ public abstract class AsArraySerializerBase<T>
         if (typeSer != null) {
             typeSer = typeSer.forProperty(ctxt, property);
         }
-        ValueSerializer<?> ser = null;
-        Boolean unwrapSingle = null;
         // First: if we have a property, may have property-annotation overrides
-
-        if (property != null) {
-            final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-            AnnotatedMember m = property.getMember();
-            if (m != null) {
-                ser = ctxt.serializerInstance(m,
-                        intr.findContentSerializer(ctxt.getConfig(), m));
-            }
-        }
-        JsonFormat.Value format = findFormatOverrides(ctxt, property, handledType());
-        if (format != null) {
-            unwrapSingle = format.getFeature(JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
-        }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
+        Boolean unwrapSingle = findFormatFeature(ctxt, property, handledType(),
+                JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
         if (ser == null) {
             ser = _elementSerializer;
         }
@@ -249,61 +235,19 @@ public abstract class AsArraySerializerBase<T>
             }
         }
 
-
-        // Handle content inclusion (similar to MapSerializer lines 560-609)
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, handledType());
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _elementType);
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    case NON_ABSENT:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) {
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS:
-                    default:
-                        valueToSuppress = null;
-                        suppressNulls = false;
-                        break;
-                }
-            }
-        }
+        // Handle content inclusion
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), _elementType, true,
+                _suppressableValue, _suppressNulls);
 
         if ((ser != _elementSerializer)
                 || (property != _property)
                 || (_valueTypeSerializer != typeSer)
                 || (!Objects.equals(_unwrapSingle, unwrapSingle))
-                || (!Objects.equals(valueToSuppress, _suppressableValue))
-                || (suppressNulls != _suppressNulls)) {
-            return withResolved(property, typeSer, ser, unwrapSingle, valueToSuppress, suppressNulls);
+                || (!Objects.equals(inclusion.suppressableValue(), _suppressableValue))
+                || (inclusion.suppressNulls() != _suppressNulls)) {
+            return withResolved(property, typeSer, ser, unwrapSingle,
+                    inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         return this;
     }

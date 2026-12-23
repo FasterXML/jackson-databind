@@ -20,6 +20,7 @@ import tools.jackson.databind.ext.OptionalHandlerFactory;
 import tools.jackson.databind.ext.jdk8.*;
 import tools.jackson.databind.introspect.*;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.jackson.JacksonSerializableSerializer;
 import tools.jackson.databind.ser.jackson.JsonValueSerializer;
 import tools.jackson.databind.ser.jdk.*;
@@ -739,47 +740,11 @@ public abstract class BasicSerializerFactory
         JsonInclude.Value inclV = _findInclusionWithContent(ctxt, beanDescRef,
                 contentType, Map.class);
 
-        // Need to support global legacy setting, for now:
-        JsonInclude.Include incl = (inclV == null) ? JsonInclude.Include.USE_DEFAULTS : inclV.getContentInclusion();
-        if (incl == JsonInclude.Include.USE_DEFAULTS
-                || incl == JsonInclude.Include.ALWAYS) {
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType, false);
+        if (inclusion == null) {
             return mapSer;
         }
-
-        // NOTE: mostly copied from `PropertyBuilder`; would be nice to refactor
-        // but code is not identical nor are these types related
-        Object valueToSuppress;
-        boolean suppressNulls = true; // almost always, but possibly not with CUSTOM
-
-        switch (incl) {
-        case NON_DEFAULT:
-            valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, contentType);
-            if (valueToSuppress != null) {
-                if (valueToSuppress.getClass().isArray()) {
-                    valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                }
-            }
-            break;
-        case NON_ABSENT: // new with 2.6, to support Guava/JDK8 Optionals
-            // and for referential types, also "empty", which in their case means "absent"
-            valueToSuppress = contentType.isReferenceType()
-                    ? MapSerializer.MARKER_FOR_EMPTY : null;
-            break;
-        case NON_EMPTY:
-            valueToSuppress = MapSerializer.MARKER_FOR_EMPTY;
-            break;
-        case CUSTOM: // new with 2.9
-            valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-            if (valueToSuppress != null) { // is this legal?
-                suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-            }
-            break;
-        case NON_NULL:
-        default: // should not matter but...
-            valueToSuppress = null;
-            break;
-        }
-        return mapSer.withContentInclusion(valueToSuppress, suppressNulls);
+        return mapSer.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     protected ValueSerializer<?> buildMapEntrySerializer(SerializationContext ctxt,
@@ -799,46 +764,11 @@ public abstract class BasicSerializerFactory
         JsonInclude.Value inclV = _findInclusionWithContent(ctxt, beanDescRef,
                 contentType, Map.Entry.class);
 
-        // Need to support global legacy setting, for now:
-        JsonInclude.Include incl = (inclV == null) ? JsonInclude.Include.USE_DEFAULTS : inclV.getContentInclusion();
-        if (incl == JsonInclude.Include.USE_DEFAULTS
-                || incl == JsonInclude.Include.ALWAYS) {
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType, false);
+        if (inclusion == null) {
             return ser;
         }
-
-        // NOTE: mostly copied from `PropertyBuilder`; would be nice to refactor
-        // but code is not identical nor are these types related
-        Object valueToSuppress;
-        boolean suppressNulls = true; // almost always, but possibly not with CUSTOM
-
-        switch (incl) {
-        case NON_DEFAULT:
-            valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, contentType);
-            if (valueToSuppress != null) {
-                if (valueToSuppress.getClass().isArray()) {
-                    valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                }
-            }
-            break;
-        case NON_ABSENT:
-            valueToSuppress = contentType.isReferenceType()
-                    ? MapSerializer.MARKER_FOR_EMPTY : null;
-            break;
-        case NON_EMPTY:
-            valueToSuppress = MapSerializer.MARKER_FOR_EMPTY;
-            break;
-        case CUSTOM:
-            valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-            if (valueToSuppress != null) { // is this legal?
-                suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-            }
-            break;
-        case NON_NULL:
-        default: // should not matter but...
-            valueToSuppress = null;
-            break;
-        }
-        return ser.withContentInclusion(valueToSuppress, suppressNulls);
+        return ser.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /**
@@ -990,46 +920,6 @@ public abstract class BasicSerializerFactory
         JsonInclude.Value inclV = _findInclusionWithContent(ctxt, beanDescRef,
                 contentType, baseType);
 
-        // Need to support global legacy setting, for now:
-        JsonInclude.Include incl = (inclV == null) ? JsonInclude.Include.USE_DEFAULTS : inclV.getContentInclusion();
-        Object valueToSuppress;
-        boolean suppressNulls;
-
-        if (incl == JsonInclude.Include.USE_DEFAULTS || incl == JsonInclude.Include.ALWAYS) {
-            valueToSuppress = null;
-            suppressNulls = false;
-        } else {
-            suppressNulls = true;
-            switch (incl) {
-            case NON_DEFAULT:
-                valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, contentType);
-                if (valueToSuppress != null) {
-                    if (valueToSuppress.getClass().isArray()) {
-                        valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                    }
-                }
-                break;
-            case NON_ABSENT:
-                valueToSuppress = contentType.isReferenceType()
-                        ? MapSerializer.MARKER_FOR_EMPTY : null;
-                break;
-            case NON_EMPTY:
-                valueToSuppress = MapSerializer.MARKER_FOR_EMPTY;
-                break;
-            case CUSTOM:
-                valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                if (valueToSuppress == null) { // is this legal?
-                    suppressNulls = true;
-                } else {
-                    suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                }
-                break;
-            case NON_NULL:
-            default: // should not matter but...
-                valueToSuppress = null;
-                break;
-            }
-        }
         ReferenceTypeSerializer<?> ser;
         if (baseType == Optional.class) {
             ser = new Jdk8OptionalSerializer(refType, staticTyping,
@@ -1038,7 +928,11 @@ public abstract class BasicSerializerFactory
             ser = new AtomicReferenceSerializer(refType, staticTyping,
                     contentTypeSerializer, contentSerializer);
         }
-        return ser.withContentInclusion(valueToSuppress, suppressNulls);
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType, false);
+        if (inclusion == null) {
+            return ser;
+        }
+        return ser.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /*

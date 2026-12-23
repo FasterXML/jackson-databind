@@ -29,7 +29,6 @@ import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonStringFormatVisitor;
 import tools.jackson.databind.jsonFormatVisitors.JsonValueFormat;
 import tools.jackson.databind.jsontype.TypeSerializer;
 
@@ -108,10 +107,7 @@ public class YearMonthSerializer extends JSR310FormattedSerializerBase<YearMonth
         if (useTimestamp) {
             super._acceptTimestampVisitor(visitor, typeHint);
         } else {
-            JsonStringFormatVisitor v2 = visitor.expectStringFormat(typeHint);
-            if (v2 != null) {
-                v2.format(JsonValueFormat.DATE_TIME);
-            }
+            visitStringFormat(visitor, typeHint, JsonValueFormat.DATE_TIME);
         }
     }
 

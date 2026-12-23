@@ -81,17 +81,11 @@ public class StringCollectionSerializer
             SerializationContext ctxt) throws JacksonException
     {
         final int len = value.size();
-        if (len == 1) {
-            if (((_unwrapSingle == null) &&
-                    ctxt.isEnabled(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED))
-                    || (_unwrapSingle == Boolean.TRUE)) {
-                // [databind#6299]: do not unwrap if the only element is filtered out
-                // (and if not, no need to filter it again)
-                if (!isEmpty(ctxt, value)) {
-                    serializeContents(value, g, ctxt);
-                    return;
-                }
-            }
+        // [databind#6299]: do not unwrap if the only element is filtered out
+        // (and if not, no need to filter it again)
+        if ((len == 1) && _shouldUnwrapSingle(ctxt, _unwrapSingle) && !isEmpty(ctxt, value)) {
+            serializeContents(value, g, ctxt);
+            return;
         }
         g.writeStartArray(value, len);
         if (_needToCheckFiltering(ctxt)) {

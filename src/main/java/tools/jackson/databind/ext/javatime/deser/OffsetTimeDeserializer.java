@@ -139,9 +139,7 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
                 if ((t == JsonToken.VALUE_STRING || t == JsonToken.VALUE_EMBEDDED_OBJECT)
                         && ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                     final OffsetTime parsed = deserialize(p, ctxt);
-                    if (p.nextToken() != JsonToken.END_ARRAY) {
-                        handleMissingEndArrayForSingle(p, ctxt);
-                    }
+                    _verifyEndArrayForSingle(p, ctxt);
                     // Possible truncation handled by `deserialize()` call above
                     return parsed;
                 }

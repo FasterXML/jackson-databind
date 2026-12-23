@@ -975,7 +975,7 @@ public class NumberDeserializers
                     }
                     long value = NumberInput.parseLong(text);
                     if (!ctxt.isEnabled(DeserializationFeature.USE_LONG_FOR_INTS)) {
-                        if (value <= Integer.MAX_VALUE && value >= Integer.MIN_VALUE) {
+                        if (!_intOverflow(value)) {
                             return Integer.valueOf((int) value);
                         }
                     }

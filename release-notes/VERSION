@@ -177,6 +177,20 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6695: Unify handling of injectable accessors (`@JacksonInject` annotated Fields,
   Methods) with regular property definitions, accessors
  (fix by @cowtowncoder, w/ Claude code)
+#6702: `@JacksonInject(useInput = OptBoolean.TRUE)` on Field/Setter: value not
+  injected if no value in input
+ (fix by @cowtowncoder, w/ Claude code)
+#6712: Nested Arrays unwrapped with `DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS`
+  for `OptionalInt`/`OptionalLong`/`OptionalDouble`, `StackTraceElement` and
+  Builder-based POJOs (should fail like other types); content after nested Array
+  misread if `DeserializationProblemHandler` handles the failure; blank String
+  coercion failure reported as "empty String"
+  NOTE: `DeserializationProblemHandler` must consume nested Array, but not enclosing one
+ (fix by @cowtowncoder, w/ Claude code)
+#6714: `@JsonInclude(content = NON_ABSENT)` suppresses all "empty" elements of
+  `Collection`s and arrays (with `SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS`):
+  should only suppress nulls and "absent" values of reference types, as with `Map`s
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.2 (not yet released)
 
@@ -213,6 +227,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
+ (fix by @cowtowncoder, w/ Claude code)
+#6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
+  of `JsonInclude.Include.NON_DEFAULT`
  (fix by @cowtowncoder, w/ Claude code)
 
 3.3.1 (13-Dec-2026)
@@ -941,6 +958,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
+ (fix by @cowtowncoder, w/ Claude code)
+#6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
+  of `JsonInclude.Include.NON_DEFAULT`
  (fix by @cowtowncoder, w/ Claude code)
 
 3.1.10 (13-Dec-2026)

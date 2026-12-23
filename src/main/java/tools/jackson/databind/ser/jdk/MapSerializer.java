@@ -15,10 +15,9 @@ import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.NameTransformingKeySerializer;
 import tools.jackson.databind.ser.PropertyFilter;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
@@ -383,7 +382,6 @@ public class MapSerializer
     public ValueSerializer<?> createContextual(SerializationContext ctxt,
             BeanProperty property)
     {
-        ValueSerializer<?> ser = null;
         ValueSerializer<?> keySer = null;
         final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final SerializationConfig config = ctxt.getConfig();
@@ -393,9 +391,8 @@ public class MapSerializer
         if (propertyAcc != null) {
             keySer = ctxt.serializerInstance(propertyAcc,
                     intr.findKeySerializer(config, propertyAcc));
-            ser = ctxt.serializerInstance(propertyAcc,
-                    intr.findContentSerializer(config, propertyAcc));
         }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         if (ser == null) {
             ser = _valueSerializer;
         }
@@ -444,12 +441,10 @@ public class MapSerializer
             Boolean b = intr.findSerializationSortAlphabetically(config, propertyAcc);
             sortKeys = Boolean.TRUE.equals(b);
         }
-        JsonFormat.Value format = findFormatOverrides(ctxt, property, Map.class);
-        if (format != null) {
-            Boolean B = format.getFeature(JsonFormat.Feature.WRITE_SORTED_MAP_ENTRIES);
-            if (B != null) { // do NOT override if not defined
-                sortKeys = B;
-            }
+        Boolean sortOverride = findFormatFeature(ctxt, property, Map.class,
+                JsonFormat.Feature.WRITE_SORTED_MAP_ENTRIES);
+        if (sortOverride != null) { // do NOT override if not defined
+            sortKeys = sortOverride;
         }
         MapSerializer mser = withResolved(property, keySer, ser, ignored, included, sortKeys);
 
@@ -461,53 +456,10 @@ public class MapSerializer
             }
         }
 
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, Map.class);
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                Object valueToSuppress;
-                boolean suppressNulls;
-                switch (incl) {
-                case NON_DEFAULT:
-                    valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _valueType);
-                    suppressNulls = true;
-                    if (valueToSuppress != null) {
-                        if (valueToSuppress.getClass().isArray()) {
-                            valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                        }
-                    }
-                    break;
-                case NON_ABSENT:
-                    suppressNulls = true;
-                    valueToSuppress = _valueType.isReferenceType() ? MARKER_FOR_EMPTY : null;
-                    break;
-                case NON_EMPTY:
-                    suppressNulls = true;
-                    valueToSuppress = MARKER_FOR_EMPTY;
-                    break;
-                case CUSTOM:
-                    valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                    if (valueToSuppress == null) { // is this legal?
-                        suppressNulls = true;
-                    } else {
-                        suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                    }
-                    break;
-                case NON_NULL:
-                    valueToSuppress = null;
-                    suppressNulls = true;
-                    break;
-                case ALWAYS: // default
-                default:
-                    valueToSuppress = null;
-                    // 30-Sep-2016, tatu: Should not need to check global flags here,
-                    //   if inclusion forced to be ALWAYS
-                    suppressNulls = false;
-                    break;
-                }
-                mser = mser.withContentInclusion(valueToSuppress, suppressNulls);
-            }
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, Map.class), _valueType);
+        if (inclusion != null) {
+            mser = mser.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         return mser;
     }
@@ -624,10 +576,11 @@ public class MapSerializer
             TypeSerializer typeSer)
         throws JacksonException
     {
-        // [databind#631]: Assign current value, to be accessible by custom serializers
-        gen.assignCurrentValue(value);
         WritableTypeId typeIdDef = typeSer.writeTypePrefix(gen, ctxt,
                 typeSer.typeId(value, JsonToken.START_OBJECT));
+        // [databind#631]: Assign current value, to be accessible by custom serializers
+        // (but only after type prefix, to avoid overwriting that of parent context)
+        gen.assignCurrentValue(value);
         serializeWithoutTypeInfo(value, gen, ctxt);
         typeSer.writeTypeSuffix(gen, ctxt, typeIdDef);
     }

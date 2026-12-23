@@ -2030,6 +2030,22 @@ ClassUtil.getTypeDescription(ct));
     }
 
     /**
+     * Variant of {@link #injectValues} to call for an instance just created using
+     * default Creator, before any of values from input are assigned: differs in that
+     * values are also injected for {@code @JacksonInject(useInput = OptBoolean.TRUE)}
+     * (to be overwritten by values from input, if any).
+     *
+     * @since 3.4
+     */
+    protected void injectValuesBeforeInput(DeserializationContext ctxt, Object bean)
+        throws JacksonException
+    {
+        for (ValueInjector injector : _injectables) {
+            injector.inject(ctxt, bean, true);
+        }
+    }
+
+    /**
      * Method called to handle set of one or more unknown properties,
      * stored in their entirety in given {@link TokenBuffer}
      * (as field entries, name and value).

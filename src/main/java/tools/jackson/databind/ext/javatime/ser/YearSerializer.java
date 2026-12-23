@@ -28,7 +28,6 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonIntegerFormatVisitor;
 
 /**
  * Serializer for Java 8 temporal {@link Year}s.
@@ -87,10 +86,7 @@ public class YearSerializer extends JSR310FormattedSerializerBase<Year>
     @Override
     protected void _acceptTimestampVisitor(JsonFormatVisitorWrapper visitor, JavaType typeHint)
     {
-        JsonIntegerFormatVisitor v2 = visitor.expectIntegerFormat(typeHint);
-        if (v2 != null) {
-            v2.numberType(JsonParser.NumberType.LONG);
-        }
+        visitIntFormat(visitor, typeHint, JsonParser.NumberType.LONG);
     }
 
     @Override // since 2.9

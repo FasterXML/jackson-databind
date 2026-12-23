@@ -193,9 +193,7 @@ public abstract class StdDeserializer<T>
                 }
             } else if (unwrap) {
                 final T parsed = _deserializeWrappedValue(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return parsed;
             }
         }
@@ -213,7 +211,6 @@ public abstract class StdDeserializer<T>
             throws JacksonException
     {
         final ValueInstantiator inst = getValueInstantiator();
-        final Class<?> rawTargetType = handledType();
         String value = p.getValueAsString();
 
         // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
@@ -223,17 +220,8 @@ public abstract class StdDeserializer<T>
         if ((inst != null) && inst.canCreateFromString()) {
             return (T) inst.createFromString(ctxt, value);
         }
-        if (value.isEmpty()) {
-            final CoercionAction act = ctxt.findCoercionAction(logicalType(), rawTargetType,
-                    CoercionInputShape.EmptyString);
-            return (T) _deserializeFromEmptyString(p, ctxt, act, rawTargetType,
-                    "empty String (\"\")");
-        }
-        if (_isBlank(value)) {
-            final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), rawTargetType,
-                    CoercionAction.Fail);
-            return (T) _deserializeFromEmptyString(p, ctxt, act, rawTargetType,
-                    "blank String (all whitespace)");
+        if (_isBlank(value)) { // also true for empty String
+            return (T) _deserializeFromEmptyOrBlankString(p, ctxt, value);
         }
 
         // 28-Sep-2011, tatu: Ok this is not clean at all; but since there are legacy
@@ -241,33 +229,29 @@ public abstract class StdDeserializer<T>
         //   patch (note: same could conceivably be used for numbers too).
         if (inst != null) {
             value = value.trim(); // mostly to avoid problems wrt XML indentation
-            if (inst.canCreateFromInt()) {
-                if (ctxt.findCoercionAction(LogicalType.Integer, Integer.class,
-                        CoercionInputShape.String) == CoercionAction.TryConvert) {
-                    return (T) inst.createFromInt(ctxt, _parseIntPrimitive(p, ctxt, value));
-                }
+            if (inst.canCreateFromInt()
+                    && ctxt.findCoercionAction(LogicalType.Integer, Integer.class,
+                            CoercionInputShape.String) == CoercionAction.TryConvert) {
+                return (T) inst.createFromInt(ctxt, _parseIntPrimitive(p, ctxt, value));
             }
-            if (inst.canCreateFromLong()) {
-                if (ctxt.findCoercionAction(LogicalType.Integer, Long.class,
-                        CoercionInputShape.String) == CoercionAction.TryConvert) {
-                    return (T) inst.createFromLong(ctxt, _parseLongPrimitive(p, ctxt, value));
-                }
+            if (inst.canCreateFromLong()
+                    && ctxt.findCoercionAction(LogicalType.Integer, Long.class,
+                            CoercionInputShape.String) == CoercionAction.TryConvert) {
+                return (T) inst.createFromLong(ctxt, _parseLongPrimitive(p, ctxt, value));
             }
-            if (inst.canCreateFromBoolean()) {
-                // 29-May-2020, tatu: With 2.12 can and should use CoercionConfig so:
-                if (ctxt.findCoercionAction(LogicalType.Boolean, Boolean.class,
-                        CoercionInputShape.String) == CoercionAction.TryConvert) {
-                    String str = value.trim();
-                    if ("true".equals(str)) {
-                        return (T) inst.createFromBoolean(ctxt, true);
-                    }
-                    if ("false".equals(str)) {
-                        return (T) inst.createFromBoolean(ctxt, false);
-                    }
+            // 29-May-2020, tatu: With 2.12 can and should use CoercionConfig so:
+            if (inst.canCreateFromBoolean()
+                    && ctxt.findCoercionAction(LogicalType.Boolean, Boolean.class,
+                            CoercionInputShape.String) == CoercionAction.TryConvert) {
+                if ("true".equals(value)) {
+                    return (T) inst.createFromBoolean(ctxt, true);
+                }
+                if ("false".equals(value)) {
+                    return (T) inst.createFromBoolean(ctxt, false);
                 }
             }
         }
-        return (T) ctxt.handleMissingInstantiator(rawTargetType, inst, ctxt.getParser(),
+        return (T) ctxt.handleMissingInstantiator(handledType(), inst, ctxt.getParser(),
                 "no String-argument constructor/factory method to deserialize from String value ('%s')",
                 value);
     }
@@ -296,7 +280,6 @@ public abstract class StdDeserializer<T>
         throws JacksonException
     {
         final ValueInstantiator inst = getValueInstantiator();
-        final Class<?> rawTargetType = handledType();
         String value = p.getValueAsString();
 
         // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
@@ -306,51 +289,34 @@ public abstract class StdDeserializer<T>
         if ((inst != null) && inst.canCreateFromString()) {
             return (T) inst.createFromString(ctxt, value);
         }
-        if (value.isEmpty()) {
-            final CoercionAction act = ctxt.findCoercionAction(logicalType(), rawTargetType,
-                    CoercionInputShape.EmptyString);
-            if (act != null) {
-                return (T) _deserializeFromEmptyString(p, ctxt, act,
-                        rawTargetType, "empty String (\"\")");
-            }
-        } else if (_isBlank(value)) {
-            final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), rawTargetType,
-                    CoercionAction.Fail);
-            return (T) _deserializeFromEmptyString(p, ctxt, act,
-                    rawTargetType, "blank String (all whitespace)");
+        if (_isBlank(value)) { // also true for empty String
+            return (T) _deserializeFromEmptyOrBlankString(p, ctxt, value);
         }
         return (T) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
+    }
+
+    // @since 3.4
+    private Object _deserializeFromEmptyOrBlankString(JsonParser p, DeserializationContext ctxt,
+            String text) throws JacksonException
+    {
+        if (text.isEmpty()) {
+            return _deserializeFromEmptyString(p, ctxt, _findCoercionFromEmptyString(ctxt),
+                    handledType(), "empty String (\"\")");
+        }
+        return _deserializeFromEmptyString(p, ctxt, _findCoercionFromBlankString(ctxt),
+                handledType(), "blank String (all whitespace)");
     }
 
     protected Object _deserializeFromEmptyString(JsonParser p, DeserializationContext ctxt,
             CoercionAction act, Class<?> rawTargetType, String desc) throws JacksonException
     {
-
-        switch (act) {
-        case AsEmpty:
+        if (act == CoercionAction.AsEmpty) {
             return getEmptyValue(ctxt);
-        case Fail:
-            // This will throw an exception
-            _checkCoercionFail(ctxt, act, rawTargetType, "", "empty String (\"\")");
-            // ... so will never fall through
-        case TryConvert:
-            // hmmmh... empty or null, typically? Assume "as null" for now
-        case AsNull:
-        default:
-            return null;
         }
-
-        // 06-Nov-2020, tatu: This was behavior pre-2.12, giving less useful
-        //    exception
-        /*
-        final ValueInstantiator inst = getValueInstantiator();
-
-        // 03-Jun-2020, tatu: Should ideally call `handleUnexpectedToken()` instead, but
-        //    since this call was already made, use it.
-        return ctxt.handleMissingInstantiator(rawTargetType, inst, p,
-"Cannot deserialize value of type %s from %s (no String-argument constructor/factory method; coercion not enabled)",
-                ClassUtil.getTypeDescription(getValueType(ctxt)), desc);
-                */
+        // Throws exception for `Fail`, no-op for others
+        _checkCoercionFail(ctxt, act, rawTargetType, "", desc);
+        // `AsNull`; but also `TryConvert` (empty or null, typically? Assume "as null" for now)
+        return null;
     }
 
     /**
@@ -359,22 +325,19 @@ public abstract class StdDeserializer<T>
      * {@link #deserialize(JsonParser, DeserializationContext)},
      * but handling may be overridden.
      */
+    @SuppressWarnings("unchecked")
     protected T _deserializeWrappedValue(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
         // 23-Mar-2017, tatu: Let's specifically block recursive resolution to avoid
         //   either supporting nested arrays, or to cause infinite looping.
         if (p.hasToken(JsonToken.START_ARRAY)) {
-            @SuppressWarnings("unchecked")
-            T result = (T) handleNestedArrayForSingle(p, ctxt);
-            return result;
+            return (T) handleNestedArrayForSingle(p, ctxt);
         }
         // 11-Dec-2024: [databind#4844] Caller needs to handle nulls before delegating
         if (p.hasToken(JsonToken.VALUE_NULL)) {
-            @SuppressWarnings("unchecked")
-            T result = (T) getNullValue(ctxt);
-            return result;
+            return (T) getNullValue(ctxt);
         }
-        return (T) deserialize(p, ctxt);
+        return deserialize(p, ctxt);
     }
 
     /*
@@ -396,10 +359,6 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedBooleanPrimitive(p, ctxt);
-            }
             break;
         case JsonTokenId.ID_NUMBER_INT:
             // may accept ints too, (0 == false, otherwise true)
@@ -416,16 +375,14 @@ public abstract class StdDeserializer<T>
             // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Boolean.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedBooleanPrimitive(p, ctxt);
-            }
             break;
         case JsonTokenId.ID_START_ARRAY:
             // 12-Jun-2020, tatu: For some reason calling `_deserializeFromArray()` won't work so:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (boolean) handleNestedArrayForSingle(p, ctxt);
+                    final Boolean b = (Boolean) handleNestedArrayForSingle(p, ctxt);
+                    _verifyEndArrayForSingle(p, ctxt);
+                    return _nonNullBooleanFromHandler(ctxt, b, JsonToken.START_ARRAY);
                 }
                 final boolean parsed = _parseBooleanPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -433,6 +390,11 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
+            return _handleUnexpectedBooleanPrimitive(p, ctxt);
+        }
+        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
+        // or if no scalar could be extracted from Object ([databind#4656])
+        if (text == null) {
             return _handleUnexpectedBooleanPrimitive(p, ctxt);
         }
 
@@ -445,18 +407,13 @@ public abstract class StdDeserializer<T>
             return false;
         }
         text = text.trim();
-        final int len = text.length();
-
         // For [databind#1852] allow some case-insensitive matches (namely,
-        // true/True/TRUE, false/False/FALSE
-        if (len == 4) {
-            if (_isTrue(text)) {
-                return true;
-            }
-        } else if (len == 5) {
-            if (_isFalse(text)) {
-                return false;
-            }
+        // true/True/TRUE, false/False/FALSE)
+        if ((text.length() == 4) && _isTrue(text)) {
+            return true;
+        }
+        if ((text.length() == 5) && _isFalse(text)) {
+            return false;
         }
         if (_hasTextualNull(text)) {
             _verifyNullForPrimitiveCoercion(ctxt, text);
@@ -464,11 +421,7 @@ public abstract class StdDeserializer<T>
         }
         Boolean b = (Boolean) ctxt.handleWeirdStringValue(Boolean.TYPE, text,
                 "only \"true\"/\"True\"/\"TRUE\" or \"false\"/\"False\"/\"FALSE\" recognized");
-        if (b == null) {
-            _verifyNullForPrimitive(ctxt, JsonToken.VALUE_STRING);
-            return false;
-        }
-        return b.booleanValue();
+        return _nonNullBooleanFromHandler(ctxt, b, JsonToken.VALUE_STRING);
     }
 
     // [databind#1852]
@@ -520,10 +473,6 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return (Boolean) ctxt.handleUnexpectedToken(targetType, p);
-            }
             break;
         case JsonTokenId.ID_NUMBER_INT:
             // may accept ints too, (0 == false, otherwise true)
@@ -539,13 +488,13 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, targetType);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text != null) {
-                break;
-            }
-            // fall through
+            break;
         default:
             return (Boolean) ctxt.handleUnexpectedToken(ctxt.constructType(targetType), p);
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
+            return (Boolean) ctxt.handleUnexpectedToken(targetType, p);
         }
 
         final CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -557,18 +506,13 @@ public abstract class StdDeserializer<T>
             return false;
         }
         text = text.trim();
-        final int len = text.length();
-
         // For [databind#1852] allow some case-insensitive matches (namely,
-        // true/True/TRUE, false/False/FALSE
-        if (len == 4) {
-            if (_isTrue(text)) {
-                return true;
-            }
-        } else if (len == 5) {
-            if (_isFalse(text)) {
-                return false;
-            }
+        // true/True/TRUE, false/False/FALSE)
+        if ((text.length() == 4) && _isTrue(text)) {
+            return true;
+        }
+        if ((text.length() == 5) && _isFalse(text)) {
+            return false;
         }
         if (_checkTextualNull(ctxt, text)) {
             return null;
@@ -584,17 +528,10 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
-            }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
             CoercionAction act = _checkFloatToIntCoercion(p, ctxt, Byte.TYPE);
-            if (act == CoercionAction.AsNull) {
-                return (byte) 0;
-            }
-            if (act == CoercionAction.AsEmpty) {
+            if ((act == CoercionAction.AsNull) || (act == CoercionAction.AsEmpty)) {
                 return (byte) 0;
             }
             // 11-Oct-2025, tatu: [databind#5240] Cumbersome as there is no
@@ -612,16 +549,12 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Byte.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
-            }
             break;
         case JsonTokenId.ID_START_ARRAY: // unwrapping / from-empty-array coercion?
             // 12-Jun-2020, tatu: For some reason calling `_deserializeFromArray()` won't work so:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (byte) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).byteValue();
                 }
                 final byte parsed = _parseBytePrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -629,6 +562,10 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
         }
 
@@ -670,17 +607,10 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
-            }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
             CoercionAction act = _checkFloatToIntCoercion(p, ctxt, Short.TYPE);
-            if (act == CoercionAction.AsNull) {
-                return (short) 0;
-            }
-            if (act == CoercionAction.AsEmpty) {
+            if ((act == CoercionAction.AsNull) || (act == CoercionAction.AsEmpty)) {
                 return (short) 0;
             }
             // 11-Oct-2025, tatu: [databind#5240] Cumbersome as there is no
@@ -698,16 +628,12 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Short.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
-            }
             break;
         case JsonTokenId.ID_START_ARRAY:
             // 12-Jun-2020, tatu: For some reason calling `_deserializeFromArray()` won't work so:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (short) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).shortValue();
                 }
                 final short parsed = _parseShortPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -715,6 +641,10 @@ public abstract class StdDeserializer<T>
             }
             // fall through to fail
         default:
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
         }
 
@@ -754,17 +684,10 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
-            }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
             final CoercionAction act = _checkFloatToIntCoercion(p, ctxt, Integer.TYPE);
-            if (act == CoercionAction.AsNull) {
-                return 0;
-            }
-            if (act == CoercionAction.AsEmpty) {
+            if ((act == CoercionAction.AsNull) || (act == CoercionAction.AsEmpty)) {
                 return 0;
             }
             // Important! Must use coercing conversion method here:
@@ -777,15 +700,11 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Integer.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
-            }
             break;
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (int) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).intValue();
                 }
                 final int parsed = _parseIntPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -793,6 +712,10 @@ public abstract class StdDeserializer<T>
             }
             // fall through to fail
         default:
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
         }
 
@@ -844,10 +767,6 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return (Integer) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
-            }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT: // coercing may work too
             final CoercionAction act = _checkFloatToIntCoercion(p, ctxt, targetType);
@@ -867,12 +786,12 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, targetType);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text != null) {
-                break;
-            }
-            // fall through
+            break;
         default:
+            return (Integer) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
             return (Integer) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
 
@@ -918,17 +837,10 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
-            }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
             final CoercionAction act = _checkFloatToIntCoercion(p, ctxt, Long.TYPE);
-            if (act == CoercionAction.AsNull) {
-                return 0L;
-            }
-            if (act == CoercionAction.AsEmpty) {
+            if ((act == CoercionAction.AsNull) || (act == CoercionAction.AsEmpty)) {
                 return 0L;
             }
             return p.getValueAsLong();
@@ -939,15 +851,11 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Long.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
-            }
             break;
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (long) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).longValue();
                 }
                 final long parsed = _parseLongPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -955,6 +863,10 @@ public abstract class StdDeserializer<T>
             }
             // fall through
         default:
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
         }
 
@@ -981,8 +893,7 @@ public abstract class StdDeserializer<T>
         p.streamReadConstraints().validateIntegerLength(text.length());
         try {
             return NumberInput.parseLong(text);
-        } catch (IllegalArgumentException iae) { }
-        {
+        } catch (IllegalArgumentException iae) {
             Number v = (Number) ctxt.handleWeirdStringValue(Long.TYPE, text,
                     "not a valid `long` value");
             return _nonNullNumberFromHandler(ctxt, v).longValue();
@@ -997,10 +908,6 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return (Long) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
-            }
             break;
         case JsonTokenId.ID_NUMBER_FLOAT:
             final CoercionAction act = _checkFloatToIntCoercion(p, ctxt, targetType);
@@ -1020,12 +927,12 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, targetType);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text != null) {
-                break;
-            }
-            // fall through
+            break;
         default:
+            return (Long) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
+        }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
             return (Long) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
 
@@ -1064,17 +971,10 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
-            }
             break;
         case JsonTokenId.ID_NUMBER_INT:
             final CoercionAction act = _checkIntToFloatCoercion(p, ctxt, Float.TYPE);
-            if (act == CoercionAction.AsNull) {
-                return 0.0f;
-            }
-            if (act == CoercionAction.AsEmpty) {
+            if ((act == CoercionAction.AsNull) || (act == CoercionAction.AsEmpty)) {
                 return 0.0f;
             }
             // fall through to coerce
@@ -1085,15 +985,11 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Float.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
-            }
             break;
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (float) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).floatValue();
                 }
                 final float parsed = _parseFloatPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -1103,15 +999,17 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
         }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
+        }
 
         // 18-Nov-2020, tatu: Special case, Not-a-Numbers as String need to be
         //     considered "native" representation as JSON does not allow as numbers,
         //     and hence not bound by coercion rules
-        {
-            Float nan = _checkFloatSpecialValue(text);
-            if (nan != null) {
-                return nan.floatValue();
-            }
+        final Float special = _checkFloatSpecialValue(text);
+        if (special != null) {
+            return special;
         }
 
         final CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -1121,12 +1019,12 @@ public abstract class StdDeserializer<T>
             return (float) _verifyNullForPrimitive(ctxt, p, 0.0f);
         }
         if (act == CoercionAction.AsEmpty) {
-            return  0.0f;
+            return 0.0f;
         }
         text = text.trim();
         if (_hasTextualNull(text)) {
             _verifyNullForPrimitiveCoercion(ctxt, text);
-            return  0.0f;
+            return 0.0f;
         }
         return _parseFloatPrimitive(p, ctxt, text);
     }
@@ -1188,17 +1086,10 @@ public abstract class StdDeserializer<T>
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_STRING:
             text = p.getString();
-            // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
-            }
             break;
         case JsonTokenId.ID_NUMBER_INT:
             final CoercionAction act = _checkIntToFloatCoercion(p, ctxt, Double.TYPE);
-            if (act == CoercionAction.AsNull) {
-                return 0.0d;
-            }
-            if (act == CoercionAction.AsEmpty) {
+            if ((act == CoercionAction.AsNull) || (act == CoercionAction.AsEmpty)) {
                 return 0.0d;
             }
             // fall through to coerce
@@ -1209,15 +1100,11 @@ public abstract class StdDeserializer<T>
         // 29-Jun-2020, tatu: New! "Scalar from Object" (mostly for XML)
         case JsonTokenId.ID_START_OBJECT:
             text = ctxt.extractScalarFromObject(p, this, Double.TYPE);
-            // 17-May-2025, tatu: [databind#4656] need to check for `null`
-            if (text == null) {
-                return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
-            }
             break;
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (double) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).doubleValue();
                 }
                 final double parsed = _parseDoublePrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -1227,15 +1114,17 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
         }
+        // May have no text: see `_parseBooleanPrimitive()`
+        if (text == null) {
+            return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
+        }
 
         // 18-Nov-2020, tatu: Special case, Not-a-Numbers as String need to be
         //     considered "native" representation as JSON does not allow as numbers,
         //     and hence not bound by coercion rules
-        {
-            Double nan = this._checkDoubleSpecialValue(text);
-            if (nan != null) {
-                return nan.doubleValue();
-            }
+        final Double special = _checkDoubleSpecialValue(text);
+        if (special != null) {
+            return special;
         }
 
         final CoercionAction act = _checkFromStringCoercion(ctxt, text,
@@ -1245,12 +1134,12 @@ public abstract class StdDeserializer<T>
             return (double)_verifyNullForPrimitive(ctxt, p, 0.0);
         }
         if (act == CoercionAction.AsEmpty) {
-            return  0.0;
+            return 0.0;
         }
         text = text.trim();
         if (_hasTextualNull(text)) {
             _verifyNullForPrimitiveCoercion(ctxt, text);
-            return  0.0;
+            return 0.0;
         }
         return _parseDoublePrimitive(p, ctxt, text);
     }
@@ -1378,10 +1267,9 @@ public abstract class StdDeserializer<T>
                 default:
                 }
             } else if (unwrap) {
-                if (t == JsonToken.START_ARRAY) {
-                    return (java.util.Date) handleNestedArrayForSingle(p, ctxt);
-                }
-                final Date parsed = _parseDate(p, ctxt);
+                final java.util.Date parsed = (t == JsonToken.START_ARRAY)
+                        ? (java.util.Date) handleNestedArrayForSingle(p, ctxt)
+                        : _parseDate(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
                 return parsed;
             }
@@ -1758,7 +1646,6 @@ inputDesc, _coercedTypeDesc(targetType));
     }
 
     /**
-    /**
      * Variant of {@link #_verifyNullForPrimitive(DeserializationContext, JsonParser, Object)} that also
      * covers {@code null} substituted by a {@code DeserializationProblemHandler}
      * for an unexpected token: if so, error message refers to that token
@@ -1795,11 +1682,7 @@ inputDesc, _coercedTypeDesc(targetType));
     {
         final JsonToken t = p.currentToken();
         Boolean b = (Boolean) ctxt.handleUnexpectedToken(ctxt.constructType(Boolean.TYPE), p);
-        if (b == null) {
-            _verifyNullForPrimitive(ctxt, t);
-            return false;
-        }
-        return b.booleanValue();
+        return _nonNullBooleanFromHandler(ctxt, b, t);
     }
 
     /**
@@ -1818,11 +1701,7 @@ inputDesc, _coercedTypeDesc(targetType));
     {
         final JsonToken t = p.currentToken();
         Number n = (Number) ctxt.handleUnexpectedToken(ctxt.constructType(primType), p);
-        if (n == null) {
-            _verifyNullForPrimitive(ctxt, t);
-            return Integer.valueOf(0);
-        }
-        return n;
+        return _nonNullNumberFromHandler(ctxt, n, t);
     }
 
     /**
@@ -1877,19 +1756,12 @@ inputDesc, _coercedTypeDesc(targetType));
      * @return Message with backtick-enclosed name of type this deserializer supports
      */
     protected String _coercedTypeDesc() {
-        boolean structured;
-        String typeDesc;
-
         JavaType t = getValueType();
-        if ((t != null) && !t.isPrimitive()) {
-            structured = (t.isContainerType() || t.isReferenceType());
-            typeDesc = ClassUtil.getTypeDescription(t);
-        } else {
-            Class<?> cls = handledType();
-            structured = ClassUtil.isCollectionMapOrArray(cls);
-            typeDesc = ClassUtil.getClassDescription(cls);
+        if ((t == null) || t.isPrimitive()) {
+            return _coercedTypeDesc(handledType());
         }
-        if (structured) {
+        String typeDesc = ClassUtil.getTypeDescription(t);
+        if (t.isContainerType() || t.isReferenceType()) {
             return "element of "+typeDesc;
         }
         return typeDesc+" value";
@@ -1911,14 +1783,6 @@ inputDesc, _coercedTypeDesc(targetType));
         }
         return typeDesc+" value";
     }
-
-    /*
-    /**********************************************************************
-    /* Helper methods for sub-classes, coercions, older (pre-2.12), deprecated
-    /**********************************************************************
-     */
-
-    // Removed from 3.0
 
     /*
     /**********************************************************************
@@ -2063,9 +1927,7 @@ inputDesc, _coercedTypeDesc(targetType));
     {
         // Per-property annotations have highest precedence, followed by
         // per-typ defaults
-        JsonFormat.Value overrides = (prop == null)
-                ? ctxt.getDefaultPropertyFormat(typeForDefaults)
-                : prop.findPropertyFormat(ctxt.getConfig(), typeForDefaults);
+        JsonFormat.Value overrides = findFormatOverrides(ctxt, prop, typeForDefaults);
         if (clsAnnotations != null) {
             // Lowest precedence for Class annotations
             JsonFormat.Value overrides2 = ctxt.getAnnotationIntrospector()
@@ -2167,14 +2029,7 @@ inputDesc, _coercedTypeDesc(targetType));
         //    whether the element type has a default constructor. The error should only fire
         //    lazily if/when a null element is actually encountered during deserialization.
         if (nulls == Nulls.AS_EMPTY) {
-            AccessPattern access = valueDeser.getEmptyAccessPattern();
-            if (access == AccessPattern.ALWAYS_NULL) {
-                return NullsConstantProvider.nuller();
-            }
-            if (access == AccessPattern.CONSTANT) {
-                return NullsConstantProvider.forValue(valueDeser.getEmptyValue(ctxt));
-            }
-            return new NullsAsEmptyProvider(valueDeser);
+            return _emptyValueProvider(ctxt, valueDeser);
         }
 
         NullValueProvider prov = _findNullProvider(ctxt, prop, nulls, valueDeser);
@@ -2275,32 +2130,35 @@ inputDesc, _coercedTypeDesc(targetType));
             // let's not since that would prevent being able to use custom impls:
             if (valueDeser instanceof BeanDeserializerBase bd) {
                 ValueInstantiator vi = bd.getValueInstantiator();
-                if (!vi.canCreateUsingDefault()) {
-                    // [databind#2572]: also allow property-based creators (will be
-                    //   called with null/empty args via createUsingDefaultOrWithoutArguments)
-                    if (!vi.canCreateFromObjectWith()) {
-                        final JavaType type = (prop == null) ? bd.getValueType() : prop.getType();
-                        return ctxt.reportBadDefinition(type,
-                                "Cannot create empty instance of %s, no default or Properties-based Creator".formatted(type));
-                    }
+                // [databind#2572]: also allow property-based creators (will be
+                //   called with null/empty args via createUsingDefaultOrWithoutArguments)
+                if (!vi.canCreateUsingDefault() && !vi.canCreateFromObjectWith()) {
+                    final JavaType type = (prop == null) ? bd.getValueType() : prop.getType();
+                    return ctxt.reportBadDefinition(type,
+                            "Cannot create empty instance of %s, no default or Properties-based Creator".formatted(type));
                 }
             }
-            // Second: can with pre-fetch value?
-            {
-                AccessPattern access = valueDeser.getEmptyAccessPattern();
-                if (access == AccessPattern.ALWAYS_NULL) {
-                    return NullsConstantProvider.nuller();
-                }
-                if (access == AccessPattern.CONSTANT) {
-                    return NullsConstantProvider.forValue(valueDeser.getEmptyValue(ctxt));
-                }
-            }
-            return new NullsAsEmptyProvider(valueDeser);
+            return _emptyValueProvider(ctxt, valueDeser);
         }
         if (nulls == Nulls.SKIP) {
             return NullsConstantProvider.skipper();
         }
         return null;
+    }
+
+    // Pre-fetches "empty" value if possible
+    // @since 3.4
+    private NullValueProvider _emptyValueProvider(DeserializationContext ctxt,
+            ValueDeserializer<?> valueDeser)
+    {
+        final AccessPattern access = valueDeser.getEmptyAccessPattern();
+        if (access == AccessPattern.ALWAYS_NULL) {
+            return NullsConstantProvider.nuller();
+        }
+        if (access == AccessPattern.CONSTANT) {
+            return NullsConstantProvider.forValue(valueDeser.getEmptyValue(ctxt));
+        }
+        return new NullsAsEmptyProvider(valueDeser);
     }
 
     // @since 2.12
@@ -2319,6 +2177,32 @@ inputDesc, _coercedTypeDesc(targetType));
     protected CoercionAction _findCoercionFromBlankString(DeserializationContext ctxt) {
         return ctxt.findCoercionFromBlankString(logicalType(), handledType(),
                 CoercionAction.Fail);
+    }
+
+    /**
+     * Helper method for finding coercion to use for given String value, if
+     * (and only if) it is either empty or blank (all whitespace): used by container
+     * deserializers that may coerce such String into container value itself,
+     * but that otherwise handle the String as (single) element.
+     *
+     * @return Coercion action for empty or blank String, if given text is one;
+     *    {@link CoercionAction#Fail} otherwise (including for {@code null} text)
+     *
+     * @since 3.4
+     */
+    protected CoercionAction _findCoercionFromEmptyOrBlankString(DeserializationContext ctxt,
+            String text)
+    {
+        // note: text may be null for some parsers (like Ion, for corrupt content)
+        if (text != null) {
+            if (text.isEmpty()) {
+                return _findCoercionFromEmptyString(ctxt);
+            }
+            if (_isBlank(text)) {
+                return _findCoercionFromBlankString(ctxt);
+            }
+        }
+        return CoercionAction.Fail;
     }
 
     /*
@@ -2370,6 +2254,10 @@ handledType().getName());
     /**
      * Helper method called when detecting a deep(er) nesting of Arrays when trying
      * to unwrap value for {@code DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS}.
+     *<p>
+     * NOTE: if a problem handler returns a replacement value, this method returns it
+     * normally: caller must then call {@link #_verifyEndArrayForSingle} to consume the end
+     * of the outer Array.
      *
      * @since 2.14
      */
@@ -2382,10 +2270,24 @@ handledType().getName());
         return ctxt.handleUnexpectedToken(getValueType(ctxt), p.currentToken(), p, msg);
     }
 
+    /**
+     * Variant of {@link #handleNestedArrayForSingle} for primitive numeric types: if
+     * problem handler does return a value, verifies end of the outer Array; and
+     * handles {@code null} same way as {@link #_handleUnexpectedNumberPrimitive}.
+     *
+     * @since 3.4
+     */
+    private Number _handleNestedArrayForNumberPrimitive(JsonParser p, DeserializationContext ctxt)
+        throws JacksonException
+    {
+        final Number n = (Number) handleNestedArrayForSingle(p, ctxt);
+        _verifyEndArrayForSingle(p, ctxt);
+        return _nonNullNumberFromHandler(ctxt, n, JsonToken.START_ARRAY);
+    }
+
     protected void _verifyEndArrayForSingle(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
-        JsonToken t = p.nextToken();
-        if (t != JsonToken.END_ARRAY) {
+        if (p.nextToken() != JsonToken.END_ARRAY) {
             handleMissingEndArrayForSingle(p, ctxt);
         }
     }
@@ -2430,11 +2332,29 @@ handledType().getName());
     protected final Number _nonNullNumberFromHandler(DeserializationContext ctxt, Number n)
         throws DatabindException
     {
+        return _nonNullNumberFromHandler(ctxt, n, JsonToken.VALUE_STRING);
+    }
+
+    // @since 3.4
+    private Number _nonNullNumberFromHandler(DeserializationContext ctxt, Number n, JsonToken t)
+        throws DatabindException
+    {
         if (n == null) {
-            _verifyNullForPrimitive(ctxt, JsonToken.VALUE_STRING);
+            _verifyNullForPrimitive(ctxt, t);
             return Integer.valueOf(0);
         }
         return n;
+    }
+
+    // @since 3.4
+    private boolean _nonNullBooleanFromHandler(DeserializationContext ctxt, Boolean b, JsonToken t)
+        throws DatabindException
+    {
+        if (b == null) {
+            _verifyNullForPrimitive(ctxt, t);
+            return false;
+        }
+        return b;
     }
 
     protected Number _nonNullNumber(Number n) {

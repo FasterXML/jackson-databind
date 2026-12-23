@@ -797,7 +797,6 @@ public abstract class BeanSerializerBase
             TypeSerializer typeSer)
         throws JacksonException
     {
-        g.assignCurrentValue(bean);
         final ObjectIdWriter w = _objectIdWriter;
         WritableObjectId objectId = ctxt.findObjectId(bean, w.generator);
         // If possible, write as id already; but unlike non-typed case, may need to
@@ -842,6 +841,9 @@ public abstract class BeanSerializerBase
         WritableTypeId typeIdDef = _typeIdDef(typeSer, bean, JsonToken.START_OBJECT);
 
         typeSer.writeTypePrefix(g, ctxt, typeIdDef);
+        // [databind#631]: Assign current value, to be accessible by custom serializers
+        // (but only after type prefix, to avoid overwriting that of parent context)
+        g.assignCurrentValue(bean);
         objectId.writeAsDeclaration(g, ctxt, w);
         if (_propertyFilterId != null) {
             _serializePropertiesFiltered(bean, g, ctxt, _propertyFilterId);

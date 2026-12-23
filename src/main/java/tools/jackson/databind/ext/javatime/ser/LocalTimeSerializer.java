@@ -33,7 +33,6 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonStringFormatVisitor;
 import tools.jackson.databind.jsonFormatVisitors.JsonValueFormat;
 import tools.jackson.databind.jsontype.TypeSerializer;
 
@@ -171,10 +170,7 @@ public class LocalTimeSerializer extends JSR310FormattedSerializerBase<LocalTime
         if (useTimestamp(visitor.getContext())) {
             _acceptTimestampVisitor(visitor, typeHint);
         } else {
-            JsonStringFormatVisitor v2 = visitor.expectStringFormat(typeHint);
-            if (v2 != null) {
-                v2.format(JsonValueFormat.TIME);
-            }
+            visitStringFormat(visitor, typeHint, JsonValueFormat.TIME);
         }
     }
 }

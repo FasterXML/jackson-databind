@@ -7,15 +7,13 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
-import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatTypes;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.ArraySerializerBase;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 
 /**
  * Standard serializer used for <code>String[]</code> values.
@@ -90,17 +88,8 @@ public class StringArraySerializer
         // 29-Sep-2012, tatu: Actually, we need to do much more contextual
         //    checking here since we finally know for sure the property,
         //    and it may have overrides
-        ValueSerializer<?> ser = null;
-
         // First: if we have a property, may have property-annotation overrides
-        if (property != null) {
-            final AnnotationIntrospector ai = ctxt.getAnnotationIntrospector();
-            AnnotatedMember m = property.getMember();
-            if (m != null) {
-                ser = ctxt.serializerInstance(m,
-                        ai.findContentSerializer(ctxt.getConfig(), m));
-            }
-        }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         // but since formats have both property overrides and global per-type defaults,
         // need to do that separately
         Boolean unwrapSingle = findFormatFeature(ctxt, property, String[].class,
@@ -119,48 +108,13 @@ public class StringArraySerializer
         }
 
         // [databind#5515]: Handle content inclusion for arrays
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, handledType());
         Object valueToSuppress = _suppressableValue;
         boolean suppressNulls = _suppressNulls;
-
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, VALUE_TYPE);
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    // these 2 cases behave similarly
-                    case NON_ABSENT:
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) {
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS:
-                    default:
-                        valueToSuppress = null;
-                        suppressNulls = false;
-                        break;
-                }
-            }
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE, true);
+        if (inclusion != null) {
+            valueToSuppress = inclusion.suppressableValue();
+            suppressNulls = inclusion.suppressNulls();
         }
         // note: will never have TypeSerializer, because Strings are "natural" type
         return new StringArraySerializer(this, property, ser, unwrapSingle,
@@ -224,9 +178,7 @@ public class StringArraySerializer
     {
         final int len = value.length;
         if (len == 1) {
-            if (((_unwrapSingle == null) &&
-                    ctxt.isEnabled(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED))
-                    || (_unwrapSingle == Boolean.TRUE)) {
+            if (_shouldUnwrapSingle(ctxt)) {
                 // [databind#6299]: do not unwrap if the only element is filtered out
                 if (!isEmpty(ctxt, value)) {
                     serializeContents(value, g, ctxt);

@@ -14,10 +14,9 @@ import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.PropertyFilter;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
 
@@ -402,53 +401,10 @@ public class MapSerializer
             }
         }
 
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, Map.class);
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                Object valueToSuppress;
-                boolean suppressNulls;
-                switch (incl) {
-                case NON_DEFAULT:
-                    valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _valueType);
-                    suppressNulls = true;
-                    if (valueToSuppress != null) {
-                        if (valueToSuppress.getClass().isArray()) {
-                            valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                        }
-                    }
-                    break;
-                case NON_ABSENT:
-                    suppressNulls = true;
-                    valueToSuppress = _valueType.isReferenceType() ? MARKER_FOR_EMPTY : null;
-                    break;
-                case NON_EMPTY:
-                    suppressNulls = true;
-                    valueToSuppress = MARKER_FOR_EMPTY;
-                    break;
-                case CUSTOM:
-                    valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                    if (valueToSuppress == null) { // is this legal?
-                        suppressNulls = true;
-                    } else {
-                        suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                    }
-                    break;
-                case NON_NULL:
-                    valueToSuppress = null;
-                    suppressNulls = true;
-                    break;
-                case ALWAYS: // default
-                default:
-                    valueToSuppress = null;
-                    // 30-Sep-2016, tatu: Should not need to check global flags here,
-                    //   if inclusion forced to be ALWAYS
-                    suppressNulls = false;
-                    break;
-                }
-                mser = mser.withContentInclusion(valueToSuppress, suppressNulls);
-            }
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, Map.class), _valueType, false);
+        if (inclusion != null) {
+            mser = mser.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         return mser;
     }

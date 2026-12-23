@@ -13,9 +13,8 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 
 @JacksonStdImpl
 public class MapEntrySerializer
@@ -178,49 +177,11 @@ public class MapEntrySerializer
         Object valueToSuppress = _suppressableValue;
         boolean suppressNulls = _suppressNulls;
         if (property != null) {
-            JsonInclude.Value inclV = property.findPropertyInclusion(ctxt.getConfig(), null);
-            if (inclV != null) {
-                JsonInclude.Include incl = inclV.getContentInclusion();
-                if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                    switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _valueType);
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    case NON_ABSENT:
-                        suppressNulls = true;
-                        valueToSuppress = _valueType.isReferenceType() ? MARKER_FOR_EMPTY : null;
-                        break;
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) { // is this legal?
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS: // default
-                    default:
-                        valueToSuppress = null;
-                        // 30-Sep-2016, tatu: Should not need to check global flags here,
-                        //   if inclusion forced to be ALWAYS
-                        suppressNulls = false;
-                        break;
-                    }
-                }
+            ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                    property.findPropertyInclusion(ctxt.getConfig(), null), _valueType, false);
+            if (inclusion != null) {
+                valueToSuppress = inclusion.suppressableValue();
+                suppressNulls = inclusion.suppressNulls();
             }
         }
         // but note: no (full) filtering or sorting (unlike Maps)

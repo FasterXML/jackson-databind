@@ -9,8 +9,7 @@ import tools.jackson.core.*;
 import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.jsontype.TypeSerializer;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 
 /**
  * Intermediate base class for serializers used for various Java arrays.
@@ -89,57 +88,18 @@ public abstract class ArraySerializerBase<T>
 
         // First: if we have a property, may have property-annotation overrides
         if (property != null) {
-            JsonFormat.Value format = findFormatOverrides(ctxt, property, handledType());
-            if (format != null) {
-                unwrapSingle = format.getFeature(JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
-            }
+            unwrapSingle = findFormatFeature(ctxt, property, handledType(),
+                    JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
         }
 
         // [databind#5515]: Handle content inclusion for arrays
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, handledType());
         Object valueToSuppress = _suppressableValue;
         boolean suppressNulls = _suppressNulls;
-
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, getContentType());
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    case NON_ABSENT:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) {
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS:
-                    default:
-                        valueToSuppress = null;
-                        suppressNulls = false;
-                        break;
-                }
-            }
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), getContentType(), true);
+        if (inclusion != null) {
+            valueToSuppress = inclusion.suppressableValue();
+            suppressNulls = inclusion.suppressNulls();
         }
 
         if (!Objects.equals(unwrapSingle, _unwrapSingle)
@@ -168,10 +128,7 @@ public abstract class ArraySerializerBase<T>
         throws JacksonException;
 
     protected final boolean _shouldUnwrapSingle(SerializationContext ctxt) {
-        if (_unwrapSingle == null) {
-            return ctxt.isEnabled(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
-        }
-        return _unwrapSingle.booleanValue();
+        return _shouldUnwrapSingle(ctxt, _unwrapSingle);
     }
 
     /*

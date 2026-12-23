@@ -83,9 +83,7 @@ public class EnumSetSerializer
     {
         final int len = value.size();
         if (len == 1) {
-            if (((_unwrapSingle == null)
-                    && ctxt.isEnabled(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED))
-                    || (_unwrapSingle == Boolean.TRUE)) {
+            if (_shouldUnwrapSingle(ctxt, _unwrapSingle)) {
                 // [databind#6299]: do not unwrap if the only element is filtered out
                 if (!isEmpty(ctxt, value)) {
                     serializeContents(value, g, ctxt);

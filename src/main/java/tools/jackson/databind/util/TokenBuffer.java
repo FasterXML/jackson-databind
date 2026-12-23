@@ -2152,8 +2152,18 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
             } else if (n instanceof BigDecimal bd) {
                 streamReadConstraints().validateBigIntegerScale(bd.scale());
                 return bd.toBigInteger();
+            } else if ((n instanceof Double) || (n instanceof Float)) {
+                double d = n.doubleValue();
+                if (!Double.isFinite(d)) {
+                    throw _constructInputCoercion(
+                            "Non-finite value cannot be converted to `BigInteger`",
+                            currentToken(), BigInteger.class);
+                }
+                BigDecimal bd = BigDecimal.valueOf(d);
+                streamReadConstraints().validateBigIntegerScale(bd.scale());
+                return bd.toBigInteger();
             }
-            // int/long is simple, but let's also just truncate float/double:
+            // int/long/short/byte
             return BigInteger.valueOf(n.longValue());
         }
 
@@ -2169,9 +2179,17 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 return BigDecimal.valueOf(n.longValue());
             } else if (n instanceof BigInteger bi) {
                 return new BigDecimal(bi);
+            } else if (_smallerThanInt(n)) {
+                return BigDecimal.valueOf(n.longValue());
             }
             // float or double
-            return BigDecimal.valueOf(n.doubleValue());
+            double d = n.doubleValue();
+            if (!Double.isFinite(d)) {
+                throw _constructInputCoercion(
+                        "Non-finite value cannot be converted to `BigDecimal`",
+                        currentToken(), BigDecimal.class);
+            }
+            return BigDecimal.valueOf(d);
         }
 
         @Override
@@ -2357,8 +2375,8 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 }
             } else if ((n instanceof Double) || (n instanceof Float)) {
                 double d = n.doubleValue();
-                // Need to check boundaries
-                if (d < MIN_INT_D || d > MAX_INT_D) {
+                // Need to check boundaries (also rejects NaN)
+                if (!(d >= MIN_INT_D && d <= MAX_INT_D)) {
                     _reportOverflowInt();
                 }
                 return (int) d;
@@ -2382,8 +2400,8 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 }
             } else if ((n instanceof Double) || (n instanceof Float)) {
                 double d = n.doubleValue();
-                // Need to check boundaries
-                if (d < MIN_LONG_D || d > MAX_LONG_D) {
+                // Need to check boundaries (also rejects NaN)
+                if (!(d >= MIN_LONG_D && d <= MAX_LONG_D)) {
                     _reportOverflowLong();
                 }
                 return (long) d;

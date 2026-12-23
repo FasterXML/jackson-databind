@@ -126,7 +126,7 @@ public abstract class StaticListSerializerBase<T extends Collection<?>>
         boolean suppressNulls = _suppressNulls;
         ContentInclusion inclusion = ContentInclusion.construct(ctxt,
                 findIncludeOverrides(ctxt, property, handledType()),
-                ctxt.constructType(_rawElementType), true);
+                ctxt.constructType(_rawElementType));
         if (inclusion != null) {
             valueToSuppress = inclusion.suppressableValue();
             suppressNulls = inclusion.suppressNulls();

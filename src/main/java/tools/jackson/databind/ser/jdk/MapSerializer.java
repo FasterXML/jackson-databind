@@ -402,7 +402,7 @@ public class MapSerializer
         }
 
         ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, Map.class), _valueType, false);
+                findIncludeOverrides(ctxt, property, Map.class), _valueType);
         if (inclusion != null) {
             mser = mser.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
         }

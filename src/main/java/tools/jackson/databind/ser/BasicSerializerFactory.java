@@ -740,7 +740,7 @@ public abstract class BasicSerializerFactory
         JsonInclude.Value inclV = _findInclusionWithContent(ctxt, beanDescRef,
                 contentType, Map.class);
 
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType, false);
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType);
         if (inclusion == null) {
             return mapSer;
         }
@@ -764,7 +764,7 @@ public abstract class BasicSerializerFactory
         JsonInclude.Value inclV = _findInclusionWithContent(ctxt, beanDescRef,
                 contentType, Map.Entry.class);
 
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType, false);
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType);
         if (inclusion == null) {
             return ser;
         }
@@ -928,7 +928,7 @@ public abstract class BasicSerializerFactory
             ser = new AtomicReferenceSerializer(refType, staticTyping,
                     contentTypeSerializer, contentSerializer);
         }
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType, false);
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt, inclV, contentType);
         if (inclusion == null) {
             return ser;
         }

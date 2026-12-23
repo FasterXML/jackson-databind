@@ -111,7 +111,7 @@ public class StringArraySerializer
         Object valueToSuppress = _suppressableValue;
         boolean suppressNulls = _suppressNulls;
         ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE, true);
+                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE);
         if (inclusion != null) {
             valueToSuppress = inclusion.suppressableValue();
             suppressNulls = inclusion.suppressNulls();

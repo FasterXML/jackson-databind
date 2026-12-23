@@ -178,7 +178,7 @@ public class MapEntrySerializer
         boolean suppressNulls = _suppressNulls;
         if (property != null) {
             ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                    property.findPropertyInclusion(ctxt.getConfig(), null), _valueType, false);
+                    property.findPropertyInclusion(ctxt.getConfig(), null), _valueType);
             if (inclusion != null) {
                 valueToSuppress = inclusion.suppressableValue();
                 suppressNulls = inclusion.suppressNulls();

@@ -239,7 +239,7 @@ public abstract class AsArraySerializerBase<T>
         Object valueToSuppress = _suppressableValue;
         boolean suppressNulls = _suppressNulls;
         ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), _elementType, true);
+                findIncludeOverrides(ctxt, property, handledType()), _elementType);
         if (inclusion != null) {
             valueToSuppress = inclusion.suppressableValue();
             suppressNulls = inclusion.suppressNulls();

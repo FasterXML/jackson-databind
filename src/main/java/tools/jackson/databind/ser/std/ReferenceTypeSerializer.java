@@ -187,7 +187,7 @@ public abstract class ReferenceTypeSerializer<T>
         if (property != null) {
             ContentInclusion inclusion = ContentInclusion.construct(ctxt,
                     property.findPropertyInclusion(ctxt.getConfig(), handledType()),
-                    _referredType, false);
+                    _referredType);
             if ((inclusion != null)
                     && ((_suppressableValue != inclusion.suppressableValue())
                         || (_suppressNulls != inclusion.suppressNulls()))) {

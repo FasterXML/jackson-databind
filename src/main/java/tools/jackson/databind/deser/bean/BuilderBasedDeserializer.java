@@ -652,11 +652,18 @@ public class BuilderBasedDeserializer
                 return ctxt.handleUnexpectedToken(getValueType(ctxt), JsonToken.START_ARRAY, p, null);
             }
             if (unwrap) {
+                final Object value;
                 // [databind#6712]: no nested Arrays, same as with regular POJOs
                 if (t == JsonToken.START_ARRAY) {
-                    return handleNestedArrayForSingle(p, ctxt);
+                    // NOTE: cannot use `handleNestedArrayForSingle()` as that would refer
+                    // to Builder type, not value type
+                    value = ctxt.handleUnexpectedToken(_targetType, t, p,
+"Cannot deserialize value of type %s out of %s token: nested Arrays not allowed with %s",
+                            ClassUtil.getTypeDescription(_targetType), t,
+                            "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
+                } else {
+                    value = deserialize(p, ctxt);
                 }
-                final Object value = deserialize(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }

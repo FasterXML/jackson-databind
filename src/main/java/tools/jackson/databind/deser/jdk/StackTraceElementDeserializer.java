@@ -98,10 +98,9 @@ public class StackTraceElementDeserializer
         }
         if (t == JsonToken.START_ARRAY && ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
             // [databind#6712]: no nested Arrays
-            if (p.nextToken() == JsonToken.START_ARRAY) {
-                return (StackTraceElement) handleNestedArrayForSingle(p, ctxt);
-            }
-            final StackTraceElement value = deserialize(p, ctxt);
+            final StackTraceElement value = (p.nextToken() == JsonToken.START_ARRAY)
+                    ? (StackTraceElement) handleNestedArrayForSingle(p, ctxt)
+                    : deserialize(p, ctxt);
             _verifyEndArrayForSingle(p, ctxt);
             return value;
         }

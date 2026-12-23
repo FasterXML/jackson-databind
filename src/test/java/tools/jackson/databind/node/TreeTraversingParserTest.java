@@ -454,4 +454,52 @@ public class TreeTraversingParserTest
             }
         }
     }
+
+    static class DoubleFloatBean {
+        public double d;
+        public float f;
+    }
+
+    // Like streaming parsers, must return +/-Infinity for values outside of
+    // `double` (or `float`) range, instead of failing with `JsonNodeException`
+    @Test
+    public void testDoubleAndFloatOutOfRange() throws Exception
+    {
+        final String hugeInt = "1" + "0".repeat(400);
+        JsonNode[] nodes = new JsonNode[] {
+                DecimalNode.valueOf(new java.math.BigDecimal("1e309")),
+                DecimalNode.valueOf(new java.math.BigDecimal("-1e309")),
+                BigIntegerNode.valueOf(new BigInteger(hugeInt)),
+                BigIntegerNode.valueOf(new BigInteger("-" + hugeInt)),
+        };
+        for (JsonNode n : nodes) {
+            final boolean neg = n.asString().startsWith("-");
+            try (JsonParser p = n.traverse(ObjectReadContext.empty())) {
+                assertNotNull(p.nextToken());
+                assertEquals(neg ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY,
+                        p.getDoubleValue());
+                assertEquals(neg ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY,
+                        p.getFloatValue());
+            }
+        }
+        // `double` in range, but beyond `float` range
+        try (JsonParser p = DoubleNode.valueOf(1e300).traverse(ObjectReadContext.empty())) {
+            p.nextToken();
+            assertEquals(1e300, p.getDoubleValue());
+            assertEquals(Float.POSITIVE_INFINITY, p.getFloatValue());
+        }
+
+        // and same via `treeToValue()` as with `readValue()`
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .build();
+        for (String json : new String[] { a2q("{'d':1e309,'f':1e309}"),
+                a2q("{'d':"+hugeInt+",'f':"+hugeInt+"}") }) {
+            DoubleFloatBean fromText = mapper.readValue(json, DoubleFloatBean.class);
+            DoubleFloatBean fromTree = mapper.treeToValue(mapper.readTree(json), DoubleFloatBean.class);
+            assertEquals(Double.POSITIVE_INFINITY, fromText.d);
+            assertEquals(fromText.d, fromTree.d);
+            assertEquals(fromText.f, fromTree.f);
+        }
+    }
 }

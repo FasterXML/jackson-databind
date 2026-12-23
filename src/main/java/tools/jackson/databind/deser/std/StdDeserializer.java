@@ -2315,6 +2315,32 @@ inputDesc, _coercedTypeDesc(targetType));
                 CoercionAction.Fail);
     }
 
+    /**
+     * Helper method for finding coercion to use for given String value, if
+     * (and only if) it is either empty or blank (all whitespace): used by container
+     * deserializers that may coerce such String into container value itself,
+     * but that otherwise handle the String as (single) element.
+     *
+     * @return Coercion action for empty or blank String, if given text is one;
+     *    {@link CoercionAction#Fail} otherwise (including for {@code null} text)
+     *
+     * @since 3.4
+     */
+    protected CoercionAction _findCoercionFromEmptyOrBlankString(DeserializationContext ctxt,
+            String text)
+    {
+        // note: text may be null for some parsers (like Ion, for corrupt content)
+        if (text != null) {
+            if (text.isEmpty()) {
+                return _findCoercionFromEmptyString(ctxt);
+            }
+            if (_isBlank(text)) {
+                return _findCoercionFromBlankString(ctxt);
+            }
+        }
+        return CoercionAction.Fail;
+    }
+
     /*
     /**********************************************************************
     /* Helper methods for sub-classes, problem reporting

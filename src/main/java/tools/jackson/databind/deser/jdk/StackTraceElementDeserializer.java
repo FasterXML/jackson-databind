@@ -97,7 +97,10 @@ public class StackTraceElementDeserializer
             return constructValue(ctxt, (Adapter) _adapterDeserializer.deserialize(p, ctxt));
         }
         if (t == JsonToken.START_ARRAY && ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
-            p.nextToken();
+            // [databind#6712]: no nested Arrays
+            if (p.nextToken() == JsonToken.START_ARRAY) {
+                return (StackTraceElement) handleNestedArrayForSingle(p, ctxt);
+            }
             final StackTraceElement value = deserialize(p, ctxt);
             _verifyEndArrayForSingle(p, ctxt);
             return value;

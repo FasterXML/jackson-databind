@@ -5,9 +5,13 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import static tools.jackson.databind.testutil.DatabindTestUtil.verifyException;
 
 public class BuilderWithUnwrappedSingleArray2608Test
 {
@@ -79,5 +83,18 @@ public class BuilderWithUnwrappedSingleArray2608Test
         final String serialized = "{\"value\": [ {\"subValue\": \"123\"} ]}";
         final ExamplePOJO2608 result = mapper.readValue(serialized, ExamplePOJO2608.class);
         assertNotNull(result);
+    }
+
+    // [databind#6712]: nested Arrays not to be unwrapped
+    @Test
+    public void nestedArrayNotUnwrapped() throws Exception {
+        final ObjectMapper mapper = JsonMapper.builder()
+                .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .build();
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> mapper.readValue("""
+                        {"value": [ [ {"subValue": "123"} ] ]}
+                        """, ExamplePOJO2608.class));
+        verifyException(e, "nested Arrays not allowed");
     }
 }

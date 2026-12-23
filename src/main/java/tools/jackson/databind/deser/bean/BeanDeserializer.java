@@ -1131,9 +1131,7 @@ public class BeanDeserializer
                                     "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
                 }
                 final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
             // 15-Nov-2022, tatu: ... we probably should pass original `JsonToken.START_ARRAY`

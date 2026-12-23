@@ -63,7 +63,10 @@ public class OptionalDoubleDeserializer extends BaseScalarOptionalDeserializer<O
             return _empty;
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
-                p.nextToken();
+                // [databind#6712]: no nested Arrays
+                if (p.nextToken() == JsonToken.START_ARRAY) {
+                    return (OptionalDouble) handleNestedArrayForSingle(p, ctxt);
+                }
                 final OptionalDouble parsed = deserialize(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
                 return parsed;

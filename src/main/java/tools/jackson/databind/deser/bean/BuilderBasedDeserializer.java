@@ -652,10 +652,12 @@ public class BuilderBasedDeserializer
                 return ctxt.handleUnexpectedToken(getValueType(ctxt), JsonToken.START_ARRAY, p, null);
             }
             if (unwrap) {
-                final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
+                // [databind#6712]: no nested Arrays, same as with regular POJOs
+                if (t == JsonToken.START_ARRAY) {
+                    return handleNestedArrayForSingle(p, ctxt);
                 }
+                final Object value = deserialize(p, ctxt);
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
         }

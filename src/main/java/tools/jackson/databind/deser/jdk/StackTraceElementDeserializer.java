@@ -99,9 +99,7 @@ public class StackTraceElementDeserializer
         if (t == JsonToken.START_ARRAY && ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
             p.nextToken();
             final StackTraceElement value = deserialize(p, ctxt);
-            if (p.nextToken() != JsonToken.END_ARRAY) {
-                handleMissingEndArrayForSingle(p, ctxt);
-            }
+            _verifyEndArrayForSingle(p, ctxt);
             return value;
         }
         return (StackTraceElement) ctxt.handleUnexpectedToken(getValueType(ctxt), p);

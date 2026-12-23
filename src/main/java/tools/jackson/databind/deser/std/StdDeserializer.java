@@ -193,9 +193,7 @@ public abstract class StdDeserializer<T>
                 }
             } else if (unwrap) {
                 final T parsed = _deserializeWrappedValue(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return parsed;
             }
         }
@@ -331,7 +329,7 @@ public abstract class StdDeserializer<T>
             return getEmptyValue(ctxt);
         case Fail:
             // This will throw an exception
-            _checkCoercionFail(ctxt, act, rawTargetType, "", "empty String (\"\")");
+            _checkCoercionFail(ctxt, act, rawTargetType, "", desc);
             // ... so will never fall through
         case TryConvert:
             // hmmmh... empty or null, typically? Assume "as null" for now

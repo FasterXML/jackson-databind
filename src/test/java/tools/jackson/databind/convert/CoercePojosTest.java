@@ -240,16 +240,21 @@ public class CoercePojosTest
             m.readValue(json, Bean.class);
             fail("Should not accept Empty/Blank String for POJO with passed settings");
         } catch (MismatchedInputException e) {
-            _verifyFailMessage(e);
+            _verifyFailMessage(e, json);
         }
     }
 
-    private void _verifyFailMessage(JacksonException e)
+    private void _verifyFailMessage(JacksonException e, String json)
     {
         // 06-Nov-2020, tatu: tests for failure get rather fragile unfortunately,
         //   but this seems to be what we should be getting
 
-        verifyException(e, "Cannot coerce empty String");
+        // Description needs to match actual input: empty vs blank
+        if (JSON_BLANK.equals(json)) {
+            verifyException(e, "Cannot coerce blank String (all whitespace)");
+        } else {
+            verifyException(e, "Cannot coerce empty String");
+        }
 //        verifyException(e, "Cannot deserialize value of type ");
 //        verifyException(e, " from empty String ", " from blank String ");
 

@@ -308,6 +308,9 @@ public abstract class BeanDeserializerBase
         // which is checked per-call
         _vanillaProcessing = !_nonStandardCreation
                 && (_injectables == null)
+                // A buffered any-setter must pass through the end-of-object hook,
+                // including when an optimized deserializer overrides the vanilla path.
+                && (_anySetter == null || !_anySetter.needsBuffering())
                 // also, may need to reorder stuff if we expect Object Id:
                 && (_objectIdReader == null)
                 ;

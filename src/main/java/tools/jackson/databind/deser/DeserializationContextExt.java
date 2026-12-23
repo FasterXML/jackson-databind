@@ -211,6 +211,11 @@ public abstract class DeserializationContextExt
         }
         // 29-Dec-2014, tatu: As per [databind#299], may also just let unresolved refs be...
         if (!isEnabled(DeserializationFeature.FAIL_ON_UNRESOLVED_OBJECT_IDS)) {
+            for (ReadableObjectId roid : _objectIds.values()) {
+                if (roid.hasReferringProperties()) {
+                    roid.referringProperties().forEachRemaining(ref -> ref.skipUnresolvedReference(this));
+                }
+            }
             return;
         }
         UnresolvedForwardReference exception = null;

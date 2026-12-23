@@ -194,6 +194,21 @@ public class BeanDeserializer
     @Override
     public Object deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
     {
+        if (_anySetter == null || !_anySetter.needsBuffering()) {
+            return _deserializeBean(p, ctxt);
+        }
+        BeanDeserializer reader = _forBufferedAnySetter();
+        return reader._finishAnySetter(ctxt, reader._deserializeBean(p, ctxt));
+    }
+
+    /**
+     * Actual implementation of {@link #deserialize(JsonParser, DeserializationContext)},
+     * not including final any-setter handling.
+     *
+     * @since 3.4
+     */
+    protected Object _deserializeBean(JsonParser p, DeserializationContext ctxt) throws JacksonException
+    {
         // common case first
         if (p.isExpectedStartObjectToken()) {
             if (_useVanillaProcessing(ctxt)) {
@@ -276,6 +291,22 @@ public class BeanDeserializer
      */
     @Override
     public Object deserialize(JsonParser p, DeserializationContext ctxt, Object bean) throws JacksonException
+    {
+        // [databind#4889]: single-Map any-setter gets called once all properties are read
+        if (_anySetter == null || !_anySetter.needsBuffering()) {
+            return _deserializeInto(p, ctxt, bean);
+        }
+        BeanDeserializer reader = _forBufferedAnySetter();
+        return reader._finishAnySetter(ctxt, reader._deserializeInto(p, ctxt, bean));
+    }
+
+    /**
+     * Actual implementation of {@link #deserialize(JsonParser, DeserializationContext, Object)},
+     * not including final any-setter handling.
+     *
+     * @since 3.4
+     */
+    protected Object _deserializeInto(JsonParser p, DeserializationContext ctxt, Object bean) throws JacksonException
     {
         // [databind#631]: Assign current value, to be accessible by custom serializers
         p.assignCurrentValue(bean);
@@ -683,6 +714,20 @@ public class BeanDeserializer
             p.nextToken();
             handleUnknownVanilla(p, ctxt, bean, p.currentName());
         }
+    }
+
+    /** @since 3.4 */
+    protected BeanDeserializer _forBufferedAnySetter() {
+        BeanDeserializer reader = new BeanDeserializer(this);
+        reader._anySetter = _anySetter.forDeserialization();
+        return reader;
+    }
+
+    private Object _finishAnySetter(DeserializationContext ctxt, Object bean)
+        throws JacksonException
+    {
+        _anySetter.finishAnySetter(ctxt, bean, false);
+        return bean;
     }
 
     /**

@@ -293,6 +293,13 @@ public class ThrowableDeserializer
      */
 
     @Override
+    protected BeanDeserializer _forBufferedAnySetter() {
+        ThrowableDeserializer reader = new ThrowableDeserializer(this, _stdPropNames);
+        reader._anySetter = _anySetter.forDeserialization();
+        return reader;
+    }
+
+    @Override
     public Object deserializeFromObject(JsonParser p, DeserializationContext ctxt)
         throws JacksonException
     {

@@ -94,6 +94,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6476: `POJONode.asDecimal()` loses precision for wrapped `AtomicLong` (and other
   integral `Number`s that are not boxed primitives)
  (fix by @cowtowncoder, w/ Claude code)
+#6495: `@JsonIgnoreProperties`/`@JsonIncludeProperties` not honored for
+  properties with external type id (`As.EXTERNAL_PROPERTY`)
+ (reported, fixed by @aysha-afrah26)
 #6499: `@JsonSetter(contentNulls)` on `Map.Entry` property not applied to entry value,
   but propagates into nested container value
  (fix by @cowtowncoder, w/ Claude code)

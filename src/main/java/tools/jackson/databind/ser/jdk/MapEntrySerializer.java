@@ -175,8 +175,7 @@ public class MapEntrySerializer
         final JsonInclude.Value inclV = (property == null) ? null
                 : property.findPropertyInclusion(ctxt.getConfig(), null);
         final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                inclV, _valueType,
-                _suppressableValue, _suppressNulls);
+                inclV, _valueType, _suppressableValue, _suppressNulls);
         // but note: no (full) filtering or sorting (unlike Maps)
         return withResolved(property, keySer, ser,
                 inclusion.suppressableValue(), inclusion.suppressNulls());

@@ -34,39 +34,6 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
 
     // [databind#5369] Content filtering on collections
 
-    // [databind#6714]: `NON_ABSENT` only suppresses nulls and "absent" reference values
-    @JsonPropertyOrder({ "strList", "strColl", "lists", "maps" })
-    static class NonAbsentCollections6714 {
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public List<String> strList = Arrays.asList("", null, "a");
-
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public Collection<String> strColl = new LinkedHashSet<>(strList);
-
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public List<List<String>> lists = Arrays.asList(List.of(), null, List.of("b"));
-
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public Iterable<Map<String, String>> maps = Arrays.asList(Map.of(), null);
-    }
-
-    @JsonPropertyOrder({ "opts", "ints" })
-    static class NonAbsentOptionals6714 {
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public List<Optional<String>> opts = Arrays.asList(
-                Optional.empty(), null, Optional.of(""), Optional.of("a"));
-
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public Collection<OptionalInt> ints = new LinkedHashSet<>(Arrays.asList(
-                OptionalInt.empty(), OptionalInt.of(0)));
-    }
-
-    @SuppressWarnings("rawtypes")
-    static class NonAbsentRawEnumSet6714 {
-        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
-        public EnumSet enums = EnumSet.of(ABC.A);
-    }
-
     // String "foo" filter
     static class FooFilter {
         @Override
@@ -359,6 +326,39 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
         public Collection<String> values;
 
         TypedStringCollectionNonNull(Collection<String> v) { values = v; }
+    }
+
+    // [databind#6714]: `NON_ABSENT` only suppresses nulls and "absent" reference values
+    @JsonPropertyOrder({ "strList", "strColl", "lists", "maps" })
+    static class NonAbsentCollections6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<String> strList = Arrays.asList("", null, "a");
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Collection<String> strColl = new LinkedHashSet<>(strList);
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<List<String>> lists = Arrays.asList(List.of(), null, List.of("b"));
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Iterable<Map<String, String>> maps = Arrays.asList(Map.of(), null);
+    }
+
+    @JsonPropertyOrder({ "opts", "ints" })
+    static class NonAbsentOptionals6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<Optional<String>> opts = Arrays.asList(
+                Optional.empty(), null, Optional.of(""), Optional.of("a"));
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Collection<OptionalInt> ints = new LinkedHashSet<>(Arrays.asList(
+                OptionalInt.empty(), OptionalInt.of(0)));
+    }
+
+    @SuppressWarnings("rawtypes")
+    static class NonAbsentRawEnumSet6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public EnumSet enums = EnumSet.of(ABC.A);
     }
 
     private final ObjectMapper MAPPER = newJsonMapper();

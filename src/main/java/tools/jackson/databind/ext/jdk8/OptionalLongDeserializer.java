@@ -61,11 +61,9 @@ public class OptionalLongDeserializer extends BaseScalarOptionalDeserializer<Opt
             return _empty;
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
-                // [databind#6712]: no nested Arrays
-                if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (OptionalLong) handleNestedArrayForSingle(p, ctxt);
-                }
-                final OptionalLong parsed = deserialize(p, ctxt);
+                p.nextToken();
+                // [databind#6712]: helper checks for (disallowed) nested Arrays
+                final OptionalLong parsed = _deserializeWrappedValue(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
                 return parsed;
             }

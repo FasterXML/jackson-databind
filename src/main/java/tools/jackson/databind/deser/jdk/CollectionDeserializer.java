@@ -366,8 +366,6 @@ public class CollectionDeserializer
             String value)
         throws JacksonException
     {
-        final Class<?> rawTargetType = handledType();
-
         // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
         if (value == null) {
             return (Collection<Object>) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
@@ -376,18 +374,11 @@ public class CollectionDeserializer
         // 05-Nov-2020, ckozak: As per [jackson-databind#2922] string values may be handled
         // using handleNonArray, however empty strings may result in a null or empty collection
         // depending on configuration.
-
-        // Start by verifying if we got empty/blank string since accessing
-        // CoercionAction may be costlier than String value we'll almost certainly
-        // need anyway
         // 26-Mar-2021, tatu: as per [dataformat-xml#460], need to support blank String too
         final CoercionAction act = _findCoercionFromEmptyOrBlankString(ctxt, value);
-        // handleNonArray may successfully deserialize the result (if
-        // ACCEPT_SINGLE_VALUE_AS_ARRAY is enabled, for example) otherwise it
-        // is capable of failing just as well as _deserializeFromEmptyString.
         if (act != CoercionAction.Fail) {
             return (Collection<Object>) _deserializeFromEmptyString(
-                    p, ctxt, act, rawTargetType, "empty or blank String");
+                    p, ctxt, act, handledType(), "empty or blank String");
         }
         // note: `CoercionAction.Fail` falls through because we may need to allow
         // `ACCEPT_SINGLE_VALUE_AS_ARRAY` handling later on

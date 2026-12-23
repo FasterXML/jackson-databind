@@ -326,7 +326,7 @@ public class BeanAsArrayDeserializer
         // [databind#631]: Assign current value, to be accessible by custom serializers
         p.assignCurrentValue(bean);
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         final SettableBeanProperty[] props = _orderedProperties;

@@ -27,7 +27,6 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonStringFormatVisitor;
 import tools.jackson.databind.jsonFormatVisitors.JsonValueFormat;
 import tools.jackson.databind.jsontype.TypeSerializer;
 
@@ -112,10 +111,7 @@ public class LocalDateSerializer extends JSR310FormattedSerializerBase<LocalDate
         if (useTimestamp) {
             _acceptTimestampVisitor(visitor, typeHint);
         } else {
-            JsonStringFormatVisitor v2 = visitor.expectStringFormat(typeHint);
-            if (v2 != null) {
-                v2.format(JsonValueFormat.DATE);
-            }
+            visitStringFormat(visitor, typeHint, JsonValueFormat.DATE);
         }
     }
 

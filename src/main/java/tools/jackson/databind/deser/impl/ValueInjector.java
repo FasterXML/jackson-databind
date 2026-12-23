@@ -52,6 +52,22 @@ public class ValueInjector
     public void inject(DeserializationContext context, Object beanInstance)
         throws JacksonException
     {
+        inject(context, beanInstance, false);
+    }
+
+    /**
+     * @param beforeInput Whether injection is done before any of values from input
+     *    are assigned ({@code true}) or not (or not known): if so, with {@code useInput}
+     *    of {@code TRUE} value can be injected, to be overwritten by value from input,
+     *    if any. If not, injection is skipped in that case, to avoid overwriting
+     *    value from input.
+     *
+     * @since 3.4
+     */
+    public void inject(DeserializationContext context, Object beanInstance,
+            boolean beforeInput)
+        throws JacksonException
+    {
         final Object value = findValue(context, beanInstance);
 
         if (value == null) {
@@ -61,7 +77,7 @@ public class ValueInjector
                                 _valueId, getName()),
                         _valueId, null, beanInstance);
             }
-        } else if (!Boolean.TRUE.equals(_useInput)) {
+        } else if (beforeInput || !Boolean.TRUE.equals(_useInput)) {
             _member.setValue(beanInstance, value);
         }
     }

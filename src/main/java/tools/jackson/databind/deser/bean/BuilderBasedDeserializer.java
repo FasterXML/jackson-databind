@@ -14,7 +14,6 @@ import tools.jackson.databind.deser.impl.ObjectIdReader;
 import tools.jackson.databind.deser.impl.UnwrappedPropertyHandler;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.util.ClassUtil;
-import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
@@ -398,7 +397,7 @@ public class BuilderBasedDeserializer
             }
         }
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         if (_needViewProcesing) {
             Class<?> view = ctxt.getActiveView();
@@ -526,7 +525,7 @@ public class BuilderBasedDeserializer
                 continue;
             }
             // Things marked as ignorable should not be passed to "any"-setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
@@ -653,10 +652,19 @@ public class BuilderBasedDeserializer
                 return ctxt.handleUnexpectedToken(getValueType(ctxt), JsonToken.START_ARRAY, p, null);
             }
             if (unwrap) {
-                final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
+                final Object value;
+                // [databind#6712]: no nested Arrays, same as with regular POJOs
+                if (t == JsonToken.START_ARRAY) {
+                    // NOTE: cannot use `handleNestedArrayForSingle()` as that would refer
+                    // to Builder type, not value type
+                    value = ctxt.handleUnexpectedToken(_targetType, JsonToken.START_ARRAY, p,
+"Cannot deserialize value of type %s out of %s token: nested Arrays not allowed with %s",
+                            ClassUtil.getTypeDescription(_targetType), JsonToken.START_ARRAY,
+                            "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
+                } else {
+                    value = deserialize(p, ctxt);
                 }
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
         }
@@ -726,7 +734,7 @@ public class BuilderBasedDeserializer
         Object bean = _valueInstantiator.createUsingDefault(ctxt);
 
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
 
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
@@ -766,7 +774,7 @@ public class BuilderBasedDeserializer
                 continue;
             }
             // ignorable things should be ignored
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }
@@ -844,7 +852,7 @@ public class BuilderBasedDeserializer
                 tokens.copyCurrentStructure(p);
                 continue;
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, builder, propName);
                 continue;
             }
@@ -939,7 +947,7 @@ public class BuilderBasedDeserializer
                 tokens.copyCurrentStructure(p);
                 continue;
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
@@ -1031,7 +1039,7 @@ public class BuilderBasedDeserializer
                 continue;
             }
             // ignorable things should be ignored
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }

@@ -15,7 +15,6 @@ import tools.jackson.databind.deser.UnresolvedForwardReference;
 import tools.jackson.databind.deser.impl.*;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.util.ClassUtil;
-import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
@@ -443,7 +442,7 @@ public class BeanDeserializer
             }
             */
             // [databind#6115] Things marked as ignorable should not be passed to any setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
@@ -747,7 +746,7 @@ public class BeanDeserializer
             }
         }
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         if (!p.hasTokenId(JsonTokenId.ID_PROPERTY_NAME)) {
             // [databind#6357]: only END_OBJECT means Object is empty
@@ -922,7 +921,7 @@ public class BeanDeserializer
             }
 
             // [databind#5865] Things marked as ignorable should not be passed to any setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
@@ -1124,17 +1123,17 @@ public class BeanDeserializer
             if (unwrap) {
                 // 23-Aug-2022, tatu: To prevent unbounded nested arrays, we better
                 //   check there is NOT another START_ARRAY lurking there..
+                final Object value;
                 if (unwrappedToken == JsonToken.START_ARRAY) {
                     JavaType targetType = getValueType(ctxt);
-                    return ctxt.handleUnexpectedToken(targetType, JsonToken.START_ARRAY, p,
+                    value = ctxt.handleUnexpectedToken(targetType, JsonToken.START_ARRAY, p,
 "Cannot deserialize value of type %s from deeply-nested Array: only single wrapper allowed with `%s`",
                             ClassUtil.getTypeDescription(targetType),
                                     "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
+                } else {
+                    value = deserialize(p, ctxt);
                 }
-                final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
             // 15-Nov-2022, tatu: ... we probably should pass original `JsonToken.START_ARRAY`
@@ -1209,7 +1208,7 @@ public class BeanDeserializer
         p.assignCurrentValue(bean);
 
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         boolean hasUnwrappedContent = false;
@@ -1251,7 +1250,7 @@ public class BeanDeserializer
                 continue;
             }
             // Things marked as ignorable should not be passed to any setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }
@@ -1322,7 +1321,7 @@ public class BeanDeserializer
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
-            } else if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            } else if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
             } else if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, bean, propName);
@@ -1415,7 +1414,7 @@ public class BeanDeserializer
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
-            } else if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            } else if (_isIgnoredName(propName)) {
                 // [databind#6115] Things marked as ignorable should not be passed to any setter
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
             } else if (_anySetter == null) {
@@ -1556,7 +1555,7 @@ public class BeanDeserializer
                 continue;
             }
             // ignorable things should be ignored
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }
@@ -1652,7 +1651,7 @@ public class BeanDeserializer
                 continue;
             }
             // Things marked as ignorable should not be passed to any setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }

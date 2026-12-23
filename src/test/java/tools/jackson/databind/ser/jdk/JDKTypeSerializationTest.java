@@ -78,6 +78,24 @@ public class JDKTypeSerializationTest
         public InetAddressBean(InetAddress i) { value = i; }
     }
 
+    // [databind#6673]
+    static class InetAddressShapesBean {
+        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+        public InetAddress number;
+
+        @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+        public InetAddress array;
+
+        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+        public List<InetAddress> list;
+    }
+
+    // [databind#6673]
+    static class InetAddressStringBean {
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
+        public InetAddress value;
+    }
+
     // [databind#2197]
     static class VoidBean {
         public Void value;
@@ -378,6 +396,44 @@ public class JDKTypeSerializationTest
         // ... also as a bean property
         assertEquals("{\"value\":\"%s\"}".formatted(named.getHostAddress()),
                 mapper.writeValueAsString(new InetAddressBean(named)));
+    }
+
+    // [databind#6673]: numeric shapes write address that can be read back
+    @Test
+    public void inetAddressNumericShapesRoundTrip() throws Exception
+    {
+        InetAddress named = InetAddress.getByAddress("myhost.example.com",
+                new byte[] { 1, 2, 3, 4 });
+        InetAddressShapesBean input = new InetAddressShapesBean();
+        input.number = named;
+        input.array = named;
+        input.list = List.of(named);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals(MAPPER.readTree("""
+                {"number":"1.2.3.4","array":"1.2.3.4","list":["1.2.3.4"]}"""),
+                MAPPER.readTree(json));
+
+        // NOTE: `InetAddress.equals()` only compares address, not host name
+        InetAddressShapesBean result = MAPPER.readValue(json, InetAddressShapesBean.class);
+        assertEquals(named, result.number);
+        assertEquals(named, result.array);
+        assertEquals(List.of(named), result.list);
+    }
+
+    // [databind#6673]: property annotation has precedence over config override
+    @Test
+    public void inetAddressStringShapeOverridesNumericDefault() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .withConfigOverride(InetAddress.class,
+                        o -> o.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.NUMBER)))
+                .build();
+        InetAddressStringBean input = new InetAddressStringBean();
+        input.value = InetAddress.getByAddress("myhost.example.com",
+                new byte[] { 1, 2, 3, 4 });
+        assertEquals("""
+                {"value":"myhost.example.com"}""", mapper.writeValueAsString(input));
     }
 
     @Test

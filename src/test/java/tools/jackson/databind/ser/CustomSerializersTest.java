@@ -161,6 +161,25 @@ public class CustomSerializersTest extends DatabindTestUtil
         public TypedSiblingBean6713(Object t) { typed = t; }
     }
 
+    @JsonPropertyOrder({ "first", "prop1", "second", "prop2" })
+    static class ObjectIdParent6713 {
+        public ObjectIdBean6713 first = new ObjectIdBean6713();
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object prop1 = 1;
+        // same value, to be written as id reference
+        public ObjectIdBean6713 second = first;
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object prop2 = 2;
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "@type")
+    @JsonTypeName("bean")
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class ObjectIdBean6713 {
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object value = 42;
+    }
+
     enum Enum6713 { A, B }
 
     @JsonPropertyOrder({ "enums", "prop" })
@@ -925,6 +944,16 @@ public class CustomSerializersTest extends DatabindTestUtil
         assertEquals("""
                 {"typed":["array",[1,2,3,4,5,6,7,"AsArrayBean6713/8"]],"prop":"TypedSiblingBean6713/42"}""",
                 MAPPER.writeValueAsString(new TypedSiblingBean6713(new AsArrayBean6713())));
+    }
+
+    // [databind#6713]: neither with full value nor with id reference
+    @Test
+    public void currentValueRetainedAfterTypedObjectId6713()
+    {
+        assertEquals("""
+                {"first":{"@type":"bean","@id":1,"value":"ObjectIdBean6713/42"},\
+                "prop1":"ObjectIdParent6713/1","second":1,"prop2":"ObjectIdParent6713/2"}""",
+                MAPPER.writeValueAsString(new ObjectIdParent6713()));
     }
 
     // [databind#6713]: nor should `EnumSet` with unwrapped single element

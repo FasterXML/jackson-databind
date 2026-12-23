@@ -12,16 +12,21 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.*;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DatabindException;
 import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.deser.std.StringDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import com.fasterxml.jackson.databind.type.LogicalType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -477,5 +482,48 @@ public class JDKAtomicTypesDeserTest
         AtomicReference<String> result = mapper.readerForUpdating(ref).readValue(q("b"));
         assertSame(ref, result);
         assertEquals("b", result.get());
+    }
+
+    // Unwrapping of single-element Arrays used to fail with `ClassCastException`
+    // (result of `deserialize()` was cast to `Long`/`Integer`/`Boolean`)
+    @Test
+    public void testAtomicScalarsFromSingleElementArray() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .build();
+        assertEquals(42L, mapper.readValue("[42]", AtomicLong.class).get());
+        assertEquals(42, mapper.readValue("[42]", AtomicInteger.class).get());
+        assertTrue(mapper.readValue("[true]", AtomicBoolean.class).get());
+        assertNull(mapper.readValue("[null]", AtomicLong.class));
+        // and nested Arrays still not accepted
+        assertThrows(DatabindException.class, () -> mapper.readValue("[[42]]", AtomicLong.class));
+
+        // without unwrapping, still fail (but not with `ClassCastException`)
+        assertThrows(DatabindException.class, () -> MAPPER.readValue("[42]", AtomicLong.class));
+        assertThrows(DatabindException.class, () -> MAPPER.readValue("[42]", AtomicInteger.class));
+        assertThrows(DatabindException.class, () -> MAPPER.readValue("[true]", AtomicBoolean.class));
+    }
+
+    // "AsEmpty" coercion used to fail with `ClassCastException`: "empty value" of
+    // Atomic deserializers was cast to `Long`/`Integer`
+    @Test
+    public void testAtomicIntegralsWithAsEmptyCoercion() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .withCoercionConfig(LogicalType.Integer, cfg -> cfg
+                        .setCoercion(CoercionInputShape.Float, CoercionAction.AsEmpty)
+                        .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty)
+                        .setCoercion(CoercionInputShape.EmptyArray, CoercionAction.AsEmpty))
+                .build();
+        assertEquals(0L, mapper.readValue("1.5", AtomicLong.class).get());
+        assertEquals(0, mapper.readValue("1.5", AtomicInteger.class).get());
+        assertEquals(0L, mapper.readValue(q(""), AtomicLong.class).get());
+        assertEquals(0, mapper.readValue(q(""), AtomicInteger.class).get());
+        assertEquals(0L, mapper.readValue("[]", AtomicLong.class).get());
+        assertEquals(0, mapper.readValue("[]", AtomicInteger.class).get());
+        // and "AsEmpty" for wrapper types still works as before
+        assertEquals(0L, mapper.readValue("1.5", Long.class));
+        assertEquals(0, mapper.readValue("1.5", Integer.class));
     }
 }

@@ -469,6 +469,9 @@ No changes since 3.2
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
  (fix by @cowtowncoder, w/ Claude code)
+#6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
+  of `JsonInclude.Include.NON_DEFAULT`
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.1.10 (13-Dec-2026)
 

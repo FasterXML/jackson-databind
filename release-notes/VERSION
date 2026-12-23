@@ -97,6 +97,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6499: `@JsonSetter(contentNulls)` on `Map.Entry` property not applied to entry value,
   but propagates into nested container value
  (fix by @cowtowncoder, w/ Claude code)
+#6505: Property-level `@JsonIgnoreProperties` does not ignore a `@JsonUnwrapped`
+  property on deserialization
+ (reported by @havefunatcode)
+ (fix by @sahushivam)
 #6516: Optimize reading and writing of `java.time` values in default ISO-8601 format
   (avoid `DateTimeFormatter`)
  (contributed by @pjfanning, w/ Claude code)

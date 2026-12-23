@@ -1034,6 +1034,16 @@ Tiefang Hu (@hutiefang76)
    `MapperFeature.DEFAULT_VIEW_INCLUSION`
   [3.3.1]
 
+@havefunatcode
+ * Reported #6505: Property-level `@JsonIgnoreProperties` does not ignore a
+   `@JsonUnwrapped` property on deserialization
+  [3.4.0]
+
+Shivam Sahu (@sahushivam)
+ * Fixed #6505: Property-level `@JsonIgnoreProperties` does not ignore a
+   `@JsonUnwrapped` property on deserialization
+  [3.4.0]
+
 JIN (@jin-sungdae)
  * Reported #6517: `@JsonFormat` on `@JsonValue` accessor ignored when accessor has
    explicit serializer (`@JsonSerialize(using=...)`)

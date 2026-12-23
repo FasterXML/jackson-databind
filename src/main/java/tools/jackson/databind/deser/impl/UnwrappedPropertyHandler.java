@@ -13,6 +13,7 @@ import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.deser.SettableBeanProperty;
 import tools.jackson.databind.deser.bean.PropertyValueBuffer;
 import tools.jackson.databind.jsontype.TypeDeserializer;
+import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
@@ -154,6 +155,35 @@ public class UnwrappedPropertyHandler
 
     public void addProperty(SettableBeanProperty property) {
         _properties.add(property);
+    }
+
+    /**
+     * Applies contextual ignorals and inclusions to the logical unwrapped
+     * properties before collecting the flattened names accepted on input.
+     *
+     * @since 3.4
+     */
+    public UnwrappedPropertyHandler withByNameInclusion(Set<String> ignorableProps,
+            Set<String> includableProps) {
+        var checker = IgnorePropertiesUtil.buildCheckerIfNeeded(ignorableProps, includableProps);
+        if (checker == null) {
+            return this;
+        }
+        List<SettableBeanProperty> props = new ArrayList<>(_properties);
+        List<SettableBeanProperty> creatorProps = new ArrayList<>(_creatorProperties);
+        props.removeIf(prop -> checker.shouldIgnore(prop.getName()));
+        creatorProps.removeIf(prop -> checker.shouldIgnore(prop.getName()));
+        if (props.size() == _properties.size() && creatorProps.size() == _creatorProperties.size()) {
+            return this;
+        }
+        Set<String> names = new HashSet<>();
+        Set<String> ciNames = new HashSet<>();
+        boolean acceptsAll = _collectUnwrappedPropertyNames(props, creatorProps, names,
+                ciNames, _caseInsensitiveLocale);
+        // Only retain type ids that were already matched case-insensitively.
+        ciNames.retainAll(_caseInsensitivePropertyNames);
+        return new UnwrappedPropertyHandler(creatorProps, props, names, acceptsAll,
+                ciNames, _caseInsensitiveLocale);
     }
 
     public UnwrappedPropertyHandler renameAll(DeserializationContext ctxt,

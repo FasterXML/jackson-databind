@@ -879,7 +879,7 @@ public abstract class StdDeserializer<T>
                 return (Integer) getNullValue(ctxt);
             }
             if (act == CoercionAction.AsEmpty) {
-                return (Integer) getEmptyValue(ctxt);
+                return _emptyValueAsInteger(ctxt);
             }
             return p.getValueAsInt();
         case JsonTokenId.ID_NUMBER_INT: // NOTE: caller assumed to check in fast path
@@ -905,7 +905,7 @@ public abstract class StdDeserializer<T>
             return (Integer) getNullValue(ctxt);
         }
         if (act == CoercionAction.AsEmpty) {
-            return (Integer) getEmptyValue(ctxt);
+            return _emptyValueAsInteger(ctxt);
         }
         text = text.trim();
         if (_checkTextualNull(ctxt, text)) {
@@ -1084,7 +1084,7 @@ public abstract class StdDeserializer<T>
                 return (Long) getNullValue(ctxt);
             }
             if (act == CoercionAction.AsEmpty) {
-                return (Long) getEmptyValue(ctxt);
+                return _emptyValueAsLong(ctxt);
             }
             return p.getValueAsLong();
         case JsonTokenId.ID_NULL: // null fine for non-primitive
@@ -1110,7 +1110,7 @@ public abstract class StdDeserializer<T>
             return (Long) getNullValue(ctxt);
         }
         if (act == CoercionAction.AsEmpty) {
-            return (Long) getEmptyValue(ctxt);
+            return _emptyValueAsLong(ctxt);
         }
         text = text.trim();
         if (_checkTextualNull(ctxt, text)) {
@@ -1118,6 +1118,24 @@ public abstract class StdDeserializer<T>
         }
         // let's allow Strings to be converted too
         return _parseLong(p, ctxt, text);
+    }
+
+    // "Empty value" is usually `Integer`/`Long`, but `_parseInteger()`/`_parseLong()`
+    // are also used by deserializers of other types (like `AtomicInteger`, `AtomicLong`)
+    private Integer _emptyValueAsInteger(DeserializationContext ctxt) throws JsonMappingException {
+        final Object empty = getEmptyValue(ctxt);
+        if ((empty == null) || (empty instanceof Integer)) {
+            return (Integer) empty;
+        }
+        return ((Number) empty).intValue();
+    }
+
+    private Long _emptyValueAsLong(DeserializationContext ctxt) throws JsonMappingException {
+        final Object empty = getEmptyValue(ctxt);
+        if ((empty == null) || (empty instanceof Long)) {
+            return (Long) empty;
+        }
+        return ((Number) empty).longValue();
     }
 
     /**

@@ -1550,7 +1550,7 @@ public class BeanDeserializer
             // external type id (or property that depends on it)? Checked before ignorals
             // so that type id names not otherwise included still get through, same as with
             // property-based Creator ([databind#6243]); excluded external-typed properties
-            // were removed from handler ([databind#6312])
+            // were removed from handler ([databind#6495])
             if (ext.handlePropertyValue(p, ctxt, propName, bean)) {
                 continue;
             }

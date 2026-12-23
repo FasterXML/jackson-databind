@@ -201,7 +201,7 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
 
     private final ObjectMapper MAPPER = newJsonMapper();
 
-    // [databind#6312]: type id of excluded property must not be reported as unknown
+    // [databind#6495]: type id of excluded property must not be reported as unknown
     private final ObjectMapper STRICT_MAPPER = jsonMapperBuilder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();

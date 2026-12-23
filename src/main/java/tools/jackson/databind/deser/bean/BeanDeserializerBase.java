@@ -486,13 +486,13 @@ public abstract class BeanDeserializerBase
         // ... and same for external-typed properties, only known to the handler
         _externalTypeIdHandler = (src._externalTypeIdHandler == null) ? null
                 : src._externalTypeIdHandler.withoutProperties(ignorableProps, includableProps);
-        // [databind#6312]: type ids of excluded external-typed properties are no longer
+        // [databind#6495]: type ids of excluded external-typed properties are no longer
         //   handled by the handler, so need to be ignored as well
         _ignorableProps = _withExcludedTypeIdNames(ignorableProps,
                 src._externalTypeIdHandler, _externalTypeIdHandler, _beanProperties);
         // NOTE: needs to be after `_ignorableProps` (and `_beanProperties`) above
         _caseInsensitiveIgnoreChecker = _constructCaseInsensitiveIgnoreChecker();
-        // [databind#6312]: if all external-typed properties were excluded, they no
+        // [databind#6495]: if all external-typed properties were excluded, they no
         //   longer force non-standard creation (nor prevent vanilla processing)
         if ((src._externalTypeIdHandler != null) && (_externalTypeIdHandler == null)) {
             _nonStandardCreation = _calcNonStandardCreation();

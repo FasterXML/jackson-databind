@@ -236,22 +236,18 @@ public abstract class AsArraySerializerBase<T>
         }
 
         // Handle content inclusion
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), _elementType, true);
-        if (inclusion != null) {
-            valueToSuppress = inclusion.suppressableValue();
-            suppressNulls = inclusion.suppressNulls();
-        }
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), _elementType, true,
+                _suppressableValue, _suppressNulls);
 
         if ((ser != _elementSerializer)
                 || (property != _property)
                 || (_valueTypeSerializer != typeSer)
                 || (!Objects.equals(_unwrapSingle, unwrapSingle))
-                || (!Objects.equals(valueToSuppress, _suppressableValue))
-                || (suppressNulls != _suppressNulls)) {
-            return withResolved(property, typeSer, ser, unwrapSingle, valueToSuppress, suppressNulls);
+                || (!Objects.equals(inclusion.suppressableValue(), _suppressableValue))
+                || (inclusion.suppressNulls() != _suppressNulls)) {
+            return withResolved(property, typeSer, ser, unwrapSingle,
+                    inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         return this;
     }

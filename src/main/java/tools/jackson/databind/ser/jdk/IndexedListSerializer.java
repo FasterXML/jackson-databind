@@ -89,14 +89,10 @@ public final class IndexedListSerializer
     {
         final List<?> value = (List<?>) value0;
         final int len = value.size();
-        if (len == 1) {
-            if (_shouldUnwrapSingle(ctxt, _unwrapSingle)) {
-                // [databind#6299]: do not unwrap if the only element is filtered out
-                if (!isEmpty(ctxt, value)) {
-                    serializeContents(value, g, ctxt);
-                    return;
-                }
-            }
+        // [databind#6299]: do not unwrap if the only element is filtered out
+        if ((len == 1) && _shouldUnwrapSingle(ctxt, _unwrapSingle) && !isEmpty(ctxt, value)) {
+            serializeContents(value, g, ctxt);
+            return;
         }
         g.writeStartArray(value, len);
         serializeContents(value, g, ctxt);

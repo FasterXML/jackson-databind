@@ -323,7 +323,6 @@ public class MapSerializer
     public ValueSerializer<?> createContextual(SerializationContext ctxt,
             BeanProperty property)
     {
-        ValueSerializer<?> ser = null;
         ValueSerializer<?> keySer = null;
         final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final SerializationConfig config = ctxt.getConfig();
@@ -333,9 +332,8 @@ public class MapSerializer
         if (propertyAcc != null) {
             keySer = ctxt.serializerInstance(propertyAcc,
                     intr.findKeySerializer(config, propertyAcc));
-            ser = ctxt.serializerInstance(propertyAcc,
-                    intr.findContentSerializer(config, propertyAcc));
         }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         if (ser == null) {
             ser = _valueSerializer;
         }
@@ -384,12 +382,10 @@ public class MapSerializer
             Boolean b = intr.findSerializationSortAlphabetically(config, propertyAcc);
             sortKeys = Boolean.TRUE.equals(b);
         }
-        JsonFormat.Value format = findFormatOverrides(ctxt, property, Map.class);
-        if (format != null) {
-            Boolean B = format.getFeature(JsonFormat.Feature.WRITE_SORTED_MAP_ENTRIES);
-            if (B != null) { // do NOT override if not defined
-                sortKeys = B;
-            }
+        Boolean sortOverride = findFormatFeature(ctxt, property, Map.class,
+                JsonFormat.Feature.WRITE_SORTED_MAP_ENTRIES);
+        if (sortOverride != null) { // do NOT override if not defined
+            sortKeys = sortOverride;
         }
         MapSerializer mser = withResolved(property, keySer, ser, ignored, included, sortKeys);
 

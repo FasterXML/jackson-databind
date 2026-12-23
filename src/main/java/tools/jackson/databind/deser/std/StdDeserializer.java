@@ -380,7 +380,13 @@ public abstract class StdDeserializer<T>
             // 12-Jun-2020, tatu: For some reason calling `_deserializeFromArray()` won't work so:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (boolean) handleNestedArrayForSingle(p, ctxt);
+                    final Boolean b = (Boolean) handleNestedArrayForSingle(p, ctxt);
+                    _verifyEndArrayForSingle(p, ctxt);
+                    if (b == null) {
+                        _verifyNullForPrimitive(ctxt, JsonToken.START_ARRAY);
+                        return false;
+                    }
+                    return b;
                 }
                 final boolean parsed = _parseBooleanPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -557,7 +563,7 @@ public abstract class StdDeserializer<T>
             // 12-Jun-2020, tatu: For some reason calling `_deserializeFromArray()` won't work so:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (byte) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).byteValue();
                 }
                 final byte parsed = _parseBytePrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -637,7 +643,7 @@ public abstract class StdDeserializer<T>
             // 12-Jun-2020, tatu: For some reason calling `_deserializeFromArray()` won't work so:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (short) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).shortValue();
                 }
                 final short parsed = _parseShortPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -709,7 +715,7 @@ public abstract class StdDeserializer<T>
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (int) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).intValue();
                 }
                 final int parsed = _parseIntPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -862,7 +868,7 @@ public abstract class StdDeserializer<T>
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (long) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).longValue();
                 }
                 final long parsed = _parseLongPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -998,7 +1004,7 @@ public abstract class StdDeserializer<T>
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (float) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).floatValue();
                 }
                 final float parsed = _parseFloatPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -1114,7 +1120,7 @@ public abstract class StdDeserializer<T>
         case JsonTokenId.ID_START_ARRAY:
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 if (p.nextToken() == JsonToken.START_ARRAY) {
-                    return (double) handleNestedArrayForSingle(p, ctxt);
+                    return _handleNestedArrayForNumberPrimitive(p, ctxt).doubleValue();
                 }
                 final double parsed = _parseDoublePrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -1278,10 +1284,9 @@ public abstract class StdDeserializer<T>
                 default:
                 }
             } else if (unwrap) {
-                if (t == JsonToken.START_ARRAY) {
-                    return (java.util.Date) handleNestedArrayForSingle(p, ctxt);
-                }
-                final Date parsed = _parseDate(p, ctxt);
+                final Date parsed = (t == JsonToken.START_ARRAY)
+                        ? (java.util.Date) handleNestedArrayForSingle(p, ctxt)
+                        : _parseDate(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
                 return parsed;
             }
@@ -2284,6 +2289,25 @@ handledType().getName());
                 "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
 
         return ctxt.handleUnexpectedToken(getValueType(ctxt), p.currentToken(), p, msg);
+    }
+
+    /**
+     * Variant of {@link #handleNestedArrayForSingle} for primitive numeric types: if
+     * problem handler does return a value, verifies end of the outer Array; and
+     * handles {@code null} same way as {@link #_handleUnexpectedNumberPrimitive}.
+     *
+     * @since 3.4
+     */
+    private Number _handleNestedArrayForNumberPrimitive(JsonParser p, DeserializationContext ctxt)
+        throws JacksonException
+    {
+        final Number n = (Number) handleNestedArrayForSingle(p, ctxt);
+        _verifyEndArrayForSingle(p, ctxt);
+        if (n == null) {
+            _verifyNullForPrimitive(ctxt, JsonToken.START_ARRAY);
+            return Integer.valueOf(0);
+        }
+        return n;
     }
 
     protected void _verifyEndArrayForSingle(JsonParser p, DeserializationContext ctxt) throws JacksonException

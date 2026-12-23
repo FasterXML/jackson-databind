@@ -250,11 +250,9 @@ public class CoercePojosTest
         //   but this seems to be what we should be getting
 
         // Description needs to match actual input: empty vs blank
-        if (JSON_BLANK.equals(json)) {
-            verifyException(e, "Cannot coerce blank String (all whitespace)");
-        } else {
-            verifyException(e, "Cannot coerce empty String");
-        }
+        verifyException(e, JSON_BLANK.equals(json)
+                ? "Cannot coerce blank String (all whitespace)"
+                : "Cannot coerce empty String");
 //        verifyException(e, "Cannot deserialize value of type ");
 //        verifyException(e, " from empty String ", " from blank String ");
 

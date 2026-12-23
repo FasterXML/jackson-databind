@@ -222,14 +222,12 @@ public abstract class StdDeserializer<T>
             return (T) inst.createFromString(ctxt, value);
         }
         if (value.isEmpty()) {
-            final CoercionAction act = ctxt.findCoercionAction(logicalType(), rawTargetType,
-                    CoercionInputShape.EmptyString);
+            final CoercionAction act = _findCoercionFromEmptyString(ctxt);
             return (T) _deserializeFromEmptyString(p, ctxt, act, rawTargetType,
                     "empty String (\"\")");
         }
         if (_isBlank(value)) {
-            final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), rawTargetType,
-                    CoercionAction.Fail);
+            final CoercionAction act = _findCoercionFromBlankString(ctxt);
             return (T) _deserializeFromEmptyString(p, ctxt, act, rawTargetType,
                     "blank String (all whitespace)");
         }
@@ -305,15 +303,13 @@ public abstract class StdDeserializer<T>
             return (T) inst.createFromString(ctxt, value);
         }
         if (value.isEmpty()) {
-            final CoercionAction act = ctxt.findCoercionAction(logicalType(), rawTargetType,
-                    CoercionInputShape.EmptyString);
+            final CoercionAction act = _findCoercionFromEmptyString(ctxt);
             if (act != null) {
                 return (T) _deserializeFromEmptyString(p, ctxt, act,
                         rawTargetType, "empty String (\"\")");
             }
         } else if (_isBlank(value)) {
-            final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), rawTargetType,
-                    CoercionAction.Fail);
+            final CoercionAction act = _findCoercionFromBlankString(ctxt);
             return (T) _deserializeFromEmptyString(p, ctxt, act,
                     rawTargetType, "blank String (all whitespace)");
         }

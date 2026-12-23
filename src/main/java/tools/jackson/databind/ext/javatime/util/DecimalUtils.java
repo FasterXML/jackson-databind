@@ -19,6 +19,7 @@ package tools.jackson.databind.ext.javatime.util;
 import tools.jackson.core.io.NumberInput;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.function.BiFunction;
 
@@ -131,14 +132,19 @@ public final class DecimalUtils
             // This protects against very negative exponents.
             secondsOnly = nanosOnly = 0;
         }
-        else if (seconds.scale() < -63) {
-            // There would be no low-order bits once we chop to a long.
-            // This protects against very positive exponents.
-            secondsOnly = nanosOnly = 0;
+        else if ((seconds.precision() - seconds.scale()) > 19) {
+            // More than 19 integer digits: cannot fit in a long. Checked without
+            // computing the value, to protect against very positive exponents.
+            throw _secondsOverflow(seconds);
         }
         else {
-            // Now we know that seconds has reasonable scale, we can safely chop it apart.
-            secondsOnly = seconds.longValue();
+            // Now we know that seconds has reasonable scale, we can safely chop it apart;
+            // but must not silently drop high-order bits (as `longValue()` would)
+            final BigInteger wholeSeconds = seconds.toBigInteger();
+            if (wholeSeconds.bitLength() > 63) {
+                throw _secondsOverflow(seconds);
+            }
+            secondsOnly = wholeSeconds.longValue();
             nanosOnly = nanoseconds.subtract(BigDecimal.valueOf(secondsOnly).scaleByPowerOfTen(9)).intValue();
 
             if (secondsOnly < 0 && secondsOnly > Instant.MIN.getEpochSecond()) {
@@ -151,5 +157,10 @@ public final class DecimalUtils
         }
 
         return convert.apply(secondsOnly, nanosOnly);
+    }
+
+    private static ArithmeticException _secondsOverflow(BigDecimal seconds) {
+        return new ArithmeticException("Seconds value ("+seconds
+                +") out of range of `long` (" + Long.MIN_VALUE + " - " + Long.MAX_VALUE + ")");
     }
 }

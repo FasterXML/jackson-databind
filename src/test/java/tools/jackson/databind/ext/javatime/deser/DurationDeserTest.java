@@ -86,26 +86,24 @@ public class DurationDeserTest extends DateTimeTestBase
         DateTimeParseException dpe = assertThrows(DateTimeParseException.class,
                 () -> r.readValue(Long.MIN_VALUE + ".1"));
         assertInstanceOf(ArithmeticException.class, dpe.getCause());
+    }
 
-        // DurationDeserializer currently uses BigDecimal.longValue() which has surprising behavior
-        // for numbers outside the range of Long.  Numbers less than 1e64 will result in the lower 64 bits.
-        // Numbers at or above 1e64 will always result in zero.
-
-        // Just beyond the upper-bound of Duration: we've turned a positive number into negative duration!
-        value = r.readValue(new BigInteger(Long.toString(Long.MAX_VALUE)).add(BigInteger.ONE) + ".0");
-        assertEquals(Long.MIN_VALUE, value.getSeconds());
-        // Just beyond the lower-bound of Duration: we've turned a negative number into positive duration!
-        value = r.readValue(new BigInteger(Long.toString(Long.MIN_VALUE)).subtract(BigInteger.ONE) + ".0");
-        assertEquals(Long.MAX_VALUE, value.getSeconds());
-
-        // Into the positive/negative zone where everything becomes zero.
-        for (String input : new String[] { "1e64", "-1e64" }) {
-            assertEquals(0, r.<Duration>readValue(input).getSeconds(), input);
-        }
+    // Values outside of `long` range used to silently wrap around (keeping only
+    // the lower 64 bits), or result in zero at or above 1e64
+    @Test
+    public void deserializationAsFloatOutOfLongRange() throws Exception
+    {
+        _verifyOutOfRange(BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE) + ".0");
+        _verifyOutOfRange(BigInteger.valueOf(Long.MIN_VALUE).subtract(BigInteger.ONE) + ".0");
+        _verifyOutOfRange("18446744073709551617.5");
+        _verifyOutOfRange("1e19");
+        _verifyOutOfRange("-1e19");
+        _verifyOutOfRange("1e64");
+        _verifyOutOfRange("-1e64");
     }
 
     /**
-     * Numbers with very large (positive or negative) exponents can take a long time,
+     * Numbers with very large negative exponents can take a long time,
      * but still result in zero.
      * https://github.com/FasterXML/jackson-databind/issues/2141
      */
@@ -114,9 +112,26 @@ public class DurationDeserTest extends DateTimeTestBase
     public void testDeserializationAsFloatLargeExponents() throws Exception
     {
         final ObjectReader r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
-        for (String input : new String[] { "1e10000000", "-1e10000000", "1e-10000000", "-1e-10000000" }) {
+        for (String input : new String[] { "1e-10000000", "-1e-10000000" }) {
             assertEquals(0, r.<Duration>readValue(input).getSeconds(), input);
         }
+    }
+
+    // Very large positive exponents must also be handled quickly; used to result in zero
+    @Timeout(value = 800, unit = TimeUnit.MILLISECONDS)
+    @Test
+    public void deserializationAsFloatLargePositiveExponents() throws Exception
+    {
+        _verifyOutOfRange("1e10000000");
+        _verifyOutOfRange("-1e10000000");
+    }
+
+    private void _verifyOutOfRange(String input)
+    {
+        final ObjectReader r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        DateTimeParseException e = assertThrows(DateTimeParseException.class,
+                () -> r.readValue(input), input);
+        assertInstanceOf(ArithmeticException.class, e.getCause(), input);
     }
 
     @Test

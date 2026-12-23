@@ -50,7 +50,9 @@ public record ContentInclusion(Object suppressableValue, boolean suppressNulls)
         case USE_DEFAULTS:
             return null;
         case NON_DEFAULT:
-            Object defaultValue = BeanUtil.propertyDefaultValue(ctxt, contentType);
+            // [databind#6715]: content type not known for raw `EnumSet`s
+            Object defaultValue = (contentType == null) ? null
+                    : BeanUtil.propertyDefaultValue(ctxt, contentType);
             if ((defaultValue != null) && defaultValue.getClass().isArray()) {
                 defaultValue = ArrayBuilders.getArrayComparator(defaultValue);
             }

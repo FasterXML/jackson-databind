@@ -34,7 +34,9 @@ public class IterationType extends SimpleType
      */
     protected IterationType(TypeBase base, JavaType iteratedType)
     {
-        super(base);
+        super(base.getRawClass(), base._bindings, base._superClass, base._superInterfaces,
+                Objects.hashCode(iteratedType),
+                base.getValueHandler(), base.getTypeHandler(), base.useStaticType());
         _iteratedType = iteratedType;
     }
 
@@ -177,5 +179,17 @@ public class IterationType extends SimpleType
         sb = _iteratedType.getGenericSignature(sb);
         sb.append(">;");
         return sb;
+    }
+
+    @Override
+    public boolean equals(Object o)
+    {
+        if (o == this) return true;
+        if (o == null) return false;
+        if (o.getClass() != getClass()) return false;
+
+        IterationType other = (IterationType) o;
+        return (other._class == _class)
+                && Objects.equals(_iteratedType, other._iteratedType);
     }
 }

@@ -138,7 +138,6 @@ public class MapEntrySerializer
     public ValueSerializer<?> createContextual(SerializationContext ctxt,
             BeanProperty property)
     {
-        ValueSerializer<?> ser = null;
         ValueSerializer<?> keySer = null;
         final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final AnnotatedMember propertyAcc = (property == null) ? null : property.getMember();
@@ -147,9 +146,8 @@ public class MapEntrySerializer
         if (propertyAcc != null) {
             keySer = ctxt.serializerInstance(propertyAcc,
                     intr.findKeySerializer(ctxt.getConfig(), propertyAcc));
-            ser = ctxt.serializerInstance(propertyAcc,
-                    intr.findContentSerializer(ctxt.getConfig(), propertyAcc));
         }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         if (ser == null) {
             ser = _valueSerializer;
         }
@@ -174,18 +172,14 @@ public class MapEntrySerializer
             keySer = ctxt.handleSecondaryContextualization(keySer, property);
         }
 
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        if (property != null) {
-            ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                    property.findPropertyInclusion(ctxt.getConfig(), null), _valueType);
-            if (inclusion != null) {
-                valueToSuppress = inclusion.suppressableValue();
-                suppressNulls = inclusion.suppressNulls();
-            }
-        }
+        final JsonInclude.Value inclV = (property == null) ? null
+                : property.findPropertyInclusion(ctxt.getConfig(), null);
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                inclV, _valueType,
+                _suppressableValue, _suppressNulls);
         // but note: no (full) filtering or sorting (unlike Maps)
-        return withResolved(property, keySer, ser, valueToSuppress, suppressNulls);
+        return withResolved(property, keySer, ser,
+                inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /*

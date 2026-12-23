@@ -93,19 +93,15 @@ public abstract class ArraySerializerBase<T>
         }
 
         // [databind#5515]: Handle content inclusion for arrays
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), getContentType());
-        if (inclusion != null) {
-            valueToSuppress = inclusion.suppressableValue();
-            suppressNulls = inclusion.suppressNulls();
-        }
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), getContentType(),
+                _suppressableValue, _suppressNulls);
 
         if (!Objects.equals(unwrapSingle, _unwrapSingle)
-                || !Objects.equals(valueToSuppress, _suppressableValue)
-                || (suppressNulls != _suppressNulls)) {
-            return _withResolved(property, unwrapSingle, valueToSuppress, suppressNulls);
+                || !Objects.equals(inclusion.suppressableValue(), _suppressableValue)
+                || (inclusion.suppressNulls() != _suppressNulls)) {
+            return _withResolved(property, unwrapSingle,
+                    inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         return this;
     }

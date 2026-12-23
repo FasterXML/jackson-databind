@@ -122,25 +122,21 @@ public abstract class StaticListSerializerBase<T extends Collection<?>>
             ser = ctxt.findContentValueSerializer(_rawElementType, property);
         }
         // Handle content inclusion
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
                 findIncludeOverrides(ctxt, property, handledType()),
-                ctxt.constructType(_rawElementType));
-        if (inclusion != null) {
-            valueToSuppress = inclusion.suppressableValue();
-            suppressNulls = inclusion.suppressNulls();
-        }
+                ctxt.constructType(_rawElementType),
+                _suppressableValue, _suppressNulls);
 
         // Optimization: default serializer just writes String, so we can avoid a call:
         if (isDefaultSerializer(ser)) {
             if (Objects.equals(unwrapSingle, _unwrapSingle)
-                && Objects.equals(valueToSuppress, _suppressableValue)
-                && suppressNulls == _suppressNulls
+                && Objects.equals(inclusion.suppressableValue(), _suppressableValue)
+                && inclusion.suppressNulls() == _suppressNulls
             ) {
                 return this;
             }
-            return _withResolved(property, unwrapSingle, valueToSuppress, suppressNulls);
+            return _withResolved(property, unwrapSingle,
+                    inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         // otherwise...
         // note: will never have TypeSerializer, because Strings are "natural" type.
@@ -148,7 +144,7 @@ public abstract class StaticListSerializerBase<T extends Collection<?>>
         return new CollectionSerializer(ctxt.constructType(String.class),
                 true, /*TypeSerializer*/ null, (ValueSerializer<Object>) ser)
             .withResolved(property, /*TypeSerializer*/ null, ser,
-                    unwrapSingle, valueToSuppress, suppressNulls);
+                    unwrapSingle, inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     @Override

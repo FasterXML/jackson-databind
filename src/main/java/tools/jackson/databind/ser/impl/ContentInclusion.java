@@ -74,4 +74,21 @@ public record ContentInclusion(Object suppressableValue, boolean suppressNulls)
             return new ContentInclusion(null, false);
         }
     }
+
+    /**
+     * Variant of factory method that retains existing settings if {@code inclV}
+     * does not specify content inclusion: never returns {@code null}.
+     *
+     * @param currentSuppressable Existing {@link #suppressableValue} to retain
+     * @param currentSuppressNulls Existing {@link #suppressNulls} to retain
+     */
+    public static ContentInclusion construct(SerializationContext ctxt,
+            JsonInclude.Value inclV, JavaType contentType,
+            Object currentSuppressable, boolean currentSuppressNulls)
+    {
+        ContentInclusion inclusion = construct(ctxt, inclV, contentType);
+        return (inclusion == null)
+                ? new ContentInclusion(currentSuppressable, currentSuppressNulls)
+                : inclusion;
+    }
 }

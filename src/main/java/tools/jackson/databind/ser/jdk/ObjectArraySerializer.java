@@ -160,16 +160,12 @@ public class ObjectArraySerializer
         }
 
         // [databind#5515]: Handle content inclusion for arrays
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), _elementType);
-        if (inclusion != null) {
-            valueToSuppress = inclusion.suppressableValue();
-            suppressNulls = inclusion.suppressNulls();
-        }
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), _elementType,
+                _suppressableValue, _suppressNulls);
 
-        return _withResolved(property, vts, ser, unwrapSingle, valueToSuppress, suppressNulls);
+        return _withResolved(property, vts, ser, unwrapSingle,
+                inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /*
@@ -217,14 +213,10 @@ public class ObjectArraySerializer
         throws JacksonException
     {
         final int len = value.length;
-        if (len == 1) {
-            if (_shouldUnwrapSingle(ctxt)) {
-                // [databind#6299]: do not unwrap if the only element is filtered out
-                if (!isEmpty(ctxt, value)) {
-                    serializeContents(value, g, ctxt);
-                    return;
-                }
-            }
+        // [databind#6299]: do not unwrap if the only element is filtered out
+        if ((len == 1) && _shouldUnwrapSingle(ctxt) && !isEmpty(ctxt, value)) {
+            serializeContents(value, g, ctxt);
+            return;
         }
         g.writeStartArray(value, len);
         serializeContents(value, g, ctxt);

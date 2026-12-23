@@ -85,9 +85,6 @@ public class StringArraySerializer
     public ValueSerializer<?> createContextual(SerializationContext ctxt,
             BeanProperty property)
     {
-        // 29-Sep-2012, tatu: Actually, we need to do much more contextual
-        //    checking here since we finally know for sure the property,
-        //    and it may have overrides
         // First: if we have a property, may have property-annotation overrides
         ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         // but since formats have both property overrides and global per-type defaults,
@@ -108,17 +105,12 @@ public class StringArraySerializer
         }
 
         // [databind#5515]: Handle content inclusion for arrays
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE);
-        if (inclusion != null) {
-            valueToSuppress = inclusion.suppressableValue();
-            suppressNulls = inclusion.suppressNulls();
-        }
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE,
+                _suppressableValue, _suppressNulls);
         // note: will never have TypeSerializer, because Strings are "natural" type
         return new StringArraySerializer(this, property, ser, unwrapSingle,
-                valueToSuppress, suppressNulls);
+                inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /*
@@ -177,14 +169,10 @@ public class StringArraySerializer
         throws JacksonException
     {
         final int len = value.length;
-        if (len == 1) {
-            if (_shouldUnwrapSingle(ctxt)) {
-                // [databind#6299]: do not unwrap if the only element is filtered out
-                if (!isEmpty(ctxt, value)) {
-                    serializeContents(value, g, ctxt);
-                    return;
-                }
-            }
+        // [databind#6299]: do not unwrap if the only element is filtered out
+        if ((len == 1) && _shouldUnwrapSingle(ctxt) && !isEmpty(ctxt, value)) {
+            serializeContents(value, g, ctxt);
+            return;
         }
         g.writeStartArray(value, len);
         serializeContents(value, g, ctxt);

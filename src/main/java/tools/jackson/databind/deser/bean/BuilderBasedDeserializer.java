@@ -657,9 +657,9 @@ public class BuilderBasedDeserializer
                 if (t == JsonToken.START_ARRAY) {
                     // NOTE: cannot use `handleNestedArrayForSingle()` as that would refer
                     // to Builder type, not value type
-                    value = ctxt.handleUnexpectedToken(_targetType, t, p,
+                    value = ctxt.handleUnexpectedToken(_targetType, JsonToken.START_ARRAY, p,
 "Cannot deserialize value of type %s out of %s token: nested Arrays not allowed with %s",
-                            ClassUtil.getTypeDescription(_targetType), t,
+                            ClassUtil.getTypeDescription(_targetType), JsonToken.START_ARRAY,
                             "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
                 } else {
                     value = deserialize(p, ctxt);

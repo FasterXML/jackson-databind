@@ -382,11 +382,7 @@ public abstract class StdDeserializer<T>
                 if (p.nextToken() == JsonToken.START_ARRAY) {
                     final Boolean b = (Boolean) handleNestedArrayForSingle(p, ctxt);
                     _verifyEndArrayForSingle(p, ctxt);
-                    if (b == null) {
-                        _verifyNullForPrimitive(ctxt, JsonToken.START_ARRAY);
-                        return false;
-                    }
-                    return b;
+                    return _nonNullBooleanFromHandler(ctxt, b, JsonToken.START_ARRAY);
                 }
                 final boolean parsed = _parseBooleanPrimitive(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -412,7 +408,7 @@ public abstract class StdDeserializer<T>
         }
         text = text.trim();
         // For [databind#1852] allow some case-insensitive matches (namely,
-        // true/True/TRUE, false/False/FALSE
+        // true/True/TRUE, false/False/FALSE)
         if ((text.length() == 4) && _isTrue(text)) {
             return true;
         }
@@ -425,11 +421,7 @@ public abstract class StdDeserializer<T>
         }
         Boolean b = (Boolean) ctxt.handleWeirdStringValue(Boolean.TYPE, text,
                 "only \"true\"/\"True\"/\"TRUE\" or \"false\"/\"False\"/\"FALSE\" recognized");
-        if (b == null) {
-            _verifyNullForPrimitive(ctxt, JsonToken.VALUE_STRING);
-            return false;
-        }
-        return b.booleanValue();
+        return _nonNullBooleanFromHandler(ctxt, b, JsonToken.VALUE_STRING);
     }
 
     // [databind#1852]
@@ -500,8 +492,7 @@ public abstract class StdDeserializer<T>
         default:
             return (Boolean) ctxt.handleUnexpectedToken(ctxt.constructType(targetType), p);
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return (Boolean) ctxt.handleUnexpectedToken(targetType, p);
         }
@@ -516,7 +507,7 @@ public abstract class StdDeserializer<T>
         }
         text = text.trim();
         // For [databind#1852] allow some case-insensitive matches (namely,
-        // true/True/TRUE, false/False/FALSE
+        // true/True/TRUE, false/False/FALSE)
         if ((text.length() == 4) && _isTrue(text)) {
             return true;
         }
@@ -573,8 +564,7 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Byte.TYPE).byteValue();
         }
@@ -653,8 +643,7 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Short.TYPE).shortValue();
         }
@@ -725,8 +714,7 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Integer.TYPE).intValue();
         }
@@ -802,8 +790,7 @@ public abstract class StdDeserializer<T>
         default:
             return (Integer) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return (Integer) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
@@ -878,8 +865,7 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Long.TYPE).longValue();
         }
@@ -945,8 +931,7 @@ public abstract class StdDeserializer<T>
         default:
             return (Long) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return (Long) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
         }
@@ -1014,8 +999,7 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Float.TYPE).floatValue();
         }
@@ -1130,8 +1114,7 @@ public abstract class StdDeserializer<T>
         default:
             return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
         }
-        // No text if parser reports VALUE_STRING without any (like Ion, for corrupt content);
-        // or if no scalar could be extracted from Object ([databind#4656])
+        // May have no text: see `_parseBooleanPrimitive()`
         if (text == null) {
             return _handleUnexpectedNumberPrimitive(p, ctxt, Double.TYPE).doubleValue();
         }
@@ -1284,7 +1267,7 @@ public abstract class StdDeserializer<T>
                 default:
                 }
             } else if (unwrap) {
-                final Date parsed = (t == JsonToken.START_ARRAY)
+                final java.util.Date parsed = (t == JsonToken.START_ARRAY)
                         ? (java.util.Date) handleNestedArrayForSingle(p, ctxt)
                         : _parseDate(p, ctxt);
                 _verifyEndArrayForSingle(p, ctxt);
@@ -1699,11 +1682,7 @@ inputDesc, _coercedTypeDesc(targetType));
     {
         final JsonToken t = p.currentToken();
         Boolean b = (Boolean) ctxt.handleUnexpectedToken(ctxt.constructType(Boolean.TYPE), p);
-        if (b == null) {
-            _verifyNullForPrimitive(ctxt, t);
-            return false;
-        }
-        return b.booleanValue();
+        return _nonNullBooleanFromHandler(ctxt, b, t);
     }
 
     /**
@@ -1722,11 +1701,7 @@ inputDesc, _coercedTypeDesc(targetType));
     {
         final JsonToken t = p.currentToken();
         Number n = (Number) ctxt.handleUnexpectedToken(ctxt.constructType(primType), p);
-        if (n == null) {
-            _verifyNullForPrimitive(ctxt, t);
-            return Integer.valueOf(0);
-        }
-        return n;
+        return _nonNullNumberFromHandler(ctxt, n, t);
     }
 
     /**
@@ -2279,6 +2254,10 @@ handledType().getName());
     /**
      * Helper method called when detecting a deep(er) nesting of Arrays when trying
      * to unwrap value for {@code DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS}.
+     *<p>
+     * NOTE: if a problem handler returns a replacement value, this method returns it
+     * normally: caller must then call {@link #_verifyEndArrayForSingle} to consume the end
+     * of the outer Array.
      *
      * @since 2.14
      */
@@ -2303,11 +2282,7 @@ handledType().getName());
     {
         final Number n = (Number) handleNestedArrayForSingle(p, ctxt);
         _verifyEndArrayForSingle(p, ctxt);
-        if (n == null) {
-            _verifyNullForPrimitive(ctxt, JsonToken.START_ARRAY);
-            return Integer.valueOf(0);
-        }
-        return n;
+        return _nonNullNumberFromHandler(ctxt, n, JsonToken.START_ARRAY);
     }
 
     protected void _verifyEndArrayForSingle(JsonParser p, DeserializationContext ctxt) throws JacksonException
@@ -2357,11 +2332,29 @@ handledType().getName());
     protected final Number _nonNullNumberFromHandler(DeserializationContext ctxt, Number n)
         throws DatabindException
     {
+        return _nonNullNumberFromHandler(ctxt, n, JsonToken.VALUE_STRING);
+    }
+
+    // @since 3.4
+    private Number _nonNullNumberFromHandler(DeserializationContext ctxt, Number n, JsonToken t)
+        throws DatabindException
+    {
         if (n == null) {
-            _verifyNullForPrimitive(ctxt, JsonToken.VALUE_STRING);
+            _verifyNullForPrimitive(ctxt, t);
             return Integer.valueOf(0);
         }
         return n;
+    }
+
+    // @since 3.4
+    private boolean _nonNullBooleanFromHandler(DeserializationContext ctxt, Boolean b, JsonToken t)
+        throws DatabindException
+    {
+        if (b == null) {
+            _verifyNullForPrimitive(ctxt, t);
+            return false;
+        }
+        return b;
     }
 
     protected Number _nonNullNumber(Number n) {

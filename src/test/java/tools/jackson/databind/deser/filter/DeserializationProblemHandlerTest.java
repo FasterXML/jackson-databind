@@ -1420,14 +1420,7 @@ public class DeserializationProblemHandlerTest
     private static ObjectMapper _nestedArrayMapper(Object value, boolean failOnNull)
     {
         return jsonMapperBuilder()
-                .addHandler(new DeserializationProblemHandler() {
-                    @Override
-                    public Object handleUnexpectedToken(DeserializationContext ctxt,
-                            JavaType targetType, JsonToken t, JsonParser p, String failureMsg) {
-                        p.skipChildren();
-                        return value;
-                    }
-                })
+                .addHandler(new WeirdTokenHandler(value))
                 .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .configure(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, failOnNull)

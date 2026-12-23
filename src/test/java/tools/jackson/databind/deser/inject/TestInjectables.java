@@ -12,13 +12,16 @@ import com.fasterxml.jackson.annotation.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.exc.MissingInjectableValueException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.introspect.Annotated;
 import tools.jackson.databind.introspect.AnnotatedField;
 import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.AnnotatedParameter;
 import tools.jackson.databind.introspect.BeanPropertyDefinition;
+import tools.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import tools.jackson.databind.introspect.POJOPropertiesCollector;
 import tools.jackson.databind.introspect.POJOPropertyBuilder;
 import tools.jackson.databind.testutil.DatabindTestUtil;
@@ -385,6 +388,19 @@ public class TestInjectables extends DatabindTestUtil
         public void setItem(String v) {
             field = (field == null) ? "setter:" + v : "injected twice";
         }
+    }
+
+    static class WrappedSetter {
+        @JacksonInject("v") public final String userId, wrappedId;
+        String beforeRename, afterRename;
+
+        WrappedSetter() { userId = wrappedId = "initial"; }
+
+        @JsonProperty("user_id") @JacksonInject("v")
+        public void setId(String id) { beforeRename = userId + ":" + id; }
+
+        @JacksonInject("v")
+        public void setOther(String id) { afterRename = wrappedId + ":" + id; }
     }
 
     static class SnakeCaseCreator {
@@ -1035,6 +1051,29 @@ public class TestInjectables extends DatabindTestUtil
         assertEquals("injected", bean.plain);
         assertEquals("input", bean.input);
         assertEquals(5, _introspect(FieldAndSetter.class).findInjectableProperties().size());
+    }
+
+    @Test
+    void setterMasksFinalFieldThroughWrapperRename() {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+                .enable(MapperFeature.USE_WRAPPER_NAME_AS_PROPERTY_NAME)
+                .annotationIntrospector(new JacksonAnnotationIntrospector() {
+                    @Override
+                    public PropertyName findWrapperName(MapperConfig<?> config, Annotated member) {
+                        return switch (member.getName()) {
+                        case "setId" -> PropertyName.construct("renamed");
+                        case "wrappedId", "setOther" -> PropertyName.construct("wrappedId");
+                        default -> null;
+                        };
+                    }
+                }).build();
+        RecordingInjectableValues values = new RecordingInjectableValues();
+        WrappedSetter bean = _reader(mapper, WrappedSetter.class, values).readValue("{}");
+        assertEquals("initial:injected", bean.beforeRename);
+        assertEquals("initial:injected", bean.afterRename);
+        assertEquals(2, values.propertyNames.size());
+        assertTrue(values.propertyNames.containsAll(List.of("renamed", "wrappedId")));
     }
 
     @Test

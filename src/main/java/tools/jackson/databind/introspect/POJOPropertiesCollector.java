@@ -191,8 +191,8 @@ public class POJOPropertiesCollector
      */
     protected LinkedHashMap<AnnotatedMember, JacksonInject.Value> _injectableCandidates;
 
-    // Only for injected fields that cannot act as JSON mutators.
-    private record PrunedField(String name, AnnotatedField field, JacksonInject.Value value) { }
+    // Fields excluded as JSON mutators can still be injection targets.
+    private record PrunedField(String name, AnnotatedField field) { }
     private List<PrunedField> _prunedInjectables;
 
     /**
@@ -595,10 +595,9 @@ public class POJOPropertiesCollector
         // and then remove unneeded accessors (wrt read-only, read-write)
         _removeUnwantedAccessors(props);
 
-        // A split property has to wait for its final name.
-        if (_prunedInjectables != null) {
-            _prunedInjectables.removeIf(p -> _linkPrunedField(p, props.get(p.name()), true));
-        }
+        // Link fields as soon as their owner is unambiguous. The builder
+        // carries the targets through subsequent renames and merges.
+        _linkPrunedFields(props, true);
         // Rename remaining properties
         _renameProperties(props);
 
@@ -617,7 +616,14 @@ public class POJOPropertiesCollector
         //   [databind#3368]
         PropertyNamingStrategy naming = _findNamingStrategy();
         if (naming != null) {
+            _linkPrunedFields(props, false);
             _renameUsing(props, naming);
+            if (_prunedInjectables != null) {
+                _prunedInjectables.replaceAll(p -> {
+                    String name = naming.nameForField(_config, p.field(), p.name());
+                    return (name == null || name.equals(p.name())) ? p : new PrunedField(name, p.field());
+                });
+            }
         }
 
         // Sort by visibility (explicit over implicit); drop all but first of member
@@ -637,12 +643,22 @@ public class POJOPropertiesCollector
         // and, if required, apply wrapper name: note, MUST be done after
         // annotations are merged.
         if (_config.isEnabled(MapperFeature.USE_WRAPPER_NAME_AS_PROPERTY_NAME)) {
+            _linkPrunedFields(props, false);
             _renameWithWrappers(props);
+            if (_prunedInjectables != null) {
+                _prunedInjectables.replaceAll(p -> {
+                    PropertyName wrapper = _annotationIntrospector.findWrapperName(_config, p.field());
+                    return (wrapper == null || !wrapper.hasSimpleName()) ? p
+                            : new PrunedField(wrapper.getSimpleName(), p.field());
+                });
+            }
         }
+        _linkPrunedFields(props, false);
+        _prunedInjectables = null;
 
         // [databind#5217] Resolve targets after all renaming, including
         // naming strategies and wrapper names, has merged or split properties.
-        _resolveInjectionTargets(props, naming, excluded);
+        _resolveInjectionTargets(props, excluded);
 
         // well, almost last: there's still ordering...
         _sortProperties(props);
@@ -670,7 +686,13 @@ public class POJOPropertiesCollector
         final boolean pruneFinalFields = !_forSerialization && !_config.isEnabled(MapperFeature.ALLOW_FINAL_FIELDS_AS_MUTATORS);
         final boolean transientAsIgnoral = _config.isEnabled(MapperFeature.PROPAGATE_TRANSIENT_MARKER);
 
+        // Subclasses may override _findInjectables() to suppress field injection.
+        final boolean collectFields = getClass() == POJOPropertiesCollector.class;
         for (AnnotatedField f : _classDef.fields()) {
+            JacksonInject.Value injection = collectFields ? ai.findInjectableValue(_config, f) : null;
+            if (injection != null) {
+                _registerInjectable(injection, f);
+            }
             // @JsonKey?
             if (Boolean.TRUE.equals(ai.hasAsKey(_config, f))) {
                 if (_jsonKeyAccessors == null) {
@@ -782,16 +804,19 @@ public class POJOPropertiesCollector
              */
             if (pruneFinalFields && (pn == null) && !ignored
                     && Modifier.isFinal(f.getModifiers())) {
-                JacksonInject.Value value = ai.findInjectableValue(_config, f);
-                if (value != null) {
+                if ((injection != null) || !collectFields) {
                     if (_prunedInjectables == null) {
                         _prunedInjectables = new ArrayList<>(1);
                     }
-                    _prunedInjectables.add(new PrunedField(implName, f, value));
+                    _prunedInjectables.add(new PrunedField(implName, f));
                 }
                 continue;
             }
-            _property(props, implName).addField(f, pn, nameExplicit, visible, ignored);
+            POJOPropertyBuilder prop = _property(props, implName);
+            prop.addField(f, pn, nameExplicit, visible, ignored);
+            if (injection != null) {
+                prop.addInjection(injection, f);
+            }
         }
     }
 
@@ -1477,13 +1502,8 @@ ctor.creator()));
     protected void _findInjectables(Map<String, POJOPropertyBuilder> props)
     {
         // first fields, then methods, to allow overriding
-        int pruned = 0;
-        for (AnnotatedField f : _classDef.fields()) {
-            // The first pass already inspected pruned fields, in this same order.
-            if ((_prunedInjectables != null) && (pruned < _prunedInjectables.size())
-                    && (_prunedInjectables.get(pruned).field() == f)) {
-                _addInjectableCandidate(Collections.emptyMap(), _prunedInjectables.get(pruned++).value(), f);
-            } else {
+        if (getClass() != POJOPropertiesCollector.class) {
+            for (AnnotatedField f : _classDef.fields()) {
                 _addInjectableCandidate(props, _annotationIntrospector.findInjectableValue(_config, f), f);
             }
         }
@@ -1513,6 +1533,14 @@ ctor.creator()));
         }
     }
 
+    private void _registerInjectable(JacksonInject.Value injection, AnnotatedMember m)
+    {
+        if (_injectableCandidates == null) {
+            _injectableCandidates = new LinkedHashMap<>();
+        }
+        _injectableCandidates.put(m, injection);
+    }
+
     // @since 3.4
     private void _addInjectableCandidate(Map<String, POJOPropertyBuilder> props,
             JacksonInject.Value injection, AnnotatedMember m)
@@ -1520,10 +1548,7 @@ ctor.creator()));
         if (injection == null) {
             return;
         }
-        if (_injectableCandidates == null) {
-            _injectableCandidates = new LinkedHashMap<>();
-        }
-        _injectableCandidates.put(m, injection);
+        _registerInjectable(injection, m);
         for (POJOPropertyBuilder prop : props.values()) {
             if (prop._hasMutator(m)) {
                 // Note: Method overrides Field, if property has both
@@ -1653,16 +1678,31 @@ ctor.creator()));
         return prop;
     }
 
+    private void _linkPrunedFields(Map<String, POJOPropertyBuilder> props, boolean maySplit) {
+        if (_prunedInjectables != null) {
+            if (_prunedInjectables.size() == 1) {
+                PrunedField p = _prunedInjectables.get(0);
+                if (_linkPrunedField(p, props.get(p.name()), maySplit)) {
+                    _prunedInjectables = null;
+                }
+            } else {
+                _prunedInjectables.removeIf(p -> _linkPrunedField(p, props.get(p.name()), maySplit));
+            }
+        }
+    }
+
     // Participate in masking without setting the JSON input policy.
+    // Remove a field from the pending list once linked or excluded.
     private boolean _linkPrunedField(PrunedField p, POJOPropertyBuilder prop, boolean maySplit)
     {
+        JacksonInject.Value value = (_injectableCandidates == null) ? null : _injectableCandidates.get(p.field());
+        if (value == null) {
+            return true;
+        }
         if ((prop == null) || (maySplit && (prop.findExplicitNames().size() > 1))) {
             return false;
         }
-        JacksonInject.Value value = (_injectableCandidates == null) ? null : _injectableCandidates.get(p.field());
-        if (value != null) {
-            prop.recordInjection(value, p.field());
-        }
+        prop.recordInjection(value, p.field());
         return true;
     }
 
@@ -1709,18 +1749,10 @@ ctor.creator()));
     }
 
     private void _resolveInjectionTargets(Map<String, POJOPropertyBuilder> props,
-            PropertyNamingStrategy naming, Set<AnnotatedMember> excluded)
+            Set<AnnotatedMember> excluded)
     {
         if ((_injectableCandidates == null) || _injectableCandidates.isEmpty()) {
             return;
-        }
-        // Fields without a unique owner before renaming may now match one.
-        if (_prunedInjectables != null) {
-            for (PrunedField p : _prunedInjectables) {
-                String name = (naming == null) ? null : naming.nameForField(_config, p.field(), p.name());
-                _linkPrunedField(p, props.get((name == null) ? p.name() : name), false);
-            }
-            _prunedInjectables = null;
         }
         for (POJOPropertyBuilder prop : props.values()) {
             _resolveInjectionTargets(prop, excluded);

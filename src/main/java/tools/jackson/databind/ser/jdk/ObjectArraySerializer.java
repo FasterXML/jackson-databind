@@ -161,7 +161,7 @@ public class ObjectArraySerializer
 
         // [databind#5515]: Handle content inclusion for arrays
         final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), _elementType, true,
+                findIncludeOverrides(ctxt, property, handledType()), _elementType,
                 _suppressableValue, _suppressNulls);
 
         return _withResolved(property, vts, ser, unwrapSingle,

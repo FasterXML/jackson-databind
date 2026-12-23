@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import tools.jackson.databind.DefaultTyping;
 import tools.jackson.databind.ObjectMapper;
@@ -327,6 +328,39 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
         TypedStringCollectionNonNull(Collection<String> v) { values = v; }
     }
 
+    // [databind#6714]: `NON_ABSENT` only suppresses nulls and "absent" reference values
+    @JsonPropertyOrder({ "strList", "strColl", "lists", "maps" })
+    static class NonAbsentCollections6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<String> strList = Arrays.asList("", null, "a");
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Collection<String> strColl = new LinkedHashSet<>(strList);
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<List<String>> lists = Arrays.asList(List.of(), null, List.of("b"));
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Iterable<Map<String, String>> maps = Arrays.asList(Map.of(), null);
+    }
+
+    @JsonPropertyOrder({ "opts", "ints" })
+    static class NonAbsentOptionals6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<Optional<String>> opts = Arrays.asList(
+                Optional.empty(), null, Optional.of(""), Optional.of("a"));
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Collection<OptionalInt> ints = new LinkedHashSet<>(Arrays.asList(
+                OptionalInt.empty(), OptionalInt.of(0)));
+    }
+
+    @SuppressWarnings("rawtypes")
+    static class NonAbsentRawEnumSet6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public EnumSet enums = EnumSet.of(ABC.A);
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // [databind#5369]
@@ -501,4 +535,30 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
                 MAPPER_CONTAINERS_TYPED.writeValueAsString(new TypedStringCollectionNonNull(set2)));
     }
 
+    // [databind#6714]: "empty" values not suppressed with `NON_ABSENT`
+    @Test
+    public void nonAbsentContentRetainsEmpty6714() throws Exception
+    {
+        assertEquals("""
+                {"strList":["","a"],"strColl":["","a"],"lists":[[],["b"]],"maps":[{}]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentCollections6714()));
+    }
+
+    // [databind#6714]: but "absent" ones are
+    @Test
+    public void nonAbsentContentSuppressesAbsent6714() throws Exception
+    {
+        assertEquals("""
+                {"opts":["","a"],"ints":[0]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentOptionals6714()));
+    }
+
+    // [databind#6714]: element type not known for raw `EnumSet`
+    @Test
+    public void nonAbsentContentWithRawEnumSet6714() throws Exception
+    {
+        assertEquals("""
+                {"enums":["A"]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentRawEnumSet6714()));
+    }
 }

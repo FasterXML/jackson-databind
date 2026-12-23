@@ -106,7 +106,7 @@ public class StringArraySerializer
 
         // [databind#5515]: Handle content inclusion for arrays
         final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE, true,
+                findIncludeOverrides(ctxt, property, handledType()), VALUE_TYPE,
                 _suppressableValue, _suppressNulls);
         // note: will never have TypeSerializer, because Strings are "natural" type
         return new StringArraySerializer(this, property, ser, unwrapSingle,

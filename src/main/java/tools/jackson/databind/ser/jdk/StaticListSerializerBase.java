@@ -124,7 +124,7 @@ public abstract class StaticListSerializerBase<T extends Collection<?>>
         // Handle content inclusion
         final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
                 findIncludeOverrides(ctxt, property, handledType()),
-                ctxt.constructType(_rawElementType), true,
+                ctxt.constructType(_rawElementType),
                 _suppressableValue, _suppressNulls);
 
         // Optimization: default serializer just writes String, so we can avoid a call:

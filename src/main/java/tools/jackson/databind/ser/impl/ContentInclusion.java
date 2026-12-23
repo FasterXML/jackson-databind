@@ -34,16 +34,14 @@ public record ContentInclusion(Object suppressableValue, boolean suppressNulls)
      * Factory method for resolving content inclusion settings.
      *
      * @param inclV Inclusion settings to resolve, if any
-     * @param contentType Declared type of content values
-     * @param absentAsEmpty Whether {@link JsonInclude.Include#NON_ABSENT} suppresses
-     *    "empty" values regardless of content type ({@code true}), or only
-     *    if content type is a reference type ({@code false})
+     * @param contentType Declared type of content values, if known; may be {@code null}
+     *    (for raw {@code EnumSet}s)
      *
      * @return Resolved settings; or {@code null} if {@code inclV} does not specify
      *    content inclusion (so that existing settings should be retained)
      */
     public static ContentInclusion construct(SerializationContext ctxt,
-            JsonInclude.Value inclV, JavaType contentType, boolean absentAsEmpty)
+            JsonInclude.Value inclV, JavaType contentType)
     {
         if (inclV == null) {
             return null;
@@ -58,8 +56,10 @@ public record ContentInclusion(Object suppressableValue, boolean suppressNulls)
             }
             return new ContentInclusion(defaultValue, true);
         case NON_ABSENT:
+            // Only reference types have "absent" values
             return new ContentInclusion(
-                    (absentAsEmpty || contentType.isReferenceType()) ? MARKER_FOR_EMPTY : null,
+                    ((contentType != null) && contentType.isReferenceType())
+                        ? MARKER_FOR_EMPTY : null,
                     true);
         case NON_EMPTY:
             return new ContentInclusion(MARKER_FOR_EMPTY, true);
@@ -83,10 +83,10 @@ public record ContentInclusion(Object suppressableValue, boolean suppressNulls)
      * @param currentSuppressNulls Existing {@link #suppressNulls} to retain
      */
     public static ContentInclusion construct(SerializationContext ctxt,
-            JsonInclude.Value inclV, JavaType contentType, boolean absentAsEmpty,
+            JsonInclude.Value inclV, JavaType contentType,
             Object currentSuppressable, boolean currentSuppressNulls)
     {
-        ContentInclusion inclusion = construct(ctxt, inclV, contentType, absentAsEmpty);
+        ContentInclusion inclusion = construct(ctxt, inclV, contentType);
         return (inclusion == null)
                 ? new ContentInclusion(currentSuppressable, currentSuppressNulls)
                 : inclusion;

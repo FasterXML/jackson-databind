@@ -237,7 +237,7 @@ public abstract class AsArraySerializerBase<T>
 
         // Handle content inclusion
         final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), _elementType, true,
+                findIncludeOverrides(ctxt, property, handledType()), _elementType,
                 _suppressableValue, _suppressNulls);
 
         if ((ser != _elementSerializer)

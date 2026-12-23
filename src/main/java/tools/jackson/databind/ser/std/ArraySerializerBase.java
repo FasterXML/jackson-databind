@@ -94,7 +94,7 @@ public abstract class ArraySerializerBase<T>
 
         // [databind#5515]: Handle content inclusion for arrays
         final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
-                findIncludeOverrides(ctxt, property, handledType()), getContentType(), true,
+                findIncludeOverrides(ctxt, property, handledType()), getContentType(),
                 _suppressableValue, _suppressNulls);
 
         if (!Objects.equals(unwrapSingle, _unwrapSingle)

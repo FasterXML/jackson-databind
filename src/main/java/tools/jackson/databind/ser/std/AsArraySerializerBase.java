@@ -257,7 +257,9 @@ public abstract class AsArraySerializerBase<T>
             if (incl != JsonInclude.Include.USE_DEFAULTS) {
                 switch (incl) {
                     case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _elementType);
+                        // [databind#6715]: element type not known for raw `EnumSet`s
+                        valueToSuppress = (_elementType == null) ? null
+                                : BeanUtil.propertyDefaultValue(ctxt, _elementType);
                         suppressNulls = true;
                         if (valueToSuppress != null) {
                             if (valueToSuppress.getClass().isArray()) {

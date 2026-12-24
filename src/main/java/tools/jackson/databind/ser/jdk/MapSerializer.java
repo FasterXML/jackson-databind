@@ -271,6 +271,23 @@ public class MapSerializer
         return new MapSerializer(this, _valueTypeSerializer, suppressableValue, suppressNulls);
     }
 
+    /**
+     * Mutant factory for constructing an instance that uses specified serializer
+     * for keys, but is otherwise the same.
+     *<p>
+     * NOTE: only {@code public} because it is called by {@code AnyGetterWriter}.
+     *
+     * @since 3.4
+     */
+    public MapSerializer withKeySerializer(ValueSerializer<?> keySerializer) {
+        if (keySerializer == _keySerializer) {
+            return this;
+        }
+        _ensureOverride("withKeySerializer");
+        return new MapSerializer(this, _property, keySerializer, _valueSerializer,
+                _ignoredEntries, _includedEntries);
+    }
+
     // @since 3.0 (different argument order in 2.x)
     public static MapSerializer construct(JavaType mapType,
             boolean staticValueType, TypeSerializer vts,
@@ -590,7 +607,7 @@ public class MapSerializer
                 // First, serialize key
                 keyElem = entry.getKey();
                 if (keyElem == null) {
-                    ctxt.findNullKeySerializer(_keyType, _property).serialize(null, gen, ctxt);
+                    _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
                 } else {
                     // One twist: is entry ignorable? If so, skip
                     if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
@@ -636,7 +653,7 @@ public class MapSerializer
             final Object keyElem = entry.getKey();
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
                     continue;
@@ -700,7 +717,7 @@ public class MapSerializer
             }
 
             if (keyElem == null) {
-                ctxt.findNullKeySerializer(_keyType, _property).serialize(null, gen, ctxt);
+                _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
             } else {
                 keySerializer.serialize(keyElem, gen, ctxt);
             }
@@ -733,7 +750,7 @@ public class MapSerializer
             Object suppressableValue)
         throws JacksonException
     {
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(false);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
@@ -745,7 +762,7 @@ public class MapSerializer
 
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 keySerializer = _keySerializer;
             }
@@ -800,7 +817,7 @@ public class MapSerializer
             Object keyElem = entry.getKey();
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 // One twist: is entry ignorable? If so, skip
                 if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
@@ -882,7 +899,7 @@ public class MapSerializer
         // [databind#6136]: any-getter may have its own filter; if so, entries must pass both
         final PropertyFilter mapFilter = (_filterId == null) ? null
                 : findPropertyFilter(ctxt, _filterId, value);
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(true);
         final ChainedMapProperty chainedProp = (mapFilter == null) ? null
                 : new ChainedMapProperty(_valueTypeSerializer, _property, prop, filter, bean);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
@@ -896,7 +913,7 @@ public class MapSerializer
 
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 keySerializer = _keySerializer;
             }
@@ -941,6 +958,56 @@ public class MapSerializer
         }
     }
 
+    // [databind#6689]: names written for `null` keys need to be transformed too
+    private ValueSerializer<Object> _findNullKeySerializer(SerializationContext ctxt)
+    {
+        final ValueSerializer<Object> ser = ctxt.findNullKeySerializer(_keyType, _property);
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? renaming.withDelegate(ser) : ser;
+    }
+
+    // [databind#6689]: filter of the enclosing POJO sees entries by names written, same as
+    // regular properties; but filter of the `Map` itself by actual keys
+    private MapProperty _constructMapProperty(boolean forBeanFilter)
+    {
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? new RenamedMapProperty(_valueTypeSerializer, _property, renaming, forBeanFilter)
+                : new MapProperty(_valueTypeSerializer, _property);
+    }
+
+    /**
+     * {@link MapProperty} for any-getter entries of a POJO unwrapped with prefix/suffix.
+     */
+    private static final class RenamedMapProperty extends MapProperty
+    {
+        private final RenamingKeySerializer _renaming;
+        private final boolean _exposeRenamed;
+
+        RenamedMapProperty(TypeSerializer typeSer, BeanProperty prop,
+                RenamingKeySerializer renaming, boolean exposeRenamed)
+        {
+            super(typeSer, prop);
+            _renaming = renaming;
+            _exposeRenamed = exposeRenamed;
+        }
+
+        @Override
+        public String getName() {
+            final String name = super.getName();
+            return _exposeRenamed ? _renaming.transform(name) : name;
+        }
+
+        // Name to report is always the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            if (!gen.canOmitProperties()) {
+                gen.writeOmittedProperty(_renaming.transform(super.getName()));
+            }
+        }
+    }
+
     /**
      * {@link MapProperty} that, when included by the filter of the {@code Map} itself,
      * hands the entry to the filter of the enclosing POJO (instead of writing it
@@ -974,6 +1041,14 @@ public class MapSerializer
                 // (`serializeFilteredAnyProperties()`) will add path reference
                 throw DatabindException.from(ctxt, ClassUtil.exceptionMessage(e), e);
             }
+        }
+
+        // Name to report is the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            _delegate.serializeAsOmittedProperty(_bean, gen, ctxt);
         }
     }
 

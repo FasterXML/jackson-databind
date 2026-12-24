@@ -12,11 +12,18 @@ import com.fasterxml.jackson.annotation.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.cfg.MapperConfig;
+import tools.jackson.databind.exc.MissingInjectableValueException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.introspect.Annotated;
 import tools.jackson.databind.introspect.AnnotatedField;
+import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.AnnotatedParameter;
 import tools.jackson.databind.introspect.BeanPropertyDefinition;
+import tools.jackson.databind.introspect.JacksonAnnotationIntrospector;
+import tools.jackson.databind.introspect.POJOPropertiesCollector;
+import tools.jackson.databind.introspect.POJOPropertyBuilder;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -322,6 +329,128 @@ public class TestInjectables extends DatabindTestUtil
 
         @JsonAnySetter
         public void addLeftover(String name, Object value) { leftovers.put(name, value); }
+    }
+
+    // [databind#5217] An injection id identifies a value, not a single target.
+    static class TwoFields {
+        @JacksonInject public String first, second;
+    }
+
+    record TwoParameters(@JacksonInject String first, @JacksonInject String second) { }
+    record RenamedComponent(@JsonProperty("renamed") @JacksonInject("v") String original) { }
+
+    static class CreatorAndField {
+        final String first;
+        @JacksonInject public String second;
+
+        @JsonCreator
+        CreatorAndField(@JsonProperty("first") @JacksonInject String first) {
+            this.first = first;
+        }
+    }
+
+    static class CreatorWithDifferentSetters {
+        @JacksonInject("id") private String value, field;
+
+        @JsonCreator
+        CreatorWithDifferentSetters(@JsonProperty("value") @JacksonInject("id") String value,
+                @JsonProperty("renamed") @JacksonInject("id") String renamed) {
+            this.value = "creator:" + value;
+            field = "creator:" + renamed;
+        }
+
+        @JacksonInject("other")
+        public void setValue(String other) { value += ":" + other; }
+
+        @JsonProperty("renamed") @JacksonInject("other")
+        public void setField(String other) { field += ":" + other; }
+    }
+
+    static class FieldAndSetter {
+        @JacksonInject("v") public String value, other;
+        @JsonProperty("renamed") @JacksonInject("v") public String field;
+        @JacksonInject("v") public final String fixed;
+        String observed;
+        @JacksonInject(value = "v", useInput = OptBoolean.FALSE)
+        public final String plain;
+        public void setPlain(String v) { input = v; }
+        String input;
+
+        FieldAndSetter() { fixed = plain = "initial"; }
+
+        @JacksonInject("v")
+        public void setFixed(String v) { observed = fixed + ":" + v; }
+
+        @JacksonInject("v")
+        public void setValue(String v) { value = "setter:" + v; }
+
+        @JsonProperty("renamed") @JacksonInject("v")
+        public void setItem(String v) {
+            field = (field == null) ? "setter:" + v : "injected twice";
+        }
+    }
+
+    static class WrappedSetter {
+        @JacksonInject("v") public final String userId, wrappedId;
+        String beforeRename, afterRename;
+
+        WrappedSetter() { userId = wrappedId = "initial"; }
+
+        @JsonProperty("user_id") @JacksonInject("v")
+        public void setId(String id) { beforeRename = userId + ":" + id; }
+
+        @JacksonInject("v")
+        public void setOther(String id) { afterRename = wrappedId + ":" + id; }
+    }
+
+    static class SnakeCaseCreator {
+        @JacksonInject("v") public String userId, other;
+        @JacksonInject("v") private final String accountId;
+        @JacksonInject("v") public final String orderId; // no getter
+
+        @JsonCreator
+        SnakeCaseCreator(@JsonProperty("user_id") @JacksonInject("v") String user,
+                @JsonProperty("account_id") @JacksonInject("v") String account,
+                @JsonProperty("order_id") @JacksonInject("v") String order) {
+            orderId = "creator:" + order;
+            userId = "creator:" + user;
+            accountId = "creator:" + account;
+        }
+
+        public String getAccountId() { return accountId; }
+    }
+
+    static class DifferentIds {
+        @JsonProperty("value") @JacksonInject(value = "field", useInput = OptBoolean.FALSE)
+        public String field;
+
+        @JsonProperty("value") @JacksonInject(value = "setter", useInput = OptBoolean.TRUE)
+        public void setOther(String v) { field = v; }
+    }
+
+    static class MergedIntoPlainProperty {
+        public String value;
+
+        @JsonProperty("value") @JacksonInject(value = "field", useInput = OptBoolean.FALSE)
+        public String other;
+
+        @JsonProperty("value") @JacksonInject(value = "setter", useInput = OptBoolean.TRUE)
+        public void setOther(String v) { other = v; }
+    }
+
+    static class SplitProperty {
+        @JsonProperty("a") @JacksonInject("v") public String value;
+        String other;
+
+        @JsonProperty("b") @JacksonInject("v")
+        public void setValue(String v) { other = v; }
+    }
+
+    static class TwoSetters extends UseInputTrueSetterBean {
+        String other;
+
+        @JacksonInject(value = "v", useInput = OptBoolean.TRUE)
+        public void setOther(String value) { other = value; }
     }
 
     static class RecordingInjectableValues extends InjectableValues.Std
@@ -872,6 +1001,164 @@ public class TestInjectables extends DatabindTestUtil
                 """, InjectOnlyFieldBean.class);
         assertEquals("injected", bean.tenant);
         assertEquals("x", bean.title);
+    }
+
+    // [databind#5217] Shared injection ids and accessor precedence
+    @Test
+    void missingValueForSharedId() {
+        for (Class<?> type : List.of(TwoFields.class, TwoParameters.class, CreatorAndField.class)) {
+            MissingInjectableValueException e = assertThrows(MissingInjectableValueException.class,
+                    () -> MAPPER.readValue("{}", type), type.getName());
+            assertEquals(String.class.getName(), e.getValueId());
+        }
+    }
+
+    @Test
+    void sharedIdOnCreatorParametersAndFields() {
+        ObjectReader reader = MAPPER.reader()
+                .with(new InjectableValues.Std().addValue(String.class, "injected"));
+        TwoParameters pair = reader.forType(TwoParameters.class).readValue("{}");
+        assertEquals(new TwoParameters("injected", "injected"), pair);
+
+        CreatorAndField bean = reader.forType(CreatorAndField.class).readValue("{}");
+        assertEquals("injected", bean.first);
+        assertEquals("injected", bean.second);
+    }
+
+    @Test
+    void renamedRecordComponentUsesCreator() {
+        RenamedComponent bean = _reader(RenamedComponent.class).readValue("{}");
+        assertEquals("injected", bean.original());
+        assertTrue(_introspect(RenamedComponent.class).findInjectableProperties().isEmpty());
+    }
+
+    @Test
+    void creatorMasksHiddenFieldsWithDifferentSetterId() {
+        ObjectReader reader = MAPPER.reader()
+                .with(new InjectableValues.Std().addValue("id", "one").addValue("other", "two"));
+        CreatorWithDifferentSetters bean = reader.forType(CreatorWithDifferentSetters.class).readValue("{}");
+        assertEquals("creator:one:two", bean.value);
+        assertEquals("creator:one:two", bean.field);
+    }
+
+    @Test
+    void setterMasksOnlyItsOwnField() {
+        FieldAndSetter bean = _reader(FieldAndSetter.class).readValue("{\"plain\":\"input\"}");
+        assertEquals("setter:injected", bean.value);
+        assertEquals("injected", bean.other);
+        assertEquals("setter:injected", bean.field);
+        assertEquals("initial:injected", bean.observed);
+        assertEquals("injected", bean.plain);
+        assertEquals("input", bean.input);
+        assertEquals(5, _introspect(FieldAndSetter.class).findInjectableProperties().size());
+    }
+
+    @Test
+    void setterMasksFinalFieldThroughWrapperRename() {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+                .enable(MapperFeature.USE_WRAPPER_NAME_AS_PROPERTY_NAME)
+                .annotationIntrospector(new JacksonAnnotationIntrospector() {
+                    @Override
+                    public PropertyName findWrapperName(MapperConfig<?> config, Annotated member) {
+                        return switch (member.getName()) {
+                        case "setId" -> PropertyName.construct("renamed");
+                        case "wrappedId", "setOther" -> PropertyName.construct("wrappedId");
+                        default -> null;
+                        };
+                    }
+                }).build();
+        RecordingInjectableValues values = new RecordingInjectableValues();
+        WrappedSetter bean = _reader(mapper, WrappedSetter.class, values).readValue("{}");
+        assertEquals("initial:injected", bean.beforeRename);
+        assertEquals("initial:injected", bean.afterRename);
+        assertEquals(2, values.propertyNames.size());
+        assertTrue(values.propertyNames.containsAll(List.of("renamed", "wrappedId")));
+    }
+
+    @Test
+    void creatorMasksFieldAfterNamingStrategy() {
+        RecordingInjectableValues values = new RecordingInjectableValues();
+        SnakeCaseCreator bean = _reader(SNAKE_CASE_MAPPER, SnakeCaseCreator.class, values).readValue("{}");
+        assertEquals(4, values.propertyNames.size());
+        assertEquals("creator:injected", bean.userId);
+        assertEquals("creator:injected", bean.getAccountId());
+        assertEquals("creator:injected", bean.orderId);
+        assertEquals("injected", bean.other);
+    }
+
+    @Test
+    void mergingDifferentIdsPreservesInputPolicy() {
+        ObjectReader reader = MAPPER.reader()
+                .with(new InjectableValues.Std().addValue("field", "first").addValue("setter", "second"));
+        String json = "{\"value\":\"input\"}";
+        DifferentIds bean = reader.forType(DifferentIds.class).readValue(json);
+        assertEquals("second", bean.field);
+
+        MergedIntoPlainProperty merged = reader.forType(MergedIntoPlainProperty.class).readValue(json);
+        assertEquals("input", merged.other);
+    }
+
+    @Test
+    void distinctExplicitNamesKeepBothTargets() {
+        SplitProperty bean = _reader(SplitProperty.class).readValue("{}");
+        assertEquals("injected", bean.value);
+        assertEquals("injected", bean.other);
+        BeanDescription desc = _introspect(SplitProperty.class);
+        assertEquals(List.of("a", "b"), desc.findInjectableProperties().stream()
+                .map(BeanPropertyDefinition::getName).toList());
+    }
+
+    @Test
+    void inputOnlyOverridesMatchingSetter() {
+        ObjectReader reader = _reader(TwoSetters.class);
+        TwoSetters empty = reader.readValue("{}");
+        assertEquals("injected", empty._value);
+        assertEquals("injected", empty.other);
+
+        TwoSetters partial = reader.readValue("{\"value\":\"input\"}");
+        assertEquals("input", partial._value);
+        assertEquals("injected", partial.other);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Test
+    void customCollectorCanExcludeOneOrAllTargets() {
+        var type = ObjectMapperTestAccess.annotatedClassForDeser(MAPPER, TwoFields.class);
+        var config = MAPPER.deserializationConfig();
+        POJOPropertiesCollector collector = new POJOPropertiesCollector(config, false,
+                MAPPER.constructType(TwoFields.class), type, config.getAccessorNaming().forPOJO(config, type)) {
+            @Override
+            protected void _doAddInjectable(JacksonInject.Value injection, AnnotatedMember member) {
+                if (!"second".equals(member.getName())) {
+                    super._doAddInjectable(injection, member);
+                    assertSame(member, _injectables.get(injection.getId()));
+                }
+            }
+        };
+        assertEquals(List.of("first"), collector.getInjectableProperties().stream()
+                .map(BeanPropertyDefinition::getName).toList());
+
+        collector = new POJOPropertiesCollector(config, false, MAPPER.constructType(TwoFields.class),
+                type, config.getAccessorNaming().forPOJO(config, type)) {
+            @Override
+            protected void _addInjectables(Map<String, POJOPropertyBuilder> props) { }
+        };
+        assertNull(collector.getInjectables());
+        assertTrue(collector.getInjectableProperties().isEmpty());
+    }
+
+    @SuppressWarnings("deprecation")
+    @Test
+    void sharedIdExposesBothProperties() {
+        BeanDescription desc = _introspect(TwoFields.class);
+        List<BeanPropertyDefinition> props = desc.findInjectableProperties();
+        assertEquals(List.of("first", "second"),
+                props.stream().map(BeanPropertyDefinition::getName).toList());
+        for (BeanPropertyDefinition prop : props) {
+            assertEquals(String.class.getName(), prop.findInjectionDefinition().getId());
+        }
+        assertSame(props.get(0).findInjectionMember(), desc.findInjectables().get(String.class.getName()));
     }
 
     /*

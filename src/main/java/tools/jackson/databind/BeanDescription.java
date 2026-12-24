@@ -289,7 +289,8 @@ public abstract class BeanDescription
 
     /**
      * Method for finding Fields and Methods to use for value injection (but not
-     * Creator parameters), keyed by injection id.
+     * Creator parameters), keyed by injection id. For a shared id, only the first
+     * member is returned.
      *
      * @deprecated Since 3.4 use {@link #findInjectableProperties()} instead: injection
      *    id is available via {@link BeanPropertyDefinition#findInjectionDefinition()},
@@ -300,8 +301,8 @@ public abstract class BeanDescription
 
     /**
      * Method for finding definitions of properties for which value injection is to be
-     * done via Field or Method (but not ones injected via Creator parameters): one for
-     * each entry of {@link #findInjectables()}, in same order.
+     * done via Field or Method (but not ones injected via Creator parameters).
+     * Multiple properties may share the same injection id.
      * These are either actual properties (also included in {@link #findProperties()}),
      * or, for injectable Fields and Methods that are not mutators of any property,
      * injection-only definitions.

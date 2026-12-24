@@ -103,6 +103,10 @@ public class POJOPropertyBuilder
      */
     protected AnnotatedMember _injectionMember;
 
+    // Keep explicit targets through visibility pruning, merging and splitting.
+    record Injection(AnnotatedMember member, JacksonInject.Value value, Injection next) { }
+    Injection _injections;
+
     public POJOPropertyBuilder(MapperConfig<?> config, AnnotationIntrospector ai,
             boolean forSerialization, PropertyName internalName) {
         this(config, ai, forSerialization, internalName, internalName);
@@ -132,6 +136,7 @@ public class POJOPropertyBuilder
         _unwrapped = src._unwrapped;
         _injection = src._injection;
         _injectionMember = src._injectionMember;
+        _injections = src._injections;
     }
 
     /*
@@ -166,6 +171,22 @@ public class POJOPropertyBuilder
     protected void setInjection(JacksonInject.Value injection, AnnotatedMember member) {
         _injection = injection;
         _injectionMember = member;
+    }
+
+    void addInjection(JacksonInject.Value injection, AnnotatedMember member) {
+        if ((_injectionMember != null) || (_injections != null)) {
+            recordInjection(injection, member);
+        }
+        setInjection(injection, member);
+    }
+
+    void recordInjection(JacksonInject.Value injection, AnnotatedMember member) {
+        _injections = new Injection(member, injection, _explicitInjections());
+    }
+
+    private Injection _explicitInjections() {
+        return ((_injections == null) && (_injectionMember != null))
+                ? new Injection(_injectionMember, _injection, null) : _injections;
     }
 
     /*
@@ -1012,6 +1033,14 @@ public class POJOPropertyBuilder
         _ctorParameters = merge(_ctorParameters, src._ctorParameters);
         _getters= merge(_getters, src._getters);
         _setters = merge(_setters, src._setters);
+        // Preserve all explicit targets without replaying their input policies.
+        if ((_injection == null) && (_injections == null)) {
+            _injections = src._injections;
+        } else {
+            for (Injection i = src._explicitInjections(); i != null; i = i.next()) {
+                recordInjection(i.value(), i.member());
+            }
+        }
         // [databind#6695]: retain injection definition, with one for Creator parameter
         // having precedence (over ones for Fields, Methods)
         if ((src._injection != null)
@@ -1400,11 +1429,15 @@ public class POJOPropertyBuilder
         _explode(newNames, props, _getters);
         _explode(newNames, props, _setters);
         _explode(newNames, props, _ctorParameters);
-        // [databind#6695]: injection definition follows the mutator it came from
-        if (_injectionMember != null) {
+        // Keep the original input policy on the property that owns its mutator.
+        for (Injection i = _explicitInjections(); i != null; i = i.next()) {
             for (POJOPropertyBuilder prop : props.values()) {
-                if (prop._hasMutator(_injectionMember)) {
-                    prop.setInjection(_injection, _injectionMember);
+                if (prop._hasMutator(i.member())) {
+                    if ((prop._injectionMember == null) || i.member().equals(_injectionMember)) {
+                        prop.addInjection(i.value(), i.member());
+                    } else {
+                        prop.recordInjection(i.value(), i.member());
+                    }
                     break;
                 }
             }

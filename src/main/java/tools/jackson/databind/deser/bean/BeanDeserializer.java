@@ -82,8 +82,22 @@ public class BeanDeserializer
 
     protected BeanDeserializer(BeanDeserializer src,
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
-            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown) {
-        super(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown);
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown)
+    {
+        this(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected BeanDeserializer(BeanDeserializer src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown,
+            NameTransformer transformer)
+    {
+        super(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown,
+                transformer);
         _propNameMatcher = _beanProperties.getNameMatcher();
         _propsByIndex = _beanProperties.getNameMatcherProperties();
     }
@@ -139,8 +153,7 @@ public class BeanDeserializer
             }
             // and handle direct unwrapping as well:
             return new BeanDeserializer(this, uwHandler, pbCreator,
-                    _beanProperties.renameAll(ctxt, transformer), true)
-                            .unwrapAnySetter(transformer);
+                    _beanProperties.renameAll(ctxt, transformer), true, transformer);
         } finally { _currentlyTransforming = null; }
     }
 

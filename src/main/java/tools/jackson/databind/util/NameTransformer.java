@@ -74,8 +74,6 @@ public abstract class NameTransformer
                     return null;
                 }
                 @Override
-                public boolean matches(String transformed) { return transformed.startsWith(prefix); }
-                @Override
                 public String toString() { return "[PrefixTransformer('"+prefix+"')]"; }
             };
         }
@@ -124,17 +122,6 @@ public abstract class NameTransformer
      * result of calling {@link #transform} of this object.
      */
     public abstract String reverse(String transformed);
-
-    /**
-     * Method for checking whether given name can have been result of calling
-     * {@link #transform} of this object: that is, if {@link #reverse} would return
-     * non-{@code null} value.
-     *
-     * @since 3.4
-     */
-    public boolean matches(String transformed) {
-        return reverse(transformed) != null;
-    }
 
     public static class Chained extends NameTransformer
         implements java.io.Serializable

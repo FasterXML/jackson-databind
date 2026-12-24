@@ -151,12 +151,12 @@ public abstract class BeanDeserializerBase
      * track of recognized but ignorable properties: these will
      * be skipped without errors or warnings.
      */
-    protected Set<String> _ignorableProps;
+    protected final Set<String> _ignorableProps;
 
     /**
      * Keep track of the properties that need to be specifically included.
      */
-    protected Set<String> _includableProps;
+    protected final Set<String> _includableProps;
 
     /**
      * Flag that can be set to ignore and skip unknown properties.
@@ -349,12 +349,28 @@ public abstract class BeanDeserializerBase
     }
 
     /**
-     * Constructor used in cases where unwrapping-with-name-change has been
-     * invoked and lookup indices need to be updated.
+     * Variant of "unwrapping" constructor that does not change names any-setter handles.
      */
     protected BeanDeserializerBase(BeanDeserializerBase src,
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown)
+    {
+        this(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * Constructor used in cases where unwrapping-with-name-change has been
+     * invoked and lookup indices need to be updated.
+     *
+     * @param transformer Transformer any-setter (if any) is to handle names with
+     *
+     * @since 3.4
+     */
+    protected BeanDeserializerBase(BeanDeserializerBase src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown,
+            NameTransformer transformer)
     {
         super(src._beanType);
 
@@ -365,10 +381,17 @@ public abstract class BeanDeserializerBase
         _arrayDelegateDeserializer = src._arrayDelegateDeserializer;
 
         _backRefs = src._backRefs;
-        _ignorableProps = src._ignorableProps;
         _ignoreAllUnknown = ignoreAllUnknown;
-        _includableProps = src._includableProps;
-        _anySetter = src._anySetter;
+        if (src._anySetter == null) {
+            _anySetter = null;
+            _ignorableProps = src._ignorableProps;
+            _includableProps = src._includableProps;
+        } else {
+            _anySetter = src._anySetter.unwrapped(transformer);
+            // Names to ignore/include are checked before calling any-setter
+            _ignorableProps = _transformNames(src._ignorableProps, transformer);
+            _includableProps = _transformNames(src._includableProps, transformer);
+        }
         _injectables = src._injectables;
         _objectIdReader = src._objectIdReader;
 
@@ -1170,27 +1193,11 @@ ClassUtil.getTypeDescription(ct));
     }
 
     /**
-     * Helper method called on newly constructed "unwrapping" instance, to make its
-     * any-setter (if any) handle names with prefix/suffix of given transformer.
-     * This includes names to ignore/include, which are checked before calling any-setter.
-     *
-     * @since 3.4
-     */
-    protected BeanDeserializerBase unwrapAnySetter(NameTransformer transformer) {
-        if ((_anySetter != null) && (transformer != NameTransformer.NOP)) {
-            _anySetter = _anySetter.unwrapped(transformer);
-            _ignorableProps = _transformNames(_ignorableProps, transformer);
-            _includableProps = _transformNames(_includableProps, transformer);
-        }
-        return this;
-    }
-
-    /**
      * @since 3.4
      */
     private static Set<String> _transformNames(Set<String> names, NameTransformer transformer) {
-        if (names == null) {
-            return null;
+        if ((names == null) || (transformer == NameTransformer.NOP)) {
+            return names;
         }
         Set<String> result = new HashSet<>();
         for (String name : names) {

@@ -434,7 +434,7 @@ public class UnwrappedPropertyHandler
             return true;
         }
         for (NameTransformer xform : _anySetterTransformers) {
-            if (xform.matches(propName)) {
+            if (xform.reverse(propName) != null) {
                 return true;
             }
         }

@@ -193,6 +193,27 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
         assertEquals("Rock & Roll!", text.getData());
     }
 
+    // Elements are not valid content for character data nodes: must not be
+    // silently flattened into their text
+    @Test
+    public void readAsTextFailsForElementContent() throws Exception
+    {
+        for (Class<?> type : List.of(Text.class, CDATASection.class)) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(q("a<b>c</b>d"), type));
+            verifyException(e, "unexpected content of node type "+Node.ELEMENT_NODE);
+        }
+    }
+
+    // ... but multiple character data nodes are combined, comments and PIs skipped
+    @Test
+    public void readAsTextCombinesCharacterData() throws Exception
+    {
+        String json = q("a<!--x--><![CDATA[<b>]]><?pi y?>&amp;c");
+        assertEquals("a<b>&c", MAPPER.readValue(json, Text.class).getData());
+        assertEquals("a<b>&c", MAPPER.readValue(json, CDATASection.class).getData());
+    }
+
     @Test
     public void readAsComment() throws Exception
     {

@@ -164,6 +164,32 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
         return expType.cast(child);
     }
 
+    /**
+     * Helper method for combining character data (text and CDATA sections) directly
+     * contained in wrapper element created by {@link #parseWrapped}. Comments and
+     * processing instructions are skipped; anything else (in practice, elements) is
+     * not valid content for a character data node and is reported as a failure.
+     */
+    static String _characterData(Element wrapper) throws IllegalArgumentException
+    {
+        StringBuilder sb = new StringBuilder();
+        for (Node child = wrapper.getFirstChild(); child != null; child = child.getNextSibling()) {
+            switch (child.getNodeType()) {
+            case Node.TEXT_NODE:
+            case Node.CDATA_SECTION_NODE:
+                sb.append(child.getNodeValue());
+                break;
+            case Node.COMMENT_NODE:
+            case Node.PROCESSING_INSTRUCTION_NODE:
+                break;
+            default:
+                throw new IllegalArgumentException(
+"Failed to parse JSON String as XML character data: unexpected content of node type "+child.getNodeType());
+            }
+        }
+        return sb.toString();
+    }
+
     /*
     /**********************************************************
     /* Concrete deserializers
@@ -245,7 +271,7 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
             // Cannot just take the first child: parser is allowed to split character
             // data into multiple `Text` nodes
             Element wrapper = parseWrapped(value);
-            return wrapper.getOwnerDocument().createTextNode(wrapper.getTextContent());
+            return wrapper.getOwnerDocument().createTextNode(_characterData(wrapper));
         }
     }
 
@@ -260,7 +286,7 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
             // Same as with `Text`: content containing "]]>" is written out as multiple
             // CDATA sections, so recombine into one
             Element wrapper = parseWrapped(value);
-            return wrapper.getOwnerDocument().createCDATASection(wrapper.getTextContent());
+            return wrapper.getOwnerDocument().createCDATASection(_characterData(wrapper));
         }
     }
 

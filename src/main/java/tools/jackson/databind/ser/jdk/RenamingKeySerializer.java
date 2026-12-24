@@ -20,8 +20,14 @@ public final class RenamingKeySerializer extends ValueSerializer<Object>
     private final NameTransformer _transformer;
 
     public RenamingKeySerializer(ValueSerializer<Object> delegate, NameTransformer transformer) {
-        _delegate = delegate;
-        _transformer = transformer;
+        // If already renaming, combine instead of nesting
+        if (delegate instanceof RenamingKeySerializer renaming) {
+            _delegate = renaming._delegate;
+            _transformer = NameTransformer.chainedTransformer(transformer, renaming._transformer);
+        } else {
+            _delegate = delegate;
+            _transformer = transformer;
+        }
     }
 
     @Override
@@ -44,9 +50,6 @@ public final class RenamingKeySerializer extends ValueSerializer<Object>
 
     // Used by `MapProperty` to expose names to filters
     String transform(String name) {
-        if (_delegate instanceof RenamingKeySerializer nested) {
-            name = nested.transform(name);
-        }
         return _transformer.transform(name);
     }
 }

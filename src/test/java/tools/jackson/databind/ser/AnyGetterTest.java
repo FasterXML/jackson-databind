@@ -948,7 +948,7 @@ public class AnyGetterTest extends DatabindTestUtil
 
     static class EnumKeys6689 {
         @JsonAnyGetter
-        public Map<JsonInclude.Include, Integer> props = Map.of(JsonInclude.Include.ALWAYS, 3);
+        public Map<ABC, Integer> props = Map.of(ABC.A, 3);
     }
 
     static class IntKeys6689 {
@@ -1009,7 +1009,7 @@ public class AnyGetterTest extends DatabindTestUtil
     @Test
     public void unwrappedAnyGetterWithPrefixNonStringKeys() throws Exception {
         assertEquals("""
-                {"a-ALWAYS":3}""",
+                {"a-A":3}""",
                 MAPPER.writeValueAsString(new Unwrapping6689<>(new EnumKeys6689())));
         assertEquals("""
                 {"a-12":3}""",

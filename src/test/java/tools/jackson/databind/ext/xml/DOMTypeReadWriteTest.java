@@ -193,6 +193,48 @@ public class DOMTypeReadWriteTest extends DatabindTestUtil
         assertEquals("Rock & Roll!", text.getData());
     }
 
+    // Elements are not valid content for character data nodes: must not be
+    // silently flattened into their text
+    @Test
+    public void readAsTextFailsForElementContent() throws Exception
+    {
+        for (Class<?> type : List.of(Text.class, CDATASection.class)) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(q("a<b>c</b>d"), type));
+            verifyException(e, "unexpected content of node type "+Node.ELEMENT_NODE);
+        }
+    }
+
+    // ... but multiple character data nodes are combined, comments and PIs skipped
+    @Test
+    public void readAsTextCombinesCharacterData() throws Exception
+    {
+        String json = q("a<!--x--><![CDATA[<b>]]><?pi y?>&amp;c");
+        assertEquals("a<b>&c", MAPPER.readValue(json, Text.class).getData());
+        assertEquals("a<b>&c", MAPPER.readValue(json, CDATASection.class).getData());
+    }
+
+    // Default maximum nesting is applied to XML content too. NOTE: exact limit depends
+    // on JDK (newer ones have lower default), so stay well clear of it on both sides
+    @Test
+    public void elementNestingLimit() throws Exception
+    {
+        String ok = _nestedElements(50);
+        assertEquals(ok, _asXml(MAPPER.readValue(q(ok), Document.class)));
+
+        String tooDeep = _nestedElements(1000);
+        for (Class<?> type : List.of(Node.class, Document.class, Element.class,
+                DocumentFragment.class)) {
+            InvalidFormatException e = assertThrows(InvalidFormatException.class,
+                    () -> MAPPER.readValue(q(tooDeep), type));
+            verifyException(e, "Failed to parse JSON String as XML");
+        }
+    }
+
+    private static String _nestedElements(int depth) {
+        return "<a>".repeat(depth) + "x" + "</a>".repeat(depth);
+    }
+
     @Test
     public void readAsComment() throws Exception
     {

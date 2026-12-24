@@ -9,6 +9,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.*;
 import org.xml.sax.InputSource;
 
+import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.annotation.JacksonStdImpl;
@@ -31,6 +32,9 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
      */
     private final static String WRAPPER_ELEMENT = "jacksonDomWrapper";
 
+    private final static String MAX_ELEMENT_DEPTH =
+            "http://www.oracle.com/xml/jaxp/properties/maxElementDepth";
+
     private final static DocumentBuilderFactory DEFAULT_PARSER_FACTORY;
     static {
         DocumentBuilderFactory parserFactory = DocumentBuilderFactory.newInstance();
@@ -52,10 +56,31 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
         try {
             parserFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
         } catch (Exception t) { } // as per previous one, nothing much to do
+        _applyDefaultMaxDepth(parserFactory);
         DEFAULT_PARSER_FACTORY = parserFactory;
     }
 
     protected DOMDeserializer(Class<T> cls) { super(cls); }
+
+    // Use same default maximum nesting for XML elements as for JSON content, but only
+    // if there is no limit yet: must neither relax limit JDK has (newer JDKs default
+    // to a lower one) nor override one explicitly configured with System property.
+    private static void _applyDefaultMaxDepth(DocumentBuilderFactory parserFactory)
+    {
+        try {
+            if (System.getProperty("jdk.xml.maxElementDepth") != null) {
+                return;
+            }
+            Object current = null;
+            try {
+                current = parserFactory.getAttribute(MAX_ELEMENT_DEPTH);
+            } catch (Exception e) { } // JDK 17 throws NPE if no attributes set yet
+            if (current == null || Integer.parseInt(current.toString()) <= 0) {
+                parserFactory.setAttribute(MAX_ELEMENT_DEPTH,
+                        String.valueOf(StreamReadConstraints.DEFAULT_MAX_DEPTH));
+            }
+        } catch (Exception e) { } // not supported by all parsers, nothing much to do
+    }
 
     @Override
     public abstract T _deserialize(String value, DeserializationContext ctxt);
@@ -164,6 +189,32 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
         return expType.cast(child);
     }
 
+    /**
+     * Helper method for combining character data (text and CDATA sections) directly
+     * contained in wrapper element created by {@link #parseWrapped}. Comments and
+     * processing instructions are skipped; anything else (in practice, elements) is
+     * not valid content for a character data node and is reported as a failure.
+     */
+    static String _characterData(Element wrapper) throws IllegalArgumentException
+    {
+        StringBuilder sb = new StringBuilder();
+        for (Node child = wrapper.getFirstChild(); child != null; child = child.getNextSibling()) {
+            switch (child.getNodeType()) {
+            case Node.TEXT_NODE:
+            case Node.CDATA_SECTION_NODE:
+                sb.append(child.getNodeValue());
+                break;
+            case Node.COMMENT_NODE:
+            case Node.PROCESSING_INSTRUCTION_NODE:
+                break;
+            default:
+                throw new IllegalArgumentException(
+"Failed to parse JSON String as XML character data: unexpected content of node type "+child.getNodeType());
+            }
+        }
+        return sb.toString();
+    }
+
     /*
     /**********************************************************
     /* Concrete deserializers
@@ -245,7 +296,7 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
             // Cannot just take the first child: parser is allowed to split character
             // data into multiple `Text` nodes
             Element wrapper = parseWrapped(value);
-            return wrapper.getOwnerDocument().createTextNode(wrapper.getTextContent());
+            return wrapper.getOwnerDocument().createTextNode(_characterData(wrapper));
         }
     }
 
@@ -260,7 +311,7 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
             // Same as with `Text`: content containing "]]>" is written out as multiple
             // CDATA sections, so recombine into one
             Element wrapper = parseWrapped(value);
-            return wrapper.getOwnerDocument().createCDATASection(wrapper.getTextContent());
+            return wrapper.getOwnerDocument().createCDATASection(_characterData(wrapper));
         }
     }
 

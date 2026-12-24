@@ -1,6 +1,7 @@
 package tools.jackson.databind.jsontype;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.InvalidTypeIdException;
 import tools.jackson.databind.jsontype.TestSubtypesSubPackage.SuperType.InnerType;
 import tools.jackson.databind.jsontype.subpackage.SubCSubPackage;
 import tools.jackson.databind.testutil.DatabindTestUtil;
@@ -23,6 +25,13 @@ public class TestSubtypesSubPackage extends DatabindTestUtil
         public static class InnerType extends SuperType {
         	public int b = 2;
         }
+    }
+
+    @JsonTypeInfo(use=JsonTypeInfo.Id.CLASS)
+    static abstract class ClassIdBase { }
+
+    static class ClassIdSub extends ClassIdBase {
+        public int d;
     }
 
     /*
@@ -69,5 +78,32 @@ public class TestSubtypesSubPackage extends DatabindTestUtil
         SuperType result = MAPPER.readValue(json, SuperType.class);
         InnerType innerType = assertInstanceOf(InnerType.class, result);
         assertEquals(original.b, innerType.b);
+    }
+
+    // Declared type may be in different package than annotated super type
+    @Test
+    public void readAsDeclaredSubtype() throws Exception
+    {
+        SubCSubPackage result = MAPPER.readValue("""
+                {"@c":".subpackage.SubCSubPackage","c":3}
+                """, SubCSubPackage.class);
+        assertEquals(3, result.c);
+    }
+
+    // Type ids need to be resolved against declared type, not annotated super type
+    @Test
+    public void typeIdResolvedAgainstDeclaredType() throws Exception
+    {
+        InvalidTypeIdException e = assertThrows(InvalidTypeIdException.class,
+                () -> MAPPER.readValue("""
+                        {"@c":".NoSuchType"}
+                        """, SubCSubPackage.class));
+        assertEquals(SubCSubPackage.class, e.getBaseType().getRawClass());
+
+        e = assertThrows(InvalidTypeIdException.class,
+                () -> MAPPER.readValue("""
+                        {"@class":"no.such.Type"}
+                        """, ClassIdSub.class));
+        assertEquals(ClassIdSub.class, e.getBaseType().getRawClass());
     }
 }

@@ -190,6 +190,7 @@ public class IterationType extends SimpleType
 
         IterationType other = (IterationType) o;
         return (other._class == _class)
+                && _bindings.equals(other._bindings)
                 && Objects.equals(_iteratedType, other._iteratedType);
     }
 }

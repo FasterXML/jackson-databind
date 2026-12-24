@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +20,7 @@ import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ser.jdk.MapSerializer;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
 import tools.jackson.databind.ser.std.SimpleFilterProvider;
 import tools.jackson.databind.ser.std.StdSerializer;
@@ -285,14 +287,14 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         public ObjectNode getNode() { return node; }
     }
 
-    // [databind#6136] `@JsonFilter` sees (un-prefixed) `ObjectNode` any-getter
-    // entries, and those it keeps get the prefix
+    // [databind#6136] `@JsonFilter` sees `ObjectNode` any-getter entries by the name
+    // they are written with, that is, including the prefix
     @Test
     public void objectNodeAnyGetterWithPrefixHonorsFilter() throws Exception
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .filterProvider(new SimpleFilterProvider()
-                        .addFilter("nodeFilter", SimpleBeanPropertyFilter.serializeAllExcept("secret")))
+                        .addFilter("nodeFilter", SimpleBeanPropertyFilter.serializeAllExcept("a-secret")))
                 .build();
         FilteredNodeAnyOuter input = new FilteredNodeAnyOuter();
         input.inner.node = mapper.createObjectNode();
@@ -362,6 +364,85 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
 
         assertEquals("""
                 {"name":"aaa","a-age":"64"}""", MAPPER.writeValueAsString(input));
+    }
+
+    static class PojoWritingMapSerializer extends StdSerializer<Map<String, Object>>
+    {
+        public PojoWritingMapSerializer() { super(Map.class, false); }
+
+        @Override
+        public void serialize(Map<String, Object> value, JsonGenerator g, SerializationContext ctxt) {
+            for (Map.Entry<String, Object> entry : value.entrySet()) {
+                g.writePOJOProperty(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    static class PojoWritingBean {
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        @JsonSerialize(using = PojoWritingMapSerializer.class)
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    // Sub-class that does not override `withKeyNameTransformer()` (added in 3.4)
+    static class LegacyMapSerializer extends MapSerializer
+    {
+        public LegacyMapSerializer() {
+            this(MapSerializer.construct(null, false, null, null, null, null, null, null),
+                    null, null, null, null, null);
+        }
+
+        private LegacyMapSerializer(MapSerializer src, BeanProperty property,
+                ValueSerializer<?> keySer, ValueSerializer<?> valueSer,
+                Set<String> ignored, Set<String> included) {
+            super(src, property, keySer, valueSer, ignored, included);
+        }
+
+        private LegacyMapSerializer(MapSerializer src, Object filterId, boolean sortKeys) {
+            super(src, filterId, sortKeys);
+        }
+
+        @Override
+        protected MapSerializer withResolved(BeanProperty property,
+                ValueSerializer<?> keySer, ValueSerializer<?> valueSer,
+                Set<String> ignored, Set<String> included, boolean sortKeys) {
+            return new LegacyMapSerializer(this, property, keySer, valueSer, ignored, included);
+        }
+
+        @Override
+        public MapSerializer withFilterId(Object filterId) {
+            return new LegacyMapSerializer(this, filterId, _sortKeys);
+        }
+    }
+
+    static class LegacyMapSerBean {
+        public Map<String, Object> extra = new LinkedHashMap<>();
+
+        @JsonAnyGetter
+        @JsonSerialize(using = LegacyMapSerializer.class)
+        public Map<String, Object> getExtra() { return extra; }
+    }
+
+    @JsonFilter("anyFilter")
+    static class FilteredLegacyMapSerBean extends LegacyMapSerBean { }
+
+    @Test
+    public void mapSerializerSubclassWithPrefix() throws Exception
+    {
+        LegacyMapSerBean bean = new LegacyMapSerBean();
+        bean.extra.put("age", 64);
+        bean.extra.put("sub", Map.of("x", 1));
+        final String exp = """
+                {"name":"aaa","a-age":64,"a-sub":{"x":1}}""";
+        assertEquals(exp, MAPPER.writeValueAsString(new AnyOuter<>(bean)));
+
+        FilteredLegacyMapSerBean filtered = new FilteredLegacyMapSerBean();
+        filtered.extra.putAll(bean.extra);
+        assertEquals(exp, MAPPER.writer(new SimpleFilterProvider()
+                    .setDefaultFilter(SimpleBeanPropertyFilter.serializeAll()))
+                .writeValueAsString(new AnyOuter<>(filtered)));
     }
 
     /*
@@ -673,6 +754,10 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         node.node = MAPPER.createObjectNode().putPOJO("v", value);
         _verifyOriginalGenerator(node, value);
 
+        PojoWritingBean pojoWriting = new PojoWritingBean();
+        pojoWriting.extra.put("v", value);
+        _verifyOriginalGenerator(pojoWriting, value);
+
         FilteredNodeAnyBean filteredNode = new FilteredNodeAnyBean();
         filteredNode.node = MAPPER.createObjectNode().putPOJO("v", value);
         _verifyOriginalGenerator(filteredNode, value);
@@ -725,6 +810,64 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
         assertEquals(outerJson, mapper.writeValueAsString(outer));
     }
 
+    @JsonPropertyOrder({ "name" })
+    record StaticRecursiveOuter(String name,
+            @JsonAnyGetter Map<String, StaticRecursiveMid> extra) { }
+
+    // NOTE: `record`s are final so value serializer is resolved along with any-getter
+    record StaticRecursiveMid(@JsonUnwrapped(prefix = "a-") StaticRecursiveOuter outer) { }
+
+    // Any-getter may also get renamed _while_ it is being resolved
+    @Test
+    public void recursiveValueTypeWithPrefixedAnyGetter() throws Exception
+    {
+        StaticRecursiveMid mid = new StaticRecursiveMid(new StaticRecursiveOuter("in",
+                Map.of("k", new StaticRecursiveMid(new StaticRecursiveOuter("in2", Map.of())))));
+        StaticRecursiveOuter outer = new StaticRecursiveOuter("out", Map.of("z", mid));
+        final String midJson = """
+                {"a-name":"in","a-k":{"a-name":"in2"}}""";
+        final String outerJson = """
+                {"name":"out","z":{"a-name":"in","a-k":{"a-name":"in2"}}}""";
+
+        ObjectMapper mapper = newJsonMapper();
+        assertEquals(outerJson, mapper.writeValueAsString(outer));
+        assertEquals(midJson, mapper.writeValueAsString(mid));
+
+        mapper = newJsonMapper();
+        assertEquals(midJson, mapper.writeValueAsString(mid));
+        assertEquals(outerJson, mapper.writeValueAsString(outer));
+    }
+
+    @JsonFilter("anyFilter")
+    static class FilteredMixedBean extends AnyBean {
+        public int secret = 1;
+    }
+
+    // Filter must see regular properties and any-getter entries the same way:
+    // by the name they are written with
+    @Test
+    public void filterSeesPrefixedNames() throws Exception
+    {
+        FilteredMixedBean bean = new FilteredMixedBean();
+        bean.setExtra("token", 2);
+        AnyOuter<?> input = new AnyOuter<>(bean);
+
+        assertEquals("""
+                {"name":"aaa"}""",
+                _writeFiltered(input, SimpleBeanPropertyFilter.serializeAllExcept("a-secret", "a-token")));
+        assertEquals("""
+                {"name":"aaa","a-secret":1,"a-token":2}""",
+                _writeFiltered(input, SimpleBeanPropertyFilter.serializeAllExcept("secret", "token")));
+        assertEquals("""
+                {"name":"aaa","a-token":2}""",
+                _writeFiltered(input, SimpleBeanPropertyFilter.filterOutAllExcept("a-token")));
+    }
+
+    private String _writeFiltered(Object value, SimpleBeanPropertyFilter filter) {
+        return MAPPER.writer(new SimpleFilterProvider().addFilter("anyFilter", filter))
+                .writeValueAsString(value);
+    }
+
     @JsonFilter("nodeFilter")
     static class FilteredMapAnyBean extends AnyBean { }
 
@@ -738,7 +881,7 @@ public class UnwrappedWithAnyGetterPrefixTest extends DatabindTestUtil
     {
         ObjectMapper mapper = jsonMapperBuilder()
                 .filterProvider(new SimpleFilterProvider()
-                        .addFilter("nodeFilter", SimpleBeanPropertyFilter.serializeAllExcept("secret")))
+                        .addFilter("nodeFilter", SimpleBeanPropertyFilter.serializeAllExcept("a-secret")))
                 .build();
 
         FilteredMapAnyOuter input = new FilteredMapAnyOuter();

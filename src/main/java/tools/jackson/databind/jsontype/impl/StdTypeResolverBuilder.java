@@ -344,19 +344,22 @@ public class StdTypeResolverBuilder
         if (_customIdResolver != null) { return _customIdResolver; }
         if (_idType == null) throw new IllegalStateException("Cannot build, 'init()' not yet called");
         
-        JavaType actualBaseType = _detectedBaseType != null ? _detectedBaseType : baseType;
+        // NOTE: type ids are always resolved against declared base type; detected one
+        // ([databind#4983]) only determines package prefix for `Id.MINIMAL_CLASS`
         
         switch (_idType) {
         case DEDUCTION: // Deduction produces class names to be resolved
         case CLASS:
-            return ClassNameIdResolver.construct(actualBaseType, subtypes, subtypeValidator);
+            return ClassNameIdResolver.construct(baseType, subtypes, subtypeValidator);
         case MINIMAL_CLASS:
-            return MinimalClassNameIdResolver.construct(actualBaseType, subtypes, subtypeValidator);
+            return MinimalClassNameIdResolver.construct(baseType,
+                    (_detectedBaseType != null) ? _detectedBaseType : baseType,
+                    subtypes, subtypeValidator);
         case SIMPLE_NAME:
-            return SimpleNameIdResolver.construct(ctxt.getConfig(), actualBaseType,
+            return SimpleNameIdResolver.construct(ctxt.getConfig(), baseType,
                     subtypes, forSer, forDeser);
         case NAME:
-            return TypeNameIdResolver.construct(ctxt.getConfig(), actualBaseType,
+            return TypeNameIdResolver.construct(ctxt.getConfig(), baseType,
                     subtypes, forSer, forDeser);
         case NONE: // hmmh. should never get this far with 'none'
             return null;

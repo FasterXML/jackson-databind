@@ -116,12 +116,19 @@ public class AnyGetterWriter extends BeanPropertyWriter
     /**
      * [databind#6689]: any-getter emits its entries, not a property with its own name,
      * so it is names of entries that need to be transformed.
+     *<p>
+     * NOTE: sub-classes must override this method to support unwrapping with
+     * prefix and/or suffix.
      *
      * @since 3.4
      */
     @Override
     public BeanPropertyWriter rename(NameTransformer transformer)
     {
+        // Must not replace sub-class with an instance that lacks its overrides
+        if (getClass() != AnyGetterWriter.class) {
+            throw new IllegalStateException("Method `rename()` must be overridden by "+getClass());
+        }
         MapSerializer mapSer = _mapSerializer;
         if (mapSer != null) {
             ValueSerializer<Object> keySer = _upcast(mapSer.getKeySerializer());
@@ -132,8 +139,10 @@ public class AnyGetterWriter extends BeanPropertyWriter
                         .formatted(_anyGetter.getFullName()));
             }
             mapSer = mapSer.withKeySerializer(new RenamingKeySerializer(keySer, transformer));
-        } else if (_anySerializer != null) {
+        } else if ((_anySerializer != null)
+                && !JsonNode.class.isAssignableFrom(_anyGetter.getRawType())) {
             // Custom serializer writes names by itself: no way to transform them
+            // (but is not used for `JsonNode`s, see `getAndSerialize()`)
             throw new IllegalStateException(
 "Cannot apply `@JsonUnwrapped` prefix/suffix to any-getter '%s': not supported with custom serializer (of type %s)"
                     .formatted(_anyGetter.getFullName(), ClassUtil.classNameOf(_anySerializer)));

@@ -11,7 +11,9 @@ import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ser.jdk.JDKKeySerializers;
 import tools.jackson.databind.ser.std.*;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
@@ -1056,5 +1058,93 @@ public class AnyGetterTest extends DatabindTestUtil
         Exception e = assertThrows(Exception.class,
                 () -> MAPPER.writeValueAsString(new Unwrapping6689<>(new CustomSer6689())));
         verifyException(e, "not supported with custom serializer");
+    }
+
+    // Custom serializer is not used for `ObjectNode`s so it does not prevent renaming
+    @Test
+    public void unwrappedObjectNodeAnyGetterWithPrefixCustomSerializer() throws Exception {
+        NodeIgnoreCustomSerBean bean = new NodeIgnoreCustomSerBean();
+        bean.extra = MAPPER.createObjectNode();
+        bean.extra.put("keep", 1);
+        bean.extra.put("secret", 2);
+        assertEquals("""
+                {"a-keep":1}""", MAPPER.writeValueAsString(new Unwrapping6689<>(bean)));
+    }
+
+    static class UpperCaseKeySerializer6689 extends JDKKeySerializers.StringKeySerializer {
+        @Override
+        public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName(((String) value).toUpperCase(Locale.ROOT));
+        }
+    }
+
+    static class CustomKeySer6689 {
+        @JsonSerialize(keyUsing = UpperCaseKeySerializer6689.class)
+        @JsonAnyGetter
+        public Map<String, Integer> props = Map.of("key", 3);
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithPrefixCustomKeySerializer() throws Exception {
+        assertEquals("""
+                {"a-KEY":3}""",
+                MAPPER.writeValueAsString(new Unwrapping6689<>(new CustomKeySer6689())));
+    }
+
+    @JsonPropertyOrder({ "a-props", "props" })
+    static class SameNameAsAnyGetter6689 {
+        @JsonProperty("a-props")
+        public int prefixed = 1;
+
+        public int props = 2;
+
+        @JsonUnwrapped(prefix = "a-")
+        public IntKeys6689 inner1 = new IntKeys6689();
+
+        @JsonUnwrapped
+        public ObjectKeys6689 inner2 = new ObjectKeys6689();
+    }
+
+    // Name of any-getter accessor itself is not written, so it can not conflict
+    @Test
+    public void unwrappedAnyGetterNameNoConflict() throws Exception {
+        assertEquals("""
+                {"a-props":1,"props":2,"a-12":3,"key":3}""",
+                MAPPER.writeValueAsString(new SameNameAsAnyGetter6689()));
+    }
+
+    static class CustomAnyGetterWriter6689 extends AnyGetterWriter {
+        CustomAnyGetterWriter6689(AnyGetterWriter src) {
+            super(src, src._property, src._anyGetter, src._anySerializer, src._inclusionChecker);
+        }
+
+        @Override
+        public void getAndSerialize(Object bean, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeStringProperty("masked", "***");
+        }
+    }
+
+    // Must fail instead of silently dropping overrides of the sub-class
+    @Test
+    public void unwrappedAnyGetterWithPrefixCustomWriterFails() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public BeanSerializerBuilder updateBuilder(SerializationConfig config,
+                            BeanDescription.Supplier beanDesc, BeanSerializerBuilder builder) {
+                        builder.getProperties().replaceAll(w -> (w instanceof AnyGetterWriter any)
+                                ? new CustomAnyGetterWriter6689(any) : w);
+                        return builder;
+                    }
+                }))
+                .build();
+        // verify that custom writer is used
+        assertEquals("""
+                {"masked":"***"}""", mapper.writeValueAsString(new IntKeys6689()));
+        Exception e = assertThrows(Exception.class,
+                () -> mapper.writeValueAsString(new Unwrapping6689<>(new IntKeys6689())));
+        verifyException(e, "must be overridden by");
     }
 }

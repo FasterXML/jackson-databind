@@ -35,7 +35,8 @@ public final class RenamingKeySerializer extends ValueSerializer<Object>
         throws JacksonException
     {
         String name;
-        if (_delegate instanceof JDKKeySerializers.StringKeySerializer) {
+        // NOTE: exact type, since sub-classes may write something other than key as-is
+        if (_delegate.getClass() == JDKKeySerializers.StringKeySerializer.class) {
             name = (String) key;
         } else {
             // Key serializers can only write the name: buffer to see what it is

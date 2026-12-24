@@ -9,6 +9,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.*;
 import org.xml.sax.InputSource;
 
+import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.annotation.JacksonStdImpl;
@@ -31,6 +32,9 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
      */
     private final static String WRAPPER_ELEMENT = "jacksonDomWrapper";
 
+    private final static String MAX_ELEMENT_DEPTH =
+            "http://www.oracle.com/xml/jaxp/properties/maxElementDepth";
+
     private final static DocumentBuilderFactory DEFAULT_PARSER_FACTORY;
     static {
         DocumentBuilderFactory parserFactory = DocumentBuilderFactory.newInstance();
@@ -52,10 +56,31 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
         try {
             parserFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
         } catch (Exception t) { } // as per previous one, nothing much to do
+        _applyDefaultMaxDepth(parserFactory);
         DEFAULT_PARSER_FACTORY = parserFactory;
     }
 
     protected DOMDeserializer(Class<T> cls) { super(cls); }
+
+    // Use same default maximum nesting for XML elements as for JSON content, but only
+    // if there is no limit yet: must neither relax limit JDK has (newer JDKs default
+    // to a lower one) nor override one explicitly configured with System property.
+    private static void _applyDefaultMaxDepth(DocumentBuilderFactory parserFactory)
+    {
+        try {
+            if (System.getProperty("jdk.xml.maxElementDepth") != null) {
+                return;
+            }
+            Object current = null;
+            try {
+                current = parserFactory.getAttribute(MAX_ELEMENT_DEPTH);
+            } catch (Exception e) { } // JDK 17 throws NPE if no attributes set yet
+            if (current == null || Integer.parseInt(current.toString()) <= 0) {
+                parserFactory.setAttribute(MAX_ELEMENT_DEPTH,
+                        String.valueOf(StreamReadConstraints.DEFAULT_MAX_DEPTH));
+            }
+        } catch (Exception e) { } // not supported by all parsers, nothing much to do
+    }
 
     @Override
     public abstract T _deserialize(String value, DeserializationContext ctxt);

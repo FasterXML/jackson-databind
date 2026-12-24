@@ -1,9 +1,9 @@
 package tools.jackson.databind.ser.jdk;
 
 import tools.jackson.core.*;
+import tools.jackson.core.util.JsonGeneratorDelegate;
 import tools.jackson.databind.*;
 import tools.jackson.databind.util.NameTransformer;
-import tools.jackson.databind.util.TokenBuffer;
 
 /**
  * Key serializer that transforms names written by the actual key serializer: used for
@@ -34,23 +34,41 @@ public final class RenamingKeySerializer extends ValueSerializer<Object>
     public void serialize(Object key, JsonGenerator gen, SerializationContext ctxt)
         throws JacksonException
     {
-        String name;
-        // NOTE: exact type, since sub-classes may write something other than key as-is
-        if (_delegate.getClass() == JDKKeySerializers.StringKeySerializer.class) {
-            name = (String) key;
-        } else {
-            // Key serializers can only write the name: buffer to see what it is
-            try (TokenBuffer buf = ctxt.bufferForValueConversion()) {
-                buf.writeStartObject();
-                _delegate.serialize(key, buf, ctxt);
-                name = buf.streamWriteContext().currentName();
-            }
-        }
-        gen.writeName(_transformer.transform(name));
+        _delegate.serialize(key, new RenamingGenerator(gen, _transformer), ctxt);
     }
 
     // Used by `MapProperty` to expose names to filters
     String transform(String name) {
         return _transformer.transform(name);
+    }
+
+    /**
+     * Generator only passed to the actual key serializer (never used for writing values),
+     * so only methods for writing names need to be overridden.
+     */
+    private static final class RenamingGenerator extends JsonGeneratorDelegate
+    {
+        private final NameTransformer _transformer;
+
+        RenamingGenerator(JsonGenerator gen, NameTransformer transformer) {
+            super(gen);
+            _transformer = transformer;
+        }
+
+        @Override
+        public JsonGenerator writeName(String name) throws JacksonException {
+            delegate.writeName(_transformer.transform(name));
+            return this;
+        }
+
+        @Override
+        public JsonGenerator writeName(SerializableString name) throws JacksonException {
+            return writeName(name.getValue());
+        }
+
+        @Override
+        public JsonGenerator writePropertyId(long id) throws JacksonException {
+            return writeName(Long.toString(id));
+        }
     }
 }

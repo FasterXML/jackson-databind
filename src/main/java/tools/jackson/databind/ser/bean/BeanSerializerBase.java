@@ -284,68 +284,17 @@ public abstract class BeanSerializerBase
         int filteredCount = (_filteredProps == null) ? 0 : _filteredProps.length;
         for (int i = 0, len = _props.length; i < len; ++i) {
             BeanPropertyWriter prop = _props[i];
-            // let's start with null serializer resolution actually
-            if (!prop.willSuppressNulls() && !prop.hasNullSerializer()) {
-                ValueSerializer<Object> nullSer = ctxt.findNullValueSerializer(prop);
-                if (nullSer != null) {
-                    prop.assignNullSerializer(nullSer);
-                    // also: remember to replace filtered property too?
-                    if (i < filteredCount) {
-                        BeanPropertyWriter w2 = _filteredProps[i];
-                        if (w2 != null) {
-                            w2.assignNullSerializer(nullSer);
-                        }
+            if (prop instanceof WrappedPropertyGroupWriter group) {
+                BeanPropertyWriter[] innerWriters = group.getInnerWriters();
+                if (innerWriters != null) {
+                    for (BeanPropertyWriter inner : innerWriters) {
+                        _resolveProperty(ctxt, inner, null);
                     }
                 }
-            }
-
-            if (prop.hasSerializer()) {
                 continue;
             }
-            // [databind#124]: allow use of converters
-            ValueSerializer<Object> ser = findConvertingSerializer(ctxt, prop);
-            if (ser == null) {
-                // Was the serialization type hard-coded? If so, use it
-                JavaType type = prop.getSerializationType();
-
-                // It not, we can use declared return type if and only if declared type is final:
-                // if not, we don't really know the actual type until we get the instance.
-                if (type == null) {
-                    type = prop.getType();
-                    // [databind#5615]: _nonTrivialBaseType now set in BeanPropertyWriter
-                    // constructor to avoid race condition
-                    if (!type.isFinal()) {
-                        continue;
-                    }
-                }
-                ser = ctxt.findPrimaryPropertySerializer(type, prop);
-                // 04-Feb-2010, tatu: We may have stashed type serializer for content types
-                //   too, earlier; if so, it's time to connect the dots here:
-                if (type.isContainerType()) {
-                    TypeSerializer typeSer = (TypeSerializer) type.getContentType().getTypeHandler();
-                    if (typeSer != null) {
-                        // for now, can do this only for standard containers...
-                        if (ser instanceof StdContainerSerializer<?> serializer) {
-                            // ugly casts... but necessary
-                            @SuppressWarnings("unchecked")
-                            ValueSerializer<Object> ser2 = (ValueSerializer<Object>)serializer.withValueTypeSerializer(typeSer);
-                            ser = ser2;
-                        }
-                    }
-                }
-            }
-            // and maybe replace filtered property too?
-            if (i < filteredCount) {
-                BeanPropertyWriter w2 = _filteredProps[i];
-                if (w2 != null) {
-                    w2.assignSerializer(ser);
-                    // 17-Mar-2017, tatu: Typically will lead to chained call to original property,
-                    //    which would lead to double set. Not a problem itself, except... unwrapping
-                    //    may require work to be done, which does lead to an actual issue.
-                    continue;
-                }
-            }
-            prop.assignSerializer(ser);
+            BeanPropertyWriter filteredProp = (i < filteredCount) ? _filteredProps[i] : null;
+            _resolveProperty(ctxt, prop, filteredProp);
         }
 
         // also, any-getter may need to be resolved
@@ -360,6 +309,66 @@ public abstract class BeanSerializerBase
         // property names) are known, verify no unwrapped property clashes with any
         // other property
         _verifyNoUnwrappedPropertyConflict(ctxt);
+    }
+
+    protected void _resolveProperty(SerializationContext ctxt,
+            BeanPropertyWriter prop, BeanPropertyWriter filteredProp)
+    {
+        // let's start with null serializer resolution actually
+        if (!prop.willSuppressNulls() && !prop.hasNullSerializer()) {
+            ValueSerializer<Object> nullSer = ctxt.findNullValueSerializer(prop);
+            if (nullSer != null) {
+                prop.assignNullSerializer(nullSer);
+                if (filteredProp != null) {
+                    filteredProp.assignNullSerializer(nullSer);
+                }
+            }
+        }
+
+        if (prop.hasSerializer()) {
+            return;
+        }
+        // [databind#124]: allow use of converters
+        ValueSerializer<Object> ser = findConvertingSerializer(ctxt, prop);
+        if (ser == null) {
+            // Was the serialization type hard-coded? If so, use it
+            JavaType type = prop.getSerializationType();
+
+            // If not, we can use declared return type if and only if declared type is final:
+            // if not, we don't really know the actual type until we get the instance.
+            if (type == null) {
+                type = prop.getType();
+                // [databind#5615]: _nonTrivialBaseType now set in BeanPropertyWriter
+                // constructor to avoid race condition
+                if (!type.isFinal()) {
+                    return;
+                }
+            }
+            ser = ctxt.findPrimaryPropertySerializer(type, prop);
+            // 04-Feb-2010, tatu: We may have stashed type serializer for content types
+            //   too, earlier; if so, it's time to connect the dots here:
+            if (type.isContainerType()) {
+                TypeSerializer typeSer = (TypeSerializer) type.getContentType().getTypeHandler();
+                if (typeSer != null) {
+                    // for now, can do this only for standard containers...
+                    if (ser instanceof StdContainerSerializer<?> serializer) {
+                        // ugly casts... but necessary
+                        @SuppressWarnings("unchecked")
+                        ValueSerializer<Object> ser2 = (ValueSerializer<Object>)serializer.withValueTypeSerializer(typeSer);
+                        ser = ser2;
+                    }
+                }
+            }
+        }
+        // and maybe replace filtered property too?
+        if (filteredProp != null) {
+            filteredProp.assignSerializer(ser);
+            // 17-Mar-2017, tatu: Typically will lead to chained call to original property,
+            //    which would lead to double set. Not a problem itself, except... unwrapping
+            //    may require work to be done, which does lead to an actual issue.
+            return;
+        }
+        prop.assignSerializer(ser);
     }
 
     /**
@@ -651,9 +660,23 @@ public abstract class BeanSerializerBase
                                 + " property filtering is not compatible with array serialization",
                         ClassUtil.getTypeDescription(_beanType)));
             }
+            if (contextual._hasWrappedProperties()) {
+                return ctxt.reportBadDefinition(_beanType, String.format(
+                        "@JsonWrapped is not supported with @JsonFormat(shape=ARRAY) for %s",
+                        ClassUtil.getTypeDescription(_beanType)));
+            }
             return contextual.asArraySerializer();
         }
         return contextual;
+    }
+
+    protected boolean _hasWrappedProperties() {
+        for (BeanPropertyWriter prop : _props) {
+            if (prop instanceof WrappedPropertyGroupWriter) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /*

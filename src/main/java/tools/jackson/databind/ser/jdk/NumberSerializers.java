@@ -146,8 +146,11 @@ public class NumberSerializers {
         public void serializeWithType(Object value, JsonGenerator gen,
                 SerializationContext ctxt, TypeSerializer typeSer)
                 throws JacksonException {
-            // no type info, just regular serialization
-            serialize(value, gen, ctxt);
+            if (typeSer.requiresTypeIdForNaturalScalars()) {
+                super.serializeWithType(value, gen, ctxt, typeSer);
+            } else {
+                serialize(value, gen, ctxt);
+            }
         }
     }
 
@@ -228,7 +231,7 @@ public class NumberSerializers {
             // no type info, just regular serialization
             // 08-Feb-2018, tatu: But as per [databind#2236], NaN values need special care
             Double d = (Double) value;
-            if (NumberOutput.notFinite(d)) {
+            if (typeSer.requiresTypeIdForNaturalScalars() || NumberOutput.notFinite(d)) {
                 WritableTypeId typeIdDef = typeSer.writeTypePrefix(g, ctxt,
                 // whether to indicate it's number or string is arbitrary; important it is scalar
                         typeSer.typeId(value, JsonToken.VALUE_NUMBER_FLOAT));

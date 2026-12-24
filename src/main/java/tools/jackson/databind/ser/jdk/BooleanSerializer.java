@@ -64,7 +64,11 @@ public final class BooleanSerializer
     public final void serializeWithType(Object value, JsonGenerator g, SerializationContext provider,
             TypeSerializer typeSer) throws JacksonException
     {
-        g.writeBoolean(Boolean.TRUE.equals(value));
+        if (typeSer.requiresTypeIdForNaturalScalars()) {
+            super.serializeWithType(value, g, provider, typeSer);
+        } else {
+            g.writeBoolean(Boolean.TRUE.equals(value));
+        }
     }
 
     @Override

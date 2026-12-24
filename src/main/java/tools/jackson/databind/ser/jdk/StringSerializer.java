@@ -40,8 +40,11 @@ public final class StringSerializer
             TypeSerializer typeSer)
         throws JacksonException
     {
-        // no type info, just regular serialization
-        g.writeString((String) value);
+        if (typeSer.requiresTypeIdForNaturalScalars()) {
+            super.serializeWithType(value, g, ctxt, typeSer);
+        } else {
+            g.writeString((String) value);
+        }
     }
 
     @Override

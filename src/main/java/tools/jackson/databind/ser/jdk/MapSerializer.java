@@ -750,7 +750,7 @@ public class MapSerializer
             Object suppressableValue)
         throws JacksonException
     {
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(false);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
@@ -899,11 +899,7 @@ public class MapSerializer
         // [databind#6136]: any-getter may have its own filter; if so, entries must pass both
         final PropertyFilter mapFilter = (_filterId == null) ? null
                 : findPropertyFilter(ctxt, _filterId, value);
-        // [databind#6689]: filter of the enclosing POJO sees entries by names written, same as
-        // regular properties; but filter of the `Map` itself by actual keys
-        final MapProperty prop = (_keySerializer instanceof RenamingKeySerializer renaming)
-                ? new RenamedMapProperty(_valueTypeSerializer, _property, renaming)
-                : new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(true);
         final ChainedMapProperty chainedProp = (mapFilter == null) ? null
                 : new ChainedMapProperty(_valueTypeSerializer, _property, prop, filter, bean);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
@@ -970,24 +966,45 @@ public class MapSerializer
                 ? renaming.withDelegate(ser) : ser;
     }
 
+    // [databind#6689]: filter of the enclosing POJO sees entries by names written, same as
+    // regular properties; but filter of the `Map` itself by actual keys
+    private MapProperty _constructMapProperty(boolean forBeanFilter)
+    {
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? new RenamedMapProperty(_valueTypeSerializer, _property, renaming, forBeanFilter)
+                : new MapProperty(_valueTypeSerializer, _property);
+    }
+
     /**
-     * {@link MapProperty} that exposes name with prefix/suffix of the unwrapped POJO
-     * that has the any-getter.
+     * {@link MapProperty} for any-getter entries of a POJO unwrapped with prefix/suffix.
      */
     private static final class RenamedMapProperty extends MapProperty
     {
         private final RenamingKeySerializer _renaming;
+        private final boolean _exposeRenamed;
 
         RenamedMapProperty(TypeSerializer typeSer, BeanProperty prop,
-                RenamingKeySerializer renaming)
+                RenamingKeySerializer renaming, boolean exposeRenamed)
         {
             super(typeSer, prop);
             _renaming = renaming;
+            _exposeRenamed = exposeRenamed;
         }
 
         @Override
         public String getName() {
-            return _renaming.transform(super.getName());
+            final String name = super.getName();
+            return _exposeRenamed ? _renaming.transform(name) : name;
+        }
+
+        // Name to report is always the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            if (!gen.canOmitProperties()) {
+                gen.writeOmittedProperty(_renaming.transform(super.getName()));
+            }
         }
     }
 

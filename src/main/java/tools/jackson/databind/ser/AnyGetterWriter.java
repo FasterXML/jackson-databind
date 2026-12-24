@@ -117,8 +117,8 @@ public class AnyGetterWriter extends BeanPropertyWriter
      * [databind#6689]: any-getter emits its entries, not a property with its own name,
      * so it is names of entries that need to be transformed.
      *<p>
-     * NOTE: sub-classes must override this method to support unwrapping with
-     * prefix and/or suffix.
+     * NOTE: sub-classes must override either this method or {@link #_new(PropertyName)}
+     * to support unwrapping with prefix and/or suffix.
      *
      * @since 3.4
      */
@@ -127,7 +127,7 @@ public class AnyGetterWriter extends BeanPropertyWriter
     {
         // Must not replace sub-class with an instance that lacks its overrides
         if (getClass() != AnyGetterWriter.class) {
-            throw new IllegalStateException("Method `rename()` must be overridden by "+getClass());
+            return super.rename(transformer);
         }
         MapSerializer mapSer = _mapSerializer;
         if (mapSer != null) {

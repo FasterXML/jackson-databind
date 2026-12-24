@@ -1,6 +1,8 @@
 package tools.jackson.databind.ser;
 
+import java.io.StringWriter;
 import java.util.*;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -8,6 +10,7 @@ import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.core.util.JsonGeneratorDelegate;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.json.JsonMapper;
@@ -1127,19 +1130,7 @@ public class AnyGetterTest extends DatabindTestUtil
     // Must fail instead of silently dropping overrides of the sub-class
     @Test
     public void unwrappedAnyGetterWithPrefixCustomWriterFails() throws Exception {
-        ObjectMapper mapper = JsonMapper.builder()
-                .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
-                    private static final long serialVersionUID = 1L;
-
-                    @Override
-                    public BeanSerializerBuilder updateBuilder(SerializationConfig config,
-                            BeanDescription.Supplier beanDesc, BeanSerializerBuilder builder) {
-                        builder.getProperties().replaceAll(w -> (w instanceof AnyGetterWriter any)
-                                ? new CustomAnyGetterWriter6689(any) : w);
-                        return builder;
-                    }
-                }))
-                .build();
+        ObjectMapper mapper = _mapperWithAnyGetterWriter(CustomAnyGetterWriter6689::new);
         // verify that custom writer is used
         assertEquals("""
                 {"masked":"***"}""", mapper.writeValueAsString(new IntKeys6689()));
@@ -1247,5 +1238,75 @@ public class AnyGetterTest extends DatabindTestUtil
         // but fails by default, same as without unwrapping
         assertThrows(DatabindException.class,
                 () -> MAPPER.writeValueAsString(new Unwrapping6689<>(new NullKeyMap6689())));
+    }
+
+    // Some formats need to know names of omitted entries: must be ones that would have
+    // been written, regardless of which filter excluded them
+    @Test
+    public void unwrappedAnyGetterWithPrefixOmittedNames() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("mapFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("secret"))
+                        .addFilter("beanFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("a-hidden")))
+                .build();
+        assertEquals(List.of("a-secret"),
+                _omittedNames(mapper, new Unwrapping6689<>(new FilteredMap6689())));
+        assertEquals(List.of("a-secret", "a-hidden"),
+                _omittedNames(mapper, new Unwrapping6689<>(new DoubleFilteredMap6689())));
+    }
+
+    private List<String> _omittedNames(ObjectMapper mapper, Object value) throws Exception {
+        final List<String> omitted = new ArrayList<>();
+        try (JsonGenerator g = new JsonGeneratorDelegate(
+                mapper.createGenerator(new StringWriter())) {
+            @Override
+            public boolean canOmitProperties() { return false; }
+
+            @Override
+            public JsonGenerator writeOmittedProperty(String name) {
+                omitted.add(name);
+                return this;
+            }
+        }) {
+            mapper.writeValue(g, value);
+        }
+        return omitted;
+    }
+
+    // Sub-classes may also support renaming by overriding `_new()`
+    static class RenamableAnyGetterWriter6689 extends CustomAnyGetterWriter6689 {
+        RenamableAnyGetterWriter6689(AnyGetterWriter src) { super(src); }
+
+        @Override
+        protected BeanPropertyWriter _new(PropertyName newName) {
+            return new RenamableAnyGetterWriter6689(this);
+        }
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithPrefixRenamableCustomWriter() throws Exception {
+        assertEquals("""
+                {"masked":"***"}""",
+                _mapperWithAnyGetterWriter(RenamableAnyGetterWriter6689::new)
+                    .writeValueAsString(new Unwrapping6689<>(new IntKeys6689())));
+    }
+
+    private ObjectMapper _mapperWithAnyGetterWriter(
+            Function<AnyGetterWriter, AnyGetterWriter> replacer) {
+        return JsonMapper.builder()
+                .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public BeanSerializerBuilder updateBuilder(SerializationConfig config,
+                            BeanDescription.Supplier beanDesc, BeanSerializerBuilder builder) {
+                        builder.getProperties().replaceAll(w -> (w instanceof AnyGetterWriter any)
+                                ? replacer.apply(any) : w);
+                        return builder;
+                    }
+                }))
+                .build();
     }
 }

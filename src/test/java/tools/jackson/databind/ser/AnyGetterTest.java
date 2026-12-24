@@ -1147,4 +1147,105 @@ public class AnyGetterTest extends DatabindTestUtil
                 () -> mapper.writeValueAsString(new Unwrapping6689<>(new IntKeys6689())));
         verifyException(e, "must be overridden by");
     }
+
+    static class FilteredMap6689 {
+        @JsonFilter("mapFilter")
+        @JsonAnyGetter
+        public Map<String, Integer> props = new LinkedHashMap<>();
+        {
+            props.put("keep", 1);
+            props.put("secret", 2);
+            props.put("hidden", 3);
+        }
+    }
+
+    @JsonFilter("beanFilter")
+    static class DoubleFilteredMap6689 extends FilteredMap6689 { }
+
+    // Filter of `Map` itself sees actual keys, regardless of whether bean is unwrapped;
+    // filter of the bean sees names with prefix
+    @Test
+    public void unwrappedAnyGetterWithPrefixAndMapFilter() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("mapFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("secret", "a-keep"))
+                        .addFilter("beanFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("a-hidden", "keep")))
+                .build();
+        assertEquals("""
+                {"keep":1,"hidden":3}""", mapper.writeValueAsString(new FilteredMap6689()));
+        assertEquals("""
+                {"a-keep":1,"a-hidden":3}""",
+                mapper.writeValueAsString(new Unwrapping6689<>(new FilteredMap6689())));
+        assertEquals("""
+                {"a-keep":1}""",
+                mapper.writeValueAsString(new Unwrapping6689<>(new DoubleFilteredMap6689())));
+    }
+
+    static class NullKeySerializer6689 extends ValueSerializer<Object> {
+        @Override
+        public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName("NULL");
+        }
+    }
+
+    static class NullKeyMap6689 {
+        @JsonAnyGetter
+        public Map<String, Object> props = Collections.singletonMap(null, 1);
+    }
+
+    static class NullKeyNonNullMap6689 {
+        @JsonInclude(content = JsonInclude.Include.NON_NULL)
+        @JsonAnyGetter
+        public Map<String, Object> props = Collections.singletonMap(null, 1);
+    }
+
+    static class NullKeyStaticMap6689 {
+        @JsonSerialize(contentAs = Integer.class)
+        @JsonAnyGetter
+        public Map<String, Integer> props = Collections.singletonMap(null, 1);
+    }
+
+    static class NullKeyTypedMap6689 {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.WRAPPER_ARRAY)
+        public static class Value { public int v = 1; }
+
+        @JsonAnyGetter
+        public Map<String, Value> props = Collections.singletonMap(null, new Value());
+    }
+
+    static class NullKeyFilteredMap6689 {
+        @JsonFilter("all")
+        @JsonAnyGetter
+        public Map<String, Object> props = Collections.singletonMap(null, 1);
+    }
+
+    @JsonFilter("all")
+    static class NullKeyFilteredBean6689 extends NullKeyMap6689 { }
+
+    // Different settings use different methods of `MapSerializer`
+    @Test
+    public void unwrappedAnyGetterWithPrefixNullKey() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .addModule(new SimpleModule()
+                        .setDefaultNullKeySerializer(new NullKeySerializer6689()))
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("all", SimpleBeanPropertyFilter.serializeAll()))
+                .build();
+        for (Object bean : new Object[] { new NullKeyMap6689(), new NullKeyNonNullMap6689(),
+                new NullKeyStaticMap6689(), new NullKeyFilteredMap6689(),
+                new NullKeyFilteredBean6689() }) {
+            assertEquals("""
+                    {"a-NULL":1}""", mapper.writeValueAsString(new Unwrapping6689<>(bean)),
+                    bean.getClass().getName());
+        }
+        assertEquals("""
+                {"a-NULL":["AnyGetterTest$NullKeyTypedMap6689$Value",{"v":1}]}""",
+                mapper.writeValueAsString(new Unwrapping6689<>(new NullKeyTypedMap6689())));
+
+        // but fails by default, same as without unwrapping
+        assertThrows(DatabindException.class,
+                () -> MAPPER.writeValueAsString(new Unwrapping6689<>(new NullKeyMap6689())));
+    }
 }

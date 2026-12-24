@@ -37,7 +37,12 @@ public final class RenamingKeySerializer extends ValueSerializer<Object>
         _delegate.serialize(key, new RenamingGenerator(gen, _transformer), ctxt);
     }
 
-    // Used by `MapProperty` to expose names to filters
+    // For serializing `null` keys
+    RenamingKeySerializer withDelegate(ValueSerializer<Object> delegate) {
+        return new RenamingKeySerializer(delegate, _transformer);
+    }
+
+    // For exposing names to filters
     String transform(String name) {
         return _transformer.transform(name);
     }

@@ -711,6 +711,31 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
         assertEquals(Map.of("zz", 3), result.outerExtra);
     }
 
+    static class AliasAnyBeanConverter extends StdConverter<AliasAnyBean, AliasAnyBean> {
+        @Override
+        public AliasAnyBean convert(AliasAnyBean value) { return value; }
+    }
+
+    static class ConvertingAliasOuterWithOwnAnySetter {
+        @JsonUnwrapped(prefix = "a-")
+        @JsonDeserialize(converter = AliasAnyBeanConverter.class)
+        public AliasAnyBean inner;
+
+        @JsonAnySetter
+        public Map<String, Object> outerExtra = new LinkedHashMap<>();
+    }
+
+    // Aliases do not get prefix: need to be passed to converted value too
+    @Test
+    public void aliasOfPrefixedBeanWithAnySetterAndConverter() throws Exception
+    {
+        ConvertingAliasOuterWithOwnAnySetter result = MAPPER.readValue("""
+                {"nick":"Ace","a-age":64,"zz":3}""", ConvertingAliasOuterWithOwnAnySetter.class);
+        assertEquals("Ace", result.inner.nickname);
+        assertEquals(Map.of("age", 64), result.inner.extra);
+        assertEquals(Map.of("zz", 3), result.outerExtra);
+    }
+
     @JsonIgnoreProperties("secret")
     static class IgnoringAnyBean extends AnyBean {
         public int id;

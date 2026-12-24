@@ -1,6 +1,7 @@
 package tools.jackson.databind.deser.std;
 
 import java.util.Collection;
+import java.util.Set;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
@@ -255,11 +256,27 @@ public class StdConvertingDeserializer<T>
         return _delegateDeserializer.getKnownPropertyNames();
     }
 
-    // [databind#6689]: needed when unwrapping. NOTE: names of properties are intentionally
-    // not exposed, so that unwrapped converted value is still passed all unknown properties
+    // [databind#6689]: needed when unwrapping
     @Override // @since 3.4
     public boolean hasAnySetter() {
         return (_delegateDeserializer != null) && _delegateDeserializer.hasAnySetter();
+    }
+
+    // [databind#6689]: names only exposed if there is any-setter (to find ones that do not
+    // have prefix/suffix, like aliases): if not, unwrapped converted value needs to be
+    // passed all unknown properties
+    @Override // @since 3.4
+    public void collectAllPropertyNamesTo(Set<String> names) {
+        if (hasAnySetter()) {
+            _delegateDeserializer.collectAllPropertyNamesTo(names);
+        }
+    }
+
+    @Override // @since 3.4
+    public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
+        if (hasAnySetter()) {
+            _delegateDeserializer.collectCaseInsensitivePropertyNamesTo(names);
+        }
     }
 
     /*

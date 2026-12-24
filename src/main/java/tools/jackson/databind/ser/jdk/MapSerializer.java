@@ -13,14 +13,12 @@ import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor;
 import tools.jackson.databind.jsontype.TypeSerializer;
-import tools.jackson.databind.ser.NameTransformingKeySerializer;
 import tools.jackson.databind.ser.PropertyFilter;
 import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
-import tools.jackson.databind.util.NameTransformer;
 
 /**
  * Standard serializer implementation for serializing {link java.util.Map} types.
@@ -137,14 +135,6 @@ public class MapSerializer
      */
     protected final boolean _sortKeys;
 
-    /**
-     * Transformer applied to names written for keys (and only those: not to names within
-     * values), if any; {@link NameTransformer#NOP} if none.
-     *
-     * @since 3.4
-     */
-    protected final NameTransformer _keyNameTransformer;
-
     /*
     /**********************************************************************
     /* Life-cycle
@@ -169,7 +159,6 @@ public class MapSerializer
         _valueSerializer = (ValueSerializer<Object>) valueSerializer;
         _filterId = null;
         _sortKeys = false;
-        _keyNameTransformer = NameTransformer.NOP;
         _suppressableValue = null;
         _suppressNulls = false;
 
@@ -193,7 +182,6 @@ public class MapSerializer
         _valueSerializer = (ValueSerializer<Object>) valueSerializer;
         _filterId = src._filterId;
         _sortKeys = src._sortKeys;
-        _keyNameTransformer = src._keyNameTransformer;
         _suppressableValue = src._suppressableValue;
         _suppressNulls = src._suppressNulls;
 
@@ -214,7 +202,6 @@ public class MapSerializer
         _valueSerializer = src._valueSerializer;
         _filterId = src._filterId;
         _sortKeys = src._sortKeys;
-        _keyNameTransformer = src._keyNameTransformer;
         _suppressableValue = suppressableValue;
         _suppressNulls = suppressNulls;
 
@@ -234,33 +221,6 @@ public class MapSerializer
         _valueSerializer = src._valueSerializer;
         _filterId = filterId;
         _sortKeys = sortKeys;
-        _keyNameTransformer = src._keyNameTransformer;
-        _suppressableValue = src._suppressableValue;
-        _suppressNulls = src._suppressNulls;
-
-        _inclusionChecker = src._inclusionChecker;
-    }
-
-    /**
-     * @since 3.4
-     */
-    protected MapSerializer(MapSerializer src, NameTransformer keyNameTransformer)
-    {
-        super(src);
-        _ignoredEntries = src._ignoredEntries;
-        _includedEntries = src._includedEntries;
-        _keyType = src._keyType;
-        _valueType = src._valueType;
-        _valueTypeIsStatic = src._valueTypeIsStatic;
-        _valueTypeSerializer = src._valueTypeSerializer;
-        // may be null if not yet contextualized
-        _keySerializer = (src._keySerializer == null) ? null
-                : new NameTransformingKeySerializer(src._keySerializer, keyNameTransformer);
-        _valueSerializer = src._valueSerializer;
-        _filterId = src._filterId;
-        _sortKeys = src._sortKeys;
-        _keyNameTransformer = NameTransformer.chainedTransformer(keyNameTransformer,
-                src._keyNameTransformer);
         _suppressableValue = src._suppressableValue;
         _suppressNulls = src._suppressNulls;
 
@@ -312,30 +272,20 @@ public class MapSerializer
     }
 
     /**
-     * Mutant factory for constructing an instance that applies given transformer to
-     * names written for keys; names within values are not affected. Ignorals are
-     * still applied to original (not transformed) keys, but filters get transformed names.
-     *<p>
-     * Sub-classes need to override this method to support transformation: if they do not,
-     * {@code null} is returned and caller has to transform names some other way.
-     *<p>
-     * Needs to be called on an already contextualized instance.
+     * Mutant factory for constructing an instance that uses specified serializer
+     * for keys, but is otherwise the same.
      *<p>
      * NOTE: only {@code public} because it is called by {@code AnyGetterWriter}.
      *
-     * @return Instance that applies transformer; {@code null} if not supported by sub-class
-     *
      * @since 3.4
      */
-    public MapSerializer withKeyNameTransformer(NameTransformer transformer) {
-        if (transformer == NameTransformer.NOP) {
+    public MapSerializer withKeySerializer(ValueSerializer<?> keySerializer) {
+        if (keySerializer == _keySerializer) {
             return this;
         }
-        // Unlike with other mutant factories, do not fail for sub-classes written before 3.4
-        if (getClass() != MapSerializer.class) {
-            return null;
-        }
-        return new MapSerializer(this, transformer);
+        _ensureOverride("withKeySerializer");
+        return new MapSerializer(this, _property, keySerializer, _valueSerializer,
+                _ignoredEntries, _includedEntries);
     }
 
     // @since 3.0 (different argument order in 2.x)
@@ -800,7 +750,7 @@ public class MapSerializer
             Object suppressableValue)
         throws JacksonException
     {
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(false);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
@@ -949,7 +899,7 @@ public class MapSerializer
         // [databind#6136]: any-getter may have its own filter; if so, entries must pass both
         final PropertyFilter mapFilter = (_filterId == null) ? null
                 : findPropertyFilter(ctxt, _filterId, value);
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(true);
         final ChainedMapProperty chainedProp = (mapFilter == null) ? null
                 : new ChainedMapProperty(_valueTypeSerializer, _property, prop, filter, bean);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
@@ -1008,6 +958,56 @@ public class MapSerializer
         }
     }
 
+    // [databind#6689]: names written for `null` keys need to be transformed too
+    private ValueSerializer<Object> _findNullKeySerializer(SerializationContext ctxt)
+    {
+        final ValueSerializer<Object> ser = ctxt.findNullKeySerializer(_keyType, _property);
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? renaming.withDelegate(ser) : ser;
+    }
+
+    // [databind#6689]: filter of the enclosing POJO sees entries by names written, same as
+    // regular properties; but filter of the `Map` itself by actual keys
+    private MapProperty _constructMapProperty(boolean forBeanFilter)
+    {
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? new RenamedMapProperty(_valueTypeSerializer, _property, renaming, forBeanFilter)
+                : new MapProperty(_valueTypeSerializer, _property);
+    }
+
+    /**
+     * {@link MapProperty} for any-getter entries of a POJO unwrapped with prefix/suffix.
+     */
+    private static final class RenamedMapProperty extends MapProperty
+    {
+        private final RenamingKeySerializer _renaming;
+        private final boolean _exposeRenamed;
+
+        RenamedMapProperty(TypeSerializer typeSer, BeanProperty prop,
+                RenamingKeySerializer renaming, boolean exposeRenamed)
+        {
+            super(typeSer, prop);
+            _renaming = renaming;
+            _exposeRenamed = exposeRenamed;
+        }
+
+        @Override
+        public String getName() {
+            final String name = super.getName();
+            return _exposeRenamed ? _renaming.transform(name) : name;
+        }
+
+        // Name to report is always the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            if (!gen.canOmitProperties()) {
+                gen.writeOmittedProperty(_renaming.transform(super.getName()));
+            }
+        }
+    }
+
     /**
      * {@link MapProperty} that, when included by the filter of the {@code Map} itself,
      * hands the entry to the filter of the enclosing POJO (instead of writing it
@@ -1041,6 +1041,14 @@ public class MapSerializer
                 // (`serializeFilteredAnyProperties()`) will add path reference
                 throw DatabindException.from(ctxt, ClassUtil.exceptionMessage(e), e);
             }
+        }
+
+        // Name to report is the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            _delegate.serializeAsOmittedProperty(_bean, gen, ctxt);
         }
     }
 
@@ -1123,13 +1131,6 @@ public class MapSerializer
         result.put(null, nullKeyedValue);
         result.putAll(sorted);
         return result;
-    }
-
-    private ValueSerializer<Object> _findNullKeySerializer(SerializationContext ctxt)
-    {
-        final ValueSerializer<Object> ser = ctxt.findNullKeySerializer(_keyType, _property);
-        return (_keyNameTransformer == NameTransformer.NOP) ? ser
-                : new NameTransformingKeySerializer(ser, _keyNameTransformer);
     }
 
     private final ValueSerializer<Object> _findSerializer(SerializationContext ctxt,

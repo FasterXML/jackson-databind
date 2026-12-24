@@ -1,7 +1,5 @@
 package tools.jackson.databind.ser;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonApplyView;
@@ -14,6 +12,8 @@ import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.ser.jdk.JDKKeySerializers;
 import tools.jackson.databind.ser.jdk.MapProperty;
 import tools.jackson.databind.ser.jdk.MapSerializer;
+import tools.jackson.databind.ser.jdk.RenamingKeySerializer;
+import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
 
@@ -33,12 +33,6 @@ public class AnyGetterWriter extends BeanPropertyWriter
 
     protected ValueSerializer<Object> _anySerializer;
 
-    /**
-     * {@link #_anySerializer} if it is a {@link MapSerializer}, with
-     * {@link #_nameTransformer} applied; {@code null} if it is not, or if it is a
-     * sub-class that does not support name transformation (see
-     * {@link MapSerializer#withKeyNameTransformer}).
-     */
     protected MapSerializer _mapSerializer;
 
     /**
@@ -53,21 +47,12 @@ public class AnyGetterWriter extends BeanPropertyWriter
     protected final IgnorePropertiesUtil.Checker _inclusionChecker;
 
     /**
-     * Name transformer to apply to map keys, used when this any-getter
-     * is part of a bean serialized via {@code @JsonUnwrapped} with a prefix/suffix;
-     * {@link NameTransformer#NOP} if not.
+     * Transformer to apply to names of emitted entries, if the bean that has the
+     * any-getter is unwrapped with prefix and/or suffix; {@link NameTransformer#NOP} if not.
      *
      * @since 3.4
      */
     protected final NameTransformer _nameTransformer;
-
-    /**
-     * Renamed copies created before this instance was resolved (possible with recursive
-     * types), to be resolved along with it; {@code null} once resolved.
-     *
-     * @since 3.4
-     */
-    private List<AnyGetterWriter> _unresolvedCopies = new ArrayList<>();
 
     /**
      * @since 2.19
@@ -107,39 +92,64 @@ public class AnyGetterWriter extends BeanPropertyWriter
     }
 
     /**
-     * Copy constructor used when applying a {@link NameTransformer} via {@link #rename}.
+     * Copy-constructor used by {@link #rename}.
      *
      * @since 3.4
      */
-    protected AnyGetterWriter(AnyGetterWriter src, NameTransformer transformer)
+    protected AnyGetterWriter(AnyGetterWriter src, PropertyName newName,
+            MapSerializer mapSerializer, NameTransformer nameTransformer)
     {
-        super(src);
+        super(src, newName);
         _anyGetter = src._anyGetter;
         _property = src._property;
-        _anySerializer = src._anySerializer;
+        _anySerializer = (mapSerializer == null) ? src._anySerializer : _upcast(mapSerializer);
+        _mapSerializer = mapSerializer;
         _inclusionChecker = src._inclusionChecker;
-        _nameTransformer = NameTransformer.chainedTransformer(transformer, src._nameTransformer);
-        // NOTE: from `_anySerializer`, as `src._mapSerializer` may already have a transformer
-        final ValueSerializer<?> ser = _anySerializer;
-        if (ser instanceof MapSerializer mapSer) {
-            _mapSerializer = mapSer.withKeyNameTransformer(_nameTransformer);
-        }
+        _nameTransformer = nameTransformer;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ValueSerializer<Object> _upcast(ValueSerializer<?> ser) {
+        return (ValueSerializer<Object>) ser;
     }
 
     /**
-     * Override to return an {@link AnyGetterWriter} with the given transformer
-     * stored so that map keys are prefixed/suffixed during serialization, rather
-     * than renaming the property itself (which has no meaning for any-getter).
+     * [databind#6689]: any-getter emits its entries, not a property with its own name,
+     * so it is names of entries that need to be transformed.
+     *<p>
+     * NOTE: sub-classes must override either this method or {@link #_new(PropertyName)}
+     * to support unwrapping with prefix and/or suffix.
+     *
+     * @since 3.4
      */
     @Override
-    public BeanPropertyWriter rename(NameTransformer transformer) {
-        AnyGetterWriter copy = new AnyGetterWriter(this, transformer);
-        if (_unresolvedCopies == null) {
-            copy._unresolvedCopies = null;
-        } else {
-            _unresolvedCopies.add(copy);
+    public BeanPropertyWriter rename(NameTransformer transformer)
+    {
+        // Must not replace sub-class with an instance that lacks its overrides
+        if (getClass() != AnyGetterWriter.class) {
+            return super.rename(transformer);
         }
-        return copy;
+        MapSerializer mapSer = _mapSerializer;
+        if (mapSer != null) {
+            ValueSerializer<Object> keySer = _upcast(mapSer.getKeySerializer());
+            // Not yet resolved: only possible with cyclic types
+            if (keySer == null) {
+                throw new IllegalStateException(
+"Cannot apply `@JsonUnwrapped` prefix/suffix to any-getter '%s': its serializer is not yet resolved (cyclic type?)"
+                        .formatted(_anyGetter.getFullName()));
+            }
+            mapSer = mapSer.withKeySerializer(new RenamingKeySerializer(keySer, transformer));
+        } else if ((_anySerializer != null)
+                && !JsonNode.class.isAssignableFrom(_anyGetter.getRawType())) {
+            // Custom serializer writes names by itself: no way to transform them
+            // (but is not used for `JsonNode`s, see `getAndSerialize()`)
+            throw new IllegalStateException(
+"Cannot apply `@JsonUnwrapped` prefix/suffix to any-getter '%s': not supported with custom serializer (of type %s)"
+                    .formatted(_anyGetter.getFullName(), ClassUtil.classNameOf(_anySerializer)));
+        }
+        return new AnyGetterWriter(this,
+                PropertyName.construct(transformer.transform(getName())), mapSer,
+                NameTransformer.chainedTransformer(transformer, _nameTransformer));
     }
 
     @Override
@@ -153,23 +163,14 @@ public class AnyGetterWriter extends BeanPropertyWriter
     public void resolve(SerializationContext ctxt)
     {
         // [databind#3604]: _anySerializer may be null for ObjectNode/JsonNode any-getters
-        if (_anySerializer != null) {
-            // 05-Sep-2013, tatu: I _think_ this can be considered a primary property...
-            ValueSerializer<?> ser = ctxt.handlePrimaryContextualization(_anySerializer, _property);
-            _anySerializer = (ValueSerializer<Object>) ser;
-            if (ser instanceof MapSerializer mapSer) {
-                _mapSerializer = mapSer.withKeyNameTransformer(_nameTransformer);
-            }
+        if (_anySerializer == null) {
+            return;
         }
-        // [databind#6689]: Only after contextualization, since that may itself call
-        // `rename()` with recursive types. Copies created from here on are made from
-        // contextualized serializer, and need no resolution.
-        final List<AnyGetterWriter> copies = _unresolvedCopies;
-        if (copies != null) {
-            _unresolvedCopies = null;
-            for (AnyGetterWriter copy : copies) {
-                copy.resolve(ctxt);
-            }
+        // 05-Sep-2013, tatu: I _think_ this can be considered a primary property...
+        ValueSerializer<?> ser = ctxt.handlePrimaryContextualization(_anySerializer, _property);
+        _anySerializer = (ValueSerializer<Object>) ser;
+        if (ser instanceof MapSerializer mapSer) {
+            _mapSerializer = mapSer;
         }
     }
 
@@ -202,36 +203,13 @@ public class AnyGetterWriter extends BeanPropertyWriter
         }
     }
 
-    // Custom serializer (including `MapSerializer` sub-classes that do not support name
-    // transformation) writes names itself, so the only way to apply prefix/suffix is to
-    // wrap the generator for the whole call. Note that this means that values are also
-    // written using the wrapper, unless written using `writePOJO()` / `writeTree()`:
-    // so format-specific handling (like XML attributes) is not available for values
-    // written using `SerializationContext.writeValue()`.
-    // @since 3.4
-    private JsonGenerator _wrapForCustom(JsonGenerator gen) {
-        return (_nameTransformer == NameTransformer.NOP) ? gen
-                : new NameTransformingGenerator(gen, _nameTransformer);
-    }
-
-    // @since 3.4
-    private void _serializeCustom(Object value, JsonGenerator gen, SerializationContext ctxt) {
-        gen = _wrapForCustom(gen);
-        final ValueSerializer<?> ser = _anySerializer;
-        if (ser instanceof MapSerializer mapSer) {
-            mapSer.serializeWithoutTypeInfo((Map<?,?>) value, gen, ctxt);
-        } else {
-            _anySerializer.serialize(value, gen, ctxt);
-        }
-    }
-
     private void _serializeMap(Object value, JsonGenerator gen, SerializationContext ctxt)
     {
         // 23-Feb-2015, tatu: Nasty, but has to do (for now)
         if (_mapSerializer != null) {
             _mapSerializer.serializeWithoutTypeInfo((Map<?,?>) value, gen, ctxt);
         } else {
-            _serializeCustom(value, gen, ctxt);
+            _anySerializer.serialize(value, gen, ctxt);
         }
     }
 
@@ -292,17 +270,12 @@ public class AnyGetterWriter extends BeanPropertyWriter
     private void _serializeFilteredMap(Object value, Object bean, JsonGenerator gen,
             SerializationContext ctxt, PropertyFilter filter)
     {
-        final ValueSerializer<?> ser = _anySerializer;
         if (_mapSerializer != null) {
             _mapSerializer.serializeFilteredAnyProperties(ctxt, gen, bean, (Map<?,?>) value,
                     filter);
-        } else if (ser instanceof MapSerializer mapSer) {
-            // NOTE: filter gets original names here, as serializer does not know of transformer
-            mapSer.serializeFilteredAnyProperties(ctxt, _wrapForCustom(gen), bean,
-                    (Map<?,?>) value, filter);
         } else {
             // ... not sure how custom handler would do it
-            _serializeCustom(value, gen, ctxt);
+            _anySerializer.serialize(value, gen, ctxt);
         }
     }
 
@@ -357,17 +330,15 @@ public class AnyGetterWriter extends BeanPropertyWriter
     {
         final MapProperty prop = new MapProperty(null, _property);
         // plain names, same as `_serializeObjectNodeEntries()` (no custom key serializer)
-        ValueSerializer<Object> keySer = JDKKeySerializers.getStdKeySerializer(
+        final ValueSerializer<Object> keySer = JDKKeySerializers.getStdKeySerializer(
                 ctxt.getConfig(), String.class, false);
-        if (_nameTransformer != NameTransformer.NOP) {
-            keySer = new NameTransformingKeySerializer(keySer, _nameTransformer);
-        }
         for (Map.Entry<String, JsonNode> entry : objectNode.properties()) {
             if (_isIgnored(entry.getKey())) {
                 continue;
             }
             final JsonNode v = entry.getValue();
-            prop.reset(entry.getKey(), v, keySer, ctxt.findValueSerializer(v.getClass()));
+            prop.reset(_nameTransformer.transform(entry.getKey()), v,
+                    keySer, ctxt.findValueSerializer(v.getClass()));
             filter.serializeAsProperty(bean, gen, ctxt, prop);
         }
     }

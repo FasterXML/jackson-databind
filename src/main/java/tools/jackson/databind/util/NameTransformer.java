@@ -101,12 +101,7 @@ public abstract class NameTransformer
      * Method that constructs transformer that applies given transformers
      * as a sequence; essentially combines separate transform operations
      * into one logical transformation.
-     *
-     * @param t1 Transformer to apply last
-     * @param t2 Transformer to apply first
-     *
-     * @return Combined transformer; or, if one of transformers is {@link #NOP}, the
-     *    other one as is (since 3.4)
+     * If either one is {@link #NOP}, returns the other one as is.
      */
     public static NameTransformer chainedTransformer(NameTransformer t1, NameTransformer t2) {
         if (t1 == NOP) {

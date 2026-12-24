@@ -2,135 +2,103 @@ package tools.jackson.databind.deser.impl;
 
 import java.util.*;
 
-import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.deser.SettableBeanProperty;
 
 /**
- * Handler for deserializing properties annotated with {@code @JsonWrapped}.
- * Maintains a mapping from wrapper name to inner properties.
- * When the wrapper field is encountered during deserialization, enters
- * the sub-object and dispatches inner properties to the flat bean setters.
+ * Lookup handler for deserializing properties annotated with {@code @JsonWrapped}.
+ * Maps wrapper names to their inner {@link SettableBeanProperty} lookup tables,
+ * supporting {@code @JsonAlias} on inner properties and case-insensitive matching.
  *
- * @since 3.3
+ * @since 3.4
  */
 public class WrappedPropertyHandler implements java.io.Serializable
 {
     @java.io.Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * Map from wrapper name to the list of inner properties.
-     */
     protected final Map<String, List<SettableBeanProperty>> _wrappedProperties;
-
-    /**
-     * Precomputed lookup: wrapper name → (property name → property).
-     * Built incrementally by {@link #addProperty} to avoid rebuilding on every
-     * {@link #handleWrappedObject} call.
-     */
     protected final Map<String, Map<String, SettableBeanProperty>> _innerLookups;
+    protected final boolean _caseInsensitive;
+    protected final Locale _locale;
 
-    public WrappedPropertyHandler() {
+    public WrappedPropertyHandler(boolean caseInsensitive, Locale locale) {
         _wrappedProperties = new LinkedHashMap<>();
         _innerLookups = new LinkedHashMap<>();
+        _caseInsensitive = caseInsensitive;
+        _locale = (locale != null) ? locale : Locale.getDefault();
     }
 
     protected WrappedPropertyHandler(
-            Map<String, List<SettableBeanProperty>> wrappedProperties)
+            Map<String, List<SettableBeanProperty>> wrappedProperties,
+            boolean caseInsensitive, Locale locale,
+            DeserializationConfig config)
     {
         _wrappedProperties = wrappedProperties;
+        _caseInsensitive = caseInsensitive;
+        _locale = (locale != null) ? locale : Locale.getDefault();
         _innerLookups = new LinkedHashMap<>();
         for (Map.Entry<String, List<SettableBeanProperty>> entry : wrappedProperties.entrySet()) {
-            Map<String, SettableBeanProperty> lookup = new HashMap<>();
+            String wrapperKey = _normalize(entry.getKey());
+            Map<String, SettableBeanProperty> lookup = _innerLookups
+                    .computeIfAbsent(wrapperKey, k -> new HashMap<>());
             for (SettableBeanProperty prop : entry.getValue()) {
-                lookup.put(prop.getName(), prop);
+                _addToLookup(lookup, prop, config);
             }
-            _innerLookups.put(entry.getKey(), lookup);
         }
     }
 
-    public void addProperty(String wrapperName, SettableBeanProperty prop) {
+    public void addProperty(String wrapperName, SettableBeanProperty prop,
+            DeserializationConfig config)
+    {
         _wrappedProperties.computeIfAbsent(wrapperName, k -> new ArrayList<>())
                 .add(prop);
-        _innerLookups.computeIfAbsent(wrapperName, k -> new HashMap<>())
-                .put(prop.getName(), prop);
+        Map<String, SettableBeanProperty> lookup = _innerLookups
+                .computeIfAbsent(_normalize(wrapperName), k -> new HashMap<>());
+        _addToLookup(lookup, prop, config);
     }
 
-    public boolean hasWrapperName(String name) {
-        return _wrappedProperties.containsKey(name);
+    public WrappedPropertyHandler withCaseInsensitivity(boolean caseInsensitive,
+            DeserializationConfig config)
+    {
+        if (caseInsensitive == _caseInsensitive) {
+            return this;
+        }
+        return new WrappedPropertyHandler(_wrappedProperties, caseInsensitive, _locale, config);
     }
 
     /**
-     * Deserialize all inner properties from a wrapper object.
-     *
-     * @param p           Parser positioned at START_OBJECT of the wrapper
-     * @param ctxt        Deserialization context
-     * @param bean        The target bean being populated
-     * @param wrapperName The wrapper field name (for error messages)
+     * Returns the inner-property lookup map for the given wrapper field name,
+     * or {@code null} if {@code wrapperName} is not a known wrapper group.
      */
-    public void handleWrappedObject(JsonParser p, DeserializationContext ctxt,
-            Object bean, String wrapperName)
-        throws JacksonException
+    public Map<String, SettableBeanProperty> findGroup(String wrapperName) {
+        return _innerLookups.get(_normalize(wrapperName));
+    }
+
+    /**
+     * Finds an inner property within the given group map, honoring case-insensitivity.
+     */
+    public SettableBeanProperty findInnerProperty(Map<String, SettableBeanProperty> group,
+            String innerName)
     {
-        JsonToken t = p.currentToken();
+        return group.get(_normalize(innerName));
+    }
 
-        // Handle null wrapper → treat as absent
-        if (t == JsonToken.VALUE_NULL) {
-            return;
-        }
-
-        // Handle non-object wrapper → error
-        if (t != JsonToken.START_OBJECT) {
-            ctxt.reportInputMismatch(bean.getClass(),
-                "Expected JSON Object for wrapped property group '%s', got %s",
-                wrapperName, t);
-            return;
-        }
-
-        // Invariant: caller checked hasWrapperName() so this cannot be null
-        Map<String, SettableBeanProperty> innerLookup = _innerLookups.get(wrapperName);
-
-        // Iterate inner properties using idiomatic Jackson pattern
-        String innerName;
-        while ((innerName = p.nextName()) != null) {
-            p.nextToken(); // advance to value token
-            SettableBeanProperty innerProp = innerLookup.get(innerName);
-            if (innerProp != null) {
-                try {
-                    innerProp.deserializeAndSet(p, ctxt, bean);
-                } catch (Exception e) {
-                    throw DatabindException.wrapWithPath(ctxt, e,
-                            new JacksonException.Reference(bean, innerName));
+    private void _addToLookup(Map<String, SettableBeanProperty> lookup,
+            SettableBeanProperty prop, DeserializationConfig config)
+    {
+        lookup.put(_normalize(prop.getName()), prop);
+        if (config != null) {
+            List<PropertyName> aliases = prop.findAliases(config);
+            if (!aliases.isEmpty()) {
+                for (PropertyName alias : aliases) {
+                    lookup.putIfAbsent(_normalize(alias.getSimpleName()), prop);
                 }
-            } else {
-                // Unknown inner property: use standard unknown-property handling (NOT outer anySetter)
-                handleUnknownInnerProperty(p, ctxt, bean, wrapperName, innerName);
             }
-        }
-        // Verify we consumed until END_OBJECT for malformed input strictness
-        if (p.currentToken() != JsonToken.END_OBJECT) {
-            ctxt.reportWrongTokenException(bean.getClass(), JsonToken.END_OBJECT,
-                "Expected END_OBJECT after wrapped group '%s'", wrapperName);
         }
     }
 
-    @SuppressWarnings("unused") // wrapperName available for subclass overrides
-    protected void handleUnknownInnerProperty(JsonParser p,
-            DeserializationContext ctxt, Object bean,
-            String wrapperName, String innerName)
-        throws JacksonException
-    {
-        // Delegate to the standard unknown property handling.
-        // This will throw if FAIL_ON_UNKNOWN_PROPERTIES is enabled, skip otherwise.
-        // Defensively call p.skipChildren() afterwards to match the pattern in
-        // StdDeserializer.handleUnknownProperty(): if a custom
-        // DeserializationProblemHandler handles the property (returns true) without
-        // consuming the value token, the parser would be left mid-stream. skipChildren()
-        // is a no-op for scalars and for values already consumed, so it is always safe.
-        ctxt.handleUnknownProperty(p, ctxt.findContextualValueDeserializer(
-                ctxt.constructType(bean.getClass()), null),
-                bean, innerName);
-        p.skipChildren();
+    private String _normalize(String name) {
+        return _caseInsensitive ? name.toLowerCase(_locale) : name;
     }
 }

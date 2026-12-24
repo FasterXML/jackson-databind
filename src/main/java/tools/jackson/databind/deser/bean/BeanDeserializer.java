@@ -268,6 +268,9 @@ public class BeanDeserializer
         if (_unwrappedPropertyHandler != null) {
             return deserializeWithUnwrapped(p, ctxt, bean);
         }
+        if (_wrappedPropertyHandler != null) {
+            return deserializeWithWrapped(p, ctxt, bean);
+        }
         if (_externalTypeIdHandler != null) {
             return deserializeWithExternalTypeId(p, ctxt, bean);
         }
@@ -1535,28 +1538,40 @@ public class BeanDeserializer
 
     /**
      * Deserialization method for beans that have {@code @JsonWrapped} properties.
-     * Similar to standard property-by-property deserialization, but recognizes
-     * wrapper field names and dispatches to WrappedPropertyHandler.
+     * Creates a new bean instance via the default constructor and delegates to
+     * {@link #_deserializeWithWrapped(JsonParser, DeserializationContext, Object)}.
      */
     protected Object deserializeWithWrapped(JsonParser p, DeserializationContext ctxt)
         throws JacksonException
     {
-        if (_delegateDeserializer != null) {
-            return _valueInstantiator.createUsingDelegate(ctxt,
-                _delegateDeserializer.deserialize(p, ctxt));
-        }
-        if (_propertyBasedCreator != null) {
-            // For MVP, wrapped properties on creator params are rejected during resolve()
-            // so this shouldn't be reached with wrapped creator properties.
-            // Fall through to non-default creation.
-            return deserializeFromObjectUsingNonDefault(p, ctxt);
-        }
         final Object bean = _valueInstantiator.createUsingDefault(ctxt);
         p.assignCurrentValue(bean);
-
         if (_injectables != null) {
             injectValues(ctxt, bean);
         }
+        return _deserializeWithWrapped(p, ctxt, bean);
+    }
+
+    /**
+     * Updating deserialization method (used by {@code readerForUpdating} / {@code updateValue})
+     * for beans with {@code @JsonWrapped} properties.
+     */
+    protected Object deserializeWithWrapped(JsonParser p, DeserializationContext ctxt, Object bean)
+        throws JacksonException
+    {
+        if (p.isExpectedStartObjectToken()) {
+            if (p.nextToken() == JsonToken.END_OBJECT) {
+                return bean;
+            }
+        } else if (!p.hasTokenId(JsonTokenId.ID_PROPERTY_NAME)) {
+            return bean;
+        }
+        return _deserializeWithWrapped(p, ctxt, bean);
+    }
+
+    private Object _deserializeWithWrapped(JsonParser p, DeserializationContext ctxt, Object bean)
+        throws JacksonException
+    {
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
 
         for (int ix = p.currentNameMatch(_propNameMatcher); ;
@@ -1566,7 +1581,7 @@ public class BeanDeserializer
                 p.nextToken();
                 SettableBeanProperty prop = _propsByIndex[ix];
                 if (activeView != null && !prop.visibleInView(activeView)) {
-                    p.skipChildren();
+                    handleUnexpectedView(p, ctxt, prop, activeView);
                     continue;
                 }
                 try {
@@ -1580,34 +1595,64 @@ public class BeanDeserializer
                 break;
             }
             if (ix == PropertyNameMatcher.MATCH_ODD_TOKEN) {
-                // error handling for odd tokens
                 return _handleUnexpectedWithin(p, ctxt, bean);
             }
             // MATCH_UNKNOWN_NAME — check if it's a wrapper name
             String propName = p.currentName();
             p.nextToken();
 
-            if (_wrappedPropertyHandler.hasWrapperName(propName)) {
-                _wrappedPropertyHandler.handleWrappedObject(p, ctxt, bean, propName);
+            Map<String, SettableBeanProperty> innerGroup = _wrappedPropertyHandler.findGroup(propName);
+            if (innerGroup != null) {
+                _deserializeWrappedGroup(p, ctxt, bean, propName, innerGroup, activeView);
                 continue;
             }
-
-            // Standard unknown property handling
-            if (_ignorableProps != null && _ignorableProps.contains(propName)) {
-                handleIgnoredProperty(p, ctxt, bean, propName);
-                continue;
-            }
-            if (_anySetter != null) {
-                try {
-                    _anySetter.deserializeAndSet(p, ctxt, bean, propName);
-                } catch (Exception e) {
-                    throw wrapAndThrow(e, bean, propName, ctxt);
-                }
-                continue;
-            }
-            handleUnknownProperty(p, ctxt, bean, propName);
+            handleUnknownVanilla(p, ctxt, bean, propName);
         }
         return bean;
+    }
+
+    private void _deserializeWrappedGroup(JsonParser p, DeserializationContext ctxt,
+            Object bean, String wrapperName, Map<String, SettableBeanProperty> innerGroup,
+            Class<?> activeView)
+        throws JacksonException
+    {
+        JsonToken t = p.currentToken();
+        if (t == JsonToken.VALUE_NULL) {
+            return;
+        }
+        if (t != JsonToken.START_OBJECT) {
+            ctxt.reportInputMismatch(handledType(),
+                "Expected JSON Object for wrapped property group '%s', got %s",
+                wrapperName, t);
+            return;
+        }
+        p.assignCurrentValue(bean);
+
+        String innerName;
+        while ((innerName = p.nextName()) != null) {
+            p.nextToken();
+            SettableBeanProperty innerProp = _wrappedPropertyHandler.findInnerProperty(innerGroup, innerName);
+            if (innerProp != null) {
+                if (activeView != null && !innerProp.visibleInView(activeView)) {
+                    handleUnexpectedView(p, ctxt, innerProp, activeView);
+                    continue;
+                }
+                try {
+                    innerProp.deserializeAndSet(p, ctxt, bean);
+                } catch (Exception e) {
+                    throw wrapAndThrow(e, bean, innerName, ctxt);
+                }
+            } else {
+                handleUnknownVanilla(p, ctxt, bean, innerName);
+                // Defensive: ensure parser advances if a custom DeserializationProblemHandler
+                // handled the property without consuming a structured value.
+                p.skipChildren();
+            }
+        }
+        if (p.currentToken() != JsonToken.END_OBJECT) {
+            ctxt.reportWrongTokenException(this, JsonToken.END_OBJECT,
+                "Expected END_OBJECT after wrapped group '%s'", wrapperName);
+        }
     }
 
     @SuppressWarnings("resource")

@@ -737,7 +737,6 @@ public abstract class BeanDeserializerBase
 
             // First pass: collect wrapped properties and validate
             Map<String, List<SettableBeanProperty>> groups = new LinkedHashMap<>();
-            Set<SettableBeanProperty> wrappedPropSet = new HashSet<>();
             for (SettableBeanProperty prop : allProps) {
                 AnnotatedMember member = prop.getMember();
                 if (member == null) {
@@ -747,7 +746,6 @@ public abstract class BeanDeserializerBase
                 if (wrapperName == null || wrapperName.isEmpty()) {
                     continue;  // not wrapped, or explicitly disabled via @JsonWrapped("")
                 }
-                wrappedPropSet.add(prop);
 
                 // Validate: creator parameter
                 if ((prop instanceof CreatorProperty) && ((CreatorProperty) prop).getCreatorIndex() >= 0) {
@@ -760,32 +758,74 @@ public abstract class BeanDeserializerBase
             }
 
             if (!groups.isEmpty()) {
+                // Only standard BeanDeserializer supports @JsonWrapped (not Builder, AsArray, Throwable, etc.)
+                if (this instanceof BuilderBasedDeserializer) {
+                    ctxt.reportBadDefinition(handledType(),
+                        "@JsonWrapped is not supported with Builder-based deserialization");
+                }
+                if (getClass() != BeanDeserializer.class) {
+                    ctxt.reportBadDefinition(handledType(),
+                        String.format("@JsonWrapped is not supported with %s",
+                            ClassUtil.classNameOf(this)));
+                }
                 // Property-based creators cannot currently buffer wrapped properties.
                 if (_propertyBasedCreator != null) {
                     ctxt.reportBadDefinition(handledType(),
                         "@JsonWrapped is not supported with a property-based creator");
                 }
+                if (_delegateDeserializer != null || _arrayDelegateDeserializer != null) {
+                    ctxt.reportBadDefinition(handledType(),
+                        "@JsonWrapped is not supported with delegate creators");
+                }
+                if (!_valueInstantiator.canCreateUsingDefault()) {
+                    ctxt.reportBadDefinition(handledType(),
+                        "@JsonWrapped requires a default (no-arg) constructor");
+                }
                 if (_objectIdReader != null) {
                     ctxt.reportBadDefinition(handledType(),
                         "@JsonWrapped is not supported with Object Id handling");
                 }
+                if (_externalTypeIdHandler != null) {
+                    ctxt.reportBadDefinition(_beanType, String.format(
+                            "Cannot (yet) use @JsonWrapped and @JsonTypeInfo(As.EXTERNAL_PROPERTY) "
+                            + "on properties of the same Bean (%s)",
+                            ClassUtil.getTypeDescription(_beanType)));
+                }
+                if (_unwrappedPropertyHandler != null) {
+                    ctxt.reportBadDefinition(handledType(),
+                        String.format("Cannot use both @JsonWrapped and @JsonUnwrapped on the same bean '%s': "
+                            + "combined deserialization is not supported (post-MVP limitation). "
+                            + "Use one or the other.", ClassUtil.classNameOf(handledType())));
+                }
 
-                // Validate: name conflicts (wrapper name vs non-wrapped property name)
+                // Validate: name conflicts (wrapper name vs any property name, flat or wrapped)
                 Set<String> wrapperNames = groups.keySet();
                 for (SettableBeanProperty prop : allProps) {
-                    if (wrappedPropSet.contains(prop)) continue;  // this is a wrapped property, skip
                     if (wrapperNames.contains(prop.getName())) {
                         ctxt.reportBadDefinition(handledType(),
                             String.format("Wrapper name '%s' conflicts with existing property '%s'",
                                 prop.getName(), prop.getName()));
                     }
                 }
-
-                // Build handler and remove wrapped properties from bean properties
-                wrapped = new WrappedPropertyHandler();
+                // Validate: duplicate inner property names across groups
+                Set<String> seenInnerNames = new HashSet<>();
                 for (Map.Entry<String, List<SettableBeanProperty>> entry : groups.entrySet()) {
                     for (SettableBeanProperty prop : entry.getValue()) {
-                        wrapped.addProperty(entry.getKey(), prop);
+                        if (!seenInnerNames.add(prop.getName())) {
+                            ctxt.reportBadDefinition(handledType(),
+                                String.format("Duplicate @JsonWrapped inner property name '%s'",
+                                    prop.getName()));
+                        }
+                    }
+                }
+
+                // Build handler and remove wrapped properties from bean properties
+                DeserializationConfig config = ctxt.getConfig();
+                wrapped = new WrappedPropertyHandler(_beanProperties.isCaseInsensitive(),
+                        config.getLocale());
+                for (Map.Entry<String, List<SettableBeanProperty>> entry : groups.entrySet()) {
+                    for (SettableBeanProperty prop : entry.getValue()) {
+                        wrapped.addProperty(entry.getKey(), prop, config);
                         _beanProperties.remove(prop);
                     }
                 }
@@ -793,12 +833,6 @@ public abstract class BeanDeserializerBase
         }
 
         if (wrapped != null) {
-            if (_unwrappedPropertyHandler != null) {
-                ctxt.reportBadDefinition(handledType(),
-                    String.format("Cannot use both @JsonWrapped and @JsonUnwrapped on the same bean '%s': "
-                        + "combined deserialization is not supported (post-MVP limitation). "
-                        + "Use one or the other.", ClassUtil.classNameOf(handledType())));
-            }
             _wrappedPropertyHandler = wrapped;
             _nonStandardCreation = true;
         }
@@ -1063,6 +1097,10 @@ public abstract class BeanDeserializerBase
                 BeanPropertyMap props = propsOrig.withCaseInsensitivity(B.booleanValue());
                 if (props != propsOrig) {
                     contextual = contextual.withBeanProperties(props);
+                    if (contextual._wrappedPropertyHandler != null) {
+                        contextual._wrappedPropertyHandler = contextual._wrappedPropertyHandler
+                                .withCaseInsensitivity(B.booleanValue(), ctxt.getConfig());
+                    }
                 }
             }
         }
@@ -1071,6 +1109,11 @@ public abstract class BeanDeserializerBase
             shape = _serializationShape;
         }
         if (shape == JsonFormat.Shape.ARRAY) {
+            if (contextual._wrappedPropertyHandler != null) {
+                return (BeanDeserializerBase) ctxt.reportBadDefinition(_beanType, String.format(
+                        "@JsonWrapped is not supported with @JsonFormat(shape=ARRAY) for %s",
+                        ClassUtil.getTypeDescription(_beanType)));
+            }
             // [databind#4277]: Detect incompatible combination of ARRAY shape with EXTERNAL_PROPERTY
             if (contextual._externalTypeIdHandler != null) {
                 return (BeanDeserializerBase) ctxt.reportBadDefinition(_beanType,

@@ -1,49 +1,40 @@
 package tools.jackson.databind.struct;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
+import java.nio.ByteBuffer;
+import java.util.*;
+
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.annotation.JsonFilter;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.annotation.JsonView;
+import com.fasterxml.jackson.annotation.*;
 
+import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.annotation.JsonWrapped;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.ser.FilterProvider;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
 import tools.jackson.databind.ser.std.SimpleFilterProvider;
+import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
+import tools.jackson.databind.util.StdConverter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Tests for {@link JsonWrapped} annotation serialization.
  */
 public class JsonWrappedSerializationTest extends DatabindTestUtil
 {
-    /*
-    /**********************************************************************
-    /* Test beans
-    /**********************************************************************
-     */
+    private final ObjectMapper MAPPER = newJsonMapper();
 
     static class Gene {
         public String symbol;
+        @JsonWrapped("chr") @JsonProperty("id") public String chrId;
+        @JsonWrapped("chr") @JsonProperty("name") public String chrName;
 
-        @JsonWrapped("chr")
-        @JsonProperty("id")
-        public String chrId;
-
-        @JsonWrapped("chr")
-        @JsonProperty("name")
-        public String chrName;
-
-        public Gene() { }
-
-        public Gene(String symbol, String chrId, String chrName) {
+        Gene(String symbol, String chrId, String chrName) {
             this.symbol = symbol;
             this.chrId = chrId;
             this.chrName = chrName;
@@ -51,544 +42,242 @@ public class JsonWrappedSerializationTest extends DatabindTestUtil
     }
 
     static class MultiWrapper {
-        @JsonWrapped("w1")
-        public int a;
+        @JsonWrapped("w1") public int a = 1;
+        @JsonWrapped("w1") public int b = 2;
+        @JsonWrapped("w2") public int c = 3;
+        @JsonWrapped("w2") public int d = 4;
+    }
 
-        @JsonWrapped("w1")
-        public int b;
+    static class NonContiguousWrapped {
+        public int a = 0;
+        @JsonWrapped("g") public int x = 1;
+        public int y = 2;
+        @JsonWrapped("g") public int z = 3;
+    }
 
-        @JsonWrapped("w2")
-        public int c;
-
-        @JsonWrapped("w2")
-        public int d;
-
-        public MultiWrapper() { }
-
-        public MultiWrapper(int a, int b, int c, int d) {
-            this.a = a;
-            this.b = b;
-            this.c = c;
-            this.d = d;
-        }
+    @JsonPropertyOrder({"chr", "symbol"})
+    static class OrderedGene {
+        public String symbol = "TP53";
+        @JsonWrapped("chr") public String id = "17";
+        @JsonWrapped("chr") public String name = "chr17";
     }
 
     static class DisabledWrapping {
-        @JsonWrapped("")   // "" = explicitly disabled
-        public int x;
-
-        public DisabledWrapping() { }
-
-        public DisabledWrapping(int x) {
-            this.x = x;
-        }
+        @JsonWrapped("") public int x = 42;
+        @JsonWrapped(value = "chr", enabled = false) public String y = "flat";
     }
 
-    // Non-contiguous: x and z wrapped together, y is not wrapped and sits between them
-    static class NonContiguousWrapped {
-        @JsonWrapped("g")
-        public int x;
-
-        public int y;
-
-        @JsonWrapped("g")
-        public int z;
-
-        public NonContiguousWrapped() { }
-
-        public NonContiguousWrapped(int x, int y, int z) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-        }
-    }
-
-    // Ordering: a is not wrapped; b and c are wrapped — wrapper should appear at b's position
-    static class OrderingBean {
-        public String a;
-
-        @JsonWrapped("w")
-        public String b;
-
-        @JsonWrapped("w")
-        public String c;
-
-        public OrderingBean() { }
-
-        public OrderingBean(String a, String b, String c) {
-            this.a = a;
-            this.b = b;
-            this.c = c;
-        }
-    }
-
-    @JsonPropertyOrder({"symbol", "chr"})
-    static class GeneWithPropertyOrder {
-        @JsonWrapped("chr")
-        @JsonProperty("name")
-        public String chrName;
-
-        public String symbol;
-
-        @JsonWrapped("chr")
-        @JsonProperty("id")
-        public String chrId;
-
-        public GeneWithPropertyOrder() { }
-
-        public GeneWithPropertyOrder(String symbol, String chrId, String chrName) {
-            this.symbol = symbol;
-            this.chrId = chrId;
-            this.chrName = chrName;
-        }
+    static class GeneDisableWrapMixin {
+        @JsonWrapped(value = "chr", enabled = false) @JsonProperty("id") public String chrId;
+        @JsonWrapped(value = "chr", enabled = false) @JsonProperty("name") public String chrName;
     }
 
     static class City {
         public String name;
         public int population;
-
-        public City() { }
-        public City(String name, int population) {
-            this.name = name;
-            this.population = population;
-        }
+        City(String name, int population) { this.name = name; this.population = population; }
     }
 
-    static class BeanWithPojoWrapped {
-        @JsonWrapped("w")
-        public City city;
+    static class NonScalarWrapped {
+        @JsonWrapped("w") public City city = new City("NYC", 8_000_000);
+        @JsonWrapped("w") public List<String> tags = List.of("java", "jackson");
+        @JsonWrapped("w") public List<String> emptyTags = List.of();
+        @JsonWrapped("w") public Map<String, Integer> counts = Map.of("a", 1);
+        @JsonWrapped("w") public String[] items = {"x", "y"};
+        @JsonWrapped("w") public City missingCity = null;
+        @JsonWrapped("w") public ByteBuffer directBuf;
 
-        public BeanWithPojoWrapped() { }
-        public BeanWithPojoWrapped(City city) { this.city = city; }
-    }
-
-    static class BeanWithListWrapped {
-        @JsonWrapped("w")
-        public java.util.List<String> tags;
-
-        public BeanWithListWrapped() { }
-        public BeanWithListWrapped(java.util.List<String> tags) { this.tags = tags; }
-    }
-
-    static class BeanWithMapWrapped {
-        @JsonWrapped("w")
-        public java.util.Map<String, Integer> counts;
-
-        public BeanWithMapWrapped() { }
-        public BeanWithMapWrapped(java.util.Map<String, Integer> counts) { this.counts = counts; }
-    }
-
-    static class BeanWithArrayWrapped {
-        @JsonWrapped("w")
-        public String[] items;
-
-        public BeanWithArrayWrapped() { }
-        public BeanWithArrayWrapped(String[] items) { this.items = items; }
-    }
-
-    static class BeanWithMixedWrapper {
-        @JsonWrapped("w")
-        public String label;
-
-        @JsonWrapped("w")
-        public City city;
-
-        public BeanWithMixedWrapper() { }
-        public BeanWithMixedWrapper(String label, City city) {
-            this.label = label;
-            this.city = city;
+        NonScalarWrapped() {
+            directBuf = ByteBuffer.allocateDirect(3);
+            directBuf.put(new byte[] { 1, 2, 3 }).flip();
         }
     }
 
     static class InnerWithWrapped {
-        @JsonWrapped("sub")
-        public String x;
-
-        @JsonWrapped("sub")
-        public String y;
-
-        public InnerWithWrapped() { }
-        public InnerWithWrapped(String x, String y) { this.x = x; this.y = y; }
+        @JsonWrapped("sub") public String x = "a";
+        @JsonWrapped("sub") public String y = "b";
     }
 
     static class BeanWithNestedWrapping {
-        @JsonWrapped("outer")
-        public InnerWithWrapped inner;
-
-        public BeanWithNestedWrapping() { }
-        public BeanWithNestedWrapping(InnerWithWrapped inner) { this.inner = inner; }
+        @JsonWrapped("outer") public InnerWithWrapped inner = new InnerWithWrapped();
     }
-
-    /*
-    /**********************************************************************
-    /* Test methods
-    /**********************************************************************
-     */
-
-    private final ObjectMapper MAPPER = newJsonMapper();
-
-    @Nested
-    @DisplayName("single wrapper tests")
-    class SingleWrapperTests {
-
-        @Test
-        @DisplayName("should wrap multiple fields under single wrapper name")
-        void singleWrapperMultipleFields() throws Exception
-        {
-            // setup
-            Gene gene = new Gene("TP53", "17", "chr17");
-
-            // when
-            String json = MAPPER.writeValueAsString(gene);
-
-            // then
-            assertThat(json).isEqualTo("{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"name\":\"chr17\"}}");
-        }
-
-        @Test
-        @DisplayName("should use @JsonProperty value as inner property name")
-        void innerNameControlledByJsonProperty() throws Exception
-        {
-            // setup
-            Gene gene = new Gene("BRCA1", "13", "chr13");
-
-            // when
-            String json = MAPPER.writeValueAsString(gene);
-
-            // then — inner names are "id" and "name" from @JsonProperty, not field names "chrId"/"chrName"
-            assertThat(json).contains("\"id\":\"13\"");
-            assertThat(json).contains("\"name\":\"chr13\"");
-            assertThat(json).doesNotContain("chrId");
-            assertThat(json).doesNotContain("chrName");
-        }
-    }
-
-    @Nested
-    @DisplayName("multiple wrapper tests")
-    class MultipleWrapperTests {
-
-        @Test
-        @DisplayName("should produce separate nested objects for different wrapper names")
-        void multipleWrappers() throws Exception
-        {
-            // setup
-            MultiWrapper bean = new MultiWrapper(1, 2, 3, 4);
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then
-            assertThat(json).isEqualTo("{\"w1\":{\"a\":1,\"b\":2},\"w2\":{\"c\":3,\"d\":4}}");
-        }
-    }
-
-    @Nested
-    @DisplayName("ordering tests")
-    class OrderingTests {
-
-        @Test
-        @DisplayName("should place wrapper at position of first wrapped field")
-        void wrapperPositionAtFirstField() throws Exception
-        {
-            // setup
-            OrderingBean bean = new OrderingBean("x", "y", "z");
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then — wrapper "w" appears at b's position (after "a")
-            assertThat(json).isEqualTo("{\"a\":\"x\",\"w\":{\"b\":\"y\",\"c\":\"z\"}}");
-        }
-
-        @Test
-        @DisplayName("should collect non-contiguous fields into same wrapper")
-        void nonContiguousFields() throws Exception
-        {
-            // setup — x and z share wrapper "g", y is between them but not wrapped
-            NonContiguousWrapped bean = new NonContiguousWrapped(1, 2, 3);
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then — wrapper at x's position (first), y remains flat, z is inside wrapper
-            assertThat(json).isEqualTo("{\"g\":{\"x\":1,\"z\":3},\"y\":2}");
-        }
-
-        @Test
-        @DisplayName("should respect @JsonPropertyOrder when wrapper name is listed")
-        void wrapperWithJsonPropertyOrder() throws Exception
-        {
-            // setup — @JsonPropertyOrder({"symbol","chr"}) on GeneWithPropertyOrder
-            GeneWithPropertyOrder gene = new GeneWithPropertyOrder("TP53", "17", "chr17");
-
-            // when
-            String json = MAPPER.writeValueAsString(gene);
-
-            // then — "symbol" first (per @JsonPropertyOrder), then "chr" object (inner order by field declaration)
-            assertThat(json).isEqualTo("{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"name\":\"chr17\"}}");
-        }
-    }
-
-    @Nested
-    @DisplayName("disabled wrapping tests")
-    class DisabledWrappingTests {
-
-        @Test
-        @DisplayName("should serialize flat when @JsonWrapped(\"\") disables wrapping")
-        void emptyValueDisablesWrapping() throws Exception
-        {
-            // setup
-            DisabledWrapping bean = new DisabledWrapping(42);
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then
-            assertThat(json).isEqualTo("{\"x\":42}");
-        }
-    }
-
-    /*
-    /**********************************************************************
-    /* MVP limitation tests: @JsonView / @JsonFilter / @JsonInclude ignored
-    /* for inner wrapped fields (wrapper always emits all fields)
-    /**********************************************************************
-     */
 
     static class Views {
         static class Public { }
         static class Internal extends Public { }
+        static class Other { }
     }
 
-    static class BeanWithViewOnWrappedField {
-        @JsonView(Views.Internal.class)
-        @JsonWrapped("w")
-        public String secret = "hidden";
-
-        @JsonWrapped("w")
-        public String visible = "shown";
+    static class BeanWithViews {
+        @JsonView(Views.Internal.class) @JsonWrapped("w") public String secret = "hidden";
+        @JsonView(Views.Public.class) @JsonWrapped("w") public String visible = "shown";
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    static class BeanWithNonNullWrappedField {
-        @JsonWrapped("w")
-        public String present = "value";
-
-        @JsonWrapped("w")
-        public String absent = null;
+    static class BeanWithNonNull {
+        public String name = "Bob";
+        @JsonWrapped("addr") public String city;
+        @JsonWrapped("addr") public String zip;
     }
 
     @JsonFilter("myFilter")
-    static class BeanWithFilterOnWrappedField {
-        @JsonWrapped("w")
-        public String a = "1";
-
-        @JsonWrapped("w")
-        public String b = "2";
+    static class BeanWithFilter {
+        @JsonWrapped("w") public String a = "1";
+        @JsonWrapped("w") public String b = "2";
     }
 
-    @Nested
-    @DisplayName("MVP limitation tests")
-    class MvpLimitationTests {
-
-        @Test
-        @DisplayName("@JsonView on wrapped inner field is ignored — field always included")
-        void jsonViewOnWrappedFieldIgnored() throws Exception
-        {
-            BeanWithViewOnWrappedField bean = new BeanWithViewOnWrappedField();
-
-            // Active view is Public — "secret" has @JsonView(Internal.class), but MVP ignores it
-            String json = MAPPER.writerWithView(Views.Public.class).writeValueAsString(bean);
-
-            assertThat(json).contains("\"secret\":\"hidden\"");
-            assertThat(json).contains("\"visible\":\"shown\"");
-        }
-
-        @Test
-        @DisplayName("@JsonInclude(NON_NULL) on bean class still applies to wrapped inner fields (known MVP limitation)")
-        void jsonIncludeNonNullOnBeanClassStillApplies() throws Exception
-        {
-            BeanWithNonNullWrappedField bean = new BeanWithNonNullWrappedField();
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            // Known MVP limitation: class-level @JsonInclude(NON_NULL) still applies
-            // to inner wrapped fields because it propagates via SerializationContext.
-            // The null field is suppressed, but the wrapper object is still emitted.
-            assertThat(json).contains("\"present\":\"value\"");
-            assertThat(json).contains("\"w\":{");
-            assertThat(json).doesNotContain("\"absent\"");
-        }
-
-        @Test
-        @DisplayName("@JsonFilter on bean class can suppress wrapper property itself (known MVP limitation)")
-        void jsonFilterOnBeanClassCanSuppressWrapper() throws Exception
-        {
-            // Filter that includes only "a" — the wrapper "w" is not listed.
-            // Since filterId is set on the bean serializer, the wrapper itself
-            // is subject to class-level filtering by wrapper name.
-            FilterProvider filtersExcludingWrapper = new SimpleFilterProvider()
-                    .addFilter("myFilter", SimpleBeanPropertyFilter.filterOutAllExcept("a"));
-            BeanWithFilterOnWrappedField bean = new BeanWithFilterOnWrappedField();
-
-            String json = MAPPER.writer(filtersExcludingWrapper).writeValueAsString(bean);
-
-            // Known MVP limitation: class-level @JsonFilter applies to the wrapper
-            // property by its name. Inner fields are not individually filtered, but
-            // the whole wrapper can be excluded if its name is filtered out.
-            assertThat(json).isEqualTo("{}");
-
-            // When the filter includes the wrapper name, all inner fields appear.
-            FilterProvider filtersIncludingWrapper = new SimpleFilterProvider()
-                    .addFilter("myFilter", SimpleBeanPropertyFilter.filterOutAllExcept("w"));
-            String jsonWithWrapper = MAPPER.writer(filtersIncludingWrapper).writeValueAsString(bean);
-            assertThat(jsonWithWrapper).contains("\"a\":\"1\"");
-            assertThat(jsonWithWrapper).contains("\"b\":\"2\"");
+    static class CustomNullSer extends StdSerializer<Object> {
+        public CustomNullSer() { super(Object.class); }
+        @Override
+        public void serialize(Object value, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeString("N/A");
         }
     }
 
-    @Nested
-    @DisplayName("non-scalar wrapper tests")
-    class NonScalarWrapperTests {
-
-        @Test
-        @DisplayName("should wrap POJO field under wrapper name")
-        void pojoInsideWrapper() throws Exception {
-            BeanWithPojoWrapped bean = new BeanWithPojoWrapped(new City("NYC", 8_000_000));
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"w\":{\"city\":{\"name\":\"NYC\",\"population\":8000000}}}");
-        }
-
-        @Test
-        @DisplayName("should wrap null POJO — null field excluded from wrapper")
-        void nullPojoInsideWrapper() throws Exception {
-            BeanWithPojoWrapped bean = new BeanWithPojoWrapped(null);
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"w\":{}}");
-        }
-
-        @Test
-        @DisplayName("should wrap List field under wrapper name")
-        void listInsideWrapper() throws Exception {
-            BeanWithListWrapped bean = new BeanWithListWrapped(
-                    java.util.Arrays.asList("java", "jackson"));
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"w\":{\"tags\":[\"java\",\"jackson\"]}}");
-        }
-
-        @Test
-        @DisplayName("should wrap empty List as empty array inside wrapper")
-        void emptyListInsideWrapper() throws Exception {
-            BeanWithListWrapped bean = new BeanWithListWrapped(java.util.Collections.emptyList());
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"w\":{\"tags\":[]}}");
-        }
-
-        @Test
-        @DisplayName("should wrap Map field under wrapper name")
-        void mapInsideWrapper() throws Exception {
-            java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
-            counts.put("a", 1);
-            counts.put("b", 2);
-            BeanWithMapWrapped bean = new BeanWithMapWrapped(counts);
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"w\":{\"counts\":{\"a\":1,\"b\":2}}}");
-        }
-
-        @Test
-        @DisplayName("should wrap array field under wrapper name")
-        void arrayInsideWrapper() throws Exception {
-            BeanWithArrayWrapped bean = new BeanWithArrayWrapped(new String[]{"x", "y"});
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"w\":{\"items\":[\"x\",\"y\"]}}");
-        }
-
-        @Test
-        @DisplayName("should group scalar and POJO under same wrapper name")
-        void mixedScalarAndPojoSameWrapper() throws Exception {
-            BeanWithMixedWrapper bean = new BeanWithMixedWrapper("home", new City("NYC", 8_000_000));
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).contains("\"w\":{");
-            assertThat(json).contains("\"label\":\"home\"");
-            assertThat(json).contains("\"city\":{\"name\":\"NYC\",\"population\":8000000}");
-        }
-
-        @Test
-        @DisplayName("should compose nested @JsonWrapped — POJO inside wrapper that itself has @JsonWrapped fields")
-        void nestedWrapping() throws Exception {
-            BeanWithNestedWrapping bean = new BeanWithNestedWrapping(new InnerWithWrapped("a", "b"));
-
-            String json = MAPPER.writeValueAsString(bean);
-
-            assertThat(json).isEqualTo("{\"outer\":{\"inner\":{\"sub\":{\"x\":\"a\",\"y\":\"b\"}}}}");
+    static class UpperCaseConverter extends StdConverter<String, String> {
+        @Override
+        public String convert(String value) {
+            return (value == null) ? null : value.toUpperCase();
         }
     }
 
-    /*
-    /**********************************************************************
-    /* enabled=false tests
-    /**********************************************************************
-     */
-
-    static class GeneDisableWrapMixin {
-        @JsonWrapped(value = "chr", enabled = false)
-        @JsonProperty("id")
-        public String chrId;
-
-        @JsonWrapped(value = "chr", enabled = false)
-        @JsonProperty("name")
-        public String chrName;
+    static class BeanWithNullsUsingAndConverter {
+        @JsonWrapped("w") @JsonSerialize(nullsUsing = CustomNullSer.class) public String missing;
+        @JsonWrapped("w") @JsonSerialize(converter = UpperCaseConverter.class) public String label = "abc";
     }
 
-    static class GeneDirectDisabled {
-        public String symbol;
-        @JsonWrapped(value = "chr", enabled = false) @JsonProperty("id")  public String chrId;
-        @JsonWrapped(value = "chr", enabled = false) @JsonProperty("name") public String chrName;
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@type")
+    @JsonSubTypes(@JsonSubTypes.Type(value = SubItem.class, name = "sub"))
+    interface BaseItem { }
+
+    static class SubItem implements BaseItem {
+        public String v;
+        SubItem(String v) { this.v = v; }
     }
 
-    @Nested
-    @DisplayName("enabled=false tests")
-    class EnabledFalseTests {
+    static class BeanWithPolymorphicList {
+        @JsonWrapped("w") public List<BaseItem> items = List.of(new SubItem("ok"));
+    }
 
-        @Test
-        @DisplayName("should serialize flat when mix-in sets enabled=false on @JsonWrapped fields")
-        void enabledFalseViaFieldMixinDisablesSerialization() throws Exception {
-            ObjectMapper mapper = jsonMapperBuilder()
-                    .addMixIn(Gene.class, GeneDisableWrapMixin.class)
-                    .build();
-            Gene g = new Gene("BRCA1", "17", "chr17");
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
+    @JsonTypeName("myBean")
+    static class TypeIdConflictsWithWrapper {
+        @JsonWrapped("type") public String code = "x";
+    }
 
-            String json = mapper.writeValueAsString(g);
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
+    @JsonTypeName("myBean")
+    static class TypeIdAllowedInsideWrapper {
+        @JsonWrapped("meta") public String type = "x";
+    }
 
-            assertThat(json).doesNotContain("\"chr\":{");
-            assertThat(json).contains("\"id\":\"17\"");
-            assertThat(json).contains("\"name\":\"chr17\"");
-        }
+    @JsonIdentityInfo(generator = ObjectIdGenerators.PropertyGenerator.class, property = "id")
+    static class PropertyObjectIdOnWrapped {
+        @JsonWrapped("w") public String id = "1";
+    }
 
-        @Test
-        @DisplayName("should serialize flat when @JsonWrapped(enabled=false) placed directly on fields")
-        void directEnabledFalseDisablesWrapping() throws Exception {
-            GeneDirectDisabled g = new GeneDirectDisabled();
-            g.symbol = "TP53"; g.chrId = "17"; g.chrName = "chr17";
+    @Test
+    void basicAndMultipleWrappers() throws Exception {
+        assertThat(MAPPER.writeValueAsString(new Gene("TP53", "17", "chr17")))
+            .isEqualTo("""
+                {"chr":{"id":"17","name":"chr17"},"symbol":"TP53"}""");
 
-            String json = MAPPER.writeValueAsString(g);
+        assertThat(MAPPER.writeValueAsString(new MultiWrapper()))
+            .isEqualTo("""
+                {"w1":{"a":1,"b":2},"w2":{"c":3,"d":4}}""");
+    }
 
-            assertThat(json).doesNotContain("\"chr\":{");
-            assertThat(json).contains("\"id\":\"17\"");
-        }
+    @Test
+    void orderingAndNonContiguousFields() throws Exception {
+        assertThat(MAPPER.writeValueAsString(new NonContiguousWrapped()))
+            .isEqualTo("""
+                {"a":0,"g":{"x":1,"z":3},"y":2}""");
+
+        assertThat(MAPPER.writeValueAsString(new OrderedGene()))
+            .isEqualTo("""
+                {"chr":{"id":"17","name":"chr17"},"symbol":"TP53"}""");
+    }
+
+    @Test
+    void disabledWrappingDirectAndMixin() throws Exception {
+        assertThat(MAPPER.writeValueAsString(new DisabledWrapping()))
+            .isEqualTo("""
+                {"x":42,"y":"flat"}""");
+
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addMixIn(Gene.class, GeneDisableWrapMixin.class)
+                .build();
+        assertThat(mapper.writeValueAsString(new Gene("BRCA1", "17", "chr17")))
+            .isEqualTo("""
+                {"id":"17","name":"chr17","symbol":"BRCA1"}""");
+    }
+
+    @Test
+    void nonScalarAndNestedWrapping() throws Exception {
+        assertThat(MAPPER.writeValueAsString(new NonScalarWrapped()))
+            .isEqualTo("""
+                {"w":{"city":{"name":"NYC","population":8000000},"counts":{"a":1},"directBuf":"AQID","emptyTags":[],"items":["x","y"],"missingCity":null,"tags":["java","jackson"]}}""");
+
+        assertThat(MAPPER.writeValueAsString(new BeanWithNestedWrapping()))
+            .isEqualTo("""
+                {"outer":{"inner":{"sub":{"x":"a","y":"b"}}}}""");
+    }
+
+    @Test
+    void viewsIncludeAndFilter() throws Exception {
+        BeanWithViews viewBean = new BeanWithViews();
+        assertThat(MAPPER.writerWithView(Views.Public.class).writeValueAsString(viewBean))
+            .isEqualTo("""
+                {"w":{"visible":"shown"}}""");
+        assertThat(MAPPER.writerWithView(Views.Internal.class).writeValueAsString(viewBean))
+            .isEqualTo("""
+                {"w":{"secret":"hidden","visible":"shown"}}""");
+        assertThat(MAPPER.writerWithView(Views.Other.class).writeValueAsString(viewBean))
+            .isEqualTo("{}");
+
+        BeanWithNonNull nonNullBean = new BeanWithNonNull();
+        assertThat(MAPPER.writeValueAsString(nonNullBean))
+            .isEqualTo("""
+                {"name":"Bob"}""");
+        nonNullBean.city = "Berlin";
+        assertThat(MAPPER.writeValueAsString(nonNullBean))
+            .isEqualTo("""
+                {"addr":{"city":"Berlin"},"name":"Bob"}""");
+
+        BeanWithFilter filterBean = new BeanWithFilter();
+        FilterProvider onlyA = new SimpleFilterProvider()
+                .addFilter("myFilter", SimpleBeanPropertyFilter.filterOutAllExcept("a"));
+        assertThat(MAPPER.writer(onlyA).writeValueAsString(filterBean))
+            .isEqualTo("""
+                {"w":{"a":"1"}}""");
+        FilterProvider none = new SimpleFilterProvider()
+                .addFilter("myFilter", SimpleBeanPropertyFilter.filterOutAllExcept("other"));
+        assertThat(MAPPER.writer(none).writeValueAsString(filterBean))
+            .isEqualTo("{}");
+    }
+
+    @Test
+    void innerWriterResolution() throws Exception {
+        assertThat(MAPPER.writeValueAsString(new BeanWithNullsUsingAndConverter()))
+            .isEqualTo("""
+                {"w":{"label":"ABC","missing":"N/A"}}""");
+
+        assertThat(MAPPER.writeValueAsString(new BeanWithPolymorphicList()))
+            .isEqualTo("""
+                {"w":{"items":[{"@type":"sub","v":"ok"}]}}""");
+    }
+
+    @Test
+    void typeIdAndObjectIdIntegration() throws Exception {
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new TypeIdConflictsWithWrapper()))
+            .isInstanceOf(InvalidDefinitionException.class);
+
+        assertThat(MAPPER.writeValueAsString(new TypeIdAllowedInsideWrapper()))
+            .isEqualTo("""
+                {"type":"myBean","meta":{"type":"x"}}""");
+
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new PropertyObjectIdOnWrapped()))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("Object Id");
     }
 }

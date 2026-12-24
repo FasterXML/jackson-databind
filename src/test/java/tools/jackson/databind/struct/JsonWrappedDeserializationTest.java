@@ -1,16 +1,14 @@
 package tools.jackson.databind.struct;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
+import java.util.*;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
-import com.fasterxml.jackson.annotation.JsonWrapped;
 import tools.jackson.databind.deser.DeserializationProblemHandler;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,29 +19,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 public class JsonWrappedDeserializationTest extends DatabindTestUtil
 {
+    private final ObjectMapper MAPPER = newJsonMapper();
+
     static class Gene {
         public String symbol;
-
-        @JsonWrapped("chr")
-        @JsonProperty("id")
-        public String chrId;
-
-        @JsonWrapped("chr")
-        @JsonProperty("name")
-        public String chrName;
-
-        public Gene() { }
+        @JsonWrapped("chr") @JsonProperty("id") public String chrId;
+        @JsonWrapped("chr") @JsonProperty("name") public String chrName;
     }
 
-    // Test with @JsonAnySetter
     static class BeanWithAnySetter {
         public String symbol;
-
-        @JsonWrapped("chr")
-        @JsonProperty("id")
-        public String chrId;
-
-        public java.util.Map<String, Object> extra = new java.util.HashMap<>();
+        @JsonWrapped("chr") @JsonProperty("id") public String chrId;
+        public Map<String, Object> extra = new HashMap<>();
 
         @JsonAnySetter
         public void setExtra(String key, Object value) {
@@ -51,454 +38,221 @@ public class JsonWrappedDeserializationTest extends DatabindTestUtil
         }
     }
 
-    // Bean with two independent wrapper groups
     static class MultiWrapperBean {
-        @JsonWrapped("w1")
-        @JsonProperty("a")
-        public String w1a;
-
-        @JsonWrapped("w1")
-        @JsonProperty("b")
-        public String w1b;
-
-        @JsonWrapped("w2")
-        @JsonProperty("c")
-        public String w2c;
-
-        @JsonWrapped("w2")
-        @JsonProperty("d")
-        public String w2d;
-
-        public MultiWrapperBean() { }
+        @JsonWrapped("w1") @JsonProperty("a") public String w1a;
+        @JsonWrapped("w1") @JsonProperty("b") public String w1b;
+        @JsonWrapped("w2") @JsonProperty("c") public String w2c;
+        @JsonWrapped("w2") @JsonProperty("d") public String w2d;
     }
 
     static class City {
         public String name;
         public int population;
-        public City() { }
     }
 
-    static class BeanWithPojoWrapped {
-        @JsonWrapped("w")
-        public City city;
-        public BeanWithPojoWrapped() { }
-    }
-
-    static class BeanWithListWrapped {
-        @JsonWrapped("w")
-        public java.util.List<String> tags;
-        public BeanWithListWrapped() { }
-    }
-
-    static class BeanWithMapWrapped {
-        @JsonWrapped("w")
-        public java.util.Map<String, Integer> counts;
-        public BeanWithMapWrapped() { }
-    }
-
-    static class BeanWithArrayWrapped {
-        @JsonWrapped("w")
-        public String[] items;
-        public BeanWithArrayWrapped() { }
-    }
-
-    static class BeanWithMixedWrapper {
-        @JsonWrapped("w")
-        public String label;
-
-        @JsonWrapped("w")
-        public City city;
-
-        public BeanWithMixedWrapper() { }
+    static class NonScalarWrapped {
+        @JsonWrapped("w") public City city;
+        @JsonWrapped("w") public City missingCity;
+        @JsonWrapped("w") public List<String> tags;
+        @JsonWrapped("w") public Map<String, Integer> counts;
+        @JsonWrapped("w") public String[] items;
     }
 
     static class InnerWithWrapped {
-        @JsonWrapped("sub")
-        public String x;
-
-        @JsonWrapped("sub")
-        public String y;
-
-        public InnerWithWrapped() { }
+        @JsonWrapped("sub") public String x;
+        @JsonWrapped("sub") public String y;
     }
 
     static class BeanWithNestedWrapping {
-        @JsonWrapped("outer")
-        public InnerWithWrapped inner;
-        public BeanWithNestedWrapping() { }
+        @JsonWrapped("outer") public InnerWithWrapped inner;
     }
-
-    private final ObjectMapper MAPPER = newJsonMapper();
-
-    @Nested
-    @DisplayName("basic deserialization")
-    class BasicDeserializationTests {
-
-        @Test
-        @DisplayName("should populate all fields when wrapper object present")
-        public void testRoundTrip() throws Exception
-        {
-            // setup
-            String json = "{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"name\":\"chr17\"}}";
-
-            // when
-            Gene gene = MAPPER.readValue(json, Gene.class);
-
-            // then
-            assertThat(gene.symbol).isEqualTo("TP53");
-            assertThat(gene.chrId).isEqualTo("17");
-            assertThat(gene.chrName).isEqualTo("chr17");
-        }
-
-        @Test
-        @DisplayName("should leave wrapped fields null when wrapper object absent")
-        public void testMissingWrapper() throws Exception
-        {
-            // setup
-            String json = "{\"symbol\":\"TP53\"}";
-
-            // when
-            Gene gene = MAPPER.readValue(json, Gene.class);
-
-            // then
-            assertThat(gene.symbol).isEqualTo("TP53");
-            assertThat(gene.chrId).isNull();
-            assertThat(gene.chrName).isNull();
-        }
-
-        @Test
-        @DisplayName("should leave wrapped fields null when wrapper object is null")
-        public void testNullWrapper() throws Exception
-        {
-            // setup
-            String json = "{\"symbol\":\"TP53\",\"chr\":null}";
-
-            // when
-            Gene gene = MAPPER.readValue(json, Gene.class);
-
-            // then
-            assertThat(gene.symbol).isEqualTo("TP53");
-            assertThat(gene.chrId).isNull();
-            assertThat(gene.chrName).isNull();
-        }
-
-        @Test
-        @DisplayName("should populate all fields when multiple independent wrapper groups present")
-        public void testMultipleWrappersRoundTrip() throws Exception
-        {
-            // setup - two independent wrapper groups w1 and w2
-            String json = "{\"w1\":{\"a\":\"A\",\"b\":\"B\"},\"w2\":{\"c\":\"C\",\"d\":\"D\"}}";
-
-            // when
-            MultiWrapperBean bean = MAPPER.readValue(json, MultiWrapperBean.class);
-
-            // then - both wrapper groups fully populated
-            assertThat(bean.w1a).isEqualTo("A");
-            assertThat(bean.w1b).isEqualTo("B");
-            assertThat(bean.w2c).isEqualTo("C");
-            assertThat(bean.w2d).isEqualTo("D");
-        }
-    }
-
-    @Nested
-    @DisplayName("round-trip serialization and deserialization")
-    class RoundTripTests {
-
-        @Test
-        @DisplayName("should round-trip a Gene through serialize then deserialize")
-        void trueRoundTrip() throws Exception {
-            // setup
-            Gene original = new Gene();
-            original.symbol = "TP53";
-            original.chrId = "17";
-            original.chrName = "chr17";
-
-            // when
-            String json = MAPPER.writeValueAsString(original);
-            Gene roundTripped = MAPPER.readValue(json, Gene.class);
-
-            // then
-            assertThat(roundTripped.symbol).isEqualTo(original.symbol);
-            assertThat(roundTripped.chrId).isEqualTo(original.chrId);
-            assertThat(roundTripped.chrName).isEqualTo(original.chrName);
-        }
-
-        @Test
-        @DisplayName("should round-trip a MultiWrapperBean through serialize then deserialize")
-        void trueRoundTripMultipleWrappers() throws Exception {
-            // setup
-            MultiWrapperBean original = new MultiWrapperBean();
-            original.w1a = "A";
-            original.w1b = "B";
-            original.w2c = "C";
-            original.w2d = "D";
-
-            // when
-            String json = MAPPER.writeValueAsString(original);
-            MultiWrapperBean roundTripped = MAPPER.readValue(json, MultiWrapperBean.class);
-
-            // then
-            assertThat(roundTripped.w1a).isEqualTo(original.w1a);
-            assertThat(roundTripped.w1b).isEqualTo(original.w1b);
-            assertThat(roundTripped.w2c).isEqualTo(original.w2c);
-            assertThat(roundTripped.w2d).isEqualTo(original.w2d);
-        }
-    }
-
-    @Nested
-    @DisplayName("unknown inner properties")
-    class UnknownInnerPropertyTests {
-
-        @Test
-        @DisplayName("should NOT route unknown inner properties to outer @JsonAnySetter")
-        public void testUnknownInnerWithAnySetter() throws Exception
-        {
-            // setup
-            String json = "{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"extra\":\"val\"}}";
-
-            // when
-            BeanWithAnySetter bean = MAPPER.readValue(json, BeanWithAnySetter.class);
-
-            // then: unknown inner props are ignored (not sent to outer anySetter)
-            assertThat(bean.symbol).isEqualTo("TP53");
-            assertThat(bean.chrId).isEqualTo("17");
-            assertThat(bean.extra).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should ignore unknown inner properties when FAIL_ON_UNKNOWN_PROPERTIES disabled")
-        public void testUnknownInnerWithoutAnySetter() throws Exception
-        {
-            // setup - Gene has no @JsonAnySetter
-            String json = "{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"extra\":\"val\"}}";
-
-            // when/then - should NOT fail by default (FAIL_ON_UNKNOWN_PROPERTIES is false)
-            Gene gene = MAPPER.readValue(json, Gene.class);
-            assertThat(gene.symbol).isEqualTo("TP53");
-            assertThat(gene.chrId).isEqualTo("17");
-        }
-
-        @Test
-        @DisplayName("should throw DatabindException when unknown inner property found and FAIL_ON_UNKNOWN_PROPERTIES enabled")
-        public void testUnknownInnerFailsWhenConfigured() throws Exception
-        {
-            // setup
-            ObjectMapper strictMapper = JsonMapper.builder()
-                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .build();
-            String json = "{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"extra\":\"val\"}}";
-
-            // when/then - should fail with FAIL_ON_UNKNOWN_PROPERTIES enabled
-            assertThatThrownBy(() -> strictMapper.readValue(json, Gene.class))
-                .isInstanceOf(DatabindException.class)
-                .satisfies(ex -> assertThat(ex.getMessage())
-                    .matches(msg -> msg.contains("extra") || msg.contains("Unrecognized")));
-        }
-
-        @Test
-        @DisplayName("should correctly parse known property after unknown scalar inner property when custom handler returns true")
-        public void testKnownPropertyAfterUnknownScalarWithHandler() throws Exception
-        {
-            // Verifies that skipChildren() is defensive: after a custom handler returns true
-            // for an unknown scalar property, the loop should still advance to the next token
-            // and correctly parse the following known property.
-            // setup - unknown "extra" comes before known "name"
-            String json = "{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"extra\":\"val\",\"name\":\"chr17\"}}";
-            ObjectMapper mapper = JsonMapper.builder()
-                .addHandler(new DeserializationProblemHandler() {
-                    @Override
-                    public boolean handleUnknownProperty(DeserializationContext ctxt,
-                            JsonParser p, ValueDeserializer<?> deser,
-                            Object bean, String propName) throws JacksonException {
-                        // Handler returns true without calling skipChildren() —
-                        // the framework must defensively skip for us.
-                        // For a scalar, the value token has already been consumed by
-                        // ctxt.handleUnknownProperty internal path, so skipChildren() is a no-op.
-                        return true;
-                    }
-                })
-                .build();
-
-            // when
-            Gene gene = mapper.readValue(json, Gene.class);
-
-            // then - "name" after the unknown property must still be read
-            assertThat(gene.symbol).isEqualTo("TP53");
-            assertThat(gene.chrId).isEqualTo("17");
-            assertThat(gene.chrName).isEqualTo("chr17");
-        }
-
-        @Test
-        @DisplayName("should correctly parse known property after unknown object inner property when custom handler returns true")
-        public void testKnownPropertyAfterUnknownObjectWithHandler() throws Exception
-        {
-            // This is the key regression test: the unknown value is a nested object.
-            // If p.skipChildren() is NOT called after the handler returns true, the parser
-            // will be left inside the nested object, and the outer loop's nextToken() will
-            // advance to a token inside the nested object rather than the next sibling property.
-            // setup - unknown "extra" is a JSON object, followed by known "name"
-            String json = "{\"symbol\":\"TP53\",\"chr\":{\"id\":\"17\",\"extra\":{\"a\":1},\"name\":\"chr17\"}}";
-            ObjectMapper mapper = JsonMapper.builder()
-                .addHandler(new DeserializationProblemHandler() {
-                    @Override
-                    public boolean handleUnknownProperty(DeserializationContext ctxt,
-                            JsonParser p, ValueDeserializer<?> deser,
-                            Object bean, String propName) throws JacksonException {
-                        // Handler claims it handled the property but does NOT call skipChildren().
-                        // The framework's defensive skipChildren() must consume the nested object.
-                        return true;
-                    }
-                })
-                .build();
-
-            // when
-            Gene gene = mapper.readValue(json, Gene.class);
-
-            // then - "name" after the unknown nested-object property must still be read
-            assertThat(gene.symbol).isEqualTo("TP53");
-            assertThat(gene.chrId).isEqualTo("17");
-            assertThat(gene.chrName).isEqualTo("chr17");
-        }
-    }
-
-    @Nested
-    @DisplayName("non-scalar deserialization tests")
-    class NonScalarDeserializationTests {
-
-        @Test
-        @DisplayName("should deserialize POJO field from wrapper object")
-        void pojoInsideWrapper() throws Exception {
-            String json = "{\"w\":{\"city\":{\"name\":\"NYC\",\"population\":8000000}}}";
-
-            BeanWithPojoWrapped bean = MAPPER.readValue(json, BeanWithPojoWrapped.class);
-
-            assertThat(bean.city).isNotNull();
-            assertThat(bean.city.name).isEqualTo("NYC");
-            assertThat(bean.city.population).isEqualTo(8_000_000);
-        }
-
-        @Test
-        @DisplayName("should deserialize null POJO field from wrapper object")
-        void nullPojoInsideWrapper() throws Exception {
-            String json = "{\"w\":{\"city\":null}}";
-
-            BeanWithPojoWrapped bean = MAPPER.readValue(json, BeanWithPojoWrapped.class);
-
-            assertThat(bean.city).isNull();
-        }
-
-        @Test
-        @DisplayName("should deserialize List field from wrapper object")
-        void listInsideWrapper() throws Exception {
-            String json = "{\"w\":{\"tags\":[\"java\",\"jackson\"]}}";
-
-            BeanWithListWrapped bean = MAPPER.readValue(json, BeanWithListWrapped.class);
-
-            assertThat(bean.tags).containsExactly("java", "jackson");
-        }
-
-        @Test
-        @DisplayName("should deserialize Map field from wrapper object")
-        void mapInsideWrapper() throws Exception {
-            String json = "{\"w\":{\"counts\":{\"a\":1,\"b\":2}}}";
-
-            BeanWithMapWrapped bean = MAPPER.readValue(json, BeanWithMapWrapped.class);
-
-            assertThat(bean.counts).containsEntry("a", 1).containsEntry("b", 2);
-        }
-
-        @Test
-        @DisplayName("should deserialize array field from wrapper object")
-        void arrayInsideWrapper() throws Exception {
-            String json = "{\"w\":{\"items\":[\"x\",\"y\"]}}";
-
-            BeanWithArrayWrapped bean = MAPPER.readValue(json, BeanWithArrayWrapped.class);
-
-            assertThat(bean.items).containsExactly("x", "y");
-        }
-
-        @Test
-        @DisplayName("should deserialize mixed scalar and POJO from same wrapper")
-        void mixedScalarAndPojoSameWrapper() throws Exception {
-            String json = "{\"w\":{\"label\":\"home\",\"city\":{\"name\":\"NYC\",\"population\":8000000}}}";
-
-            BeanWithMixedWrapper bean = MAPPER.readValue(json, BeanWithMixedWrapper.class);
-
-            assertThat(bean.label).isEqualTo("home");
-            assertThat(bean.city).isNotNull();
-            assertThat(bean.city.name).isEqualTo("NYC");
-        }
-
-        @Test
-        @DisplayName("should round-trip POJO inside wrapper")
-        void roundTripPojoInsideWrapper() throws Exception {
-            String originalJson = "{\"w\":{\"city\":{\"name\":\"NYC\",\"population\":8000000}}}";
-            BeanWithPojoWrapped bean = MAPPER.readValue(originalJson, BeanWithPojoWrapped.class);
-
-            String roundTripped = MAPPER.writeValueAsString(bean);
-
-            assertThat(roundTripped).isEqualTo(originalJson);
-        }
-
-        @Test
-        @DisplayName("should round-trip List inside wrapper")
-        void roundTripListInsideWrapper() throws Exception {
-            String originalJson = "{\"w\":{\"tags\":[\"java\",\"jackson\"]}}";
-            BeanWithListWrapped bean = MAPPER.readValue(originalJson, BeanWithListWrapped.class);
-
-            String roundTripped = MAPPER.writeValueAsString(bean);
-
-            assertThat(roundTripped).isEqualTo(originalJson);
-        }
-
-        @Test
-        @DisplayName("should compose nested @JsonWrapped — POJO inside wrapper that itself has @JsonWrapped fields")
-        void nestedWrappingRoundTrip() throws Exception {
-            String originalJson = "{\"outer\":{\"inner\":{\"sub\":{\"x\":\"a\",\"y\":\"b\"}}}}";
-            BeanWithNestedWrapping bean = MAPPER.readValue(originalJson, BeanWithNestedWrapping.class);
-
-            assertThat(bean.inner).isNotNull();
-            assertThat(bean.inner.x).isEqualTo("a");
-            assertThat(bean.inner.y).isEqualTo("b");
-
-            String roundTripped = MAPPER.writeValueAsString(bean);
-            assertThat(roundTripped).isEqualTo(originalJson);
-        }
-    }
-
-    /*
-    /**********************************************************************
-    /* enabled=false tests
-    /**********************************************************************
-     */
 
     static class GeneDisableWrapMixin {
-        @JsonWrapped(value = "chr", enabled = false)
-        @JsonProperty("id")
-        public String chrId;
-
-        @JsonWrapped(value = "chr", enabled = false)
-        @JsonProperty("name")
-        public String chrName;
+        @JsonWrapped(value = "chr", enabled = false) @JsonProperty("id") public String chrId;
+        @JsonWrapped(value = "chr", enabled = false) @JsonProperty("name") public String chrName;
     }
 
-    @Nested
-    @DisplayName("enabled=false tests")
-    class EnabledFalseTests {
+    static class PublicView { }
+    static class InternalView { }
 
-        @Test
-        @DisplayName("should deserialize flat JSON when mix-in sets enabled=false on @JsonWrapped fields")
-        void enabledFalseViaFieldMixinDisablesDeserialization() throws Exception {
-            ObjectMapper mapper = jsonMapperBuilder()
-                    .addMixIn(Gene.class, GeneDisableWrapMixin.class)
-                    .build();
-            String json = "{\"symbol\":\"BRCA1\",\"id\":\"17\",\"name\":\"chr17\"}";
+    static class BeanWithViews {
+        @JsonView(PublicView.class) public String name;
+        @JsonWrapped("addr") @JsonView(PublicView.class) public String city;
+        @JsonWrapped("addr") @JsonView(InternalView.class) public String secretCode;
+    }
 
-            Gene g = mapper.readValue(json, Gene.class);
+    @JsonIgnoreProperties("extra")
+    static class BeanWithIgnoredInner {
+        @JsonWrapped("addr") public String city;
+    }
 
-            assertThat(g.symbol).isEqualTo("BRCA1");
-            assertThat(g.chrId).isEqualTo("17");
-            assertThat(g.chrName).isEqualTo("chr17");
-        }
+    static class BeanWithAlias {
+        @JsonWrapped("addr") @JsonAlias({"town", "municipality"}) public String city;
+    }
+
+    static class DisabledEmptyName {
+        @JsonWrapped("") public String x;
+    }
+
+    @Test
+    void roundTripSingleAndMultipleWrappers() throws Exception {
+        Gene original = new Gene();
+        original.symbol = "TP53";
+        original.chrId = "17";
+        original.chrName = "chr17";
+
+        Gene gene = MAPPER.readValue(MAPPER.writeValueAsString(original), Gene.class);
+        assertThat(gene.symbol).isEqualTo("TP53");
+        assertThat(gene.chrId).isEqualTo("17");
+        assertThat(gene.chrName).isEqualTo("chr17");
+
+        MultiWrapperBean multi = new MultiWrapperBean();
+        multi.w1a = "A"; multi.w1b = "B"; multi.w2c = "C"; multi.w2d = "D";
+        MultiWrapperBean multiRt = MAPPER.readValue(MAPPER.writeValueAsString(multi), MultiWrapperBean.class);
+        assertThat(multiRt.w1a).isEqualTo("A");
+        assertThat(multiRt.w1b).isEqualTo("B");
+        assertThat(multiRt.w2c).isEqualTo("C");
+        assertThat(multiRt.w2d).isEqualTo("D");
+    }
+
+    @Test
+    void missingAndNullWrapper() throws Exception {
+        Gene missing = MAPPER.readValue("""
+                {"symbol":"TP53"}""", Gene.class);
+        assertThat(missing.symbol).isEqualTo("TP53");
+        assertThat(missing.chrId).isNull();
+        assertThat(missing.chrName).isNull();
+
+        Gene nullWrap = MAPPER.readValue("""
+                {"symbol":"TP53","chr":null}""", Gene.class);
+        assertThat(nullWrap.symbol).isEqualTo("TP53");
+        assertThat(nullWrap.chrId).isNull();
+        assertThat(nullWrap.chrName).isNull();
+    }
+
+    @Test
+    void nonScalarAndNestedRoundTrip() throws Exception {
+        String json = """
+                {"w":{"city":{"name":"NYC","population":8000000},"missingCity":null,"tags":["a","b"],"counts":{"k":1},"items":["x","y"]}}""";
+        NonScalarWrapped bean = MAPPER.readValue(json, NonScalarWrapped.class);
+        assertThat(bean.city.name).isEqualTo("NYC");
+        assertThat(bean.city.population).isEqualTo(8_000_000);
+        assertThat(bean.missingCity).isNull();
+        assertThat(bean.tags).containsExactly("a", "b");
+        assertThat(bean.counts).containsEntry("k", 1);
+        assertThat(bean.items).containsExactly("x", "y");
+
+        String nestedJson = """
+                {"outer":{"inner":{"sub":{"x":"a","y":"b"}}}}""";
+        BeanWithNestedWrapping nested = MAPPER.readValue(nestedJson, BeanWithNestedWrapping.class);
+        assertThat(nested.inner.x).isEqualTo("a");
+        assertThat(nested.inner.y).isEqualTo("b");
+        assertThat(MAPPER.writeValueAsString(nested)).isEqualTo(nestedJson);
+    }
+
+    @Test
+    void unknownInnerProperties() throws Exception {
+        // Routes to @JsonAnySetter when present
+        BeanWithAnySetter withAny = MAPPER.readValue("""
+                {"symbol":"TP53","chr":{"id":"17","extra":"val"}}""", BeanWithAnySetter.class);
+        assertThat(withAny.chrId).isEqualTo("17");
+        assertThat(withAny.extra).containsEntry("extra", "val");
+
+        // Ignored by default (FAIL_ON_UNKNOWN_PROPERTIES is false in 3.x)
+        Gene ignored = MAPPER.readValue("""
+                {"symbol":"TP53","chr":{"id":"17","extra":"val"}}""", Gene.class);
+        assertThat(ignored.chrId).isEqualTo("17");
+
+        // Fails when FAIL_ON_UNKNOWN_PROPERTIES enabled
+        ObjectMapper strict = jsonMapperBuilder()
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+        assertThatThrownBy(() -> strict.readValue("""
+                {"symbol":"TP53","chr":{"id":"17","extra":"val"}}""", Gene.class))
+            .isInstanceOf(DatabindException.class);
+
+        // Honored by @JsonIgnoreProperties even under strict mode
+        BeanWithIgnoredInner ignoredProp = strict.readValue("""
+                {"addr":{"city":"Berlin","extra":123}}""", BeanWithIgnoredInner.class);
+        assertThat(ignoredProp.city).isEqualTo("Berlin");
+
+        // Custom DeserializationProblemHandler returning true without consuming scalar/object
+        ObjectMapper withHandler = jsonMapperBuilder()
+                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .addHandler(new DeserializationProblemHandler() {
+                    @Override
+                    public boolean handleUnknownProperty(DeserializationContext ctxt,
+                            JsonParser p, ValueDeserializer<?> deser,
+                            Object beanOrClass, String propertyName) {
+                        return true;
+                    }
+                })
+                .build();
+        Gene afterUnknown = withHandler.readValue("""
+                {"symbol":"TP53","chr":{"u1":"scalar","u2":{"nested":1},"id":"17","name":"chr17"}}""",
+                Gene.class);
+        assertThat(afterUnknown.chrId).isEqualTo("17");
+        assertThat(afterUnknown.chrName).isEqualTo("chr17");
+    }
+
+    @Test
+    void innerPropertyViews() throws Exception {
+        String json = """
+                {"name":"Bob","addr":{"city":"Berlin","secretCode":"42"}}""";
+
+        BeanWithViews bean = MAPPER.readerWithView(PublicView.class)
+                .forType(BeanWithViews.class)
+                .readValue(json);
+        assertThat(bean.name).isEqualTo("Bob");
+        assertThat(bean.city).isEqualTo("Berlin");
+        assertThat(bean.secretCode).isNull();
+
+        ObjectMapper strictViews = jsonMapperBuilder()
+                .enable(DeserializationFeature.FAIL_ON_UNEXPECTED_VIEW_PROPERTIES)
+                .build();
+        assertThatThrownBy(() -> strictViews.readerWithView(PublicView.class)
+                .forType(BeanWithViews.class)
+                .readValue(json))
+            .isInstanceOf(DatabindException.class)
+            .hasMessageContaining("secretCode");
+    }
+
+    @Test
+    void aliasCaseInsensitiveUpdatingAndMixinDisabled() throws Exception {
+        BeanWithAlias aliased = MAPPER.readValue("""
+                {"addr":{"town":"Berlin"}}""", BeanWithAlias.class);
+        assertThat(aliased.city).isEqualTo("Berlin");
+
+        ObjectMapper ciMapper = jsonMapperBuilder()
+                .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES)
+                .build();
+        Gene ci = ciMapper.readValue("""
+                {"SYMBOL":"TP53","CHR":{"ID":"17","NAME":"chr17"}}""", Gene.class);
+        assertThat(ci.symbol).isEqualTo("TP53");
+        assertThat(ci.chrId).isEqualTo("17");
+        assertThat(ci.chrName).isEqualTo("chr17");
+
+        Gene existing = new Gene();
+        existing.symbol = "TP53";
+        existing.chrId = "17";
+        existing.chrName = "chr17";
+        Gene updated = MAPPER.readerForUpdating(existing).readValue("""
+                {"chr":{"name":"chr17-updated"}}""");
+        assertThat(updated).isSameAs(existing);
+        assertThat(updated.symbol).isEqualTo("TP53");
+        assertThat(updated.chrId).isEqualTo("17");
+        assertThat(updated.chrName).isEqualTo("chr17-updated");
+
+        ObjectMapper mixinMapper = jsonMapperBuilder()
+                .addMixIn(Gene.class, GeneDisableWrapMixin.class)
+                .build();
+        Gene flat = mixinMapper.readValue("""
+                {"symbol":"BRCA1","id":"17","name":"chr17"}""", Gene.class);
+        assertThat(flat.chrId).isEqualTo("17");
+        assertThat(flat.chrName).isEqualTo("chr17");
+
+        DisabledEmptyName emptyDisabled = MAPPER.readValue("""
+                {"x":"ok"}""", DisabledEmptyName.class);
+        assertThat(emptyDisabled.x).isEqualTo("ok");
     }
 }

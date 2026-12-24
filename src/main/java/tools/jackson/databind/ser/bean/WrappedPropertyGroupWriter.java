@@ -1,80 +1,85 @@
 package tools.jackson.databind.ser.bean;
 
 import tools.jackson.core.*;
+import tools.jackson.core.util.JsonGeneratorDelegate;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.introspect.AnnotatedClass;
 import tools.jackson.databind.introspect.BeanPropertyDefinition;
 import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.PropertyFilter;
 import tools.jackson.databind.ser.VirtualBeanPropertyWriter;
 import tools.jackson.databind.type.TypeFactory;
 
 /**
- * Synthetic property writer that groups multiple scalar {@link BeanPropertyWriter}s
- * into a single nested JSON object. Created by the serialization factory when
- * {@code @JsonWrapped} properties are detected.
+ * Synthetic property writer that groups multiple {@link BeanPropertyWriter}s
+ * into a single nested JSON object. Created by {@link tools.jackson.databind.ser.BeanSerializerFactory}
+ * when {@code @JsonWrapped} properties are detected.
  * <p>
- * MVP limitation: This writer does not support {@code @JsonView}, {@code @JsonFilter},
- * or conditional wrapper emission based on {@code @JsonInclude}. The wrapper object
- * is always emitted with all inner properties.
+ * Honors inner property suppression ({@code @JsonInclude}), {@code @JsonView},
+ * and {@code @JsonFilter}. If every inner property is suppressed, the wrapper
+ * object itself is omitted.
+ *
+ * @since 3.4
  */
 public class WrappedPropertyGroupWriter extends VirtualBeanPropertyWriter
 {
     protected final BeanPropertyWriter[] _innerWriters;
     protected final JavaType _wrapperType;
+    protected final boolean _defaultViewInclusion;
 
-    // Primary construction from BeanSerializerFactory
     public WrappedPropertyGroupWriter(String wrapperName,
             BeanPropertyWriter[] innerWriters,
-            TypeFactory typeFactory)
+            TypeFactory typeFactory,
+            boolean defaultViewInclusion)
     {
-        this(createBlueprint(wrapperName, typeFactory), innerWriters);
+        this(createBlueprint(wrapperName, typeFactory), innerWriters, defaultViewInclusion);
     }
 
-    // Internal constructor that properly sets the name
     private WrappedPropertyGroupWriter(WrappedPropertyGroupWriter blueprint,
-            BeanPropertyWriter[] innerWriters)
+            BeanPropertyWriter[] innerWriters,
+            boolean defaultViewInclusion)
     {
         super(blueprint);
         _innerWriters = innerWriters;
         _wrapperType = blueprint._wrapperType;
+        _defaultViewInclusion = defaultViewInclusion;
     }
 
-    // Create a blueprint instance with the wrapper name set
     private static WrappedPropertyGroupWriter createBlueprint(String wrapperName, TypeFactory typeFactory) {
         WrappedPropertyGroupWriter blueprint = new WrappedPropertyGroupWriter(typeFactory);
-        // Use the PropertyName constructor to set _name properly
         return new WrappedPropertyGroupWriter(blueprint, PropertyName.construct(wrapperName));
     }
 
-    // No-arg blueprint constructor
     private WrappedPropertyGroupWriter(TypeFactory typeFactory) {
         super();
         _innerWriters = null;
-        // Create a simple Object type for the wrapper
         _wrapperType = typeFactory.constructType(Object.class);
+        _defaultViewInclusion = false;
     }
 
-    // Copy constructor with PropertyName for setting the serialized name
     private WrappedPropertyGroupWriter(WrappedPropertyGroupWriter base, PropertyName name) {
         super(base, name);
         _innerWriters = base._innerWriters;
         _wrapperType = base._wrapperType;
+        _defaultViewInclusion = base._defaultViewInclusion;
     }
 
-    // Copy constructor for withConfig()
     protected WrappedPropertyGroupWriter(WrappedPropertyGroupWriter base)
     {
         super(base);
         _innerWriters = base._innerWriters;
         _wrapperType = base._wrapperType;
+        _defaultViewInclusion = base._defaultViewInclusion;
     }
 
     /**
-     * Returns {@code null}. This method is never called in practice because
-     * {@code serializeAsProperty()} and {@code serializeAsElement()} are fully
-     * overridden.
+     * Returns the inner property writers grouped under this wrapper.
      */
+    public BeanPropertyWriter[] getInnerWriters() {
+        return _innerWriters;
+    }
+
     @Override
     protected Object value(Object bean, JsonGenerator g,
             SerializationContext prov) throws Exception
@@ -83,14 +88,9 @@ public class WrappedPropertyGroupWriter extends VirtualBeanPropertyWriter
     }
 
     /**
-     * Return a sentinel view array so that this writer is always included when view-based
-     * filtering is active. {@code Object.class} is used because every active view class
-     * is assignable to {@code Object}, making {@code FilteredBeanPropertyWriter}'s
-     * {@code isAssignableFrom} check always pass.
-     * <p>
-     * Without this override, {@code processViews()} would leave this writer as {@code null}
-     * in the filtered-properties array whenever any property on the bean carries a
-     * {@code @JsonView} annotation, causing the entire wrapper to be suppressed.
+     * Return {@code Object.class} so {@code processViews()} always keeps this
+     * group writer reachable when a view is active; per-inner-property view
+     * checks are performed during serialization.
      */
     @Override
     public Class<?>[] getViews() {
@@ -105,48 +105,116 @@ public class WrappedPropertyGroupWriter extends VirtualBeanPropertyWriter
         return new WrappedPropertyGroupWriter(this);
     }
 
-    /**
-     * Serializes the wrapped group as a named property in an object.
-     * Writes all inner properties into a nested JSON object.
-     */
     @Override
     public void serializeAsProperty(Object bean, JsonGenerator gen,
             SerializationContext ctxt) throws Exception
     {
+        _serializeInnerProperties(bean, gen, ctxt, null);
+    }
+
+    @Override
+    public void serializeFilteredAsProperty(Object bean, JsonGenerator gen,
+            SerializationContext ctxt, PropertyFilter filter) throws Exception
+    {
+        _serializeInnerProperties(bean, gen, ctxt, filter);
+    }
+
+    private void _serializeInnerProperties(Object bean, JsonGenerator gen,
+            SerializationContext ctxt, PropertyFilter filter) throws Exception
+    {
         if (_innerWriters == null || _innerWriters.length == 0) {
             return;
         }
-        gen.writeName(_name);
-        gen.writeStartObject(bean, _innerWriters.length);
+        final Class<?> activeView = ctxt.getActiveView();
+        LazyWrapperGenerator wrapperGen = new LazyWrapperGenerator(gen, _name, bean);
         for (BeanPropertyWriter inner : _innerWriters) {
-            inner.serializeAsProperty(bean, gen, ctxt);
+            if (activeView != null && !_isInView(inner, activeView)) {
+                continue;
+            }
+            if (filter != null) {
+                inner.serializeFilteredAsProperty(bean, wrapperGen, ctxt, filter);
+            } else {
+                inner.serializeAsProperty(bean, wrapperGen, ctxt);
+            }
         }
-        gen.writeEndObject();
+        wrapperGen.closeIfOpened();
     }
 
     /**
-     * Serializes the wrapped group as an unnamed element in an array.
-     * Similar to {@code serializeAsProperty}, but writes the wrapper object
-     * without a field name.
+     * Delegates directly to the underlying {@link JsonGenerator}, opening the
+     * wrapper object lazily on the first inner property write so empty wrappers
+     * are omitted without buffering values in a {@code TokenBuffer}.
+     */
+    private static final class LazyWrapperGenerator extends JsonGeneratorDelegate
+    {
+        private final SerializableString _wrapperName;
+        private final Object _bean;
+        private boolean _opened;
+
+        LazyWrapperGenerator(JsonGenerator delegate, SerializableString wrapperName, Object bean) {
+            super(delegate, false);
+            _wrapperName = wrapperName;
+            _bean = bean;
+        }
+
+        private void _openIfNeeded() {
+            if (!_opened) {
+                _opened = true;
+                delegate.writeName(_wrapperName);
+                delegate.writeStartObject(_bean);
+            }
+        }
+
+        @Override
+        public JsonGenerator writeName(String name) {
+            _openIfNeeded();
+            return super.writeName(name);
+        }
+
+        @Override
+        public JsonGenerator writeName(SerializableString name) {
+            _openIfNeeded();
+            return super.writeName(name);
+        }
+
+        @Override
+        public JsonGenerator writePropertyId(long id) {
+            _openIfNeeded();
+            return super.writePropertyId(id);
+        }
+
+        void closeIfOpened() {
+            if (_opened) {
+                delegate.writeEndObject();
+            }
+        }
+    }
+
+    private boolean _isInView(BeanPropertyWriter inner, Class<?> activeView) {
+        Class<?>[] views = inner.getViews();
+        if (views == null || views.length == 0) {
+            return _defaultViewInclusion;
+        }
+        for (Class<?> view : views) {
+            if (view.isAssignableFrom(activeView)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code @JsonWrapped} is not compatible with positional array serialization
+     * ({@code @JsonFormat(shape = Shape.ARRAY)}).
      */
     @Override
     public void serializeAsElement(Object bean, JsonGenerator gen,
             SerializationContext ctxt) throws Exception
     {
-        if (_innerWriters == null || _innerWriters.length == 0) {
-            return;
-        }
-        gen.writeStartObject(bean, _innerWriters.length);
-        for (BeanPropertyWriter inner : _innerWriters) {
-            inner.serializeAsProperty(bean, gen, ctxt);
-        }
-        gen.writeEndObject();
+        ctxt.reportBadDefinition(_wrapperType,
+                "@JsonWrapped is not supported with @JsonFormat(shape=ARRAY)");
     }
 
-    /**
-     * Override fixAccess to handle the fact that this is a synthetic property
-     * without a real member. We delegate fixAccess to the inner writers instead.
-     */
     @Override
     public void fixAccess(SerializationConfig config) {
         if (_innerWriters != null) {
@@ -156,11 +224,6 @@ public class WrappedPropertyGroupWriter extends VirtualBeanPropertyWriter
         }
     }
 
-    /**
-     * Override getType() to provide a proper JavaType. Since this is a synthetic
-     * wrapper object property, we return a simple Object type which prevents
-     * serializer lookup issues during resolution.
-     */
     @Override
     public JavaType getType() {
         return (_declaredType != null) ? _declaredType : _wrapperType;

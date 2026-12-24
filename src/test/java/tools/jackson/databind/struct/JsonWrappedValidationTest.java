@@ -1,21 +1,17 @@
 package tools.jackson.databind.struct;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.databind.*;
-import com.fasterxml.jackson.annotation.JsonWrapped;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
-import java.util.List;
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -25,43 +21,18 @@ public class JsonWrappedValidationTest extends DatabindTestUtil
 {
     private final ObjectMapper MAPPER = newJsonMapper();
 
-    // -- Inner classes for test beans --
-
-    static class EmptyName {
-        @JsonWrapped("")
-        public String x;
-    }
-
-    static class NonScalarList {
-        @JsonWrapped("w")
-        public List<String> items;
-    }
-
-    static class NonScalarMap {
-        @JsonWrapped("w")
-        public Map<String, Object> data;
-    }
-
-    static class NonScalarArray {
-        @JsonWrapped("w")
-        public String[] items;
-    }
-
-    static class Address {
-        public String street;
-        public String city;
-    }
-
-    static class NonScalarPojo {
-        @JsonWrapped("w")
-        public Address address;
-    }
-
     static class NameConflict {
         public String name;
+        @JsonWrapped("name") public String x;
+    }
 
-        @JsonWrapped("name")
-        public String x;
+    static class InnerMatchesOwnWrapper {
+        @JsonWrapped("addr") public String addr;
+    }
+
+    static class CrossGroupConflict {
+        @JsonWrapped("a") public String b;
+        @JsonWrapped("b") public String a;
     }
 
     static class CreatorParam {
@@ -73,22 +44,19 @@ public class JsonWrappedValidationTest extends DatabindTestUtil
         }
     }
 
-    static class PropertyBasedCreatorWithWrappedProperty {
+    static class PropertyBasedCreatorWithWrapped {
         public String id;
-
-        @JsonWrapped("w")
-        public String value;
+        @JsonWrapped("w") public String value;
 
         @JsonCreator
-        public PropertyBasedCreatorWithWrappedProperty(@JsonProperty("id") String id) {
+        public PropertyBasedCreatorWithWrapped(@JsonProperty("id") String id) {
             this.id = id;
         }
     }
 
     @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
-    static class ObjectIdWithWrappedProperty {
-        @JsonWrapped("w")
-        public String value;
+    static class ObjectIdWithWrapped {
+        @JsonWrapped("w") public String value;
     }
 
     static class Inner {
@@ -96,219 +64,146 @@ public class JsonWrappedValidationTest extends DatabindTestUtil
     }
 
     static class MixedWrappedAndUnwrapped {
-        @JsonUnwrapped
-        public Inner inner;
+        @JsonUnwrapped public Inner inner;
+        @JsonWrapped("w") public String value;
+    }
 
-        @JsonWrapped("w")
-        public String value;
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    static class ArrayShapeBean {
+        public String name;
+        @JsonWrapped("addr") public String city;
+    }
+
+    @JsonDeserialize(builder = BuilderBean.Builder.class)
+    static class BuilderBean {
+        public final String city;
+        BuilderBean(String city) { this.city = city; }
+
+        static class Builder {
+            private String city;
+            @JsonWrapped("addr") public Builder withCity(String city) { this.city = city; return this; }
+            public BuilderBean build() { return new BuilderBean(city); }
+        }
+    }
+
+    static class DelegateCreatorBean {
+        @JsonWrapped("w") public String value;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        public DelegateCreatorBean(Map<String, Object> raw) {
+            this.value = String.valueOf(raw);
+        }
+    }
+
+    static class NoDefaultCtorBean {
+        @JsonWrapped("w") public String value;
+        public NoDefaultCtorBean(int unused) { }
+    }
+
+    static class ExternalTypeIdBean {
+        public String type;
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
+        public Object payload;
+        @JsonWrapped("w") public String value;
     }
 
     @Test
-    @DisplayName("should reject wrapped property on property-based creator bean")
-    void propertyBasedCreatorWithWrappedProperty() {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .build();
-
-        assertThatThrownBy(() -> mapper.readValue(
-                "{\"id\":\"creator\",\"w\":{\"value\":\"wrapped\"}}",
-                PropertyBasedCreatorWithWrappedProperty.class))
+    void nameConflictsRejected() {
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new NameConflict()))
             .isInstanceOf(InvalidDefinitionException.class)
-            .hasMessageContaining("@JsonWrapped")
+            .hasMessageContaining("conflicts with");
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"name":"x"}""", NameConflict.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("conflicts with");
+
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new InnerMatchesOwnWrapper()))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("conflicts with");
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"addr":{"addr":"x"}}""", InnerMatchesOwnWrapper.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("conflicts with");
+
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new CrossGroupConflict()))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("conflicts with");
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"a":{"b":"1"},"b":{"a":"2"}}""", CrossGroupConflict.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("conflicts with");
+    }
+
+    @Test
+    void mixedWrappedAndUnwrappedRejected() {
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new MixedWrappedAndUnwrapped()))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("@JsonUnwrapped");
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"street":"Main","w":{"value":"x"}}""", MixedWrappedAndUnwrapped.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("@JsonUnwrapped");
+    }
+
+    @Test
+    void arrayShapeRejected() {
+        assertThatThrownBy(() -> MAPPER.writeValueAsString(new ArrayShapeBean()))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("@JsonFormat(shape=ARRAY)");
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                ["Bob","Berlin"]""", ArrayShapeBean.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("@JsonFormat(shape=ARRAY)");
+    }
+
+    @Test
+    void unsupportedCreatorsAndDeserializersRejected() {
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"w":{"x":"test"}}""", CreatorParam.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("creator parameter");
+
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"id":"creator","w":{"value":"wrapped"}}""", PropertyBasedCreatorWithWrapped.class))
+            .isInstanceOf(InvalidDefinitionException.class)
             .hasMessageContaining("property-based creator");
+
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"@id":1,"w":{"value":"wrapped"}}""", ObjectIdWithWrapped.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("Object Id");
+
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"addr":{"city":"Berlin"}}""", BuilderBean.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("Builder-based");
+
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"a":"b"}""", DelegateCreatorBean.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("delegate creator");
+
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"w":{"value":"x"}}""", NoDefaultCtorBean.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("default (no-arg) constructor");
+
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"w":{"value":"x"}}""", ExternalTypeIdBean.class))
+            .isInstanceOf(InvalidDefinitionException.class)
+            .hasMessageContaining("EXTERNAL_PROPERTY");
     }
 
     @Test
-    @DisplayName("should reject wrapped property with Object Id handling")
-    void objectIdWithWrappedProperty() {
-        assertThatThrownBy(() -> MAPPER.readValue(
-                "{\"@id\":1,\"w\":{\"value\":\"wrapped\"}}",
-                ObjectIdWithWrappedProperty.class))
-            .isInstanceOf(InvalidDefinitionException.class)
-            .hasMessageContaining("@JsonWrapped")
-            .hasMessageContaining("Object Id");
-    }
+    void nonObjectWrapperRejected() {
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"symbol":"TP53","chr":123}""", JsonWrappedDeserializationTest.Gene.class))
+            .isInstanceOf(MismatchedInputException.class)
+            .hasMessageContaining("Expected JSON Object");
 
-    // -- Tests --
-
-    @Nested
-    @DisplayName("serialization validation")
-    class SerializationValidationTests {
-
-        @Test
-        @DisplayName("should treat @JsonWrapped(\"\") as disabled (property appears at top level)")
-        void emptyWrapperNameIsDisabled() throws Exception {
-            // setup
-            EmptyName bean = new EmptyName();
-            bean.x = "test";
-
-            // when/then: no exception; wrapping is disabled — property appears at top level
-            String json = MAPPER.writeValueAsString(bean);
-            assertThat(json).isEqualTo("{\"x\":\"test\"}");
-            // deserialization also works flat
-            EmptyName result = MAPPER.readValue("{\"x\":\"round-trip\"}", EmptyName.class);
-            assertThat(result.x).isEqualTo("round-trip");
-        }
-
-        @Test
-        @DisplayName("should wrap List field under wrapper name")
-        void nonScalarList() throws Exception {
-            // setup
-            NonScalarList bean = new NonScalarList();
-            bean.items = java.util.Arrays.asList("a", "b");
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then
-            assertThat(json).isEqualTo("{\"w\":{\"items\":[\"a\",\"b\"]}}");
-        }
-
-        @Test
-        @DisplayName("should wrap Map field under wrapper name")
-        void nonScalarMap() throws Exception {
-            // setup
-            NonScalarMap bean = new NonScalarMap();
-            bean.data = new java.util.LinkedHashMap<>();
-            bean.data.put("k", "v");
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then
-            assertThat(json).isEqualTo("{\"w\":{\"data\":{\"k\":\"v\"}}}");
-        }
-
-        @Test
-        @DisplayName("should wrap array field under wrapper name")
-        void nonScalarArray() throws Exception {
-            // setup
-            NonScalarArray bean = new NonScalarArray();
-            bean.items = new String[]{"x", "y"};
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then
-            assertThat(json).isEqualTo("{\"w\":{\"items\":[\"x\",\"y\"]}}");
-        }
-
-        @Test
-        @DisplayName("should wrap POJO field under wrapper name")
-        void nonScalarPojo() throws Exception {
-            // setup
-            NonScalarPojo bean = new NonScalarPojo();
-            bean.address = new Address();
-            bean.address.street = "Main St";
-            bean.address.city = "NYC";
-
-            // when
-            String json = MAPPER.writeValueAsString(bean);
-
-            // then
-            // Field order may vary, so check contains rather than exact match
-            assertThat(json).contains("\"w\":{\"address\":");
-            assertThat(json).contains("\"street\":\"Main St\"");
-            assertThat(json).contains("\"city\":\"NYC\"");
-        }
-
-        @Test
-        @DisplayName("should throw InvalidDefinitionException when @JsonWrapped and @JsonUnwrapped are both present on the same bean")
-        void mixedWrappedAndUnwrapped() {
-            // setup
-            MixedWrappedAndUnwrapped bean = new MixedWrappedAndUnwrapped();
-            bean.inner = new Inner();
-            bean.inner.street = "Main St";
-            bean.value = "x";
-
-            // when/then
-            assertThatThrownBy(() -> MAPPER.writeValueAsString(bean))
-                .isInstanceOf(InvalidDefinitionException.class)
-                .hasMessageContaining("@JsonWrapped")
-                .hasMessageContaining("@JsonUnwrapped");
-        }
-
-        @Test
-        @DisplayName("should throw InvalidDefinitionException when wrapper name conflicts with existing property")
-        void nameConflict() {
-            // setup
-            NameConflict bean = new NameConflict();
-            bean.name = "test";
-            bean.x = "value";
-
-            // when/then
-            assertThatThrownBy(() -> MAPPER.writeValueAsString(bean))
-                .isInstanceOf(InvalidDefinitionException.class)
-                .hasMessageContaining("conflicts with");
-        }
-    }
-
-    @Nested
-    @DisplayName("deserialization validation")
-    class DeserializationValidationTests {
-
-        @Test
-        @DisplayName("should deserialize POJO field from wrapper object")
-        void nonScalarPojoDeser() throws Exception {
-            // setup
-            String json = "{\"w\":{\"address\":{\"street\":\"Main St\",\"city\":\"Springfield\"}}}";
-
-            // when
-            NonScalarPojo bean = MAPPER.readValue(json, NonScalarPojo.class);
-
-            // then
-            assertThat(bean.address).isNotNull();
-            assertThat(bean.address.street).isEqualTo("Main St");
-            assertThat(bean.address.city).isEqualTo("Springfield");
-        }
-
-        @Test
-        @DisplayName("should throw InvalidDefinitionException when @JsonWrapped used on creator parameter")
-        void creatorParam() {
-            // setup
-            String json = "{\"w\":{\"x\":\"test\"}}";
-
-            // when/then
-            assertThatThrownBy(() -> MAPPER.readValue(json, CreatorParam.class))
-                .isInstanceOf(InvalidDefinitionException.class)
-                .hasMessageContaining("creator parameter");
-        }
-
-        @Test
-        @DisplayName("should throw InvalidDefinitionException when @JsonWrapped and @JsonUnwrapped are both present on the same bean")
-        void mixedWrappedAndUnwrapped() {
-            // setup
-            String json = "{\"street\":\"Main St\",\"w\":{\"value\":\"x\"}}";
-
-            // when/then
-            assertThatThrownBy(() -> MAPPER.readValue(json, MixedWrappedAndUnwrapped.class))
-                .isInstanceOf(InvalidDefinitionException.class)
-                .hasMessageContaining("@JsonWrapped")
-                .hasMessageContaining("@JsonUnwrapped");
-        }
-
-        @Test
-        @DisplayName("should throw MismatchedInputException when wrapper value is a number instead of object")
-        void nonObjectWrapperNumber() {
-            // setup
-            String json = "{\"symbol\":\"TP53\",\"chr\":123}";
-
-            // when/then
-            assertThatThrownBy(() -> MAPPER.readValue(json, JsonWrappedDeserializationTest.Gene.class))
-                .isInstanceOf(MismatchedInputException.class)
-                .hasMessageContaining("Expected JSON Object");
-        }
-
-        @Test
-        @DisplayName("should throw MismatchedInputException when wrapper value is an array instead of object")
-        void nonObjectWrapperArray() {
-            // setup
-            String json = "{\"symbol\":\"TP53\",\"chr\":[1,2]}";
-
-            // when/then
-            assertThatThrownBy(() -> MAPPER.readValue(json, JsonWrappedDeserializationTest.Gene.class))
-                .isInstanceOf(MismatchedInputException.class)
-                .hasMessageContaining("Expected JSON Object");
-        }
+        assertThatThrownBy(() -> MAPPER.readValue("""
+                {"symbol":"TP53","chr":[1,2]}""", JsonWrappedDeserializationTest.Gene.class))
+            .isInstanceOf(MismatchedInputException.class)
+            .hasMessageContaining("Expected JSON Object");
     }
 }

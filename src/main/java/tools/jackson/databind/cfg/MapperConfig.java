@@ -524,6 +524,17 @@ public abstract class MapperConfig<T extends MapperConfig<T>>
     public final Locale getLocale() { return _base.getLocale(); }
 
     /**
+     * Method for accessing the {@link java.util.Locale} to use for case folding
+     * of property names (and aliases), when names are matched case-insensitively
+     * (see {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}).
+     * Separate from {@link #getLocale()} which is used for values.
+     * Default value is {@link Locale#ROOT}.
+     *
+     * @since 3.4
+     */
+    public final Locale getPropertyNameLocale() { return _base.getPropertyNameLocale(); }
+
+    /**
      * Method for accessing the default {@link java.util.TimeZone} to use
      * for formatting, unless overridden by local annotations.
      * Initially set to {@link TimeZone#getDefault()}.

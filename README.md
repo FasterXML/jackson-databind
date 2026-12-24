@@ -173,22 +173,22 @@ This is where Jackson's [Tree model](https://github.com/FasterXML/jackson-databi
 // can be read as generic JsonNode, if it can be Object or Array; or,
 // if known to be Object, as ObjectNode, if array, ArrayNode etc:
 JsonNode root = mapper.readTree("{ \"name\": \"Joe\", \"age\": 13 }");
-String name = root.get("name").asText();
+String name = root.get("name").asString();
 int age = root.get("age").asInt();
 
 // can modify as well: this adds child Object as property 'other', set property 'type'
 root.withObject("/other").put("type", "student");
-String json = mapper.writeValueAsString(root); // prints below
+String json = mapper.writeValueAsString(root);
 
 /*
-with above, we end up with something like as 'json' String:
+Resulting JSON, formatted for readability:
 {
-  "name" : "Bob",
+  "name" : "Joe",
   "age" : 13,
   "other" : {
     "type" : "student"
   }
-} 
+}
 */
 ```
 
@@ -201,11 +201,14 @@ Finally, feel free to mix and match, and even in the same json document (useful 
 JsonNode root = mapper.readTree(complexJson);
 Person p = mapper.treeToValue(root.get("person"), Person.class); // known single pojo
 Map<String, Object> dynamicmetadata = mapper.treeToValue(root.get("dynamicmetadata"), Map.class); // unknown smallish subfield, convert all to collections
-int singledeep = root.get("deep").get("large").get("hiearchy").get("important").intValue(); // single value in very deep optional subfield, ignoring the rest
-int singledeeppath = root.at("/deep/large/hiearchy/important").intValue(); // json path
+int singledeep = root.get("deep").get("large").get("hierarchy").get("important").intValue(); // assumes each property exists
+int singledeeppath = root.at("/deep/large/hierarchy/important").intValue(); // JSON Pointer
 int singledeeppathunique = root.findValue("important").intValue(); // by unique field name
+```
 
-// Send an aggregate json from heterogenous sources
+To build a new tree from a mix of Java objects and collections:
+
+```java
 ObjectNode root = mapper.createObjectNode();
 root.putPOJO("person", new Person("Joe")); // simple pojo
 root.putPOJO("friends", List.of(new Person("Jane"), new Person("Jack"))); // generics
@@ -213,8 +216,8 @@ Map<String, Object> dynamicmetadata = Map.of("Some", "Metadata");
 root.putPOJO("dynamicmetadata", dynamicmetadata);  // collections
 root.putPOJO("dynamicmetadata", mapper.valueToTree(dynamicmetadata)); // same thing
 root.set("dynamicmetadata", mapper.valueToTree(dynamicmetadata)); // same thing
-root.withObject("deep").withObject("large").withObject("hiearchy").put("important", 42); // create as you go
-root.withObject("/deep/large/hiearchy").put("important", 42); // json path
+root.withObject("deep").withObject("large").withObject("hierarchy").put("important", 42); // create as you go
+root.withObject("/deep/large/hierarchy").put("important", 42); // JSON Pointer
 mapper.writeValueAsString(root);
 ```
 
@@ -223,8 +226,8 @@ mapper.writeValueAsString(root);
 ```java
 // generics
 List<Person> friends = mapper.treeToValue(root.get("friends"), new TypeReference<List<Person>>() { });
-// create as you go but without trying json path
-root.withObjectProperty("deep").withObjectProperty("large").withObjectProperty("hiearchy").put("important", 42);
+// create as you go but without interpreting property names as JSON Pointers
+root.withObjectProperty("deep").withObjectProperty("large").withObjectProperty("hierarchy").put("important", 42);
 ```
 
 ## 5 minute tutorial: Streaming parser, generator

@@ -31,6 +31,7 @@ import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.ext.javatime.DateTimeParseException;
 
 /**
@@ -107,7 +108,12 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
         LocalTime result;
 
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            result = _fromString(p, ctxt, p.getString());
+            result = (_formatter == DEFAULT_FORMATTER)
+                    ? _fromTextBuffer(p, LocalTimeDeserializer.class, IsoDateTimeParser::parseLocalTime)
+                    : null;
+            if (result == null) {
+                result = _fromString(p, ctxt, p.getString());
+            }
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         else if (p.isExpectedStartObjectToken()) {
@@ -126,9 +132,7 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                     && (t == JsonToken.VALUE_STRING || t==JsonToken.VALUE_EMBEDDED_OBJECT)) {
                 final LocalTime parsed = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 // Already truncated if need be by `deserialize()`
                 return parsed;
             }
@@ -149,7 +153,9 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
                             result = LocalTime.of(hour, minute, second);
                         } else {
                             int partialSecond = p.getIntValue();
-                            if(partialSecond < 1_000 && !shouldReadTimestampsAsNanoseconds(ctxt))
+                            // [databind#6650]: only non-negative values are milliseconds (negative ones fail)
+                            if (partialSecond >= 0 && partialSecond < 1_000
+                                    && !shouldReadTimestampsAsNanoseconds(ctxt))
                                 partialSecond *= 1_000_000; // value is milliseconds, convert it to nanoseconds
                             t = p.nextToken();
                             if (t != JsonToken.END_ARRAY) {
@@ -206,6 +212,11 @@ public class LocalTimeDeserializer extends JSR310DateTimeDeserializerBase<LocalT
         final DateTimeFormatter format = _formatter;
         try {
             if (format == DEFAULT_FORMATTER) {
+                // Optimized handling for common valid cases; `null` for anything else
+                LocalTime result = IsoDateTimeParser.parseLocalTime(string);
+                if (result != null) {
+                    return result;
+                }
                 if (string.contains("T")) {
                     return LocalTime.parse(string, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
                 }

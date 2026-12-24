@@ -99,8 +99,15 @@ public abstract class NameTransformer
      * Method that constructs transformer that applies given transformers
      * as a sequence; essentially combines separate transform operations
      * into one logical transformation.
+     * If either one is {@link #NOP}, returns the other one as is.
      */
     public static NameTransformer chainedTransformer(NameTransformer t1, NameTransformer t2) {
+        if (t1 == NOP) {
+            return t2;
+        }
+        if (t2 == NOP) {
+            return t1;
+        }
         return new Chained(t1, t2);
     }
 

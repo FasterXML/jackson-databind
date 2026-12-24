@@ -9,7 +9,6 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonNumberFormatVisitor;
 import tools.jackson.databind.ser.std.StdScalarSerializer;
 
 @JacksonStdImpl
@@ -30,10 +29,7 @@ public class OptionalDoubleSerializer extends StdScalarSerializer<OptionalDouble
     public void acceptJsonFormatVisitor(JsonFormatVisitorWrapper visitor,
             JavaType typeHint)
     {
-        JsonNumberFormatVisitor v2 = visitor.expectNumberFormat(typeHint);
-        if (v2 != null) {
-            v2.numberType(JsonParser.NumberType.DOUBLE);
-        }
+        visitFloatFormat(visitor, typeHint, JsonParser.NumberType.DOUBLE);
     }
 
     @Override

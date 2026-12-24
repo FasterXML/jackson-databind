@@ -99,110 +99,52 @@ public class ArrayMergeTest
     @Test
     public void testStringArrayMerging() throws Exception
     {
-        MergedX<String[]> input = new MergedX<String[]>(new String[] { "foo" });
-        MergedX<String[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<String[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':['bar']}"));
-        assertSame(input, result);
-        assertEquals(2, result.value.length);
-        assertEquals("foo", result.value[0]);
-        assertEquals("bar", result.value[1]);
+        assertArrayEquals(new String[] { "foo", "bar" },
+                _merge(new TypeReference<MergedX<String[]>>() {}, new String[] { "foo" },
+                        "{'value':['bar']}"));
     }
 
     @Test
-    public void testBooleanArrayMerging() throws Exception
+    public void primitiveArrayMerging() throws Exception
     {
-        MergedX<boolean[]> input = new MergedX<boolean[]>(new boolean[] { true, false });
-        MergedX<boolean[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<boolean[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':[true]}"));
-        assertSame(input, result);
-        assertEquals(3, result.value.length);
-        assertArrayEquals(new boolean[] { true, false, true }, result.value);
-    }
-
-    @Test
-    public void testByteArrayMerging() throws Exception
-    {
-        MergedX<byte[]> input = new MergedX<byte[]>(new byte[] { 1, 2 });
-        MergedX<byte[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<byte[]>>() {})
-                .without(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':[4, 6.0, null]}"));
-        assertSame(input, result);
-        assertEquals(5, result.value.length);
-        assertArrayEquals(new byte[] { 1, 2, 4, 6, 0 }, result.value);
-    }
-
-    @Test
-    public void testShortArrayMerging() throws Exception
-    {
-        MergedX<short[]> input = new MergedX<short[]>(new short[] { 1, 2 });
-        MergedX<short[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<short[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':[4, 6]}"));
-        assertSame(input, result);
-        assertEquals(4, result.value.length);
-        assertArrayEquals(new short[] { 1, 2, 4, 6 }, result.value);
-    }
-
-    @Test
-    public void testCharArrayMerging() throws Exception
-    {
-        MergedX<char[]> input = new MergedX<char[]>(new char[] { 'a', 'b' });
-        MergedX<char[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<char[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':['c']}"));
-        assertSame(input, result);
-        assertArrayEquals(new char[] { 'a', 'b', 'c' }, result.value);
-
+        assertArrayEquals(new boolean[] { true, false, true },
+                _merge(new TypeReference<MergedX<boolean[]>>() {}, new boolean[] { true, false },
+                        "{'value':[true]}"));
+        assertArrayEquals(new byte[] { 1, 2, 4, 6, 0 },
+                _merge(MAPPER.readerFor(new TypeReference<MergedX<byte[]>>() {})
+                        .without(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES),
+                        new byte[] { 1, 2 }, "{'value':[4, 6.0, null]}"));
+        assertArrayEquals(new short[] { 1, 2, 4, 6 },
+                _merge(new TypeReference<MergedX<short[]>>() {}, new short[] { 1, 2 },
+                        "{'value':[4, 6]}"));
+        assertArrayEquals(new char[] { 'a', 'b', 'c' },
+                _merge(new TypeReference<MergedX<char[]>>() {}, new char[] { 'a', 'b' },
+                        "{'value':['c']}"));
         // also some variation
-        input = new MergedX<char[]>(new char[] { });
-        result = MAPPER
-                .readerFor(new TypeReference<MergedX<char[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':['c']}"));
-        assertSame(input, result);
-        assertArrayEquals(new char[] { 'c' }, result.value);
+        assertArrayEquals(new char[] { 'c' },
+                _merge(new TypeReference<MergedX<char[]>>() {}, new char[] { },
+                        "{'value':['c']}"));
+        assertArrayEquals(new int[] { 1, 2, 4, 6 },
+                _merge(new TypeReference<MergedX<int[]>>() {}, new int[] { 1, 2 },
+                        "{'value':[4, 6]}"));
+        assertArrayEquals(new int[] { 3, 4, 6 },
+                _merge(new TypeReference<MergedX<int[]>>() {}, new int[] { 3, 4, 6 },
+                        "{'value':[ ]}"));
+        assertArrayEquals(new long[] { 1, 2, 4, 6 },
+                _merge(new TypeReference<MergedX<long[]>>() {}, new long[] { 1, 2 },
+                        "{'value':[4, 6]}"));
     }
 
-    @Test
-    public void testIntArrayMerging() throws Exception
+    private <T> T _merge(TypeReference<MergedX<T>> type, T initial, String json) throws Exception
     {
-        MergedX<int[]> input = new MergedX<int[]>(new int[] { 1, 2 });
-        MergedX<int[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<int[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':[4, 6]}"));
-        assertSame(input, result);
-        assertEquals(4, result.value.length);
-        assertArrayEquals(new int[] { 1, 2, 4, 6 }, result.value);
-
-        // also some variation
-        input = new MergedX<int[]>(new int[] { 3, 4, 6 });
-        result = MAPPER
-                .readerFor(new TypeReference<MergedX<int[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':[ ]}"));
-        assertSame(input, result);
-        assertArrayEquals(new int[] { 3, 4, 6 }, result.value);
+        return _merge(MAPPER.readerFor(type), initial, json);
     }
 
-    @Test
-    public void testLongArrayMerging() throws Exception
+    private <T> T _merge(ObjectReader r, T initial, String json) throws Exception
     {
-        MergedX<long[]> input = new MergedX<long[]>(new long[] { 1, 2 });
-        MergedX<long[]> result = MAPPER
-                .readerFor(new TypeReference<MergedX<long[]>>() {})
-                .withValueToUpdate(input)
-                .readValue(a2q("{'value':[4, 6]}"));
+        MergedX<T> input = new MergedX<T>(initial);
+        MergedX<T> result = r.withValueToUpdate(input).readValue(a2q(json));
         assertSame(input, result);
-        assertEquals(4, result.value.length);
-        assertArrayEquals(new long[] { 1, 2, 4, 6 }, result.value);
+        return result.value;
     }
 }

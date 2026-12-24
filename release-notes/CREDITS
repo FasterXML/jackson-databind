@@ -676,6 +676,9 @@ Aysha Afrah Ziya (@aysha-afrah26)
  * Fixed #6179: Apply `StreamReadConstraints` number length limit when coercing
    String to `double`
   [3.2.3]
+ * Reported, fixed #6201: `@JacksonInject(useInput = OptBoolean.FALSE)` not honored
+   for Field/Setter properties
+  [3.4.0]
  * Fixed #6232: Validate `StreamReadConstraints` number length when coercing
    `StringNode` to number
   [3.2.4]
@@ -689,6 +692,9 @@ Aysha Afrah Ziya (@aysha-afrah26)
   [3.4.0]
  * Reported, fixed #6276: `@JsonApplyView` not honored for `@JsonUnwrapped` and
    `@JsonAnyGetter` properties
+  [3.4.0]
+ * Reported, fixed #6361: `@JsonIgnoreType` not honored for Creator properties
+   (including Record components)
   [3.4.0]
 
 @waydeshi
@@ -726,6 +732,9 @@ Francesco Nigro (@franz1981)
  * Reported, contributed fix for #6182: `StdDateFormat.<clinit>` degrades JIT
    compilation of `UTF8JsonGenerator._writeStringSegment`
   [3.2.3]
+ * Reported, contributed fix for #6490: `@JsonAnySetter` on a method creates and adapts
+   a new `MethodHandle` per call (`AnnotatedMethod.callOnWith`)
+  [3.3.1]
 
 @renechoi
  * Reported #6185: Bracket unresolved IPv6 host name in `InetSocketAddress` serialization
@@ -745,6 +754,12 @@ Jake Wang (@jakezwang)
  * Fixed #6225: `ArrayStoreException` when a Builder-based typed array resolves
    a forward Object Id reference within the same array
   [3.2.4]
+ * Fixed #6558: `TreeTraversingParser` integer accessors fail on fractional numbers
+   instead of truncating
+  [3.4.0]
+ * Fixed #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.3.2]
 
 Fabian Lange (@CodingFabian)
  * Requested #3182: Support value deduplication for enumeration like values
@@ -856,9 +871,37 @@ Martin Mirchev (@Marti2203)
  * Reported, fixed #6443: JDK deserialization of a `JsonNode` with a negative length prefix
    throws `NegativeArraySizeException` instead of an `IOException`
   [3.3.1]
+ * Reported, fixed #6461: `ReferenceTypeDeserializer` NPE when updating with a value
+   deserializer whose `supportsUpdate()` returns `null` (the default)
+  [3.3.1]
  * Reported, fixed #6463: `TypeFactory.constructSpecializedType()` throws
    `IndexOutOfBoundsException` for a raw nested type argument
   [3.3.1]
+ * Reported, fixed #6469: `POJONode.asDecimalOpt()` throws NPE for a wrapped NaN (and
+   `asDecimal()` variants return `null`)
+  [3.4.0]
+ * Reported, fixed #6648: `RawValue` with a `String` value writes nothing under polymorphic
+   typing
+  [3.3.2]
+ * Reported, fixed #6650: `LocalDateTime` (and `LocalTime`, `OffsetTime`) array with
+   a negative fraction wraps to a large positive nanosecond value
+  [3.4.0]
+ * Reported, fixed #6651: Merging duplicate properties into a `List` loses an earlier
+   `null` value
+  [3.3.2]
+ * Reported, fixed #6652: Integral input uses the delegating creator even when
+   a `long` creator exists
+  [3.3.2]
+ * Reported, fixed #6653: `ORDER_MAP_ENTRIES_BY_KEYS` fails with `NullPointerException` for
+   a `null` key in a non-`HashMap` Map
+  [3.3.2]
+ * Reported, fixed #6654: `ClassUtil.getRootCause()` loops forever on an exception cause cycle
+  [3.3.2]
+ * Reported, fixed #6655: `TokenBuffer.writeBinary(byte[], offset, len)` zero-pads when
+   `offset + len` exceeds the array
+  [3.4.0]
+ * Reported, fixed #6656: `NamedType.setName()` leaves the cached `hashCode` stale
+  [3.3.2]
 
 @essiembre
  * Reported #6275: Regression in 3.2: per-type `@JsonInclude(NON_DEFAULT)` no longer
@@ -931,6 +974,10 @@ Kayokoi (@wozhenbang2004)
  * Contributed #6413: Consolidate "effective input names" for `@JsonUnwrapped` properties
    (include polymorphic type id) instead of special-casing in `UnwrappedPropertyHandler`
   [3.4.0]
+ * Implemented #1591: Add `ObjectReader.convertValue(Object, ObjectWriter)`
+  [3.4.0]
+ * Implemented #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [3.4.0]
 
 Okan Tiktas (@OKAN-SOFTWARE)
  * Fixed #6357: `BeanDeserializer` and `BuilderBasedDeserializer` silently stop on
@@ -945,6 +992,8 @@ Sahas Prakash Nagar (@Sahas2711)
 Caio Vinicius (@caiocv18)
  * Reported, fixed #6303: `IllegalArgumentException` thrown by a setter is reported
    as a type mismatch
+  [3.4.0]
+ * Fixed #6445: `@JsonMerge` does not work properly for `EnumMap`
   [3.4.0]
 
 @nu11Po1nter1
@@ -967,4 +1016,96 @@ Mateusz Hubert Stefaniak (@EmhyrVarEmreis)
 @agamal026
  * Fixed #6299: Malformed JSON (or failure) for a single-element container whose only
    element is filtered with `APPLY_JSON_INCLUDE_FOR_CONTAINERS` + `WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED`
+  [3.4.0]
+
+@shevek
+ * Reported #6445: `@JsonMerge` does not work properly for `EnumMap`
+  [3.4.0]
+
+@Mengxi-Xu
+ * Reported #6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`
+  [3.3.1]
+ * Reported #6496: Polymorphic type validation should use resolved content types
+   if possible (not raw)
+  [3.3.1]
+
+Tiefang Hu (@hutiefang76)
+ * Contributed fix for #6484: `configureForJackson2()` forgets
+   `MapperFeature.DEFAULT_VIEW_INCLUSION`
+  [3.3.1]
+
+JIN (@jin-sungdae)
+ * Reported #6517: `@JsonFormat` on `@JsonValue` accessor ignored when accessor has
+   explicit serializer (`@JsonSerialize(using=...)`)
+  [3.4.0]
+
+@AlwaysPS
+ * Reported #6520: `SequenceWriter.close()` skips closing its owned generator if
+   `writeEndArray()` fails
+  [3.4.0]
+
+Shivam Srivastav (@iam-ssrivastav)
+ * Contributed fix for #6520: `SequenceWriter.close()` skips closing its owned
+   generator if `writeEndArray()` fails
+  [3.4.0]
+
+@mihohren
+ * Reported #6529: `List<String>` silently flattens nested arrays (`[["a","b"],"c"]` ->
+   `["a","b"]`) since 3.1.0
+  [3.3.1]
+ * Reported #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for `java.util.Date`
+   (and similar) with `@JsonFormat` `shape = STRING`, `locale` or `timezone`
+  [3.4.0]
+ * Reported #6535: `JsonValueSerializer.serializeWithType` degrades
+   `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
+   `@JsonValue` types since 3.0.0
+  [3.4.0]
+ * Reported #6537: `StackOverflowError` during `createContextual` for cyclic `@JsonValue` types
+  [3.4.0]
+ * Reported #6542: `ThrowableDeserializer` drops pre-"message" properties (`stackTrace`,
+   `cause`, etc.) on duplicate "message"
+  [3.4.0]
+ * Reported #6543: `InnerClassProperty.deserializeAndSet` leaves non-Object tokens unconsumed
+  [3.3.1]
+ * Reported #6558: `TreeTraversingParser` integer accessors fail on fractional numbers
+   instead of truncating
+  [3.4.0]
+
+Nathan Nguyen (@barthollomew)
+ * Contributed fix for #6555: Prefer more specific return type in `AnnotatedMethodCollector`
+  [3.4.0]
+
+Mohammed Abdessetar Elyagoubi (@abdessattar23)
+ * Contributed fix for #6563: Polymorphic deduction must not accept type ids from input
+  [3.3.1]
+
+@sagarrsharmaa
+ * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
+   values outside of `int` range
+  [3.3.2]
+
+董艺宽 (@dongyikuan919)
+ * Reported #6632: `DoubleNode` accepts 2^63 as a `long` and `FloatNode` accepts 2^31
+   as an `int`
+  [3.3.2]
+
+Tyler Gregory (@typat)
+ * Reported, fixed #6638: `Locale` deserializer does not read `Locale.toString()` form
+   with script or extensions (`"zh_TW_#Hant"`), as written by 2.x
+  [3.3.2]
+
+@subingbo
+ * Contributed fix for #6534: `DateTimeFeature.WRITE_UTC_AS_OFFSET` ignored for
+   `java.util.Date` (and similar) with `@JsonFormat` `shape = STRING`, `locale`
+   or `timezone`
+  [3.4.0]
+
+@dpkass
+ * Requested #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
+  [3.4.0]
+
+@litoxe
+ * Contributed fix for #6535: `JsonValueSerializer.serializeWithType` degrades
+   `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
+   `@JsonValue` types since 3.0.0
   [3.4.0]

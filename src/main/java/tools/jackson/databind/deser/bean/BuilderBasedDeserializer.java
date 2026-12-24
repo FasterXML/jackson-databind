@@ -14,7 +14,6 @@ import tools.jackson.databind.deser.impl.ObjectIdReader;
 import tools.jackson.databind.deser.impl.UnwrappedPropertyHandler;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.util.ClassUtil;
-import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
@@ -398,7 +397,7 @@ public class BuilderBasedDeserializer
             }
         }
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         if (_needViewProcesing) {
             Class<?> view = ctxt.getActiveView();
@@ -526,12 +525,15 @@ public class BuilderBasedDeserializer
                 continue;
             }
             // Things marked as ignorable should not be passed to "any"-setter
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
             // "any" property?
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
                 continue;
             }
@@ -650,10 +652,19 @@ public class BuilderBasedDeserializer
                 return ctxt.handleUnexpectedToken(getValueType(ctxt), JsonToken.START_ARRAY, p, null);
             }
             if (unwrap) {
-                final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
+                final Object value;
+                // [databind#6712]: no nested Arrays, same as with regular POJOs
+                if (t == JsonToken.START_ARRAY) {
+                    // NOTE: cannot use `handleNestedArrayForSingle()` as that would refer
+                    // to Builder type, not value type
+                    value = ctxt.handleUnexpectedToken(_targetType, JsonToken.START_ARRAY, p,
+"Cannot deserialize value of type %s out of %s token: nested Arrays not allowed with %s",
+                            ClassUtil.getTypeDescription(_targetType), JsonToken.START_ARRAY,
+                            "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
+                } else {
+                    value = deserialize(p, ctxt);
                 }
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
         }
@@ -723,7 +734,7 @@ public class BuilderBasedDeserializer
         Object bean = _valueInstantiator.createUsingDefault(ctxt);
 
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
 
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
@@ -756,20 +767,23 @@ public class BuilderBasedDeserializer
             // 29-Dec-2025: [databind#650] We can avoid buffering and passing to any props
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable,
             //    so that @JsonIgnore on outer getter doesn't block unwrapped inner property
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
                 continue;
             }
             // ignorable things should be ignored
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }
             // how about any setter?
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, bean, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             try {
@@ -832,19 +846,22 @@ public class BuilderBasedDeserializer
             final String propName = p.currentName();
             p.nextToken();
             // 09-Mar-2026: [databind#1075] Check unwrapped properties BEFORE ignorable
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
                 continue;
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, builder, propName);
                 continue;
             }
             // how about any setter?
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, builder, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             _anySetter.deserializeAndSet(p, ctxt, builder, propName);
@@ -924,19 +941,22 @@ public class BuilderBasedDeserializer
             //    inner property. Must match `deserializeWithUnwrapped()`, which this
             //    method delegates to once the Creator is complete -- otherwise the
             //    result would depend on JSON property order.
-            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName)) {
+            if (_unwrappedPropertyHandler.hasUnwrappedProperty(propName, _ignorableProps)) {
                 hasUnwrappedContent = true;
                 tokens.writeName(propName);
                 tokens.copyCurrentStructure(p);
                 continue;
             }
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, handledType(), propName);
                 continue;
             }
             // how about any setter?
             if (_anySetter == null) {
                 handleUnknownVanilla(p, ctxt, null, propName);
+                continue;
+            }
+            if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                 continue;
             }
             buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
@@ -1012,7 +1032,7 @@ public class BuilderBasedDeserializer
             p.nextToken();
             // ignorable things should be ignored
             final String propName = p.currentName();
-            if (IgnorePropertiesUtil.shouldIgnore(propName, _ignorableProps, _includableProps)) {
+            if (_isIgnoredName(propName)) {
                 handleIgnoredProperty(p, ctxt, bean, propName);
                 continue;
             }
@@ -1022,6 +1042,9 @@ public class BuilderBasedDeserializer
             }
             // if not, the usual fallback handling:
             if (_anySetter != null) {
+                if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
+                    continue;
+                }
                 try {
                     _anySetter.deserializeAndSet(p, ctxt, bean, propName);
                 } catch (Exception e) {

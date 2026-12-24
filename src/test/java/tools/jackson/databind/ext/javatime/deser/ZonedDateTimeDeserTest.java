@@ -3,7 +3,6 @@ package tools.jackson.databind.ext.javatime.deser;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.TimeZone;
 
 import org.junit.jupiter.api.Test;
@@ -11,10 +10,8 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonFormat.Feature;
 
-import tools.jackson.core.type.TypeReference;
 
 import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -32,7 +29,6 @@ public class ZonedDateTimeDeserTest extends DateTimeTestBase
             .build()
             .readerFor(ZonedDateTime.class);
     
-    private final TypeReference<Map<String, ZonedDateTime>> MAP_TYPE_REF = new TypeReference<Map<String, ZonedDateTime>>() { };
 
     static class WrapperWithFeatures {
         @JsonFormat(without = JsonFormat.Feature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
@@ -79,49 +75,34 @@ public class ZonedDateTimeDeserTest extends DateTimeTestBase
     }
 
     @Test
-    public void testDeserializationAsInt01() throws Exception
+    public void testDeserializationAsInt() throws Exception
     {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosDisabled.class);
-        ZonedDateTime date = ZonedDateTime.of(
-            LocalDateTime.ofEpochSecond(1, 1000000, ZoneOffset.UTC),
-            ZoneOffset.UTC);
-        WrapperWithReadTimestampsAsNanosDisabled actual =
-            reader.readValue(a2q("{'value':1001}"));
-        assertEquals(date, actual.value, "The value is not correct.");
-    }
+        WrapperWithReadTimestampsAsNanosDisabled actual = newMapper()
+                .readerFor(WrapperWithReadTimestampsAsNanosDisabled.class)
+                .readValue(a2q("{'value':1001}"));
+        assertEquals(ZonedDateTime.of(LocalDateTime.ofEpochSecond(1, 1000000, ZoneOffset.UTC), ZoneOffset.UTC),
+                actual.value);
 
-    @Test
-    public void testDeserializationAsInt02() throws Exception
-    {
-        ObjectReader reader = newMapper().readerFor(WrapperWithReadTimestampsAsNanosEnabled.class);
-        ZonedDateTime date = ZonedDateTime.of(
-            LocalDateTime.ofEpochSecond(1, 0, ZoneOffset.UTC),
-            ZoneOffset.UTC);
-        WrapperWithReadTimestampsAsNanosEnabled actual =
-            reader.readValue(a2q("{'value':1}"));
-        assertEquals(date, actual.value, "The value is not correct.");
+        WrapperWithReadTimestampsAsNanosEnabled actual2 = newMapper()
+                .readerFor(WrapperWithReadTimestampsAsNanosEnabled.class)
+                .readValue(a2q("{'value':1}"));
+        assertEquals(ZonedDateTime.of(LocalDateTime.ofEpochSecond(1, 0, ZoneOffset.UTC), ZoneOffset.UTC),
+                actual2.value);
     }
 
     @Test
     public void testDeserializationComparedToStandard() throws Throwable
     {
         String inputString = "2021-02-01T19:49:04.0513486Z";
-
         assertEquals(DateTimeFormatter.ISO_ZONED_DATE_TIME.parse(inputString, ZonedDateTime::from),
                 READER.readValue(q(inputString)),
                 "The value is not correct.");
-    }
 
-    @Test
-    public void testDeserializationComparedToStandard2() throws Throwable
-    {
-        String inputString = "2021-02-01T19:49:04.0513486Z[UTC]";
-
+        inputString = "2021-02-01T19:49:04.0513486Z[UTC]";
         ZonedDateTime converted = newMapperBuilder()
                 .configure(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE, false)
                 .build()
                 .readerFor(ZonedDateTime.class).readValue(q(inputString));
-
         assertEquals(DateTimeFormatter.ISO_ZONED_DATE_TIME.parse(inputString, ZonedDateTime::from),
                 converted,
                 "The value is not correct.");
@@ -139,57 +120,26 @@ public class ZonedDateTimeDeserTest extends DateTimeTestBase
     }
     
     @Test
-    public void testDeserializationAsArrayDisabled() throws Throwable
+    public void testDeserializationAsArray() throws Throwable
     {
-        try {
-            READER.readValue("[\"2000-01-01T12:00Z\"]");
-            fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
+        // disabled by default
+        for (String json : new String[] { "[\"2000-01-01T12:00Z\"]", "[]" }) {
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> READER.readValue(json), json);
             verifyException(e, "Cannot deserialize value of type `java.time.ZonedDateTime` from Array");
         }
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayDisabled() throws Throwable
-    {
-        try {
-            READER.readValue("[]");
-            fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.ZonedDateTime` from Array");
-        }
-        try {
-            newMapper()
+        final ObjectReader unwrapping = newMapper()
                 .readerFor(ZonedDateTime.class)
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-                .readValue("[]");
-            fail("expected MismatchedInputException");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize value of type `java.time.ZonedDateTime` from Array");
-        }
-    }
+                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS);
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> unwrapping.readValue("[]"));
+        verifyException(e, "Cannot deserialize value of type `java.time.ZonedDateTime` from Array");
 
-    @Test
-    public void testDeserializationAsArrayEnabled() throws Throwable
-    {
-        ZonedDateTime value = newMapper()
-    			.readerFor(ZonedDateTime.class)
-               .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
-    			.readValue("[\"2000-01-01T12:00Z\"]");
+        // but may be enabled
         assertEquals(ZonedDateTime.of(2000, 1, 1, 12, 0, 0, 0, ZoneOffset.UTC),
-                value,
-                "The value is not correct.");
-    }
-    
-    @Test
-    public void testDeserializationAsEmptyArrayEnabled() throws Throwable
-    {
-        ZonedDateTime value = newMapper()
-                .readerFor(ZonedDateTime.class)
-                .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS,
-                        DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
-                .readValue("[]");
-        assertNull(value);
+                unwrapping.readValue("[\"2000-01-01T12:00Z\"]"));
+        assertNull(unwrapping.with(DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT)
+                .readValue("[]"));
     }
 
     @Test
@@ -210,39 +160,10 @@ public class ZonedDateTimeDeserTest extends DateTimeTestBase
      */
 
     @Test
-    public void testLenientDeserializeFromEmptyString() throws Exception {
-
-        String key = "zoneDateTime";
-        ObjectMapper mapper = newMapper();
-        ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, ZonedDateTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        ZonedDateTime actualDateFromNullStr = actualMapFromNullStr.get(key);
-        assertNull(actualDateFromNullStr);
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        Map<String, ZonedDateTime> actualMapFromEmptyStr = objectReader.readValue(valueFromEmptyStr);
-        ZonedDateTime actualDateFromEmptyStr = actualMapFromEmptyStr.get(key);
-        assertEquals(null, actualDateFromEmptyStr, "empty string failed to deserialize to null with lenient setting");
-    }
-
-    @Test
-    public void testStrictDeserializeFromEmptyString() throws Exception {
-
-        final String key = "zonedDateTime";
-        final ObjectMapper mapper = mapperBuilder()
-                .withConfigOverride(ZonedDateTime.class,
-                        o -> o.setFormat(JsonFormat.Value.forLeniency(false)))
-            .build();
-        final ObjectReader objectReader = mapper.readerFor(MAP_TYPE_REF);
-
-        String valueFromNullStr = mapper.writeValueAsString(asMap(key, null));
-        Map<String, ZonedDateTime> actualMapFromNullStr = objectReader.readValue(valueFromNullStr);
-        assertNull(actualMapFromNullStr.get(key));
-
-        String valueFromEmptyStr = mapper.writeValueAsString(asMap(key, ""));
-        assertThrows(MismatchedInputException.class, () -> objectReader.readValue(valueFromEmptyStr));
+    public void testDeserializeNullAndEmptyString() throws Exception
+    {
+        verifyLenientNullAndEmptyString(ZonedDateTime.class);
+        verifyStrictNullAndEmptyString(ZonedDateTime.class);
     }
 
     /*
@@ -254,21 +175,14 @@ public class ZonedDateTimeDeserTest extends DateTimeTestBase
     @Test
     public void testDeserializationWithoutColonInOffset() throws Throwable
     {
-        WrapperWithFeatures wrapper = READER
-                .forType(WrapperWithFeatures.class)
-                .readValue("{\"value\":\"2000-01-01T12:00+0100\"}");
-
+        ObjectReader r = READER.forType(WrapperWithFeatures.class);
+        WrapperWithFeatures wrapper = r.readValue("{\"value\":\"2000-01-01T12:00+0100\"}");
         assertEquals(ZonedDateTime.of(2000, 1, 1, 12, 0, 0 ,0, ZoneOffset.ofHours(1)),
                 wrapper.value,
                 "Value parses as if it were with colon");
-    }
 
-    @Test
-    public void testDeserializationWithoutColonInTimeZoneWithTZDB() throws Throwable
-    {
-        WrapperWithFeatures wrapper = READER
-                .forType(WrapperWithFeatures.class)
-                .readValue("{\"value\":\"2000-01-01T12:00+0100[Europe/Paris]\"}");
+        // and with TZDB
+        wrapper = r.readValue("{\"value\":\"2000-01-01T12:00+0100[Europe/Paris]\"}");
         assertEquals(ZonedDateTime.of(2000, 1, 1, 12, 0, 0 ,0, ZoneId.of("Europe/Paris")),
                 wrapper.value,
                 "Timezone should be preserved.");

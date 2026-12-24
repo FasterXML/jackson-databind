@@ -65,4 +65,24 @@ public class JsonPointerWithNodeTest
         assertEquals(123, tree.at("/").intValue());
         assertSame(tree, tree.at(""));
     }
+
+    // [databind#6515]: deep (programmatically built) tree + matching pointer
+    // must not cause StackOverflowError
+    @Test
+    public void atWithVeryDeepTree()
+    {
+        ObjectNode root = MAPPER.createObjectNode();
+        ObjectNode leaf = root;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 200_000; ++i) {
+            leaf = leaf.putObject("a");
+            sb.append("/a");
+        }
+        final String expr = sb.toString();
+        // (not `assertSame()`: failure message would need `toString()` of deep tree)
+        assertTrue(leaf == root.at(expr));
+        assertTrue(leaf == root.at(JsonPointer.compile(expr)));
+        // and one segment too deep: missing
+        assertTrue(root.at(expr + "/a").isMissingNode());
+    }
 }

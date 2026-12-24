@@ -51,19 +51,6 @@ final class SubSecondFormatters
             .toFormatter();
 
     /**
-     * Counterpart of {@link DateTimeFormatter#ISO_ZONED_DATE_TIME}, that is,
-     * {@link #OFFSET_DATE_TIME} with the optional {@code [Zone/Id]} suffix.
-     */
-    static final DateTimeFormatter ZONED_DATE_TIME = new DateTimeFormatterBuilder()
-            .append(OFFSET_DATE_TIME)
-            .optionalStart()
-            .appendLiteral('[')
-            .parseCaseSensitive()
-            .appendZoneRegionId()
-            .appendLiteral(']')
-            .toFormatter();
-
-    /**
      * Counterpart of {@link DateTimeFormatter#ISO_INSTANT} (and of
      * {@link java.time.Instant#toString()}, which is what the default
      * {@code Instant} serialization actually uses): UTC-based, so the

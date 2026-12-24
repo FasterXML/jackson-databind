@@ -13,12 +13,10 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.DeserializationContext;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.deser.NullValueProvider;
 import tools.jackson.databind.deser.ReadableObjectId.Referring;
 import tools.jackson.databind.deser.UnresolvedForwardReference;
@@ -147,10 +145,12 @@ public class ObjectArrayDeserializer
         // May have a content converter
         valueDeser = findConvertingContentDeserializer(ctxt, property, valueDeser);
         final JavaType vt = _containerType.getContentType();
+        // [databind#5742]: content nulls of property only apply to immediate content
+        final BeanProperty contentProp = _contentProperty(ctxt, property, vt);
         if (valueDeser == null) {
-            valueDeser = ctxt.findContextualValueDeserializer(vt, property);
+            valueDeser = ctxt.findContextualValueDeserializer(vt, contentProp);
         } else { // if directly assigned, probably not yet contextual, so:
-            valueDeser = ctxt.handleSecondaryContextualization(valueDeser, property, vt);
+            valueDeser = ctxt.handleSecondaryContextualization(valueDeser, contentProp, vt);
         }
         TypeDeserializer elemTypeDeser = _elementTypeDeserializer;
         if (elemTypeDeser != null) {
@@ -352,9 +352,7 @@ public class ObjectArrayDeserializer
         throws JacksonException
     {
         // Can we do implicit coercion to a single-element array still?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (!canWrap) {
             if (p.hasToken(JsonToken.VALUE_STRING)) {
                 // One exception; byte arrays are generally serialized as base64, so that should be handled
@@ -387,20 +385,10 @@ public class ObjectArrayDeserializer
                 String textValue = p.getString();
                 // https://github.com/FasterXML/jackson-dataformat-xml/issues/513
                 // (and textValue may be null for some parsers, like Ion for corrupt content)
-                if ((textValue != null) && textValue.isEmpty()) {
-                    final CoercionAction act = ctxt.findCoercionAction(logicalType(), handledType(),
-                            CoercionInputShape.EmptyString);
-                    if (act != CoercionAction.Fail) {
-                        return (Object[]) _deserializeFromEmptyString(p, ctxt, act, handledType(),
-                                "empty String (\"\")");
-                    }
-                } else if (_isBlank(textValue)) {
-                    final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), handledType(),
-                            CoercionAction.Fail);
-                    if (act != CoercionAction.Fail) {
-                        return (Object[]) _deserializeFromEmptyString(p, ctxt, act, handledType(),
-                                "blank String (all whitespace)");
-                    }
+                final CoercionAction act = _findCoercionFromEmptyOrBlankString(ctxt, textValue);
+                if (act != CoercionAction.Fail) {
+                    return (Object[]) _deserializeFromEmptyString(p, ctxt, act, handledType(),
+                            "empty or blank String");
                 }
                 // if coercion failed, we can still add it to a list
             }
@@ -454,20 +442,10 @@ public class ObjectArrayDeserializer
                     String textValue = p.getString();
                     // https://github.com/FasterXML/jackson-dataformat-xml/issues/513
                     // (and textValue may be null for some parsers, like Ion for corrupt content)
-                    if ((textValue != null) && textValue.isEmpty()) {
-                        final CoercionAction act = ctxt.findCoercionAction(logicalType(), handledType(),
-                                CoercionInputShape.EmptyString);
-                        if (act != CoercionAction.Fail) {
-                            return (Object[]) _deserializeFromEmptyString(p, ctxt, act, handledType(),
-                                    "empty String (\"\")");
-                        }
-                    } else if (_isBlank(textValue)) {
-                        final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), handledType(),
-                                CoercionAction.Fail);
-                        if (act != CoercionAction.Fail) {
-                            return (Object[]) _deserializeFromEmptyString(p, ctxt, act, handledType(),
-                                    "blank String (all whitespace)");
-                        }
+                    final CoercionAction act = _findCoercionFromEmptyOrBlankString(ctxt, textValue);
+                    if (act != CoercionAction.Fail) {
+                        return (Object[]) _deserializeFromEmptyString(p, ctxt, act, handledType(),
+                                "empty or blank String");
                     }
                     // if coercion failed, we can still add it to a list
                 }

@@ -16,31 +16,24 @@ import tools.jackson.databind.exc.MismatchedInputException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static tools.jackson.databind.convert.CoercionTestUtil.coercionDefaultsMapper;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class CoerceMiscScalarsTest
 {
     private final ObjectMapper DEFAULT_MAPPER = sharedMapper();
 
-    private final ObjectMapper MAPPER_EMPTY_TO_EMPTY = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-                cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsEmpty))
-            .build();
+    private final ObjectMapper MAPPER_EMPTY_TO_EMPTY = coercionDefaultsMapper(
+            CoercionInputShape.EmptyString, CoercionAction.AsEmpty);
 
-    private final ObjectMapper MAPPER_EMPTY_TO_TRY_CONVERT = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-                cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.TryConvert))
-            .build();
+    private final ObjectMapper MAPPER_EMPTY_TO_TRY_CONVERT = coercionDefaultsMapper(
+            CoercionInputShape.EmptyString, CoercionAction.TryConvert);
 
-    private final ObjectMapper MAPPER_EMPTY_TO_NULL = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-                cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsNull))
-            .build();
+    private final ObjectMapper MAPPER_EMPTY_TO_NULL = coercionDefaultsMapper(
+            CoercionInputShape.EmptyString, CoercionAction.AsNull);
 
-    private final ObjectMapper MAPPER_EMPTY_TO_FAIL = jsonMapperBuilder()
-            .withCoercionConfigDefaults(cfg ->
-                cfg.setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
-            .build();
+    private final ObjectMapper MAPPER_EMPTY_TO_FAIL = coercionDefaultsMapper(
+            CoercionInputShape.EmptyString, CoercionAction.Fail);
 
     private final String JSON_EMPTY = q("");
 

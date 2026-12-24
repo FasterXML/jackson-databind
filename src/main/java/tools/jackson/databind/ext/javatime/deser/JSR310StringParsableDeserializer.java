@@ -29,11 +29,11 @@ import tools.jackson.core.JsonToken;
 
 import tools.jackson.core.util.VersionUtil;
 
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeParser;
 import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.jsontype.TypeDeserializer;
 
 /**
@@ -111,7 +111,10 @@ public class JSR310StringParsableDeserializer
         throws JacksonException
     {
         if (p.hasToken(JsonToken.VALUE_STRING)) {
-            return _fromString(p, ctxt, p.getString());
+            Object result = (_typeSelector == TYPE_PERIOD)
+                    ? _fromTextBuffer(p, JSR310StringParsableDeserializer.class, IsoDateTimeParser::parsePeriod)
+                    : null;
+            return (result != null) ? result : _fromString(p, ctxt, p.getString());
         }
         // 30-Sep-2020, tatu: New! "Scalar from Object" (mostly for XML)
         if (p.isExpectedStartObjectToken()) {
@@ -152,8 +155,7 @@ public class JSR310StringParsableDeserializer
     {
         string = string.trim();
         if (string.length() == 0) {
-            CoercionAction act = ctxt.findCoercionAction(logicalType(), _valueClass,
-                    CoercionInputShape.EmptyString);
+            CoercionAction act = _findCoercionFromEmptyString(ctxt);
             if (act == CoercionAction.Fail) {
                 ctxt.reportInputMismatch(this,
 "Cannot coerce empty String (\"\") to %s (but could if enabling coercion using `CoercionConfig`)",
@@ -173,7 +175,11 @@ _coercedTypeDesc());
         try {
             switch (_typeSelector) {
             case TYPE_PERIOD:
-                return Period.parse(string);
+                {
+                    // Optimized handling for common valid cases; `null` for anything else
+                    Period result = IsoDateTimeParser.parsePeriod(string);
+                    return (result != null) ? result : Period.parse(string);
+                }
             case TYPE_ZONE_ID:
                 return ZoneId.of(string);
             case TYPE_ZONE_OFFSET:

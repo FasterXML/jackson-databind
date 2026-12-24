@@ -130,23 +130,16 @@ public class BasicPolymorphicDeductionTest extends DatabindTestUtil {
   }
 
   @Test
-  public void testSimpleInferenceOfEmptySubtype() throws Exception {
+  public void testSimpleInferenceOfEmptySubtypeAndNull() throws Exception {
     // Given:
     ObjectMapper mapper = MAPPER;
     // When:
     Feline feline = mapper.readValue(fleabagJson, Feline.class);
     // Then:
     assertInstanceOf(Fleabag.class, feline);
-  }
 
-  @Test
-  public void testSimpleInferenceOfEmptySubtypeDoesntMatchNull() throws Exception {
-    // Given:
-    ObjectMapper mapper = MAPPER;
-    // When:
-    Feline feline = mapper.readValue("null", Feline.class);
-    // Then:
-    assertNull(feline);
+    // but empty subtype should not match null
+    assertNull(mapper.readValue("null", Feline.class));
   }
 
   @Test
@@ -202,26 +195,23 @@ public class BasicPolymorphicDeductionTest extends DatabindTestUtil {
   }
 
   @Test
-  public void testListInference() throws Exception {
+  public void testContainerInference() throws Exception {
+    // List
     JavaType listOfCats = defaultTypeFactory().constructParametricType(List.class, Cat.class);
     List<Cat> boxes = MAPPER.readValue(arrayOfCatsJson, listOfCats);
     assertInstanceOf(LiveCat.class, boxes.get(0));
     assertInstanceOf(DeadCat.class, boxes.get(1));
-  }
 
-  @Test
-  public void testMapInference() throws Exception {
+    // Map
     JavaType mapOfCats = defaultTypeFactory().constructParametricType(Map.class, String.class, Cat.class);
     Map<String, Cat> map = MAPPER.readValue(mapOfCatsJson, mapOfCats);
     assertEquals(1, map.size());
     assertInstanceOf(LiveCat.class, map.entrySet().iterator().next().getValue());
-  }
 
-  @Test
-  public void testArrayInference() throws Exception {
-    Cat[] boxes = MAPPER.readValue(arrayOfCatsJson, Cat[].class);
-    assertInstanceOf(LiveCat.class, boxes[0]);
-    assertInstanceOf(DeadCat.class, boxes[1]);
+    // Array
+    Cat[] boxArray = MAPPER.readValue(arrayOfCatsJson, Cat[].class);
+    assertInstanceOf(LiveCat.class, boxArray[0]);
+    assertInstanceOf(DeadCat.class, boxArray[1]);
   }
 
   @Test
@@ -291,39 +281,21 @@ public class BasicPolymorphicDeductionTest extends DatabindTestUtil {
   }
 
   @Test
-  public void testSimpleSerialization() throws Exception {
+  public void testSerialization() throws Exception {
     // Given:
     JavaType listOfCats = defaultTypeFactory().constructParametricType(List.class, Cat.class);
     List<Cat> list = MAPPER.readValue(arrayOfCatsJson, listOfCats);
-    Cat cat = list.get(0);
-    // When:
-    String json = MAPPER.writeValueAsString(cat);
-    // Then:
-    assertEquals(liveCatJson, json);
-  }
-
-  @Test
-  public void testListSerialization() throws Exception {
-    // Given:
-    JavaType listOfCats = defaultTypeFactory().constructParametricType(List.class, Cat.class);
-    List<Cat> list = MAPPER.readValue(arrayOfCatsJson, listOfCats);
-    // When:
-    String json = MAPPER.writeValueAsString(list);
-    // Then:
-    assertEquals(arrayOfCatsJson, json);
+    // Then: single value
+    assertEquals(liveCatJson, MAPPER.writeValueAsString(list.get(0)));
+    // and List
+    assertEquals(arrayOfCatsJson, MAPPER.writeValueAsString(list));
   }
 
   // [databind#3711]
   @Test
-  public void testWithPojoAsJsonValue() throws Exception
+  public void testWithPojoAsJsonValueAndEnum() throws Exception
   {
       assertEquals(q("value"), MAPPER.writeValueAsString(new Bean3711()));
-  }
-
-  // [databind#3711]
-  @Test
-  public void testWithEnum() throws Exception
-  {
       assertEquals(q("B"), MAPPER.writeValueAsString(Enum3711.B));
   }
 

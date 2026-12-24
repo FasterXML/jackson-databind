@@ -9,7 +9,6 @@ import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.deser.NullValueProvider;
 import tools.jackson.databind.deser.ValueInstantiator;
 import tools.jackson.databind.deser.std.ContainerDeserializerBase;
@@ -56,6 +55,15 @@ public final class StringCollectionDeserializer
      */
     protected transient final AnnotatedClass _classInfo;
 
+    /**
+     * Specific override for this instance (from property annotations, or per-type
+     * defaults) of {@link DeserializationFeature#FAIL_ON_DUPLICATE_SET_ELEMENTS}.
+     * If null, left to global defaults.
+     *
+     * @since 3.4
+     */
+    private final Boolean _failOnDuplicates;
+
     // NOTE: no PropertyBasedCreator, as JSON Arrays have no properties
 
     /*
@@ -69,7 +77,7 @@ public final class StringCollectionDeserializer
             ValueDeserializer<?> valueDeser, ValueInstantiator valueInstantiator,
             AnnotatedClass classInfo)
     {
-        this(collectionType, valueInstantiator, null, valueDeser, valueDeser, null, classInfo);
+        this(collectionType, valueInstantiator, null, valueDeser, valueDeser, null, null, classInfo);
     }
 
     // @since 3.1
@@ -77,12 +85,14 @@ public final class StringCollectionDeserializer
     protected StringCollectionDeserializer(JavaType collectionType,
             ValueInstantiator valueInstantiator, ValueDeserializer<?> delegateDeser,
             ValueDeserializer<?> valueDeser,
-            NullValueProvider nuller, Boolean unwrapSingle, AnnotatedClass classInfo)
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates,
+            AnnotatedClass classInfo)
     {
         super(collectionType, nuller, unwrapSingle);
         _valueDeserializer = (ValueDeserializer<String>) valueDeser;
         _valueInstantiator = valueInstantiator;
         _delegateDeserializer = (ValueDeserializer<Object>) delegateDeser;
+        _failOnDuplicates = failOnDuplicates;
         _classInfo = classInfo;
     }
 
@@ -102,14 +112,15 @@ public final class StringCollectionDeserializer
 
     protected StringCollectionDeserializer withResolved(ValueDeserializer<?> delegateDeser,
             ValueDeserializer<?> valueDeser,
-            NullValueProvider nuller, Boolean unwrapSingle)
+            NullValueProvider nuller, Boolean unwrapSingle, Boolean failOnDuplicates)
     {
         if ((Objects.equals(_unwrapSingle, unwrapSingle)) && (_nullProvider == nuller)
+                && (Objects.equals(_failOnDuplicates, failOnDuplicates))
                 && (_valueDeserializer == valueDeser) && (_delegateDeserializer == delegateDeser)) {
             return this;
         }
         return new StringCollectionDeserializer(_containerType, _valueInstantiator,
-                delegateDeser, valueDeser, nuller, unwrapSingle, _classInfo);
+                delegateDeser, valueDeser, nuller, unwrapSingle, failOnDuplicates, _classInfo);
     }
 
     @Override
@@ -162,11 +173,15 @@ public final class StringCollectionDeserializer
         Boolean unwrapSingle = findFormatFeature(ctxt, property, Collection.class,
                 _classInfo,
                 JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
+        // [databind#6177]: only relevant for Sets, hence `Set.class` for defaults
+        Boolean failOnDuplicates = findFormatFeature(ctxt, property, Set.class,
+                _classInfo,
+                JsonFormat.Feature.FAIL_ON_DUPLICATE_SET_ELEMENTS);
         NullValueProvider nuller = findContentNullProvider(ctxt, property, valueDeser);
         if (isDefaultDeserializer(valueDeser)) {
             valueDeser = null;
         }
-        return withResolved(delegate, valueDeser, nuller, unwrapSingle);
+        return withResolved(delegate, valueDeser, nuller, unwrapSingle, failOnDuplicates);
     }
 
     /*
@@ -218,12 +233,17 @@ public final class StringCollectionDeserializer
         if (_valueDeserializer != null) {
             return deserializeUsingCustom(p, ctxt, result, _valueDeserializer);
         }
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
+        int index = 0;
         try {
-            while (true) {
+            for (;; ++index) {
                 // First the common case:
                 String value = p.nextStringValue();
                 if (value != null) {
-                    result.add(value);
+                    if (!result.add(value) && failOnDuplicate) {
+                        throw CollectionDeserializer._duplicateSetElement(p, result, index);
+                    }
                     continue;
                 }
                 JsonToken t = p.currentToken();
@@ -236,26 +256,22 @@ public final class StringCollectionDeserializer
                     }
                 } else if (t == JsonToken.START_ARRAY) {
                     // [databind#2124]: Support for empty array coercion to null String
-                    JsonToken nextToken = p.nextToken();
-                    if (nextToken == JsonToken.END_ARRAY) {
-                        CoercionAction act = _findCoercionFromEmptyArray(ctxt);
-                        if (act == CoercionAction.AsNull || act == CoercionAction.TryConvert) {
-                            value = null;
-                        } else if (act == CoercionAction.AsEmpty) {
-                            // Since we are using default/standard deserialization (not
-                            // custom) one, can hard-code empty String
-                            value = "";
-                        } else {
-                            // [databind#6040]: Fail case: report error against the
-                            // START_ARRAY token (not the END_ARRAY we just advanced to),
-                            // for consistency with other Array-to-String coercion failures
-                            value = (String) ctxt.handleUnexpectedToken(
-                                    ctxt.constructType(String.class),
-                                    JsonToken.START_ARRAY, p, null);
-                        }
-                    } else {
-                        // Non-empty array: delegate to _parseString which will throw proper error
-                        value = _parseString(p, ctxt, _nullProvider);
+                    final CoercionAction act = _findCoercionFromEmptyArray(ctxt);
+                    // [databind#6040], [databind#6529]: only an empty Array may be coerced,
+                    // and only if so configured: otherwise report error, for consistency
+                    // with other Array-to-String coercion failures. Note: if coercion is
+                    // enabled, parser has had to advance past START_ARRAY to see whether
+                    // Array is empty (same as `StdDeserializer._deserializeFromArray()`)
+                    if ((act == CoercionAction.Fail) || (p.nextToken() != JsonToken.END_ARRAY)) {
+                        value = (String) ctxt.handleUnexpectedToken(
+                                ctxt.constructType(String.class),
+                                JsonToken.START_ARRAY, p, null);
+                    } else if (act == CoercionAction.AsEmpty) {
+                        // Since we are using default/standard deserialization (not
+                        // custom) one, can hard-code empty String
+                        value = "";
+                    } else { // AsNull, TryConvert
+                        value = null;
                     }
                 } else {
                     value = _parseString(p, ctxt, _nullProvider);
@@ -269,11 +285,13 @@ public final class StringCollectionDeserializer
                     }
                 }
 
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, index);
+                }
             }
         } catch (Exception e) {
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(result, result.size()));
+                    new JacksonException.Reference(result, failOnDuplicate ? index : result.size()));
         }
         return result;
     }
@@ -281,8 +299,11 @@ public final class StringCollectionDeserializer
     private Collection<String> deserializeUsingCustom(JsonParser p, DeserializationContext ctxt,
             Collection<String> result, final ValueDeserializer<String> deser) throws JacksonException
     {
+        final boolean failOnDuplicate = CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates);
+        int index = 0;
         try {
-            while (true) {
+            for (;; ++index) {
                 /* 30-Dec-2014, tatu: This may look odd, but let's actually call method
                  *   that suggest we are expecting a String; this helps with some formats,
                  *   notably XML. Note, however, that while we can get String, we can't
@@ -315,11 +336,13 @@ public final class StringCollectionDeserializer
                     }
                 }
 
-                result.add(value);
+                if (!result.add(value) && failOnDuplicate) {
+                    throw CollectionDeserializer._duplicateSetElement(p, result, index);
+                }
             }
         } catch (Exception e) {
             throw DatabindException.wrapWithPath(ctxt, e,
-                    new JacksonException.Reference(result, result.size()));
+                    new JacksonException.Reference(result, failOnDuplicate ? index : result.size()));
         }
         return result;
     }
@@ -340,9 +363,7 @@ public final class StringCollectionDeserializer
             Collection<String> result) throws JacksonException
     {
         // implicit arrays from single values?
-        boolean canWrap = (_unwrapSingle == Boolean.TRUE) ||
-                ((_unwrapSingle == null) &&
-                        ctxt.isEnabled(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY));
+        boolean canWrap = _canWrapSingle(ctxt, _unwrapSingle);
         if (!canWrap) {
             // [databind#3349]: special check for possible coercions etc
             if (p.hasToken(JsonToken.VALUE_STRING)) {
@@ -367,20 +388,10 @@ public final class StringCollectionDeserializer
                 String textValue = p.getString();
                 // https://github.com/FasterXML/jackson-dataformat-xml/issues/513
                 // (and textValue may be null for some parsers, like Ion for corrupt content)
-                if ((textValue != null) && textValue.isEmpty()) {
-                    final CoercionAction act = ctxt.findCoercionAction(logicalType(), handledType(),
-                            CoercionInputShape.EmptyString);
-                    if (act != CoercionAction.Fail) {
-                        return castToCollection(_deserializeFromEmptyString(p, ctxt, act, handledType(),
-                                "empty String (\"\")"));
-                    }
-                } else if (_isBlank(textValue)) {
-                    final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), handledType(),
-                            CoercionAction.Fail);
-                    if (act != CoercionAction.Fail) {
-                        return castToCollection(_deserializeFromEmptyString(p, ctxt, act, handledType(),
-                                "blank String (all whitespace)"));
-                    }
+                final CoercionAction act = _findCoercionFromEmptyOrBlankString(ctxt, textValue);
+                if (act != CoercionAction.Fail) {
+                    return castToCollection(_deserializeFromEmptyString(p, ctxt, act, handledType(),
+                            "empty or blank String"));
                 }
                 // if coercion failed, we can still add it to a list
             }
@@ -395,7 +406,10 @@ public final class StringCollectionDeserializer
             }
         }
 
-        result.add(value);
+        if (!result.add(value) && CollectionDeserializer._failOnDuplicateSetElements(ctxt, result,
+                _failOnDuplicates)) {
+            throw CollectionDeserializer._duplicateSetElement(p, result, 0).prependPath(result, 0);
+        }
         return result;
     }
 

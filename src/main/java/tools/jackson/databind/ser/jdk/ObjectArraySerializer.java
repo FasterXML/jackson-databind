@@ -8,14 +8,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
-import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonArrayFormatVisitor;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.ArraySerializerBase;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 
 /**
  * Generic serializer for Object arrays (<code>Object[]</code>).
@@ -141,22 +139,10 @@ public class ObjectArraySerializer
         if (vts != null) { // need to contextualize
             vts = vts.forProperty(ctxt, property);
         }
-        ValueSerializer<?> ser = null;
-        Boolean unwrapSingle = null;
-
         // First: if we have a property, may have property-annotation overrides
-        if (property != null) {
-            AnnotatedMember m = property.getMember();
-            final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
-            if (m != null) {
-                ser = ctxt.serializerInstance(m,
-                        intr.findContentSerializer(ctxt.getConfig(), m));
-            }
-        }
-        JsonFormat.Value format = findFormatOverrides(ctxt, property, handledType());
-        if (format != null) {
-            unwrapSingle = format.getFeature(JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
-        }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
+        Boolean unwrapSingle = findFormatFeature(ctxt, property, handledType(),
+                JsonFormat.Feature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED);
         if (ser == null) {
             ser = _elementSerializer;
         }
@@ -174,53 +160,12 @@ public class ObjectArraySerializer
         }
 
         // [databind#5515]: Handle content inclusion for arrays
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, handledType());
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, handledType()), _elementType,
+                _suppressableValue, _suppressNulls);
 
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _elementType);
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    case NON_ABSENT:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) {
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS:
-                    default:
-                        valueToSuppress = null;
-                        suppressNulls = false;
-                        break;
-                }
-            }
-        }
-
-        return _withResolved(property, vts, ser, unwrapSingle, valueToSuppress, suppressNulls);
+        return _withResolved(property, vts, ser, unwrapSingle,
+                inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /*
@@ -268,16 +213,10 @@ public class ObjectArraySerializer
         throws JacksonException
     {
         final int len = value.length;
-        if (len == 1) {
-            if (((_unwrapSingle == null) &&
-                    ctxt.isEnabled(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED))
-                    || (_unwrapSingle == Boolean.TRUE)) {
-                // [databind#6299]: do not unwrap if the only element is filtered out
-                if (!isEmpty(ctxt, value)) {
-                    serializeContents(value, g, ctxt);
-                    return;
-                }
-            }
+        // [databind#6299]: do not unwrap if the only element is filtered out
+        if ((len == 1) && _shouldUnwrapSingle(ctxt) && !isEmpty(ctxt, value)) {
+            serializeContents(value, g, ctxt);
+            return;
         }
         g.writeStartArray(value, len);
         serializeContents(value, g, ctxt);

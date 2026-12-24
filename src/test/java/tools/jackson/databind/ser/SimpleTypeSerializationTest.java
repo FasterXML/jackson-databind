@@ -313,10 +313,21 @@ public class SimpleTypeSerializationTest
     }
 
     @Test
-    public void testBooleanArray() throws Exception
+    public void testPrimitiveArrays() throws Exception
     {
         assertEquals("[true,false]", MAPPER.writeValueAsString(new boolean[] { true, false} ));
         assertEquals("[true,false]", MAPPER.writeValueAsString(new Boolean[] { Boolean.TRUE, Boolean.FALSE} ));
+
+        assertEquals("[1,2,3,-7]", MAPPER.writeValueAsString(new int[] { 1, 2, 3, -7 }));
+
+        assertEquals("["+Long.MIN_VALUE+",0,"+Long.MAX_VALUE+"]",
+                MAPPER.writeValueAsString(new long[] { Long.MIN_VALUE, 0, Long.MAX_VALUE }));
+
+        assertEquals("[1.01,2.0,-7.0,\"NaN\",\"-Infinity\",\"Infinity\"]",
+                MAPPER.writeValueAsString(new double[] { 1.01, 2.0, -7, Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY }));
+
+        assertEquals("[1.01,2.0,-7.0,\"NaN\",\"-Infinity\",\"Infinity\"]",
+                MAPPER.writeValueAsString(new float[] { 1.01f, 2.0f, -7f, Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY }));
     }
 
     @Test
@@ -397,13 +408,6 @@ public class SimpleTypeSerializationTest
     }
 
     @Test
-    public void testIntArray() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new int[] { 1, 2, 3, -7 });
-        assertEquals("[1,2,3,-7]", json);
-    }
-
-    @Test
     public void testBigIntArray() throws Exception
     {
         final int SIZE = 99999;
@@ -429,33 +433,12 @@ public class SimpleTypeSerializationTest
     }
 
     @Test
-    public void testLongArray() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new long[] { Long.MIN_VALUE, 0, Long.MAX_VALUE });
-        assertEquals("["+Long.MIN_VALUE+",0,"+Long.MAX_VALUE+"]", json);
-    }
-
-    @Test
     public void testStringArray() throws Exception
     {
         assertEquals("[\"a\",\"\\\"foo\\\"\",null]",
                 MAPPER.writeValueAsString(new String[] { "a", "\"foo\"", null }));
         assertEquals("[]",
                 MAPPER.writeValueAsString(new String[] { }));
-    }
-
-    @Test
-    public void testDoubleArray() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new double[] { 1.01, 2.0, -7, Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY });
-        assertEquals("[1.01,2.0,-7.0,\"NaN\",\"-Infinity\",\"Infinity\"]", json);
-    }
-
-    @Test
-    public void testFloatArray() throws Exception
-    {
-        String json = MAPPER.writeValueAsString(new float[] { 1.01f, 2.0f, -7f, Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY });
-        assertEquals("[1.01,2.0,-7.0,\"NaN\",\"-Infinity\",\"Infinity\"]", json);
     }
 
     /*
@@ -636,19 +619,15 @@ public class SimpleTypeSerializationTest
     }
 
     @Test
-    public void testStaticFields() throws Exception
+    public void testStaticFieldsAndMethods() throws Exception
     {
         Map<String,Object> result = writeAndMap(MAPPER, new FieldBeanWithStatic());
         assertEquals(1, result.size());
         assertEquals(Integer.valueOf(1), result.get("x"));
-    }
 
-    @Test
-    public void testStaticMethods() throws Exception
-    {
-        Map<String,Object> result = writeAndMap(MAPPER, new GetterBeanWithStatic());
-        assertEquals(1, result.size());
-        assertEquals(Integer.valueOf(3), result.get("x"));
+        Map<String,Object> result2 = writeAndMap(MAPPER, new GetterBeanWithStatic());
+        assertEquals(1, result2.size());
+        assertEquals(Integer.valueOf(3), result2.get("x"));
     }
 
     @Test

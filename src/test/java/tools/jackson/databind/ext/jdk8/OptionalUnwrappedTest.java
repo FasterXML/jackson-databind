@@ -57,16 +57,11 @@ public class OptionalUnwrappedTest
     private final ObjectMapper MAPPER = newJsonMapper();
     
     @Test
-    public void testUntypedWithOptionalsNotNulls() throws Exception
+    public void testSerializeUnwrappedOptional() throws Exception
     {
-		String jsonExp = a2q("{'XX.name':'Bob'}");
-		String jsonAct = MAPPER.writeValueAsString(new OptionalParent());
-		assertEquals(jsonExp, jsonAct);
-	}
+        assertEquals(a2q("{'XX.name':'Bob'}"), MAPPER.writeValueAsString(new OptionalParent()));
 
-	// for [datatype-jdk8#20]
-    @Test
-    public void testShouldSerializeUnwrappedOptional() throws Exception {
+        // for [datatype-jdk8#20]
         assertEquals("{\"id\":\"foo\"}",
                 MAPPER.writeValueAsString(new Bean("foo", Optional.<Bean2>empty())));
     }
@@ -106,16 +101,12 @@ public class OptionalUnwrappedTest
         assertNotNull(actual.additionalData);
         assertTrue(actual.additionalData.isPresent());
         assertEquals("Springfield", actual.additionalData.get().address);
-    }
 
-    // [databind#2736]: when no properties for the unwrapped child appear in
-    //   input, the child bean is still instantiated (with null fields) and
-    //   wrapped in a present Optional — consistent with how plain
-    //   `@JsonUnwrapped Child` always yields an instance.
-    @Test
-    public void testDeserializeUnwrappedOptionalNoChildProps() throws Exception {
-        String json = "{\"name\":\"Homer\"}";
-        Person2736 actual = MAPPER.readValue(json, Person2736.class);
+        // When no properties for the unwrapped child appear in input, the child
+        // bean is still instantiated (with null fields) and wrapped in a present
+        // Optional: consistent with how plain `@JsonUnwrapped Child` always
+        // yields an instance.
+        actual = MAPPER.readValue("{\"name\":\"Homer\"}", Person2736.class);
         assertNotNull(actual.mainData);
         assertEquals("Homer", actual.mainData.name);
         assertNotNull(actual.additionalData);

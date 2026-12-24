@@ -289,53 +289,41 @@ public class FormatFeatureAcceptSingleTest extends DatabindTestUtil
     }
 
     @Test
-    public void testSingleIntArrayRead() throws Exception {
+    public void testSinglePrimitiveArrayRead() throws Exception {
         String json = a2q(
                 "{ 'values': 123 }");
         IntArrayWrapper result = MAPPER.readValue(json, IntArrayWrapper.class);
         assertNotNull(result.values);
         assertEquals(1, result.values.length);
         assertEquals(123, result.values[0]);
-    }
 
-    @Test
-    public void testSingleLongArrayRead() throws Exception {
-        String json = a2q(
+        String json2 = a2q(
                 "{ 'values': -205 }");
-        LongArrayWrapper result = MAPPER.readValue(json, LongArrayWrapper.class);
-        assertNotNull(result.values);
-        assertEquals(1, result.values.length);
-        assertEquals(-205L, result.values[0]);
-    }
+        LongArrayWrapper result2 = MAPPER.readValue(json2, LongArrayWrapper.class);
+        assertNotNull(result2.values);
+        assertEquals(1, result2.values.length);
+        assertEquals(-205L, result2.values[0]);
 
-    @Test
-    public void testSingleBooleanArrayRead() throws Exception {
-        String json = a2q(
+        String json3 = a2q(
                 "{ 'values': true }");
-        BooleanArrayWrapper result = MAPPER.readValue(json, BooleanArrayWrapper.class);
-        assertNotNull(result.values);
-        assertEquals(1, result.values.length);
-        assertTrue(result.values[0]);
-    }
+        BooleanArrayWrapper result3 = MAPPER.readValue(json3, BooleanArrayWrapper.class);
+        assertNotNull(result3.values);
+        assertEquals(1, result3.values.length);
+        assertTrue(result3.values[0]);
 
-    @Test
-    public void testSingleDoubleArrayRead() throws Exception {
-        String json = a2q(
+        String json4 = a2q(
                 "{ 'values': -0.5 }");
-        DoubleArrayWrapper result = MAPPER.readValue(json, DoubleArrayWrapper.class);
-        assertNotNull(result.values);
-        assertEquals(1, result.values.length);
-        assertEquals(-0.5, result.values[0]);
-    }
+        DoubleArrayWrapper result4 = MAPPER.readValue(json4, DoubleArrayWrapper.class);
+        assertNotNull(result4.values);
+        assertEquals(1, result4.values.length);
+        assertEquals(-0.5, result4.values[0]);
 
-    @Test
-    public void testSingleFloatArrayRead() throws Exception {
-        String json = a2q(
+        String json5 = a2q(
                 "{ 'values': 0.25 }");
-        FloatArrayWrapper result = MAPPER.readValue(json, FloatArrayWrapper.class);
-        assertNotNull(result.values);
-        assertEquals(1, result.values.length);
-        assertEquals(0.25f, result.values[0]);
+        FloatArrayWrapper result5 = MAPPER.readValue(json5, FloatArrayWrapper.class);
+        assertNotNull(result5.values);
+        assertEquals(1, result5.values.length);
+        assertEquals(0.25f, result5.values[0]);
     }
 
     @Test
@@ -356,17 +344,14 @@ public class FormatFeatureAcceptSingleTest extends DatabindTestUtil
         assertNotNull(result.values);
         assertEquals(1, result.values.size());
         assertEquals("first", result.values.get(0));
-    }
 
-    @Test
-    public void testSingleStringListReadWithBuilder() throws Exception {
-        String json = a2q(
+        String json2 = a2q(
                 "{ 'values': 'first' }");
-        StringListWrapperWithBuilder result =
-                MAPPER.readValue(json, StringListWrapperWithBuilder.class);
-        assertNotNull(result.values);
-        assertEquals(1, result.values.size());
-        assertEquals("first", result.values.get(0));
+        StringListWrapperWithBuilder result2 =
+                MAPPER.readValue(json2, StringListWrapperWithBuilder.class);
+        assertNotNull(result2.values);
+        assertEquals(1, result2.values.size());
+        assertEquals("first", result2.values.get(0));
     }
 
     @Test
@@ -377,16 +362,13 @@ public class FormatFeatureAcceptSingleTest extends DatabindTestUtil
         assertNotNull(response.roles);
         assertEquals(1, response.roles.size());
         assertEquals("333", response.roles.get(0).ID);
-    }
 
-    @Test
-    public void testSingleElementListReadWithBuilder() throws Exception {
-        String json = a2q(
+        String json2 = a2q(
                 "{ 'roles': { 'Name': 'User', 'ID': '333' } }");
-        RolesInListWithBuilder response = MAPPER.readValue(json, RolesInListWithBuilder.class);
-        assertNotNull(response.roles);
-        assertEquals(1, response.roles.size());
-        assertEquals("333", response.roles.get(0).ID);
+        RolesInListWithBuilder response2 = MAPPER.readValue(json2, RolesInListWithBuilder.class);
+        assertNotNull(response2.roles);
+        assertEquals(1, response2.roles.size());
+        assertEquals("333", response2.roles.get(0).ID);
     }
 
     @Test
@@ -453,7 +435,7 @@ public class FormatFeatureAcceptSingleTest extends DatabindTestUtil
 
     // for [databind#5537]
     @Test
-    public void testCollectionWithObjectId() throws Exception
+    public void testContainersWithObjectId() throws Exception
     {
         Bean5537 result = ACCEPT_SINGLE_MAPPER.readValue(
                 "{\"collection\":1,\"value\":{\"@id\":1,\"entry\":\"s\"}}",
@@ -463,19 +445,16 @@ public class FormatFeatureAcceptSingleTest extends DatabindTestUtil
         assertEquals(1, result.collection.size());
         assertNotNull(result.collection.iterator().next());
         assertEquals("s", result.collection.iterator().next().entry);
-    }
 
-    // for [databind#5541]
-    @Test
-    public void testArrayWithObjectId() throws Exception
-    {
-        Bean5541 result = ACCEPT_SINGLE_MAPPER.readValue(
+        // for [databind#5541]
+        Bean5541 result2 = ACCEPT_SINGLE_MAPPER.readValue(
                 "{\"array\":1,\"value\":{\"@id\":1,\"entry\":\"s\"}}",
                 Bean5541.class);
-        assertNotNull(result);
-        assertNotNull(result.value);
-        assertEquals(1, result.array.length);
-        assertNotNull(result.array[0]);
-        assertEquals("s", result.array[0].entry);
+        assertNotNull(result2);
+        assertNotNull(result2.value);
+        assertEquals(1, result2.array.length);
+        assertNotNull(result2.array[0]);
+        assertEquals("s", result2.array[0].entry);
     }
+
 }

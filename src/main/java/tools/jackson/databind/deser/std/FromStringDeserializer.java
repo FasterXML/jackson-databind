@@ -9,7 +9,6 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.deser.jdk.UUIDDeserializer;
 import tools.jackson.databind.type.LogicalType;
 import tools.jackson.databind.util.ClassUtil;
@@ -142,8 +141,7 @@ public abstract class FromStringDeserializer<T> extends StdScalarDeserializer<T>
     }
 
     protected Object _deserializeFromEmptyString(DeserializationContext ctxt) throws JacksonException {
-        CoercionAction act = ctxt.findCoercionAction(logicalType(), _valueClass,
-                CoercionInputShape.EmptyString);
+        CoercionAction act = _findCoercionFromEmptyString(ctxt);
         if (act == CoercionAction.Fail) {
             ctxt.reportInputMismatch(this,
 "Cannot coerce empty String (\"\") to %s (but could if enabling coercion using `CoercionConfig`)",

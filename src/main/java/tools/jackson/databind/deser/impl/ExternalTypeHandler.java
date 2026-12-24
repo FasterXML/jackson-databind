@@ -413,7 +413,10 @@ public class ExternalTypeHandler
     private static TokenBuffer _bufferValueWithPinnedContext(DeserializationContext ctxt, JsonParser p)
         throws JacksonException
     {
-        TokenBuffer tokens = ctxt.bufferAsCopyOfValue(p);
+        // [databind#6482]: transient buffer (only used until bean is complete),
+        // so use `bufferForInputBuffering()` to allow references to source buffers
+        TokenBuffer tokens = ctxt.bufferForInputBuffering(p);
+        tokens.copyCurrentStructure(p);
         tokens.overrideParentContext(
                 TokenBufferReadContext.createRootContext(p.streamReadContext()));
         return tokens;

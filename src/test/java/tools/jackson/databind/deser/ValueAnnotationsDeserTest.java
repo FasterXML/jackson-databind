@@ -340,76 +340,36 @@ public class ValueAnnotationsDeserTest
 
     private final ObjectMapper MAPPER = newJsonMapper();
 
+    // Both "old" (`as`) and "new" variants of annotation
     @Test
     public void testOverrideClassValid() throws Exception
     {
-        CollectionHolder result = MAPPER.readValue
-            ("{ \"strings\" : [ \"test\" ] }", CollectionHolder.class);
+        final String colJson = "{ \"strings\" : [ \"test\" ] }";
+        _verifyTreeSet(MAPPER.readValue(colJson, CollectionHolder.class)._strings);
+        _verifyTreeSet(MAPPER.readValue(colJson, CollectionHolder2.class)._strings);
 
-        Collection<String> strs = result._strings;
-        assertEquals(1, strs.size());
-        assertEquals(TreeSet.class, strs.getClass());
-        assertEquals("test", strs.iterator().next());
-    }
-
-    @Test
-    public void testOverrideMapValid() throws Exception
-    {
         // note: expecting conversion from number to String, as well
-        MapHolder result = MAPPER.readValue
-            ("{ \"strings\" :  { \"a\" : 3 } }", MapHolder.class);
+        final String mapJson = "{ \"strings\" :  { \"a\" : 3 } }";
+        _verifyTreeMap(MAPPER.readValue(mapJson, MapHolder.class)._data);
+        _verifyTreeMap(MAPPER.readValue(mapJson, MapHolder2.class)._data);
 
-        Map<String,String> strs = result._data;
-        assertEquals(1, strs.size());
-        assertEquals(TreeMap.class, strs.getClass());
-        String value = strs.get("a");
-        assertEquals("3", value);
+        _verifyStringArray(MAPPER.readValue(colJson, ArrayHolder.class)._strings);
+        _verifyStringArray(MAPPER.readValue(colJson, ArrayHolder2.class)._strings);
     }
 
-    @Test
-    public void testOverrideArrayClass() throws Exception
-    {
-        ArrayHolder result = MAPPER.readValue
-            ("{ \"strings\" : [ \"test\" ] }", ArrayHolder.class);
-
-        String[] strs = result._strings;
-        assertEquals(1, strs.length);
-        assertEquals(String[].class, strs.getClass());
-        assertEquals("test", strs[0]);
-    }
-
-    @Test
-    public void testOverrideClassValidNew() throws Exception
-    {
-        CollectionHolder2 result = MAPPER.readValue
-            ("{ \"strings\" : [ \"test\" ] }", CollectionHolder2.class);
-
-        Collection<String> strs = result._strings;
+    private void _verifyTreeSet(Collection<String> strs) {
         assertEquals(1, strs.size());
         assertEquals(TreeSet.class, strs.getClass());
         assertEquals("test", strs.iterator().next());
     }
 
-    @Test
-    public void testOverrideMapValidNew() throws Exception
-    {
-        MapHolder2 result = MAPPER.readValue
-            ("{ \"strings\" :  { \"a\" : 3 } }", MapHolder2.class);
-
-        Map<String,String> strs = result._data;
+    private void _verifyTreeMap(Map<String,String> strs) {
         assertEquals(1, strs.size());
         assertEquals(TreeMap.class, strs.getClass());
-        String value = strs.get("a");
-        assertEquals("3", value);
+        assertEquals("3", strs.get("a"));
     }
 
-    @Test
-    public void testOverrideArrayClassNew() throws Exception
-    {
-        ArrayHolder2 result = MAPPER.readValue
-            ("{ \"strings\" : [ \"test\" ] }", ArrayHolder2.class);
-
-        String[] strs = result._strings;
+    private void _verifyStringArray(String[] strs) {
         assertEquals(1, strs.length);
         assertEquals(String[].class, strs.getClass());
         assertEquals("test", strs[0]);
@@ -435,19 +395,15 @@ public class ValueAnnotationsDeserTest
      */
 
     @Test
-    public void testRootInterfaceAsOld() throws Exception
+    public void testRootInterfaceAs() throws Exception
     {
         RootInterface value = MAPPER.readValue("{\"a\":\"abc\" }", RootInterface.class);
         assertInstanceOf(RootInterfaceImpl.class, value);
         assertEquals("abc", value.getA());
-    }
 
-    @Test
-    public void testRootInterfaceAsNew() throws Exception
-    {
-        RootInterface2 value = MAPPER.readValue("{\"a\":\"abc\" }", RootInterface2.class);
-        assertInstanceOf(RootInterfaceImpl.class, value);
-        assertEquals("abc", value.getA());
+        RootInterface2 value2 = MAPPER.readValue("{\"a\":\"abc\" }", RootInterface2.class);
+        assertInstanceOf(RootInterfaceImpl.class, value2);
+        assertEquals("abc", value2.getA());
     }
 
     @Test
@@ -459,43 +415,27 @@ public class ValueAnnotationsDeserTest
     }
 
     @Test
-    public void testRootListAsOld() throws Exception
+    public void testRootMapAndListAs() throws Exception
     {
-        RootMap value = MAPPER.readValue("{\"a\":\"b\"}", RootMap.class);
-        assertEquals(1, value.size());
-        Object v2 = value.get("a");
-        assertEquals(RootStringImpl.class, v2.getClass());
-        assertEquals("b", ((RootString) v2).contents());
-    }
+        _verifyRootString(MAPPER.readValue("{\"a\":\"b\"}", RootMap.class), "a", "b");
+        _verifyRootString(MAPPER.readValue("{\"a\":\"b\"}", RootMap2.class), "a", "b");
 
-    @Test
-    public void testRootListAsNew() throws Exception
-    {
-        RootMap2 value = MAPPER.readValue("{\"a\":\"b\"}", RootMap2.class);
-        assertEquals(1, value.size());
-        Object v2 = value.get("a");
-        assertEquals(RootStringImpl.class, v2.getClass());
-        assertEquals("b", ((RootString) v2).contents());
-    }
-
-    @Test
-    public void testRootMapAsOld() throws Exception
-    {
         RootList value = MAPPER.readValue("[ \"c\" ]", RootList.class);
         assertEquals(1, value.size());
-        Object v2 = value.get(0);
-        assertEquals(RootStringImpl.class, v2.getClass());
-        assertEquals("c", ((RootString) v2).contents());
+        _verifyRootString(value.get(0), "c");
+        RootList2 value2 = MAPPER.readValue("[ \"c\" ]", RootList2.class);
+        assertEquals(1, value2.size());
+        _verifyRootString(value2.get(0), "c");
     }
 
-    @Test
-    public void testRootMapAsNew() throws Exception
-    {
-        RootList2 value = MAPPER.readValue("[ \"c\" ]", RootList2.class);
-        assertEquals(1, value.size());
-        Object v2 = value.get(0);
-        assertEquals(RootStringImpl.class, v2.getClass());
-        assertEquals("c", ((RootString) v2).contents());
+    private void _verifyRootString(Map<?,?> map, String key, String exp) {
+        assertEquals(1, map.size());
+        _verifyRootString(map.get(key), exp);
+    }
+
+    private void _verifyRootString(Object v, String exp) {
+        assertEquals(RootStringImpl.class, v.getClass());
+        assertEquals(exp, ((RootString) v).contents());
     }
 
     /*
@@ -504,34 +444,21 @@ public class ValueAnnotationsDeserTest
     /**********************************************************
      */
 
-    @SuppressWarnings("unchecked")
     @Test
-	public void testOverrideKeyClassValidOld() throws Exception
+    public void testOverrideKeyClassValid() throws Exception
     {
-        MapKeyHolder result = MAPPER.readValue("{ \"map\" : { \"xxx\" : \"yyy\" } }", MapKeyHolder.class);
-        Map<StringWrapper, String> map = (Map<StringWrapper,String>)(Map<?,?>)result._map;
-        assertEquals(1, map.size());
-        Map.Entry<StringWrapper, String> en = map.entrySet().iterator().next();
-
-        StringWrapper key = en.getKey();
-        assertEquals(StringWrapper.class, key.getClass());
-        assertEquals("xxx", key._string);
-        assertEquals("yyy", en.getValue());
+        final String json = "{ \"map\" : { \"xxx\" : \"yyy\" } }";
+        _verifyWrapperKey(MAPPER.readValue(json, MapKeyHolder.class)._map);
+        _verifyWrapperKey(MAPPER.readValue(json, MapKeyHolder2.class)._map);
     }
 
-    @SuppressWarnings("unchecked")
-    @Test
-    public void testOverrideKeyClassValidNew() throws Exception
-    {
-        MapKeyHolder2 result = MAPPER.readValue("{ \"map\" : { \"xxx\" : \"yyy\" } }",
-                MapKeyHolder2.class);
-        Map<StringWrapper, String> map = (Map<StringWrapper,String>)(Map<?,?>)result._map;
+    private void _verifyWrapperKey(Map<?,?> map) {
         assertEquals(1, map.size());
-        Map.Entry<StringWrapper, String> en = map.entrySet().iterator().next();
+        Map.Entry<?,?> en = map.entrySet().iterator().next();
 
-        StringWrapper key = en.getKey();
+        Object key = en.getKey();
         assertEquals(StringWrapper.class, key.getClass());
-        assertEquals("xxx", key._string);
+        assertEquals("xxx", ((StringWrapper) key)._string);
         assertEquals("yyy", en.getValue());
     }
 
@@ -554,24 +481,30 @@ public class ValueAnnotationsDeserTest
     /**********************************************************
      */
 
-    @SuppressWarnings("unchecked")
     @Test
     public void testOverrideContentClassValid() throws Exception
     {
-        ListContentHolder result = MAPPER.readValue("{ \"list\" : [ \"abc\" ] }", ListContentHolder.class);
-        List<StringWrapper> list = (List<StringWrapper>)result._list;
+        final String listJson = "{ \"list\" : [ \"abc\" ] }";
+        _verifyWrapperContent(MAPPER.readValue(listJson, ListContentHolder.class)._list);
+        _verifyWrapperContent(MAPPER.readValue(listJson, ListContentHolder2.class)._list);
+
+        final String arrayJson = "{ \"data\" : [ 1, 2, 3 ] }";
+        _verifyLongArray(MAPPER.readValue(arrayJson, ArrayContentHolder.class)._data);
+        _verifyLongArray(MAPPER.readValue(arrayJson, ArrayContentHolder2.class)._data);
+
+        final String mapJson = "{ \"map\" : { \"a\" : 9 } }";
+        _verifyIntegerContent(MAPPER.readValue(mapJson, MapContentHolder.class)._map);
+        _verifyIntegerContent(MAPPER.readValue(mapJson, MapContentHolder2.class)._map);
+    }
+
+    private void _verifyWrapperContent(List<?> list) {
         assertEquals(1, list.size());
         Object value = list.get(0);
         assertEquals(StringWrapper.class, value.getClass());
         assertEquals("abc", ((StringWrapper) value)._string);
     }
 
-    @Test
-    public void testOverrideArrayContents() throws Exception
-    {
-        ArrayContentHolder result = MAPPER.readValue("{ \"data\" : [ 1, 2, 3 ] }",
-                                                ArrayContentHolder.class);
-        Object[] data = result._data;
+    private void _verifyLongArray(Object[] data) {
         assertEquals(3, data.length);
         assertEquals(Long[].class, data.getClass());
         assertEquals(1L, data[0]);
@@ -579,49 +512,7 @@ public class ValueAnnotationsDeserTest
         assertEquals(3L, data[2]);
     }
 
-    @Test
-    public void testOverrideMapContents() throws Exception
-    {
-        MapContentHolder result = MAPPER.readValue("{ \"map\" : { \"a\" : 9 } }",
-                                                MapContentHolder.class);
-        Map<Object,Object> map = result._map;
-        assertEquals(1, map.size());
-        Object ob = map.values().iterator().next();
-        assertEquals(Integer.class, ob.getClass());
-        assertEquals(Integer.valueOf(9), ob);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    public void testOverrideContentClassValidNew() throws Exception
-    {
-        ListContentHolder2 result = MAPPER.readValue("{ \"list\" : [ \"abc\" ] }", ListContentHolder2.class);
-        List<StringWrapper> list = (List<StringWrapper>)result._list;
-        assertEquals(1, list.size());
-        Object value = list.get(0);
-        assertEquals(StringWrapper.class, value.getClass());
-        assertEquals("abc", ((StringWrapper) value)._string);
-    }
-
-    @Test
-    public void testOverrideArrayContentsNew() throws Exception
-    {
-        ArrayContentHolder2 result = MAPPER.readValue("{ \"data\" : [ 1, 2, 3 ] }",
-                                                ArrayContentHolder2.class);
-        Object[] data = result._data;
-        assertEquals(3, data.length);
-        assertEquals(Long[].class, data.getClass());
-        assertEquals(1L, data[0]);
-        assertEquals(2L, data[1]);
-        assertEquals(3L, data[2]);
-    }
-
-    @Test
-    public void testOverrideMapContentsNew() throws Exception
-    {
-        MapContentHolder2 result = MAPPER.readValue("{ \"map\" : { \"a\" : 9 } }",
-                                                MapContentHolder2.class);
-        Map<Object,Object> map = result._map;
+    private void _verifyIntegerContent(Map<?,?> map) {
         assertEquals(1, map.size());
         Object ob = map.values().iterator().next();
         assertEquals(Integer.class, ob.getClass());

@@ -1,6 +1,7 @@
 package tools.jackson.databind.deser.filter;
 
 import java.util.*;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.jsontype.TypeIdResolver;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.testutil.NoCheckSubTypeValidator;
+import tools.jackson.databind.type.TypeFactory;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -939,122 +941,35 @@ public class DeserializationProblemHandlerTest
         _verifyHandleUnexpectedTokenCalled(handler);
     }
 
-    // [databind#3349]: direct Collection<String> (StringCollectionDeserializer)
-    @Test
-    public void testHandleUnexpectedTokenForStringCollection3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"),
-            mapper.getTypeFactory().constructCollectionType(ArrayList.class, String.class));
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
-    // [databind#3349]: Collection<Integer> (CollectionDeserializer)
-    @Test
-    public void testHandleUnexpectedTokenForObjectCollection3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"),
-            mapper.getTypeFactory().constructCollectionType(ArrayList.class, Integer.class));
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
-    // [databind#3349]: Map<String,String> (MapDeserializer)
-    @Test
-    public void testHandleUnexpectedTokenForMap3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"),
-            mapper.getTypeFactory().constructMapType(HashMap.class, String.class, String.class));
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
-    // [databind#3349]: Object[] (ObjectArrayDeserializer)
-    @Test
-    public void testHandleUnexpectedTokenForObjectArray3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"), Object[].class);
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
-    // [databind#3349]: String[] (StringArrayDeserializer)
-    @Test
-    public void testHandleUnexpectedTokenForStringArray3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"), String[].class);
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
-    // [databind#3349]: int[] (PrimitiveArrayDeserializers)
-    @Test
-    public void testHandleUnexpectedTokenForIntArray3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"), int[].class);
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
-    // [databind#3349]: long[] (PrimitiveArrayDeserializers)
-    @Test
-    public void testHandleUnexpectedTokenForLongArray3349() throws Exception
-    {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
-
-        mapper.readValue(q("someString"), long[].class);
-
-        _verifyHandleUnexpectedTokenCalled(handler);
-    }
-
+    // [databind#3349]: Collection<String> (StringCollectionDeserializer),
+    // Collection<Integer> (CollectionDeserializer), Map<String,String> (MapDeserializer),
+    // Object[] (ObjectArrayDeserializer), String[] (StringArrayDeserializer),
+    // int[]/long[]/boolean[] (PrimitiveArrayDeserializers)
+    //
     // NOTE: double[] and float[] not tested here: they have special "packed binary
     // vector" handling that intercepts STRING tokens (base64) before handleNonArray
-
-    // [databind#3349]: boolean[] (PrimitiveArrayDeserializers)
     @Test
-    public void testHandleUnexpectedTokenForBooleanArray3349() throws Exception
+    public void testHandleUnexpectedTokenForContainers3349() throws Exception
     {
-        TrackingProblemHandler handler = new TrackingProblemHandler();
-        ObjectMapper mapper = jsonMapperBuilder()
-            .addHandler(handler)
-            .build();
+        for (Function<TypeFactory, JavaType> typeF : List.<Function<TypeFactory, JavaType>>of(
+                tf -> tf.constructCollectionType(ArrayList.class, String.class),
+                tf -> tf.constructCollectionType(ArrayList.class, Integer.class),
+                tf -> tf.constructMapType(HashMap.class, String.class, String.class),
+                tf -> tf.constructType(Object[].class),
+                tf -> tf.constructType(String[].class),
+                tf -> tf.constructType(int[].class),
+                tf -> tf.constructType(long[].class),
+                tf -> tf.constructType(boolean[].class))) {
+            TrackingProblemHandler handler = new TrackingProblemHandler();
+            ObjectMapper mapper = jsonMapperBuilder()
+                .addHandler(handler)
+                .build();
 
-        mapper.readValue(q("someString"), boolean[].class);
+            JavaType type = typeF.apply(mapper.getTypeFactory());
+            mapper.readValue(q("someString"), type);
 
-        _verifyHandleUnexpectedTokenCalled(handler);
+            _verifyHandleUnexpectedTokenCalled(handler, type);
+        }
     }
 
     /*
@@ -1068,31 +983,19 @@ public class DeserializationProblemHandlerTest
 
     // [databind#3450]
     @Test
-    public void testIntegerCoercion3450() throws Exception
+    public void testIntegerAndLongCoercion3450() throws Exception
     {
-        TestPojo3450Int pojo;
-
         // First expected coercion into `null` from empty String
-        pojo = LENIENT_MAPPER.readValue("{\"myInteger\" : \"\"}", TestPojo3450Int.class);
+        TestPojo3450Int pojo = LENIENT_MAPPER.readValue("{\"myInteger\" : \"\"}", TestPojo3450Int.class);
         assertNull(pojo.myInteger);
-
         // and then coercion into `null` by our problem handler
         pojo = LENIENT_MAPPER.readValue("{\"myInteger\" : \"notInt\"}", TestPojo3450Int.class);
         assertNull(pojo.myInteger);
-    }
 
-    @Test
-    public void testLongCoercion3450() throws Exception
-    {
-        TestPojo3450Long pojo;
-
-        // First expected coercion into `null` from empty String
-        pojo = LENIENT_MAPPER.readValue("{\"myLong\" : \"\"}", TestPojo3450Long.class);
-        assertNull(pojo.myLong);
-
-        // and then coercion into `null` by our problem handler
-        pojo = LENIENT_MAPPER.readValue("{\"myLong\" : \"notSoLong\"}", TestPojo3450Long.class);
-        assertNull(pojo.myLong);
+        TestPojo3450Long pojoL = LENIENT_MAPPER.readValue("{\"myLong\" : \"\"}", TestPojo3450Long.class);
+        assertNull(pojoL.myLong);
+        pojoL = LENIENT_MAPPER.readValue("{\"myLong\" : \"notSoLong\"}", TestPojo3450Long.class);
+        assertNull(pojoL.myLong);
     }
 
     /*
@@ -1276,12 +1179,18 @@ public class DeserializationProblemHandlerTest
      */
 
     private void _verifyHandleUnexpectedTokenCalled(TrackingProblemHandler handler) {
+        _verifyHandleUnexpectedTokenCalled(handler, null);
+    }
+
+    private void _verifyHandleUnexpectedTokenCalled(TrackingProblemHandler handler,
+            JavaType type) {
+        final String suffix = (type == null) ? "" : " (for " + type + ")";
         assertTrue(handler.handleUnexpectedTokenCalled,
-            "handleUnexpectedToken should have been called");
+            "handleUnexpectedToken should have been called" + suffix);
         assertFalse(handler.handleInstantiationProblemCalled,
-            "handleInstantiationProblem should NOT have been called");
+            "handleInstantiationProblem should NOT have been called" + suffix);
         assertFalse(handler.handleMissingInstantiatorCalled,
-            "handleMissingInstantiator should NOT have been called");
+            "handleMissingInstantiator should NOT have been called" + suffix);
     }
 
     // [databind#6300]: handler `null` is treated like a JSON null element
@@ -1500,5 +1409,78 @@ public class DeserializationProblemHandlerTest
                 .build();
         IntPrimitiveBean bean = mapper.readValue(a2q("{'x':true}"), IntPrimitiveBean.class);
         assertEquals(0, bean.x);
+    }
+
+    static class IntAndNameBean {
+        public int x = -1;
+        public String name;
+    }
+
+    // [databind#6712]: handler that skips nested Array, returns fixed value
+    private static ObjectMapper _nestedArrayMapper(Object value, boolean failOnNull)
+    {
+        return jsonMapperBuilder()
+                .addHandler(new WeirdTokenHandler(value))
+                .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .configure(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, failOnNull)
+                .build();
+    }
+
+    // [databind#6712]: if handler replaces nested Array, outer Array must be fully
+    // consumed (otherwise fails here due to trailing token)
+    @Test
+    public void nestedArrayReplacedByHandler() throws Exception
+    {
+        final Map<Class<?>, Object> values = new LinkedHashMap<>();
+        values.put(Boolean.TYPE, true);
+        values.put(Byte.TYPE, (byte) 3);
+        values.put(Short.TYPE, (short) 3);
+        values.put(Integer.TYPE, 3);
+        values.put(Long.TYPE, 3L);
+        values.put(Float.TYPE, 3.5f);
+        values.put(Double.TYPE, 3.5);
+        values.put(Date.class, new Date(3L));
+        values.put(IntAndNameBean.class, new IntAndNameBean());
+
+        for (Map.Entry<Class<?>, Object> entry : values.entrySet()) {
+            assertEquals(entry.getValue(),
+                    _nestedArrayMapper(entry.getValue(), true)
+                        .readValue("[[1]]", entry.getKey()),
+                    entry.getKey().getName());
+        }
+
+        // and content after nested Array should be processed normally
+        IntAndNameBean bean = _nestedArrayMapper(3, true).readValue("""
+                {"x": [[1]], "name": "Bob"}
+                """, IntAndNameBean.class);
+        assertEquals(3, bean.x);
+        assertEquals("Bob", bean.name);
+    }
+
+    // [databind#6712]: `null` from handler for nested Array should not cause
+    // NullPointerException
+    @Test
+    public void nullFromHandlerForNestedArray() throws Exception
+    {
+        final Map<Class<?>, Object> defaults = new LinkedHashMap<>();
+        defaults.put(Boolean.TYPE, false);
+        defaults.put(Byte.TYPE, (byte) 0);
+        defaults.put(Short.TYPE, (short) 0);
+        defaults.put(Integer.TYPE, 0);
+        defaults.put(Long.TYPE, 0L);
+        defaults.put(Float.TYPE, 0f);
+        defaults.put(Double.TYPE, 0.0);
+
+        final ObjectMapper mapper = _nestedArrayMapper(null, false);
+        final ObjectMapper strict = _nestedArrayMapper(null, true);
+        for (Map.Entry<Class<?>, Object> entry : defaults.entrySet()) {
+            final Class<?> type = entry.getKey();
+            assertEquals(entry.getValue(), mapper.readValue("[[1]]", type), type.getName());
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> strict.readValue("[[1]]", type), type.getName());
+            verifyException(e, "Cannot coerce `null` returned by `DeserializationProblemHandler`"
+                    +" for token `JsonToken.START_ARRAY`");
+        }
     }
 }

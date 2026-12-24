@@ -28,18 +28,11 @@ public class OptionalWithEmptyTest
     public void testOptionalFromEmpty() throws Exception {
         Optional<?> value = MAPPER.readValue(q(""), new TypeReference<Optional<Integer>>() {});
         assertEquals(false, value.isPresent());
-    }
 
-    // for [datatype-jdk8#23]
-    @Test
-    public void testBooleanWithEmpty() throws Exception
-    {
-        // and looks like a special, somewhat non-conforming case is what a user had
-        // issues with
+        // for [datatype-jdk8#23]: and looks like a special, somewhat non-conforming
+        // case is what a user had issues with
         BooleanBean b = MAPPER.readValue(a2q("{'value':''}"), BooleanBean.class);
         assertNotNull(b.value);
-
         assertEquals(false, b.value.isPresent());
     }
-
 }

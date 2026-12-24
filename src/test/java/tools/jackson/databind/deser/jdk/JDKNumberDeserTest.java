@@ -214,41 +214,32 @@ public class JDKNumberDeserTest
      */
 
     @Test
-    public void testFloatPrimitive() throws Exception
+    public void floatsFromStrings() throws Exception
     {
-        assertEquals(7.038531e-26f, MAPPER.readValue("\"7.038531e-26\"", float.class));
-        assertEquals(1.1999999f, MAPPER.readValue("\"1.199999988079071\"", float.class));
-        assertEquals(3.4028235e38f, MAPPER.readValue("\"3.4028235677973366e38\"", float.class));
-        //this assertion fails unless toString is used
-        assertEquals("1.4E-45", MAPPER.readValue("\"7.006492321624086e-46\"", float.class).toString());
-    }
+        for (Class<?> type : new Class<?>[] { float.class, Float.class }) {
+            assertEquals(Float.valueOf(7.038531e-26f), MAPPER.readValue("\"7.038531e-26\"", type));
+            assertEquals(Float.valueOf(1.1999999f), MAPPER.readValue("\"1.199999988079071\"", type));
+            assertEquals(Float.valueOf(3.4028235e38f), MAPPER.readValue("\"3.4028235677973366e38\"", type));
+            //this assertion fails unless toString is used
+            assertEquals("1.4E-45", MAPPER.readValue("\"7.006492321624086e-46\"", type).toString());
+        }
 
-    @Test
-    public void testFloatClass() throws Exception
-    {
-        assertEquals(Float.valueOf(7.038531e-26f), MAPPER.readValue("\"7.038531e-26\"", Float.class));
-        assertEquals(Float.valueOf(1.1999999f), MAPPER.readValue("\"1.199999988079071\"", Float.class));
-        assertEquals(Float.valueOf(3.4028235e38f), MAPPER.readValue("\"3.4028235677973366e38\"", Float.class));
-        //this assertion fails unless toString is used
-        assertEquals("1.4E-45", MAPPER.readValue("\"7.006492321624086e-46\"", Float.class).toString());
-    }
-
-    @Test
-    public void testArrayOfFloatPrimitives() throws Exception
-    {
-        StringBuilder sb = new StringBuilder();
-        sb.append('[')
-                .append("\"7.038531e-26\",")
-                .append("\"1.199999988079071\",")
-                .append("\"3.4028235677973366e38\",")
-                .append("\"7.006492321624086e-46\"")
-                .append(']');
-        float[] floats = MAPPER.readValue(sb.toString(), float[].class);
+        final String arrayJson = """
+                ["7.038531e-26","1.199999988079071","3.4028235677973366e38","7.006492321624086e-46"]
+                """;
+        float[] floats = MAPPER.readValue(arrayJson, float[].class);
         assertEquals(4, floats.length);
         assertEquals(7.038531e-26f, floats[0]);
         assertEquals(1.1999999f, floats[1]);
         assertEquals(3.4028235e38f, floats[2]);
         assertEquals("1.4E-45", Float.toString(floats[3])); //this assertion fails unless toString is used
+
+        Float[] floatObs = MAPPER.readValue(arrayJson, Float[].class);
+        assertEquals(4, floatObs.length);
+        assertEquals(Float.valueOf(7.038531e-26f), floatObs[0]);
+        assertEquals(Float.valueOf(1.1999999f), floatObs[1]);
+        assertEquals(Float.valueOf(3.4028235e38f), floatObs[2]);
+        assertEquals(Float.valueOf("1.4E-45"), floatObs[3]);
     }
 
     // for [jackson-core#757]
@@ -264,24 +255,6 @@ public class JDKNumberDeserTest
         }
     }
 
-    @Test
-    public void testArrayOfFloats() throws Exception
-    {
-        StringBuilder sb = new StringBuilder();
-        sb.append('[')
-                .append("\"7.038531e-26\",")
-                .append("\"1.199999988079071\",")
-                .append("\"3.4028235677973366e38\",")
-                .append("\"7.006492321624086e-46\"")
-                .append(']');
-        Float[] floats = MAPPER.readValue(sb.toString(), Float[].class);
-        assertEquals(4, floats.length);
-        assertEquals(Float.valueOf(7.038531e-26f), floats[0]);
-        assertEquals(Float.valueOf(1.1999999f), floats[1]);
-        assertEquals(Float.valueOf(3.4028235e38f), floats[2]);
-        assertEquals(Float.valueOf("1.4E-45"), floats[3]);
-    }
-
     /*
     /**********************************************************************
     /* Double, NaN tests
@@ -289,46 +262,24 @@ public class JDKNumberDeserTest
      */
 
     @Test
-    public void testNaN() throws Exception
+    public void nanAndInfinity() throws Exception
     {
-        Float result = MAPPER.readValue(" \"NaN\"", Float.class);
-        assertEquals(Float.valueOf(Float.NaN), result);
+        assertEquals(Float.valueOf(Float.NaN), MAPPER.readValue(" \"NaN\"", Float.class));
+        assertEquals(Double.valueOf(Double.NaN), MAPPER.readValue(" \"NaN\"", Double.class));
+        assertEquals(Double.valueOf(Double.NaN), MAPPER.readValue(" \"NaN\"", Number.class));
 
-        Double d = MAPPER.readValue(" \"NaN\"", Double.class);
-        assertEquals(Double.valueOf(Double.NaN), d);
+        assertEquals(Double.valueOf(Double.POSITIVE_INFINITY),
+                MAPPER.readValue(" \""+Double.POSITIVE_INFINITY+"\"", Double.class));
+        assertEquals(Double.valueOf(Double.NEGATIVE_INFINITY),
+                MAPPER.readValue(" \""+Double.NEGATIVE_INFINITY+"\"", Double.class));
 
-        Number num = MAPPER.readValue(" \"NaN\"", Number.class);
-        assertEquals(Double.valueOf(Double.NaN), num);
-    }
-
-    @Test
-    public void testDoubleInf() throws Exception
-    {
-        Double result = MAPPER.readValue(" \""+Double.POSITIVE_INFINITY+"\"", Double.class);
-        assertEquals(Double.valueOf(Double.POSITIVE_INFINITY), result);
-
-        result = MAPPER.readValue(" \""+Double.NEGATIVE_INFINITY+"\"", Double.class);
-        assertEquals(Double.valueOf(Double.NEGATIVE_INFINITY), result);
-    }
-
-    // [databind#5898]: accept "+INF" and "+Infinity" as positive infinity
-    @Test
-    public void testDoublePlusInf5898() throws Exception
-    {
-        assertEquals(Double.POSITIVE_INFINITY, MAPPER.readValue(q("+Infinity"), Double.class));
-        assertEquals(Double.POSITIVE_INFINITY, MAPPER.readValue(q("+Infinity"), Double.TYPE));
-        assertEquals(Double.POSITIVE_INFINITY, MAPPER.readValue(q("+INF"), Double.class));
-        assertEquals(Double.POSITIVE_INFINITY, MAPPER.readValue(q("+INF"), Double.TYPE));
-    }
-
-    // [databind#5898]: accept "+INF" and "+Infinity" as positive infinity
-    @Test
-    public void testFloatPlusInf5898() throws Exception
-    {
-        assertEquals(Float.POSITIVE_INFINITY, MAPPER.readValue(q("+Infinity"), Float.class));
-        assertEquals(Float.POSITIVE_INFINITY, MAPPER.readValue(q("+Infinity"), Float.TYPE));
-        assertEquals(Float.POSITIVE_INFINITY, MAPPER.readValue(q("+INF"), Float.class));
-        assertEquals(Float.POSITIVE_INFINITY, MAPPER.readValue(q("+INF"), Float.TYPE));
+        // [databind#5898]: accept "+INF" and "+Infinity" as positive infinity
+        for (String value : new String[] { "+Infinity", "+INF" }) {
+            assertEquals(Double.POSITIVE_INFINITY, MAPPER.readValue(q(value), Double.class));
+            assertEquals(Double.POSITIVE_INFINITY, MAPPER.readValue(q(value), Double.TYPE));
+            assertEquals(Float.POSITIVE_INFINITY, MAPPER.readValue(q(value), Float.class));
+            assertEquals(Float.POSITIVE_INFINITY, MAPPER.readValue(q(value), Float.TYPE));
+        }
     }
 
     /*
@@ -404,75 +355,42 @@ public class JDKNumberDeserTest
     }
 
     @Test
-    public void testDeserializeDecimalHappyPath() throws Exception {
-        String json = "{\"defaultValue\": { \"value\": 123 } }";
-        MyBeanHolder result = MAPPER.readValue(json, MyBeanHolder.class);
+    public void deserializeDecimalViaCustom() throws Exception {
+        MyBeanHolder result = MAPPER.readValue("{\"defaultValue\": { \"value\": 123 } }",
+                MyBeanHolder.class);
         assertEquals(BigDecimal.valueOf(123), result.defaultValue.value.decimal);
-    }
 
-    @Test
-    public void testDeserializeDecimalProperException() throws Exception {
-        String json = "{\"defaultValue\": { \"value\": \"123\" } }";
-        try {
-            MAPPER.readValue(json, MyBeanHolder.class);
-            fail("should have raised exception");
-        } catch (InputCoercionException e) {
+        // But fail properly for String values (with or without preceding id)
+        for (String json : new String[] {
+                "{\"defaultValue\": { \"value\": \"123\" } }",
+                "{\"id\": 5, \"defaultValue\": { \"value\": \"123\" } }"
+        }) {
+            InputCoercionException e = assertThrows(InputCoercionException.class,
+                    () -> MAPPER.readValue(json, MyBeanHolder.class), json);
             verifyException(e, "not numeric");
         }
     }
 
     @Test
-    public void testDeserializeDecimalProperExceptionWhenIdSet() throws Exception {
-        String json = "{\"id\": 5, \"defaultValue\": { \"value\": \"123\" } }";
-        try {
-            MyBeanHolder result = MAPPER.readValue(json, MyBeanHolder.class);
-            fail("should have raised exception instead value was set to " + result.defaultValue.value.decimal.toString());
-        } catch (InputCoercionException e) {
-            verifyException(e, "not numeric");
-        }
-    }
-
-    // And then [databind#852]
-    @Test
-    public void testScientificNotationAsStringForNumber() throws Exception
+    public void numberFromScalars() throws Exception
     {
-        Object ob = MAPPER.readValue("\"3E-8\"", Number.class);
-        assertEquals(Double.class, ob.getClass());
-        ob = MAPPER.readValue("\"3e-8\"", Number.class);
-        assertEquals(Double.class, ob.getClass());
-        ob = MAPPER.readValue("\"300000000\"", Number.class);
-        assertEquals(Integer.class, ob.getClass());
-        ob = MAPPER.readValue("\"123456789012\"", Number.class);
-        assertEquals(Long.class, ob.getClass());
-    }
-
-    @Test
-    public void testIntAsNumber() throws Exception
-    {
-        /* Even if declared as 'generic' type, should return using most
-         * efficient type... here, Integer
-         */
-        Number result = MAPPER.readValue(" 123 ", Number.class);
-        assertEquals(Integer.valueOf(123), result);
-    }
-
-    @Test
-    public void testLongAsNumber() throws Exception
-    {
+        // Even if declared as 'generic' type, should return using most
+        // efficient type... here, Integer
+        assertEquals(Integer.valueOf(123), MAPPER.readValue(" 123 ", Number.class));
         // And beyond int range, should get long
         long exp = 1234567890123L;
-        Number result = MAPPER.readValue(String.valueOf(exp), Number.class);
-        assertEquals(Long.valueOf(exp), result);
-    }
-
-    @Test
-    public void testBigIntAsNumber() throws Exception
-    {
+        assertEquals(Long.valueOf(exp), MAPPER.readValue(String.valueOf(exp), Number.class));
         // and after long, BigInteger
         BigInteger biggie = new BigInteger("1234567890123456789012345678901234567890");
-        Number result = MAPPER.readValue(biggie.toString(), Number.class);
-        assertEquals(BigInteger.class, biggie.getClass());
-        assertEquals(biggie, result);
+        assertEquals(biggie, MAPPER.readValue(biggie.toString(), Number.class));
+        // and floating-point
+        assertEquals(Double.valueOf(1.0), MAPPER.readValue(new StringReader(" 1.0 "), Number.class));
+
+        // And then [databind#852]
+        assertEquals(Double.class, MAPPER.readValue("\"3E-8\"", Number.class).getClass());
+        assertEquals(Double.class, MAPPER.readValue("\"3e-8\"", Number.class).getClass());
+        assertEquals(Integer.class, MAPPER.readValue("\"300000000\"", Number.class).getClass());
+        assertEquals(Long.class, MAPPER.readValue("\"123456789012\"", Number.class).getClass());
     }
 
     @Test
@@ -499,13 +417,6 @@ public class JDKNumberDeserTest
         JsonNode node = r.readTree("  123");
         assertTrue(node.isBigInteger());
         assertEquals(123, node.asInt());
-    }
-
-    @Test
-    public void testDoubleAsNumber() throws Exception
-    {
-        Number result = MAPPER.readValue(new StringReader(" 1.0 "), Number.class);
-        assertEquals(Double.valueOf(1.0), result);
     }
 
     @Test
@@ -612,47 +523,31 @@ public class JDKNumberDeserTest
 
     // [databind#4694]: decoded wrong by jackson-core/FDP for over 500 char numbers
     @Test
-    public void bigDecimal4694FromString() throws Exception
+    public void bigDecimal4694() throws Exception
     {
         assertEquals(BIG_DEC, MAPPER.readValue(BIG_DEC_STR, BigDecimal.class));
-    }
-
-    @Test
-    public void bigDecimal4694FromBytes() throws Exception
-    {
         byte[] b = utf8Bytes(BIG_DEC_STR);
         assertEquals(BIG_DEC, MAPPER.readValue(b, 0, b.length, BigDecimal.class));
     }
 
-    // [databind#4917]    
+    // [databind#4917]
     @Test
     public void bigDecimal4917() throws Exception
     {
-        DeserializationIssue4917 issue = MAPPER.readValue(
-                a2q("{'decimalHolder':100.00,'number':50}"),
-                DeserializationIssue4917.class);
+        final String json = a2q("{'decimalHolder':100.00,'number':50}");
+        DeserializationIssue4917 issue = MAPPER.readValue(json, DeserializationIssue4917.class);
         assertEquals(new BigDecimal("100.00"), issue.decimalHolder.value);
         assertEquals(50.0, issue.number);
-    }
 
-    @Test
-    public void bigDecimal4917V2() throws Exception
-    {
-        DeserializationIssue4917V2 issue = MAPPER.readValue(
-                a2q("{'decimalHolder':100.00,'number':50}"),
-                DeserializationIssue4917V2.class);
-        assertEquals(new BigDecimal("100.00"), issue.decimalHolder.value);
-        assertEquals(50, issue.number);
-    }
+        DeserializationIssue4917V2 issue2 = MAPPER.readValue(json, DeserializationIssue4917V2.class);
+        assertEquals(new BigDecimal("100.00"), issue2.decimalHolder.value);
+        assertEquals(50, issue2.number);
 
-    @Test
-    public void bigDecimal4917V3() throws Exception
-    {
-        DeserializationIssue4917V3 issue = MAPPER.readValue(
+        DeserializationIssue4917V3 issue3 = MAPPER.readValue(
                 a2q("{'decimal':100.00,'number':50}"),
                 DeserializationIssue4917V3.class);
-        assertEquals(new BigDecimal("100.00"), issue.decimal);
-        assertEquals(50, issue.number);
+        assertEquals(new BigDecimal("100.00"), issue3.decimal);
+        assertEquals(50, issue3.number);
     }
 
     // https://github.com/FasterXML/jackson-core/issues/1397

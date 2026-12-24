@@ -28,11 +28,11 @@ import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.WritableTypeId;
 
+import tools.jackson.databind.ext.javatime.util.IsoDateTimeWriter;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonStringFormatVisitor;
 import tools.jackson.databind.jsonFormatVisitors.JsonValueFormat;
 import tools.jackson.databind.jsontype.TypeSerializer;
 
@@ -89,11 +89,7 @@ public class LocalTimeSerializer extends JSR310FormattedSerializerBase<LocalTime
             _serializeAsArrayContents(value, g, ctxt);
             g.writeEndArray();
         } else {
-            DateTimeFormatter dtf = _formatter;
-            if (dtf == null) {
-                dtf = _defaultFormatter();
-            }
-            g.writeString(value.format(dtf));
+            _serializeAsString(value, g);
         }
     }
 
@@ -114,13 +110,25 @@ public class LocalTimeSerializer extends JSR310FormattedSerializerBase<LocalTime
                 && typeIdDef.valueShape == JsonToken.START_ARRAY) {
             _serializeAsArrayContents(value, g, ctxt);
         } else {
-            DateTimeFormatter dtf = _formatter;
-            if (dtf == null) {
-                dtf = _defaultFormatter();
-            }
-            g.writeString(value.format(dtf));
+            _serializeAsString(value, g);
         }
         typeSer.writeTypeSuffix(g, ctxt, typeIdDef);
+    }
+
+    private final void _serializeAsString(LocalTime value, JsonGenerator g)
+        throws JacksonException
+    {
+        DateTimeFormatter dtf = _formatter;
+        if (dtf == null) {
+            dtf = _defaultFormatter();
+        }
+        // Optimized handling for the default format
+        if (dtf == DateTimeFormatter.ISO_LOCAL_TIME) {
+            final char[] buf = new char[IsoDateTimeWriter.MAX_LOCAL_TIME_LENGTH];
+            g.writeString(buf, 0, IsoDateTimeWriter.writeLocalTime(value, buf, 0, 0));
+        } else {
+            g.writeString(value.format(dtf));
+        }
     }
 
     private final void _serializeAsArrayContents(LocalTime value, JsonGenerator g,
@@ -162,10 +170,7 @@ public class LocalTimeSerializer extends JSR310FormattedSerializerBase<LocalTime
         if (useTimestamp(visitor.getContext())) {
             _acceptTimestampVisitor(visitor, typeHint);
         } else {
-            JsonStringFormatVisitor v2 = visitor.expectStringFormat(typeHint);
-            if (v2 != null) {
-                v2.format(JsonValueFormat.TIME);
-            }
+            visitStringFormat(visitor, typeHint, JsonValueFormat.TIME);
         }
     }
 }

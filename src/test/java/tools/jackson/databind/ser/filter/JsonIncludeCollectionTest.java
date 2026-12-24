@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import tools.jackson.databind.DefaultTyping;
 import tools.jackson.databind.ObjectMapper;
@@ -327,6 +328,46 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
         TypedStringCollectionNonNull(Collection<String> v) { values = v; }
     }
 
+    // [databind#6714]: `NON_ABSENT` only suppresses nulls and "absent" reference values
+    @JsonPropertyOrder({ "strList", "strColl", "lists", "maps" })
+    static class NonAbsentCollections6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<String> strList = Arrays.asList("", null, "a");
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Collection<String> strColl = new LinkedHashSet<>(strList);
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<List<String>> lists = Arrays.asList(List.of(), null, List.of("b"));
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Iterable<Map<String, String>> maps = Arrays.asList(Map.of(), null);
+    }
+
+    @JsonPropertyOrder({ "opts", "ints" })
+    static class NonAbsentOptionals6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public List<Optional<String>> opts = Arrays.asList(
+                Optional.empty(), null, Optional.of(""), Optional.of("a"));
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Collection<OptionalInt> ints = new LinkedHashSet<>(Arrays.asList(
+                OptionalInt.empty(), OptionalInt.of(0)));
+    }
+
+    @SuppressWarnings("rawtypes")
+    static class NonAbsentRawEnumSet6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public EnumSet enums = EnumSet.of(ABC.A);
+    }
+
+    // [databind#6715]
+    @SuppressWarnings("rawtypes")
+    static class NonDefaultRawEnumSet6715 {
+        @JsonInclude(content = JsonInclude.Include.NON_DEFAULT)
+        public EnumSet enums = EnumSet.of(ABC.A, ABC.B);
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     // [databind#5369]
@@ -361,94 +402,61 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
 
     // [databind#5369]
     @Test
-    public void testCustomFilterWithList() throws Exception {
+    public void testCustomFilterWithStringCollections() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new FooListBean().add("1").add("foo").add("2")));
+
+        assertEquals(a2q("{'items':['1','2']}"),
+                MAPPER_CONTAINERS.writeValueAsString(new FooSetBean().add("1").add("foo").add("2")));
+
+        assertEquals(a2q("{'items':[]}"),
+                MAPPER_CONTAINERS.writeValueAsString(new FooListBean()));
+
+        assertEquals(a2q("{'items':[]}"),
+                MAPPER_CONTAINERS.writeValueAsString(
+                        new FooListBean().add("foo").add("foo").add("foo")));
+
+        // Custom filter should not filter nulls (based on FooFilter.equals implementation)
+        assertEquals(a2q("{'items':['1',null,'2',null]}"),
+                MAPPER_CONTAINERS.writeValueAsString(
+                        new FooListBean().add("1").add(null).add("foo").add("2").add(null)));
     }
 
     @Test
-    public void testNonNullContentInclusion() throws Exception {
+    public void testStandardContentInclusion() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NonNullListBean().add("1").add(null).add("2")));
-    }
 
-    @Test
-    public void testNonEmptyContentInclusion() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NonEmptyListBean().add("1").add("").add("2")));
-    }
 
-    @Test
-    public void testNonDefaultContentInclusion() throws Exception {
         assertEquals(a2q("{'items':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NonDefaultListBean().add("1").add(null).add("2")));
     }
 
     @Test
-    public void testCustomFilterWithSet() throws Exception {
-        assertEquals(a2q("{'items':['1','2']}"),
-                MAPPER_CONTAINERS.writeValueAsString(new FooSetBean().add("1").add("foo").add("2")));
-    }
-
-    @Test
-    public void testCustomFilterWithIntegerList() throws Exception {
+    public void testCustomFilterWithNumberLists() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new IntegerListPojo().add(1).add(42).add(2)));
-    }
 
-    @Test
-    public void testCustomFilterWithShortList() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new ShortListPojo().add((short) 1).add((short) 7).add((short) 2)));
-    }
 
-    @Test
-    public void testCustomFilterWithByteList() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new ByteListPojo().add((byte) 1).add((byte) 9).add((byte) 2)));
-    }
 
-    @Test
-    public void testCustomFilterWithDoubleList() throws Exception {
         assertEquals(a2q("{'values':[0.5,2.5]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new DoubleListPojo().add(0.5).add(1.25).add(2.5)));
-    }
 
-    @Test
-    public void testCustomFilterWithLongList() throws Exception {
         assertEquals(a2q("{'values':[10,20]}"),
                 MAPPER_CONTAINERS.writeValueAsString(
                         new LongListPojo().add(10L).add(100L).add(20L)));
-    }
 
-    @Test
-    public void testCustomFilterWithNumbers() throws Exception {
         assertEquals(a2q("{'numbers':[1,3]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new NumberListBean().add(1).add(42).add(3)));
-    }
-
-    @Test
-    public void testEmptyListWithCustomFilter() throws Exception {
-        assertEquals(a2q("{'items':[]}"),
-                MAPPER_CONTAINERS.writeValueAsString(new FooListBean()));
-    }
-
-    @Test
-    public void testAllFilteredOut() throws Exception {
-        assertEquals(a2q("{'items':[]}"),
-                MAPPER_CONTAINERS.writeValueAsString(
-                        new FooListBean().add("foo").add("foo").add("foo")));
-    }
-
-    @Test
-    public void testMixedNullsAndFiltered() throws Exception {
-        // Custom filter should not filter nulls (based on FooFilter.equals implementation)
-        assertEquals(a2q("{'items':['1',null,'2',null]}"),
-                MAPPER_CONTAINERS.writeValueAsString(
-                        new FooListBean().add("1").add(null).add("foo").add("2").add(null)));
     }
 
     @Test
@@ -520,21 +528,68 @@ public class JsonIncludeCollectionTest extends DatabindTestUtil
     // [databind#5370]: NON_EMPTY content filtering applied on typed (polymorphic) path,
     // not just the regular `serialize()` path
     @Test
-    public void testTypedStringCollectionNonEmpty() throws Exception
+    public void testTypedStringCollection() throws Exception
     {
         Collection<String> set = new LinkedHashSet<>(Arrays.asList("1", "", "2"));
         assertEquals(a2q("['tools.jackson.databind.ser.filter.JsonIncludeCollectionTest$TypedStringCollectionNonEmpty',"
                         + "{'values':['java.util.LinkedHashSet',['1','2']]}]"),
                 MAPPER_CONTAINERS_TYPED.writeValueAsString(new TypedStringCollectionNonEmpty(set)));
-    }
 
-    // [databind#5370]: NON_NULL content filtering applied on typed (polymorphic) path
-    @Test
-    public void testTypedStringCollectionNonNull() throws Exception
-    {
-        Collection<String> set = new LinkedHashSet<>(Arrays.asList("1", null, "2"));
+        // [databind#5370]: NON_NULL content filtering applied on typed (polymorphic) path
+        Collection<String> set2 = new LinkedHashSet<>(Arrays.asList("1", null, "2"));
         assertEquals(a2q("['tools.jackson.databind.ser.filter.JsonIncludeCollectionTest$TypedStringCollectionNonNull',"
                         + "{'values':['java.util.LinkedHashSet',['1','2']]}]"),
-                MAPPER_CONTAINERS_TYPED.writeValueAsString(new TypedStringCollectionNonNull(set)));
+                MAPPER_CONTAINERS_TYPED.writeValueAsString(new TypedStringCollectionNonNull(set2)));
+    }
+
+    // [databind#6714]: "empty" values not suppressed with `NON_ABSENT`
+    @Test
+    public void nonAbsentContentRetainsEmpty6714() throws Exception
+    {
+        assertEquals("""
+                {"strList":["","a"],"strColl":["","a"],"lists":[[],["b"]],"maps":[{}]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentCollections6714()));
+    }
+
+    // [databind#6714]: but "absent" ones are
+    @Test
+    public void nonAbsentContentSuppressesAbsent6714() throws Exception
+    {
+        assertEquals("""
+                {"opts":["","a"],"ints":[0]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentOptionals6714()));
+    }
+
+    // [databind#6714]: element type not known for raw `EnumSet`
+    @Test
+    public void nonAbsentContentWithRawEnumSet6714() throws Exception
+    {
+        assertEquals("""
+                {"enums":["A"]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentRawEnumSet6714()));
+    }
+
+    // [databind#6715]: element type not known for raw `EnumSet`
+    @Test
+    public void nonDefaultContentWithRawEnumSet6715() throws Exception
+    {
+        final String EXP = """
+                {"enums":["A","B"]}""";
+        // Used to fail regardless of whether content filtering enabled
+        assertEquals(EXP, MAPPER.writeValueAsString(new NonDefaultRawEnumSet6715()));
+        assertEquals(EXP, MAPPER_CONTAINERS.writeValueAsString(new NonDefaultRawEnumSet6715()));
+    }
+
+    // [databind#6715]: nor for root value
+    @Test
+    public void nonDefaultContentWithRootEnumSet6715() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .changeDefaultPropertyInclusion(
+                        incl -> incl.withContentInclusion(JsonInclude.Include.NON_DEFAULT))
+                .build();
+        assertEquals("""
+                ["A","B"]""",
+                mapper.writeValueAsString(EnumSet.of(ABC.A, ABC.B)));
     }
 }

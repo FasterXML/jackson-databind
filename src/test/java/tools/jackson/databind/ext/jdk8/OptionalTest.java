@@ -128,28 +128,13 @@ public class OptionalTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testStringAbsent() throws Exception
+    public void testRoundTrip() throws Exception
     {
-        assertFalse(roundtrip(Optional.empty(), OPTIONAL_STRING_TYPE).isPresent());
-    }
-
-    @Test
-    public void testStringPresent() throws Exception
-    {
-        assertEquals("test", roundtrip(Optional.of("test"), OPTIONAL_STRING_TYPE).get());
-    }
-
-    @Test
-    public void testBeanAbsent() throws Exception
-    {
-        assertFalse(roundtrip(Optional.empty(), OPTIONAL_BEAN_TYPE).isPresent());
-    }
-
-    @Test
-    public void testBeanPresent() throws Exception
-    {
+        assertEquals(Optional.empty(), roundtrip(Optional.empty(), OPTIONAL_STRING_TYPE));
+        assertEquals(Optional.of("test"), roundtrip(Optional.of("test"), OPTIONAL_STRING_TYPE));
+        assertEquals(Optional.empty(), roundtrip(Optional.empty(), OPTIONAL_BEAN_TYPE));
         final TestBean bean = new TestBean(Integer.MAX_VALUE, "woopwoopwoopwoopwoop");
-        assertEquals(bean, roundtrip(Optional.of(bean), OPTIONAL_BEAN_TYPE).get());
+        assertEquals(Optional.of(bean), roundtrip(Optional.of(bean), OPTIONAL_BEAN_TYPE));
     }
 
     @Test
@@ -201,19 +186,14 @@ public class OptionalTest
         CaseChangingStringWrapper w = MAPPER.readValue(a2q("{'value':'FoobaR'}"),
                 CaseChangingStringWrapper.class);
         assertEquals("foobar", w.value.get());
-    }
 
-    // [modules-java8#36]
-    @Test
-    public void testWithCustomDeserializerIfOptionalAbsent() throws Exception
-    {
+        // [modules-java8#36]: and if absent
         // 10-Aug-2017, tatu: Actually this is not true: missing value does not trigger
         //    specific handling
         /*
         assertEquals(Optional.empty(), MAPPER.readValue("{}",
                 CaseChangingStringWrapper.class).value);
                 */
-
         assertEquals(Optional.empty(), MAPPER.readValue(a2q("{'value':null}"),
                 CaseChangingStringWrapper.class).value);
     }
@@ -221,14 +201,10 @@ public class OptionalTest
     @Test
     public void testCustomSerializer() throws Exception
     {
-        final String VALUE = "fooBAR";
-        String json = MAPPER.writeValueAsString(new CaseChangingStringWrapper(VALUE));
-        assertEquals(json, a2q("{'value':'FOOBAR'}"));
-    }
+        assertEquals(a2q("{'value':'FOOBAR'}"),
+                MAPPER.writeValueAsString(new CaseChangingStringWrapper("fooBAR")));
 
-    @Test
-    public void testCustomSerializerIfOptionalAbsent() throws Exception
-    {
+        // and with inclusion settings, if absent
         ObjectMapper mapper = jsonMapperBuilder()
                 .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
                 .build();

@@ -1,8 +1,11 @@
 package tools.jackson.databind.ser.filter;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -76,6 +79,22 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
         public float[] value;
 
         public NonEmptyFloatArray(float... v) { value = v; }
+    }
+
+    // [databind#6714]: `NON_ABSENT` only suppresses nulls and "absent" reference values
+    @JsonPropertyOrder({ "strings", "objects", "arrays", "opts" })
+    static class NonAbsentArrays6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public String[] strings = { "", null, "a" };
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Object[] objects = { "", null, 1 };
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public int[][] arrays = { { }, null, { 1 } };
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Optional<?>[] opts = { Optional.empty(), null, Optional.of("") };
     }
 
     // [databind#5515] Content filtering on arrays (CUSTOM / NON_EMPTY / NON_DEFAULT)
@@ -154,21 +173,13 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
      */
 
     @Test
-    public void testByteArray() throws Exception
+    public void testNonEmptyPrimitiveArrays() throws Exception
     {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyByteArray()));
-    }
 
-    @Test
-    public void testShortArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyShortArray()));
         assertEquals("{\"value\":[1]}", MAPPER.writeValueAsString(new NonEmptyShortArray((short) 1)));
-    }
 
-    @Test
-    public void testCharArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyCharArray()));
         // by default considered to be serialized as String
         assertEquals("{\"value\":\"ab\"}", MAPPER.writeValueAsString(new NonEmptyCharArray('a', 'b')));
@@ -176,39 +187,19 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
         assertEquals("{\"value\":[\"a\",\"b\"]}", MAPPER
                 .writer().with(SerializationFeature.WRITE_CHAR_ARRAYS_AS_JSON_ARRAYS)
                 .writeValueAsString(new NonEmptyCharArray('a', 'b')));
-    }
 
-    @Test
-    public void testIntArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyIntArray()));
         assertEquals("{\"value\":[2]}", MAPPER.writeValueAsString(new NonEmptyIntArray(2)));
-    }
 
-    @Test
-    public void testLongArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyLongArray()));
         assertEquals("{\"value\":[3,4]}", MAPPER.writeValueAsString(new NonEmptyLongArray(3, 4)));
-    }
 
-    @Test
-    public void testBooleanArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyBooleanArray()));
         assertEquals("{\"value\":[true,false]}", MAPPER.writeValueAsString(new NonEmptyBooleanArray(true,false)));
-    }
 
-    @Test
-    public void testDoubleArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyDoubleArray()));
         assertEquals("{\"value\":[0.25,-1.0]}", MAPPER.writeValueAsString(new NonEmptyDoubleArray(0.25,-1.0)));
-    }
 
-    @Test
-    public void testFloatArray() throws Exception
-    {
         assertEquals("{}", MAPPER.writeValueAsString(new NonEmptyFloatArray()));
         assertEquals("{\"value\":[0.5]}", MAPPER.writeValueAsString(new NonEmptyFloatArray(0.5f)));
     }
@@ -221,43 +212,28 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
 
     // [databind#5515]
     @Test
-    public void testCustomFilterWithObjectArray() throws Exception {
+    public void testContentFilterWithObjectArrays() throws Exception {
         assertEquals(a2q("{'values':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new ObjectArray5515Pojo("1", "foo", "2")));
-    }
 
-    @Test
-    public void testCustomFilterWithStringArray() throws Exception {
         assertEquals(a2q("{'values':['1','2']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new StringArray5515PojoCustom("1", "foo", "2")));
-    }
 
-    @Test
-    public void testNonEmptyFilterWithStringArray() throws Exception {
         assertEquals(a2q("{'values':['1','foo']}"),
                 MAPPER_CONTAINERS.writeValueAsString(new StringArray5515PojoNonEmpty("1", "foo", "")));
     }
 
     @Test
-    public void testNonDefaultWithBooleanArray() throws Exception {
+    public void testNonDefaultWithPrimitiveArrays() throws Exception {
         assertEquals(a2q("{'values':[true,true]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new BooleanArray5515Pojo(true, false, true)));
-    }
 
-    @Test
-    public void testNonDefaultWithIntArray() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new IntArray5515Pojo(0, 1, 0, 2)));
-    }
 
-    @Test
-    public void testNonDefaultWithLongArray() throws Exception {
         assertEquals(a2q("{'values':[1,2]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new LongArray5515Pojo(0L, 1L, 0L, 2L)));
-    }
 
-    @Test
-    public void testNonDefaultWithDoubleArray() throws Exception {
         assertEquals(a2q("{'values':[1.5]}"),
                 MAPPER_CONTAINERS.writeValueAsString(new DoubleArray5515Pojo(0.0, 1.5, 0.0)));
     }
@@ -271,5 +247,14 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(new NonDefaultArrayWithNullPojo("x", "a")));
         // the default value itself is still suppressed
         assertEquals("{}", MAPPER.writeValueAsString(new NonDefaultArrayWithNullPojo()));
+    }
+
+    // [databind#6714]: "empty" values not suppressed with `NON_ABSENT`, "absent" ones are
+    @Test
+    public void nonAbsentContentRetainsEmpty6714() throws Exception
+    {
+        assertEquals("""
+                {"strings":["","a"],"objects":["",1],"arrays":[[],[1]],"opts":[""]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentArrays6714()));
     }
 }

@@ -47,7 +47,7 @@ public class MapEntryDeserializationTest extends DatabindTestUtil
 
         MapEntryDeserializer.POJOWrappedDeserializer resolved =
                 new MapEntryDeserializer.POJOWrappedDeserializer(type)
-                    .withResolved(null, keyTypeDeser, null, valueTypeDeser);
+                    .withResolved(null, keyTypeDeser, null, valueTypeDeser, null);
 
         assertSame(keyTypeDeser, resolved._keyTypeDeserializer);
         assertSame(valueTypeDeser, resolved._valueTypeDeserializer);
@@ -60,137 +60,55 @@ public class MapEntryDeserializationTest extends DatabindTestUtil
      */
 
     @Test
-    public void testSimpleStringIntEntry() throws Exception
+    public void naturalFormat() throws Exception
     {
-        Map.Entry<String, Integer> result = MAPPER.readValue(
-                a2q("{'foo':42}"),
-                new TypeReference<Map.Entry<String, Integer>>() { });
-        assertNotNull(result);
-        assertEquals("foo", result.getKey());
-        assertEquals(Integer.valueOf(42), result.getValue());
-    }
+        assertEquals(_entry("foo", 42), MAPPER.readValue(a2q("{'foo':42}"),
+                new TypeReference<Map.Entry<String, Integer>>() { }));
+        assertEquals(_entry("key", "value"), MAPPER.readValue(a2q("{'key':'value'}"),
+                new TypeReference<Map.Entry<String, String>>() { }));
+        assertEquals(_entry(123, "hello"), MAPPER.readValue(a2q("{'123':'hello'}"),
+                new TypeReference<Map.Entry<Integer, String>>() { }));
+        assertEquals(_entry("key", null), MAPPER.readValue(a2q("{'key':null}"),
+                new TypeReference<Map.Entry<String, String>>() { }));
 
-    @Test
-    public void testStringStringEntry() throws Exception
-    {
-        Map.Entry<String, String> result = MAPPER.readValue(
-                a2q("{'key':'value'}"),
-                new TypeReference<Map.Entry<String, String>>() { });
-        assertNotNull(result);
-        assertEquals("key", result.getKey());
-        assertEquals("value", result.getValue());
-    }
+        // As property
+        EntryHolder holder = MAPPER.readValue(a2q("{'entry':{'abc':99}}"), EntryHolder.class);
+        assertEquals(_entry("abc", 99), holder.entry);
 
-    @Test
-    public void testIntegerKeyEntry() throws Exception
-    {
-        Map.Entry<Integer, String> result = MAPPER.readValue(
-                a2q("{'123':'hello'}"),
-                new TypeReference<Map.Entry<Integer, String>>() { });
-        assertNotNull(result);
-        assertEquals(Integer.valueOf(123), result.getKey());
-        assertEquals("hello", result.getValue());
-    }
+        // List of entries
+        assertEquals(List.of(_entry("a", 1), _entry("b", 2), _entry("c", 3)),
+                MAPPER.readValue(a2q("[{'a':1},{'b':2},{'c':3}]"),
+                        new TypeReference<List<Map.Entry<String, Integer>>>() { }));
 
-    @Test
-    public void testNullValueEntry() throws Exception
-    {
-        Map.Entry<String, String> result = MAPPER.readValue(
-                a2q("{'key':null}"),
-                new TypeReference<Map.Entry<String, String>>() { });
-        assertNotNull(result);
-        assertEquals("key", result.getKey());
-        assertNull(result.getValue());
-    }
-
-    @Test
-    public void testEntryInHolder() throws Exception
-    {
-        EntryHolder result = MAPPER.readValue(
-                a2q("{'entry':{'abc':99}}"), EntryHolder.class);
-        assertNotNull(result);
-        assertNotNull(result.entry);
-        assertEquals("abc", result.entry.getKey());
-        assertEquals(Integer.valueOf(99), result.entry.getValue());
-    }
-
-    /*
-    /**********************************************************
-    /* Tests for error cases
-    /**********************************************************
-     */
-
-    @Test
-    public void testEmptyObjectFails() throws Exception
-    {
-        try {
-            MAPPER.readValue(a2q("{}"),
-                    new TypeReference<Map.Entry<String, Integer>>() { });
-            fail("Should not pass with empty object");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "Cannot deserialize");
-        }
-    }
-
-    @Test
-    public void testMultipleEntriesFails() throws Exception
-    {
-        try {
-            MAPPER.readValue(a2q("{'a':1,'b':2}"),
-                    new TypeReference<Map.Entry<String, Integer>>() { });
-            fail("Should not pass with multiple entries");
-        } catch (MismatchedInputException e) {
-            verifyException(e, "more than one entry");
-        }
-    }
-
-    /*
-    /**********************************************************
-    /* Tests for List of entries
-    /**********************************************************
-     */
-
-    @Test
-    public void testListOfEntries() throws Exception
-    {
-        List<Map.Entry<String, Integer>> result = MAPPER.readValue(
-                a2q("[{'a':1},{'b':2},{'c':3}]"),
-                new TypeReference<List<Map.Entry<String, Integer>>>() { });
-        assertNotNull(result);
-        assertEquals(3, result.size());
-        assertEquals("a", result.get(0).getKey());
-        assertEquals(Integer.valueOf(1), result.get(0).getValue());
-        assertEquals("c", result.get(2).getKey());
-        assertEquals(Integer.valueOf(3), result.get(2).getValue());
-    }
-
-    /*
-    /**********************************************************
-    /* Tests for complex value types
-    /**********************************************************
-     */
-
-    @Test
-    public void testEntryWithBeanValue() throws Exception
-    {
+        // Complex value types
         Map.Entry<String, StringWrapper> result = MAPPER.readValue(
                 a2q("{'key':{'str':'wrapped'}}"),
                 new TypeReference<Map.Entry<String, StringWrapper>>() { });
-        assertNotNull(result);
         assertEquals("key", result.getKey());
-        assertNotNull(result.getValue());
         assertEquals("wrapped", result.getValue().str);
+        assertEquals(_entry("nums", Arrays.asList(1, 2, 3)), MAPPER.readValue(a2q("{'nums':[1,2,3]}"),
+                new TypeReference<Map.Entry<String, List<Integer>>>() { }));
+
+        // Round-trip
+        Map.Entry<String, Integer> orig = _entry("test", 123);
+        assertEquals(orig, MAPPER.readValue(MAPPER.writeValueAsString(orig),
+                new TypeReference<Map.Entry<String, Integer>>() { }));
     }
 
     @Test
-    public void testEntryWithListValue() throws Exception
+    public void naturalFormatFailures() throws Exception
     {
-        Map.Entry<String, List<Integer>> result = MAPPER.readValue(
-                a2q("{'nums':[1,2,3]}"),
-                new TypeReference<Map.Entry<String, List<Integer>>>() { });
-        assertNotNull(result);
-        assertEquals("nums", result.getKey());
-        assertEquals(Arrays.asList(1, 2, 3), result.getValue());
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue(a2q("{}"),
+                    new TypeReference<Map.Entry<String, Integer>>() { }),
+                "Should not pass with empty object");
+        verifyException(e, "Cannot deserialize");
+
+        e = assertThrows(MismatchedInputException.class,
+                () -> MAPPER.readValue(a2q("{'a':1,'b':2}"),
+                    new TypeReference<Map.Entry<String, Integer>>() { }),
+                "Should not pass with multiple entries");
+        verifyException(e, "more than one entry");
     }
 
     /*
@@ -200,56 +118,17 @@ public class MapEntryDeserializationTest extends DatabindTestUtil
      */
 
     @Test
-    public void testPojoWrappedFormat() throws Exception
+    public void pojoWrappedFormat() throws Exception
     {
-        PojoFormatEntryHolder result = MAPPER.readValue(
-                a2q("{'entry':{'key':'myKey','value':55}}"),
-                PojoFormatEntryHolder.class);
-        assertNotNull(result);
-        assertNotNull(result.entry);
-        assertEquals("myKey", result.entry.getKey());
-        assertEquals(Integer.valueOf(55), result.entry.getValue());
+        assertEquals(_entry("myKey", 55), MAPPER.readValue(
+                a2q("{'entry':{'key':'myKey','value':55}}"), PojoFormatEntryHolder.class).entry);
+        assertEquals(_entry("k", null), MAPPER.readValue(
+                a2q("{'entry':{'key':'k','value':null}}"), PojoFormatEntryHolder.class).entry);
+        assertEquals(_entry(null, 10), MAPPER.readValue(
+                a2q("{'entry':{'key':null,'value':10}}"), PojoFormatEntryHolder.class).entry);
     }
 
-    @Test
-    public void testPojoWrappedFormatNullValue() throws Exception
-    {
-        PojoFormatEntryHolder result = MAPPER.readValue(
-                a2q("{'entry':{'key':'k','value':null}}"),
-                PojoFormatEntryHolder.class);
-        assertNotNull(result);
-        assertNotNull(result.entry);
-        assertEquals("k", result.entry.getKey());
-        assertNull(result.entry.getValue());
-    }
-
-    @Test
-    public void testPojoWrappedFormatNullKey() throws Exception
-    {
-        PojoFormatEntryHolder result = MAPPER.readValue(
-                a2q("{'entry':{'key':null,'value':10}}"),
-                PojoFormatEntryHolder.class);
-        assertNotNull(result);
-        assertNotNull(result.entry);
-        assertNull(result.entry.getKey());
-        assertEquals(Integer.valueOf(10), result.entry.getValue());
-    }
-
-    /*
-    /**********************************************************
-    /* Tests for round-trip
-    /**********************************************************
-     */
-
-    @Test
-    public void testRoundTrip() throws Exception
-    {
-        Map.Entry<String, Integer> orig = new AbstractMap.SimpleEntry<>("test", 123);
-        String json = MAPPER.writeValueAsString(orig);
-        Map.Entry<String, Integer> result = MAPPER.readValue(json,
-                new TypeReference<Map.Entry<String, Integer>>() { });
-        assertNotNull(result);
-        assertEquals(orig.getKey(), result.getKey());
-        assertEquals(orig.getValue(), result.getValue());
+    private static <K, V> Map.Entry<K, V> _entry(K key, V value) {
+        return new AbstractMap.SimpleEntry<>(key, value);
     }
 }

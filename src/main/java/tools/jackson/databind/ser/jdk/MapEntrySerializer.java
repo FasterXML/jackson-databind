@@ -13,9 +13,8 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 
 @JacksonStdImpl
 public class MapEntrySerializer
@@ -139,7 +138,6 @@ public class MapEntrySerializer
     public ValueSerializer<?> createContextual(SerializationContext ctxt,
             BeanProperty property)
     {
-        ValueSerializer<?> ser = null;
         ValueSerializer<?> keySer = null;
         final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final AnnotatedMember propertyAcc = (property == null) ? null : property.getMember();
@@ -148,9 +146,8 @@ public class MapEntrySerializer
         if (propertyAcc != null) {
             keySer = ctxt.serializerInstance(propertyAcc,
                     intr.findKeySerializer(ctxt.getConfig(), propertyAcc));
-            ser = ctxt.serializerInstance(propertyAcc,
-                    intr.findContentSerializer(ctxt.getConfig(), propertyAcc));
         }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         if (ser == null) {
             ser = _valueSerializer;
         }
@@ -175,56 +172,13 @@ public class MapEntrySerializer
             keySer = ctxt.handleSecondaryContextualization(keySer, property);
         }
 
-        Object valueToSuppress = _suppressableValue;
-        boolean suppressNulls = _suppressNulls;
-        if (property != null) {
-            JsonInclude.Value inclV = property.findPropertyInclusion(ctxt.getConfig(), null);
-            if (inclV != null) {
-                JsonInclude.Include incl = inclV.getContentInclusion();
-                if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                    switch (incl) {
-                    case NON_DEFAULT:
-                        valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _valueType);
-                        suppressNulls = true;
-                        if (valueToSuppress != null) {
-                            if (valueToSuppress.getClass().isArray()) {
-                                valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                            }
-                        }
-                        break;
-                    case NON_ABSENT:
-                        suppressNulls = true;
-                        valueToSuppress = _valueType.isReferenceType() ? MARKER_FOR_EMPTY : null;
-                        break;
-                    case NON_EMPTY:
-                        suppressNulls = true;
-                        valueToSuppress = MARKER_FOR_EMPTY;
-                        break;
-                    case CUSTOM:
-                        valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                        if (valueToSuppress == null) { // is this legal?
-                            suppressNulls = true;
-                        } else {
-                            suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                        }
-                        break;
-                    case NON_NULL:
-                        valueToSuppress = null;
-                        suppressNulls = true;
-                        break;
-                    case ALWAYS: // default
-                    default:
-                        valueToSuppress = null;
-                        // 30-Sep-2016, tatu: Should not need to check global flags here,
-                        //   if inclusion forced to be ALWAYS
-                        suppressNulls = false;
-                        break;
-                    }
-                }
-            }
-        }
+        final JsonInclude.Value inclV = (property == null) ? null
+                : property.findPropertyInclusion(ctxt.getConfig(), null);
+        final ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                inclV, _valueType, _suppressableValue, _suppressNulls);
         // but note: no (full) filtering or sorting (unlike Maps)
-        return withResolved(property, keySer, ser, valueToSuppress, suppressNulls);
+        return withResolved(property, keySer, ser,
+                inclusion.suppressableValue(), inclusion.suppressNulls());
     }
 
     /*
@@ -290,10 +244,11 @@ public class MapEntrySerializer
             SerializationContext ctxt, TypeSerializer typeSer)
         throws JacksonException
     {
-        // [databind#631]: Assign current value, to be accessible by custom serializers
-        g.assignCurrentValue(value);
         WritableTypeId typeIdDef = typeSer.writeTypePrefix(g, ctxt,
                 typeSer.typeId(value, JsonToken.START_OBJECT));
+        // [databind#631]: Assign current value, to be accessible by custom serializers
+        // (but only after type prefix, to avoid overwriting that of parent context)
+        g.assignCurrentValue(value);
         serializeDynamic(value, g, ctxt);
         typeSer.writeTypeSuffix(g, ctxt, typeIdDef);
     }

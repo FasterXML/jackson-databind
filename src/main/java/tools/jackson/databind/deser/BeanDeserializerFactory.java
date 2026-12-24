@@ -1,6 +1,7 @@
 package tools.jackson.databind.deser;
 
 import java.io.Serial;
+import java.lang.reflect.RecordComponent;
 import java.util.*;
 
 import com.fasterxml.jackson.annotation.*;
@@ -19,6 +20,7 @@ import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.util.BeanUtil;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
+import tools.jackson.databind.util.RecordUtil;
 import tools.jackson.databind.util.SimpleBeanPropertyDefinition;
 
 /**
@@ -284,6 +286,12 @@ public class BeanDeserializerFactory
             for (ValueDeserializerModifier mod : _factoryConfig.deserializerModifiers()) {
                 deserBuilder = mod.updateBuilder(config, beanDescRef, deserBuilder);
             }
+        }
+        // [databind#6383]: link Creator parameters to Record components for "update"
+        // (after modifiers, which may change ValueInstantiator)
+        if (type.isRecordType()) {
+            deserBuilder.setRecordComponentIndexes(
+                    _findRecordComponentIndexes(ctxt, beanDescRef.get(), deserBuilder));
         }
         ValueDeserializer<?> deserializer;
 
@@ -728,6 +736,107 @@ public class BeanDeserializerFactory
                 builder.addProperty(prop);
             }
         }
+    }
+
+    /**
+     * Helper method for [databind#6383]: for a Record with a non-canonical
+     * property-based Creator, finds index of the Record component linked to each
+     * Creator parameter (through property introspection, not by position), for use
+     * when updating an existing Record. Parameters with no matching component
+     * get index {@code -1}.
+     *
+     * @return Component indexes by Creator index; {@code null} if Creator is the
+     *    canonical constructor (Creator index is component index), or if there is
+     *    no property-based Creator
+     */
+    private static int[] _findRecordComponentIndexes(DeserializationContext ctxt,
+            BeanDescription beanDesc, BeanDeserializerBuilder builder)
+    {
+        final DeserializationConfig config = ctxt.getConfig();
+        final ValueInstantiator valueInstantiator = builder.getValueInstantiator();
+        if ((valueInstantiator == null)
+                || (valueInstantiator.getFromObjectArguments(config) == null)) {
+            return null;
+        }
+        final AnnotatedWithParams creator = valueInstantiator.getWithArgsCreator();
+        final RecordComponent[] components = beanDesc.getBeanClass().getRecordComponents();
+        // Creator not known: assume canonical constructor. No components (native image):
+        // nothing to link (update reports the problem)
+        if ((creator == null) || (components == null)
+                || RecordUtil.isCanonicalConstructor(components, creator)) {
+            return null;
+        }
+        final int[] indexes = new int[creator.getParameterCount()];
+        Arrays.fill(indexes, -1);
+        // First: Creator parameter and Record accessor of the same logical property
+        // (getter may also be some other method, so match it by component name)
+        for (BeanPropertyDefinition propDef : beanDesc.findProperties()) {
+            final AnnotatedParameter param = propDef.getConstructorParameter();
+            final AnnotatedMethod getter = propDef.getGetter();
+            if ((param != null) && (getter != null) && (param.getIndex() < indexes.length)
+                    && creator.getAnnotated().equals(param.getOwner().getAnnotated())) {
+                indexes[param.getIndex()] = _findComponentIndex(components, null, getter.getName());
+            }
+        }
+        // Then: some properties have no getter for deserialization (ignored, `WRITE_ONLY`,
+        // getter not visible) or are not included above at all, but their existing values
+        // still need to be retained: link these to the Record component by name.
+        // Explicit parameter name (if any) wins, and refers to external name of
+        // component (explicit name, if any); implicit name to component name
+        final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
+        String[] externalNames = null;
+        for (int i = 0; i < indexes.length; ++i) {
+            if (indexes[i] >= 0) {
+                continue;
+            }
+            final AnnotatedParameter param = creator.getParameter(i);
+            final PropertyName explName = intr.findNameForDeserialization(config, param);
+            if ((explName != null) && explName.hasSimpleName()) {
+                if (externalNames == null) {
+                    externalNames = _componentExternalNames(config, beanDesc, components);
+                }
+                indexes[i] = _findComponentIndex(components, externalNames,
+                        explName.getSimpleName());
+            } else {
+                indexes[i] = _findComponentIndex(components, null,
+                        intr.findImplicitPropertyName(config, param));
+            }
+        }
+        return indexes;
+    }
+
+    // External names of Record components: explicit name of accessor (which
+    // Record component annotations propagate to), if any; otherwise component name
+    private static String[] _componentExternalNames(DeserializationConfig config,
+            BeanDescription beanDesc, RecordComponent[] components)
+    {
+        final AnnotationIntrospector intr = config.getAnnotationIntrospector();
+        final String[] names = new String[components.length];
+        for (int i = 0; i < components.length; ++i) {
+            names[i] = components[i].getName();
+            AnnotatedMethod accessor = beanDesc.getClassInfo().findMethod(names[i], null);
+            if (accessor != null) {
+                PropertyName explName = intr.findNameForSerialization(config, accessor);
+                if ((explName != null) && explName.hasSimpleName()) {
+                    names[i] = explName.getSimpleName();
+                }
+            }
+        }
+        return names;
+    }
+
+    // Index of Record component with given name (from `names`, if not null;
+    // otherwise component name); -1 if none
+    private static int _findComponentIndex(RecordComponent[] components,
+            String[] names, String name)
+    {
+        for (int i = 0; i < components.length; ++i) {
+            String compName = (names == null) ? components[i].getName() : names[i];
+            if (compName.equals(name)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     // since 2.18

@@ -7,7 +7,8 @@ import tools.jackson.databind.util.NameTransformer;
 /**
  * A {@link JsonGenerator} wrapper that applies a {@link NameTransformer} to
  * field names written via {@link #writeName(String)},
- * {@link #writeName(SerializableString)} and {@link #writePropertyId(long)}.
+ * {@link #writeName(SerializableString)}, {@link #writePropertyId(long)} and
+ * {@link #writeOmittedProperty(String)}.
  * This allows code that writes names itself -- key serializers, custom any-getter
  * serializers -- to produce transformed names without any special-case logic.
  * Since the wrapper hides the actual (possibly format-specific) generator it should be
@@ -67,6 +68,27 @@ class NameTransformingGenerator extends JsonGeneratorDelegate
         } else {
             delegate.writePropertyId(id);
         }
+        return this;
+    }
+
+    @Override
+    public JsonGenerator writeOmittedProperty(String name) throws JacksonException {
+        delegate.writeOmittedProperty(_atBaseLevel() ? _transformer.transform(name) : name);
+        return this;
+    }
+
+    // Values contain no names to transform, so let them be written using the actual
+    // generator, in case value serializers need format-specific functionality
+
+    @Override
+    public JsonGenerator writePOJO(Object pojo) throws JacksonException {
+        delegate.writePOJO(pojo);
+        return this;
+    }
+
+    @Override
+    public JsonGenerator writeTree(TreeNode tree) throws JacksonException {
+        delegate.writeTree(tree);
         return this;
     }
 }

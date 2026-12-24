@@ -313,12 +313,17 @@ public class MapSerializer
 
     /**
      * Mutant factory for constructing an instance that applies given transformer to
-     * names written for keys; names within values are not affected. Ignorals and
-     * filters are still applied to original (not transformed) keys.
+     * names written for keys; names within values are not affected. Ignorals are
+     * still applied to original (not transformed) keys, but filters get transformed names.
+     *<p>
+     * Sub-classes need to override this method to support transformation: if they do not,
+     * {@code null} is returned and caller has to transform names some other way.
      *<p>
      * Needs to be called on an already contextualized instance.
      *<p>
      * NOTE: only {@code public} because it is called by {@code AnyGetterWriter}.
+     *
+     * @return Instance that applies transformer; {@code null} if not supported by sub-class
      *
      * @since 3.4
      */
@@ -326,7 +331,10 @@ public class MapSerializer
         if (transformer == NameTransformer.NOP) {
             return this;
         }
-        _ensureOverride("withKeyNameTransformer");
+        // Unlike with other mutant factories, do not fail for sub-classes written before 3.4
+        if (getClass() != MapSerializer.class) {
+            return null;
+        }
         return new MapSerializer(this, transformer);
     }
 

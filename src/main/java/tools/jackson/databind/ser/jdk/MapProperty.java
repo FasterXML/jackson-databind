@@ -51,12 +51,19 @@ public class MapProperty extends PropertyWriter
         _valueSerializer = valueSer;
     }
 
+    /**
+     * Name of the entry: key as {@code String}, with prefix/suffix added (since 3.4) if
+     * this is an entry of an any-getter of a bean unwrapped with one -- same as with
+     * regular properties of such bean.
+     */
     @Override
     public String getName() {
-        if (_key instanceof String string) {
-            return string;
+        final String name = (_key instanceof String string) ? string : String.valueOf(_key);
+        // [databind#6689]: prefix/suffix of unwrapped any-getter is added by key serializer
+        if (_keySerializer instanceof NameTransformingKeySerializer ser) {
+            return ser.transformName(name);
         }
-        return String.valueOf(_key);
+        return name;
     }
 
     public Object getValue() {
@@ -105,12 +112,7 @@ public class MapProperty extends PropertyWriter
             SerializationContext ctxt)
     {
         if (!gen.canOmitProperties()) {
-            String name = getName();
-            // [databind#6689]: prefix/suffix of unwrapped any-getter is added by key serializer
-            if (_keySerializer instanceof NameTransformingKeySerializer ser) {
-                name = ser.transformName(name);
-            }
-            gen.writeOmittedProperty(name);
+            gen.writeOmittedProperty(getName());
         }
     }
 

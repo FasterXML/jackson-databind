@@ -52,10 +52,11 @@ public class MapProperty extends PropertyWriter
 
     @Override
     public String getName() {
-        if (_key instanceof String string) {
-            return string;
-        }
-        return String.valueOf(_key);
+        final String name = (_key instanceof String string) ? string : String.valueOf(_key);
+        // [databind#6689]: filters see any-getter entries of unwrapped beans by the names
+        // written, same as regular properties
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? renaming.transform(name) : name;
     }
 
     public Object getValue() {

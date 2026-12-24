@@ -171,6 +171,11 @@ Versions: 3.x (for earlier see VERSION-2.x)
   fit in `long` but round up to 2^63 as `double` (like `9223372036854775807.0`)
   (see [core#1925])
  (fix by @cowtowncoder, w/ Claude code)
+#6689: `@JsonUnwrapped(prefix/suffix)` not applied to `@JsonAnyGetter` keys of the
+  unwrapped bean (serialization failed with `IllegalStateException`)
+  (NOTE: partial fix -- serialization only: prefix/suffix is not yet removed from
+  `@JsonAnySetter` keys on deserialization)
+ (fix by @cowtowncoder, w/ Claude code)
 #6695: Unify handling of injectable accessors (`@JacksonInject` annotated Fields,
   Methods) with regular property definitions, accessors
  (fix by @cowtowncoder, w/ Claude code)

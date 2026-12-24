@@ -271,6 +271,23 @@ public class MapSerializer
         return new MapSerializer(this, _valueTypeSerializer, suppressableValue, suppressNulls);
     }
 
+    /**
+     * Mutant factory for constructing an instance that uses specified serializer
+     * for keys (other than {@code null} keys), but is otherwise the same.
+     *<p>
+     * NOTE: only {@code public} because it is called by {@code AnyGetterWriter}.
+     *
+     * @since 3.4
+     */
+    public MapSerializer withKeySerializer(ValueSerializer<?> keySerializer) {
+        if (keySerializer == _keySerializer) {
+            return this;
+        }
+        _ensureOverride("withKeySerializer");
+        return new MapSerializer(this, _property, keySerializer, _valueSerializer,
+                _ignoredEntries, _includedEntries);
+    }
+
     // @since 3.0 (different argument order in 2.x)
     public static MapSerializer construct(JavaType mapType,
             boolean staticValueType, TypeSerializer vts,

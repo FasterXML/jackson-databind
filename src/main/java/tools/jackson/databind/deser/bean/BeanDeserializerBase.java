@@ -388,7 +388,8 @@ public abstract class BeanDeserializerBase
             _includableProps = src._includableProps;
         } else {
             _anySetter = src._anySetter.unwrapped(transformer);
-            // Names to ignore/include are checked before calling any-setter
+            // Names to ignore/include are checked before calling any-setter, so need to
+            // match names it handles (without any-setter original names are retained)
             _ignorableProps = _transformNames(src._ignorableProps, transformer);
             _includableProps = _transformNames(src._includableProps, transformer);
         }

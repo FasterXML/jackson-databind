@@ -44,8 +44,9 @@ public class UnwrappedPropertyHandler
     /**
      * Flag that indicates that we cannot tell from property names alone whether an
      * incoming property is "unwrapped": either some unwrapped deserializer has an
-     * "any setter" (see {@link com.fasterxml.jackson.annotation.JsonAnySetter}), or
-     * is "opaque" -- declares no property names (via
+     * "any setter" (see {@link com.fasterxml.jackson.annotation.JsonAnySetter}) that
+     * is not covered by {@link #_anySetterTransformers}, or is "opaque" -- declares no
+     * property names (via
      * {@link ValueDeserializer#collectAllPropertyNamesTo}), as is the case for custom
      * unwrapping deserializers that capture arbitrary fields. When set, all
      * otherwise-unrecognized properties are routed to the unwrapped deserializers --
@@ -400,7 +401,7 @@ public class UnwrappedPropertyHandler
      *
      * @param propName Property name to check
      * @return {@code true} if name is recognized by an unwrapped deserializer
-     *    (or if any of them has "any setter")
+     *    (or may be accepted by "any setter" of one)
      *
      * @since 3.1
      */
@@ -420,13 +421,14 @@ public class UnwrappedPropertyHandler
      *    (may be {@code null})
      *
      * @return {@code true} if name is recognized by an unwrapped deserializer
-     *    (or if any of them has "any setter")
+     *    (or may be accepted by "any setter" of one)
      *
      * @since 3.4
      */
     public boolean hasUnwrappedProperty(String propName, Set<String> ignoredNames) {
-        // [databind#6001]: an "any setter" or opaque (non-introspectable) unwrapper
-        //   means we cannot tell which properties are unwrapped, so accept all.
+        // [databind#6001]: an opaque (non-introspectable) unwrapper, or an "any setter"
+        //   not limited by prefix/suffix, means we cannot tell which properties are
+        //   unwrapped, so accept all.
         if (_acceptsAllUnwrapped) {
             return true;
         }

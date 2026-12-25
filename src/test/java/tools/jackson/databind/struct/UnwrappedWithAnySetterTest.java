@@ -660,13 +660,9 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
         assertEquals("boom", result2.inner.getMessage());
     }
 
-    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@type")
-    @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
-    static abstract class Animal {
-        public String name = "rex";
+    static class Dog {
+        public String name;
     }
-
-    static class Dog extends Animal { }
 
     static class ExternalIdAnyBean extends AnyBean {
         @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXTERNAL_PROPERTY,
@@ -688,29 +684,6 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
         assertEquals(Dog.class, result2.inner.pet.getClass());
     }
 
-    static class AnyBeanConverter extends StdConverter<AnyBean, AnyBean> {
-        @Override
-        public AnyBean convert(AnyBean value) { return value; }
-    }
-
-    static class ConvertingOuterWithOwnAnySetter {
-        @JsonUnwrapped(prefix = "a-")
-        @JsonDeserialize(converter = AnyBeanConverter.class)
-        public AnyBean inner;
-
-        @JsonAnySetter
-        public Map<String, Object> outerExtra = new LinkedHashMap<>();
-    }
-
-    @Test
-    public void nonMatchingNameFallsBackToOuterAnySetterWithConverter() throws Exception
-    {
-        ConvertingOuterWithOwnAnySetter result = MAPPER.readValue("""
-                {"a-age":64,"zz":3}""", ConvertingOuterWithOwnAnySetter.class);
-        assertEquals(Map.of("age", 64), result.inner.extra);
-        assertEquals(Map.of("zz", 3), result.outerExtra);
-    }
-
     static class AliasAnyBeanConverter extends StdConverter<AliasAnyBean, AliasAnyBean> {
         @Override
         public AliasAnyBean convert(AliasAnyBean value) { return value; }
@@ -725,7 +698,8 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
         public Map<String, Object> outerExtra = new LinkedHashMap<>();
     }
 
-    // Aliases do not get prefix: need to be passed to converted value too
+    // With converter: names without prefix go to outer any-setter, except for aliases (which
+    // do not get prefix)
     @Test
     public void aliasOfPrefixedBeanWithAnySetterAndConverter() throws Exception
     {

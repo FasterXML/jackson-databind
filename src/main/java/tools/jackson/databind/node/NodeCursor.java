@@ -83,6 +83,28 @@ abstract class NodeCursor
     public abstract JsonToken nextToken();
     public abstract JsonNode currentNode();
 
+    public TokenStreamLocation tokenLocation(JsonToken token) {
+        // The parser has already entered the child cursor for START tokens
+        // and returned to the parent cursor for END tokens.
+        if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
+            return (_parent == null) ? TokenStreamLocation.NA : containerLocation(_parent.currentNode(), true);
+        }
+        if (token == JsonToken.END_OBJECT || token == JsonToken.END_ARRAY) {
+            return containerLocation(currentNode(), false);
+        }
+        return TokenStreamLocation.NA;
+    }
+
+    private static TokenStreamLocation containerLocation(JsonNode node, boolean start) {
+        if (node instanceof LocatedObjectNode object) {
+            return start ? object.startLocation() : object.endLocation();
+        }
+        if (node instanceof LocatedArrayNode array) {
+            return start ? array.startLocation() : array.endLocation();
+        }
+        return TokenStreamLocation.NA;
+    }
+
     public abstract NodeCursor startObject();
     public abstract NodeCursor startArray();
 
@@ -196,6 +218,15 @@ abstract class NodeCursor
         }
 
         @Override
+        public TokenStreamLocation tokenLocation(JsonToken token) {
+            if (token.isScalarValue() && _parent != null
+                    && _parent.currentNode() instanceof LocatedArrayNode array) {
+                return array.elementLocation(_index);
+            }
+            return super.tokenLocation(token);
+        }
+
+        @Override
         public JsonNode currentNode() { return _currentElement; }
 
         @Override
@@ -239,6 +270,19 @@ abstract class NodeCursor
             }
             _needEntry = true;
             return _current.getValue().asToken();
+        }
+
+        @Override
+        public TokenStreamLocation tokenLocation(JsonToken token) {
+            if ((token == JsonToken.PROPERTY_NAME || token.isScalarValue())
+                    && _current != null && _parent != null
+                    && _parent.currentNode() instanceof LocatedObjectNode object) {
+                if (token == JsonToken.PROPERTY_NAME) {
+                    return object.nameLocation(_current.getKey());
+                }
+                return object.valueLocation(_current.getKey());
+            }
+            return super.tokenLocation(token);
         }
 
         @Override

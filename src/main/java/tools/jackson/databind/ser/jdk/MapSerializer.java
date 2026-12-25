@@ -524,8 +524,19 @@ public class MapSerializer
     public void serialize(Map<?,?> value, JsonGenerator gen, SerializationContext ctxt)
         throws JacksonException
     {
-        gen.writeStartObject(value);
-        serializeWithoutTypeInfo(value, gen, ctxt);
+        // Preserve the call to the overridable method for custom serializers.
+        if (getClass() != MapSerializer.class) {
+            gen.writeStartObject(value);
+            serializeWithoutTypeInfo(value, gen, ctxt);
+            gen.writeEndObject();
+            return;
+        }
+        if (value.isEmpty()) {
+            gen.writeStartObject(value, 0);
+            gen.writeEndObject();
+            return;
+        }
+        _serializeContents(value, gen, ctxt, true);
         gen.writeEndObject();
     }
 
@@ -559,19 +570,38 @@ public class MapSerializer
         throws JacksonException
     {
         if (!value.isEmpty()) {
-            if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
-                value = _orderEntries(value, gen, ctxt);
-            }
-            PropertyFilter pf;
-            if ((_filterId != null) && (pf = findPropertyFilter(ctxt, _filterId, value)) != null) {
-                serializeFilteredEntries(value, gen, ctxt, pf, _suppressableValue);
-            } else if ((_suppressableValue != null) || _suppressNulls) {
-                serializeOptionalFields(value, gen, ctxt, _suppressableValue);
-            } else if (_valueSerializer != null) {
-                serializeEntriesUsing(value, gen, ctxt, _valueSerializer);
+            _serializeContents(value, gen, ctxt, false);
+        }
+    }
+
+    private void _serializeContents(Map<?,?> value, JsonGenerator gen, SerializationContext ctxt,
+            boolean writeStartObject)
+        throws JacksonException
+    {
+        final Map<?,?> origValue = value;
+        if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
+            value = _orderEntries(value, gen, ctxt);
+        }
+        final boolean suppressValues = (_suppressableValue != null) || _suppressNulls;
+        if (writeStartObject) {
+            // Only specify the size when every entry of the (possibly sorted) Map is written.
+            // Check `_filterId == null` before `writeStartObject` so `findPropertyFilter()`
+            // continues to observe the Map as `gen.currentValue()`.
+            if ((_filterId == null) && !suppressValues && (_inclusionChecker == null)) {
+                gen.writeStartObject(origValue, value.size());
             } else {
-                serializeEntries(value, gen, ctxt);
+                gen.writeStartObject(origValue);
             }
+        }
+        PropertyFilter pf;
+        if ((_filterId != null) && (pf = findPropertyFilter(ctxt, _filterId, value)) != null) {
+            serializeFilteredEntries(value, gen, ctxt, pf, _suppressableValue);
+        } else if (suppressValues) {
+            serializeOptionalFields(value, gen, ctxt, _suppressableValue);
+        } else if (_valueSerializer != null) {
+            serializeEntriesUsing(value, gen, ctxt, _valueSerializer);
+        } else {
+            serializeEntries(value, gen, ctxt);
         }
     }
 

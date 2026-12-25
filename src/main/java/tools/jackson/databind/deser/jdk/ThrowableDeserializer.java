@@ -259,7 +259,20 @@ public class ThrowableDeserializer
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
                     BeanPropertyMap renamedProperties,
             boolean ignoreAllUnknown, StdPropNames stdPropNames) {
-        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown);
+        this(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown, stdPropNames,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected ThrowableDeserializer(BeanDeserializer src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
+                    BeanPropertyMap renamedProperties,
+            boolean ignoreAllUnknown, StdPropNames stdPropNames,
+            NameTransformer transformer) {
+        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown,
+                transformer);
         _stdPropNames = stdPropNames;
     }
 
@@ -283,7 +296,8 @@ public class ThrowableDeserializer
         }
         // and handle direct unwrapping as well:
         return new ThrowableDeserializer(this, uwHandler, pbCreator,
-                _beanProperties.renameAll(ctxt, transformer), true, _stdPropNames);
+                _beanProperties.renameAll(ctxt, transformer), true, _stdPropNames,
+                transformer);
     }
 
     /*

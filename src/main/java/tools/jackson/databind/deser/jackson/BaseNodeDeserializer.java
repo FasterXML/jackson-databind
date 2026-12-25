@@ -12,6 +12,8 @@ import tools.jackson.databind.jsontype.TypeDeserializer;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ContainerNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.LocatedArrayNode;
+import tools.jackson.databind.node.LocatedObjectNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.type.LogicalType;
 import tools.jackson.databind.util.NumberUtil;
@@ -33,7 +35,7 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
     protected final boolean _mergeArrays;
     protected final boolean _mergeObjects;
 
-    public BaseNodeDeserializer(Class<T> vc, Boolean supportsUpdates) {
+    public BaseNodeDeserializer(Class<? extends T> vc, Boolean supportsUpdates) {
         super(vc);
         _supportsUpdates = supportsUpdates;
         _mergeArrays = true;
@@ -152,7 +154,9 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                 ((ArrayNode) oldValue).add(newValue);
                 objectNode.replace(propName, oldValue);
             } else { // was not array, convert
-                ArrayNode arr = nodeFactory.arrayNode();
+                ArrayNode arr = (objectNode instanceof LocatedObjectNode
+                        && _trackLocations(ctxt, nodeFactory))
+                        ? new LocatedArrayNode(nodeFactory) : nodeFactory.arrayNode();
                 arr.add(oldValue);
                 arr.add(newValue);
                 objectNode.replace(propName, arr);
@@ -166,6 +170,76 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
     /**********************************************************************
      */
 
+    protected static boolean _trackLocations(DeserializationContext ctxt, JsonNodeFactory factory) {
+        return ctxt.isEnabled(JsonNodeFeature.TRACK_TOKEN_LOCATIONS)
+                && factory.getClass() == JsonNodeFactory.class;
+    }
+
+    protected static ObjectNode _newObject(JsonParser p, JsonNodeFactory factory, boolean track) {
+        if (!track) {
+            return factory.objectNode();
+        }
+        LocatedObjectNode node = new LocatedObjectNode(factory);
+        if (p.hasToken(JsonToken.START_OBJECT)) {
+            node.setStartLocation(p.currentTokenLocation());
+        } else if (p.hasToken(JsonToken.END_OBJECT)) {
+            node.setEndLocation(p.currentTokenLocation());
+        }
+        return node;
+    }
+
+    protected static ArrayNode _newArray(JsonParser p, JsonNodeFactory factory, boolean track) {
+        if (!track) {
+            return factory.arrayNode();
+        }
+        LocatedArrayNode node = new LocatedArrayNode(factory);
+        node.setStartLocation(p.currentTokenLocation());
+        return node;
+    }
+
+    private void _replaceProperty(JsonParser p, DeserializationContext ctxt,
+            JsonNodeFactory factory, ObjectNode node, String name, JsonNode value,
+            TokenStreamLocation nameLocation, TokenStreamLocation valueLocation)
+    {
+        if (nameLocation != null && node instanceof LocatedObjectNode located) {
+            TokenStreamLocation oldName = located.nameLocation(name);
+            TokenStreamLocation oldValue = located.valueLocation(name);
+            JsonNode old = node.replace(name, value);
+            located.setPropertyLocations(name, nameLocation, valueLocation);
+            if (old != null) {
+                int oldSize = old.isArray() ? old.size() : 0;
+                _handleDuplicateProperty(p, ctxt, factory, name, node, old, value);
+                // Only attach locations if the duplicate handler performed the
+                // usual array aggregation. Custom handlers may choose another policy.
+                if (ctxt.isEnabled(StreamReadCapability.DUPLICATE_PROPERTIES)
+                        && located.get(name) instanceof LocatedArrayNode merged) {
+                    if (merged == old && merged.size() == oldSize + 1
+                            && merged.get(oldSize) == value) {
+                        merged.setElementLocation(oldSize, valueLocation);
+                        located.setPropertyLocations(name, oldName, oldValue);
+                    } else if (!old.isArray() && merged != value && merged.size() == 2
+                            && merged.get(0) == old && merged.get(1) == value) {
+                        merged.setElementLocation(0, oldValue);
+                        merged.setElementLocation(1, valueLocation);
+                        located.setPropertyLocations(name, oldName, oldValue);
+                    }
+                }
+            }
+        } else {
+            JsonNode old = node.replace(name, value);
+            if (old != null) {
+                _handleDuplicateProperty(p, ctxt, factory, name, node, old, value);
+            }
+        }
+    }
+
+    private static void _addElement(ArrayNode node, JsonNode value, TokenStreamLocation location) {
+        node.add(value);
+        if (location != null && node instanceof LocatedArrayNode located) {
+            located.setElementLocation(node.size() - 1, location);
+        }
+    }
+
     /**
      * Alternate deserialization method used when parser already points to first
      * PROPERTY_NAME and not START_OBJECT.
@@ -174,31 +248,40 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                                                         final JsonNodeFactory nodeFactory, final ContainerStack stack)
             throws JacksonException
     {
-        final ObjectNode node = nodeFactory.objectNode();
+        final boolean track = _trackLocations(ctxt, nodeFactory);
+        return _deserializeObjectAtName(p, ctxt, nodeFactory, stack,
+                _newObject(p, nodeFactory, track), track);
+    }
+
+    protected final ObjectNode _deserializeObjectAtName(JsonParser p, DeserializationContext ctxt,
+            JsonNodeFactory nodeFactory, ContainerStack stack, ObjectNode node, boolean track)
+            throws JacksonException
+    {
         String key = p.currentName();
         for (; key != null; key = p.nextName()) {
             JsonNode value;
+            TokenStreamLocation nameLocation = track ? p.currentTokenLocation() : null;
             JsonToken t = p.nextToken();
+            TokenStreamLocation valueLocation = track ? p.currentTokenLocation() : null;
             if (t == null) { // can this ever occur?
                 t = JsonToken.NOT_AVAILABLE; // can this ever occur?
             }
             switch (t.id()) {
                 case JsonTokenId.ID_START_OBJECT:
                     value = _deserializeContainerNoRecursion(p, ctxt, nodeFactory,
-                            stack, nodeFactory.objectNode());
+                            stack, _newObject(p, nodeFactory, track), track);
                     break;
                 case JsonTokenId.ID_START_ARRAY:
                     value = _deserializeContainerNoRecursion(p, ctxt, nodeFactory,
-                            stack, nodeFactory.arrayNode());
+                            stack, _newArray(p, nodeFactory, track), track);
                     break;
                 default:
                     value = _deserializeAnyScalar(p, ctxt);
             }
-            JsonNode old = node.replace(key, value);
-            if (old != null) {
-                _handleDuplicateProperty(p, ctxt, nodeFactory,
-                        key, node, old, value);
-            }
+            _replaceProperty(p, ctxt, nodeFactory, node, key, value, nameLocation, valueLocation);
+        }
+        if (track && node instanceof LocatedObjectNode located && p.hasToken(JsonToken.END_OBJECT)) {
+            located.setEndLocation(p.currentTokenLocation());
         }
         return node;
     }
@@ -211,8 +294,13 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                                           final ObjectNode node, final ContainerStack stack)
             throws JacksonException
     {
+        final JsonNodeFactory nodeFactory = ctxt.getNodeFactory();
+        final boolean track = _trackLocations(ctxt, nodeFactory);
         String key;
         if (p.isExpectedStartObjectToken()) {
+            if (track && node instanceof LocatedObjectNode located) {
+                located.setStartLocation(p.currentTokenLocation());
+            }
             key = p.nextName();
         } else {
             if (!p.hasToken(JsonToken.PROPERTY_NAME)) {
@@ -220,10 +308,11 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
             }
             key = p.currentName();
         }
-        final JsonNodeFactory nodeFactory = ctxt.getNodeFactory();
         for (; key != null; key = p.nextName()) {
             // If not, fall through to regular handling
+            TokenStreamLocation nameLocation = track ? p.currentTokenLocation() : null;
             JsonToken t = p.nextToken();
+            TokenStreamLocation valueLocation = track ? p.currentTokenLocation() : null;
 
             // First: see if we can merge things:
             JsonNode old = node.get(key);
@@ -236,6 +325,9 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                         if (newValue != old) {
                             node.set(key, newValue);
                         }
+                        if (track && node instanceof LocatedObjectNode located) {
+                            located.setPropertyLocations(key, nameLocation, valueLocation);
+                        }
                         continue;
                     }
                 } else if (old instanceof ArrayNode arrayNode) {
@@ -244,8 +336,14 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                     if ((t == JsonToken.START_ARRAY) && _mergeArrays) {
                         // 28-Mar-2021, tatu: We'll only append entries so not very different
                         //    from "regular" deserializeArray...
+                        if (track && arrayNode instanceof LocatedArrayNode located) {
+                            located.setStartLocation(valueLocation);
+                        }
                         _deserializeContainerNoRecursion(p, ctxt, nodeFactory,
-                                stack, arrayNode);
+                                stack, arrayNode, track);
+                        if (track && node instanceof LocatedObjectNode located) {
+                            located.setPropertyLocations(key, nameLocation, valueLocation);
+                        }
                         continue;
                     }
                 }
@@ -257,11 +355,11 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
             switch (t.id()) {
                 case JsonTokenId.ID_START_OBJECT:
                     value = _deserializeContainerNoRecursion(p, ctxt, nodeFactory,
-                            stack, nodeFactory.objectNode());
+                            stack, _newObject(p, nodeFactory, track), track);
                     break;
                 case JsonTokenId.ID_START_ARRAY:
                     value = _deserializeContainerNoRecursion(p, ctxt, nodeFactory,
-                            stack, nodeFactory.arrayNode());
+                            stack, _newArray(p, nodeFactory, track), track);
                     break;
                 case JsonTokenId.ID_STRING:
                     value = nodeFactory.stringNode(p.getString());
@@ -295,13 +393,27 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
             }
             */
             node.set(key, value);
+            if (track && node instanceof LocatedObjectNode located) {
+                located.setPropertyLocations(key, nameLocation, valueLocation);
+            }
+        }
+        if (track && node instanceof LocatedObjectNode located && p.hasToken(JsonToken.END_OBJECT)) {
+            located.setEndLocation(p.currentTokenLocation());
         }
         return node;
     }
 
     // Non-recursive alternative
     protected final ContainerNode<?> _deserializeContainerNoRecursion(JsonParser p, DeserializationContext ctxt,
-                                                                      JsonNodeFactory nodeFactory, ContainerStack stack, final ContainerNode<?> root)
+            JsonNodeFactory nodeFactory, ContainerStack stack, final ContainerNode<?> root)
+            throws JacksonException
+    {
+        return _deserializeContainerNoRecursion(p, ctxt, nodeFactory, stack, root, false);
+    }
+
+    protected final ContainerNode<?> _deserializeContainerNoRecursion(JsonParser p, DeserializationContext ctxt,
+                                                                      JsonNodeFactory nodeFactory, ContainerStack stack, final ContainerNode<?> root,
+                                                                      boolean track)
             throws JacksonException
     {
         ContainerNode<?> curr = root;
@@ -315,19 +427,18 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                 objectLoop:
                 for (; propName != null; propName = p.nextName()) {
                     JsonNode value;
+                    TokenStreamLocation nameLocation = track ? p.currentTokenLocation() : null;
                     JsonToken t = p.nextToken();
+                    TokenStreamLocation valueLocation = track ? p.currentTokenLocation() : null;
                     if (t == null) { // unexpected end-of-input (or bad buffering?)
                         t = JsonToken.NOT_AVAILABLE; // to trigger an exception
                     }
                     switch (t.id()) {
                         case JsonTokenId.ID_START_OBJECT:
                         {
-                            ObjectNode newOb = nodeFactory.objectNode();
-                            JsonNode old = currObject.replace(propName, newOb);
-                            if (old != null) {
-                                _handleDuplicateProperty(p, ctxt, nodeFactory,
-                                        propName, currObject, old, newOb);
-                            }
+                            ObjectNode newOb = _newObject(p, nodeFactory, track);
+                            _replaceProperty(p, ctxt, nodeFactory, currObject, propName, newOb,
+                                    nameLocation, valueLocation);
                             stack.push(curr);
                             curr = currObject = newOb;
                             // We can actually take a short-cut with nested Objects...
@@ -335,12 +446,9 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                         }
                         case JsonTokenId.ID_START_ARRAY:
                         {
-                            ArrayNode newOb = nodeFactory.arrayNode();
-                            JsonNode old = currObject.replace(propName, newOb);
-                            if (old != null) {
-                                _handleDuplicateProperty(p, ctxt, nodeFactory,
-                                        propName, currObject, old, newOb);
-                            }
+                            ArrayNode newOb = _newArray(p, nodeFactory, track);
+                            _replaceProperty(p, ctxt, nodeFactory, currObject, propName, newOb,
+                                    nameLocation, valueLocation);
                             stack.push(curr);
                             curr = newOb;
                         }
@@ -370,13 +478,14 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                         default:
                             value = _deserializeRareScalar(p, ctxt);
                     }
-                    JsonNode old = currObject.replace(propName, value);
-                    if (old != null) {
-                        _handleDuplicateProperty(p, ctxt, nodeFactory,
-                                propName, currObject, old, value);
-                    }
+                    _replaceProperty(p, ctxt, nodeFactory, currObject, propName, value,
+                            nameLocation, valueLocation);
                 }
                 // reached not-property-name, should be END_OBJECT (verify?)
+                if (track && currObject instanceof LocatedObjectNode located
+                        && p.hasToken(JsonToken.END_OBJECT)) {
+                    located.setEndLocation(p.currentTokenLocation());
+                }
             } else {
                 // Otherwise we must have an array
                 final ArrayNode currArray = (ArrayNode) curr;
@@ -384,46 +493,51 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
                 arrayLoop:
                 while (true) {
                     JsonToken t = p.nextToken();
+                    TokenStreamLocation location = track ? p.currentTokenLocation() : null;
                     if (t == null) { // unexpected end-of-input (or bad buffering?)
                         t = JsonToken.NOT_AVAILABLE; // to trigger an exception
                     }
                     switch (t.id()) {
                         case JsonTokenId.ID_START_OBJECT:
                             stack.push(curr);
-                            curr = nodeFactory.objectNode();
-                            currArray.add(curr);
+                            curr = _newObject(p, nodeFactory, track);
+                            _addElement(currArray, curr, location);
                             continue outer_loop;
                         case JsonTokenId.ID_START_ARRAY:
                             stack.push(curr);
-                            curr = nodeFactory.arrayNode();
-                            currArray.add(curr);
+                            curr = _newArray(p, nodeFactory, track);
+                            _addElement(currArray, curr, location);
                             continue outer_loop;
                         case JsonTokenId.ID_END_ARRAY:
                             break arrayLoop;
                         case JsonTokenId.ID_STRING:
-                            currArray.add(nodeFactory.stringNode(p.getString()));
+                            _addElement(currArray, nodeFactory.stringNode(p.getString()), location);
                             continue arrayLoop;
                         case JsonTokenId.ID_NUMBER_INT:
-                            currArray.add(_fromInt(p, intCoercionFeats, nodeFactory));
+                            _addElement(currArray, _fromInt(p, intCoercionFeats, nodeFactory), location);
                             continue arrayLoop;
                         case JsonTokenId.ID_NUMBER_FLOAT:
-                            currArray.add(_fromFloat(p, ctxt, nodeFactory));
+                            _addElement(currArray, _fromFloat(p, ctxt, nodeFactory), location);
                             continue arrayLoop;
                         case JsonTokenId.ID_TRUE:
-                            currArray.add(nodeFactory.booleanNode(true));
+                            _addElement(currArray, nodeFactory.booleanNode(true), location);
                             continue arrayLoop;
                         case JsonTokenId.ID_FALSE:
-                            currArray.add(nodeFactory.booleanNode(false));
+                            _addElement(currArray, nodeFactory.booleanNode(false), location);
                             continue arrayLoop;
                         case JsonTokenId.ID_NULL:
-                            currArray.add(nodeFactory.nullNode());
+                            _addElement(currArray, nodeFactory.nullNode(), location);
                             continue arrayLoop;
                         default:
-                            currArray.add(_deserializeRareScalar(p, ctxt));
+                            _addElement(currArray, _deserializeRareScalar(p, ctxt), location);
                             continue arrayLoop;
                     }
                 }
                 // Reached end of array (or input), so...
+                if (track && currArray instanceof LocatedArrayNode located
+                        && p.hasToken(JsonToken.END_ARRAY)) {
+                    located.setEndLocation(p.currentTokenLocation());
+                }
             }
 
             // Either way, Object or Array ended, return up nesting level:
@@ -439,7 +553,7 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
         final JsonNodeFactory nodeF = ctxt.getNodeFactory();
         switch (p.currentTokenId()) {
             case JsonTokenId.ID_END_OBJECT:
-                return nodeF.objectNode();
+                return _newObject(p, nodeF, _trackLocations(ctxt, nodeF));
             case JsonTokenId.ID_STRING:
                 return nodeF.stringNode(p.getString());
             case JsonTokenId.ID_NUMBER_INT:
@@ -467,7 +581,7 @@ public abstract class BaseNodeDeserializer<T extends JsonNode>
         // 28-Mar-2021, tatu: Only things that caller does not check
         switch (p.currentTokenId()) {
             case JsonTokenId.ID_END_OBJECT: // for empty JSON Objects we may point to this?
-                return ctxt.getNodeFactory().objectNode();
+                return _newObject(p, ctxt.getNodeFactory(), _trackLocations(ctxt, ctxt.getNodeFactory()));
             case JsonTokenId.ID_NUMBER_FLOAT:
                 return _fromFloat(p, ctxt, ctxt.getNodeFactory());
             case JsonTokenId.ID_EMBEDDED_OBJECT:

@@ -44,8 +44,14 @@ public class JsonNodeDeserializer
         if (nodeClass == ObjectNode.class) {
             return ObjectDeserializer.getInstance();
         }
+        if (nodeClass == LocatedObjectNode.class) {
+            return ObjectDeserializer._locatedInstance;
+        }
         if (nodeClass == ArrayNode.class) {
             return ArrayDeserializer.getInstance();
+        }
+        if (nodeClass == LocatedArrayNode.class) {
+            return ArrayDeserializer._locatedInstance;
         }
         // For others, generic one works fine
         return instance;
@@ -89,16 +95,17 @@ public class JsonNodeDeserializer
     {
         final ContainerStack stack = new ContainerStack();
         final JsonNodeFactory nodeF = ctxt.getNodeFactory();
+        final boolean track = _trackLocations(ctxt, nodeF);
         JsonToken t = p.currentToken();
         if (t == JsonToken.START_OBJECT) {
-            return _deserializeContainerNoRecursion(p, ctxt, nodeF, stack, nodeF.objectNode());
+            return _deserializeContainerNoRecursion(p, ctxt, nodeF, stack, _newObject(p, nodeF, track), track);
         }
         if (t == JsonToken.START_ARRAY) {
-            return _deserializeContainerNoRecursion(p, ctxt, nodeF, stack, nodeF.arrayNode());
+            return _deserializeContainerNoRecursion(p, ctxt, nodeF, stack, _newArray(p, nodeF, track), track);
         }
         switch (p.currentTokenId()) {
         case JsonTokenId.ID_END_OBJECT:
-            return nodeF.objectNode();
+            return _newObject(p, nodeF, track);
         case JsonTokenId.ID_PROPERTY_NAME:
             return _deserializeObjectAtName(p, ctxt, nodeF, stack);
         default:
@@ -124,14 +131,25 @@ public class JsonNodeDeserializer
         extends BaseNodeDeserializer<ObjectNode>
     {
         protected final static ObjectDeserializer _instance = new ObjectDeserializer();
+        private final static ObjectDeserializer _locatedInstance = new ObjectDeserializer(true);
 
-        protected ObjectDeserializer() { super(ObjectNode.class, true); }
+        private final boolean _forceLocated;
+
+        protected ObjectDeserializer() {
+            this(false);
+        }
+
+        private ObjectDeserializer(boolean forceLocated) {
+            super(forceLocated ? LocatedObjectNode.class : ObjectNode.class, true);
+            _forceLocated = forceLocated;
+        }
 
         public static ObjectDeserializer getInstance() { return _instance; }
 
         protected ObjectDeserializer(ObjectDeserializer base,
                 boolean mergeArrays, boolean mergeObjects) {
             super(base, mergeArrays, mergeObjects);
+            _forceLocated = base._forceLocated;
         }
 
         @Override
@@ -144,21 +162,28 @@ public class JsonNodeDeserializer
         public ObjectNode deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
         {
             final JsonNodeFactory nodeF = ctxt.getNodeFactory();
+            final boolean track = _trackLocations(ctxt, nodeF);
             if (p.isExpectedStartObjectToken()) {
-                final ObjectNode root = nodeF.objectNode();
-                _deserializeContainerNoRecursion(p, ctxt, nodeF, new ContainerStack(), root);
+                final ObjectNode root = _newTargetObject(p, nodeF, track);
+                _deserializeContainerNoRecursion(p, ctxt, nodeF, new ContainerStack(), root, track);
                 return root;
             }
             if (p.hasToken(JsonToken.PROPERTY_NAME)) {
-                return _deserializeObjectAtName(p, ctxt, nodeF, new ContainerStack());
+                return _deserializeObjectAtName(p, ctxt, nodeF, new ContainerStack(),
+                        _newTargetObject(p, nodeF, track), track);
             }
             // 23-Sep-2015, tatu: Ugh. We may also be given END_OBJECT (similar to PROPERTY_NAME),
             //    if caller has advanced to the first token of Object, but for empty Object
             if (p.hasToken(JsonToken.END_OBJECT)) {
-                return nodeF.objectNode();
+                return _newTargetObject(p, nodeF, track);
             }
             return (ObjectNode) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
-         }
+        }
+
+        private ObjectNode _newTargetObject(JsonParser p, JsonNodeFactory factory, boolean track) {
+            return (_forceLocated && !track) ? new LocatedObjectNode(factory)
+                    : _newObject(p, factory, track);
+        }
 
         /**
          * Variant needed to support both root-level `updateValue()` and merging.
@@ -182,14 +207,25 @@ public class JsonNodeDeserializer
         extends BaseNodeDeserializer<ArrayNode>
     {
         protected final static ArrayDeserializer _instance = new ArrayDeserializer();
+        private final static ArrayDeserializer _locatedInstance = new ArrayDeserializer(true);
 
-        protected ArrayDeserializer() { super(ArrayNode.class, true); }
+        private final boolean _forceLocated;
+
+        protected ArrayDeserializer() {
+            this(false);
+        }
+
+        private ArrayDeserializer(boolean forceLocated) {
+            super(forceLocated ? LocatedArrayNode.class : ArrayNode.class, true);
+            _forceLocated = forceLocated;
+        }
 
         public static ArrayDeserializer getInstance() { return _instance; }
 
         protected ArrayDeserializer(ArrayDeserializer base,
                 boolean mergeArrays, boolean mergeObjects) {
             super(base, mergeArrays, mergeObjects);
+            _forceLocated = base._forceLocated;
         }
 
         @Override
@@ -204,9 +240,11 @@ public class JsonNodeDeserializer
         {
             if (p.isExpectedStartArrayToken()) {
                 final JsonNodeFactory nodeF = ctxt.getNodeFactory();
-                final ArrayNode arrayNode = nodeF.arrayNode();
+                final boolean track = _trackLocations(ctxt, nodeF);
+                final ArrayNode arrayNode = (_forceLocated && !track) ? new LocatedArrayNode(nodeF)
+                        : _newArray(p, nodeF, track);
                 _deserializeContainerNoRecursion(p, ctxt, nodeF,
-                        new ContainerStack(), arrayNode);
+                        new ContainerStack(), arrayNode, track);
                 return arrayNode;
             }
             return (ArrayNode) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
@@ -220,8 +258,13 @@ public class JsonNodeDeserializer
                 ArrayNode arrayNode) throws JacksonException
         {
             if (p.isExpectedStartArrayToken()) {
-                _deserializeContainerNoRecursion(p, ctxt, ctxt.getNodeFactory(),
-                        new ContainerStack(), arrayNode);
+                final JsonNodeFactory nodeF = ctxt.getNodeFactory();
+                final boolean track = _trackLocations(ctxt, nodeF);
+                if (track && arrayNode instanceof LocatedArrayNode located) {
+                    located.setStartLocation(p.currentTokenLocation());
+                }
+                _deserializeContainerNoRecursion(p, ctxt, nodeF,
+                        new ContainerStack(), arrayNode, track);
                 return arrayNode;
             }
             return (ArrayNode) ctxt.handleUnexpectedToken(getValueType(ctxt), p);

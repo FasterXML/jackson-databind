@@ -109,6 +109,18 @@ public enum JsonNodeFeature implements DatatypeFeature
      * @since 3.2
      */
     MAP_ABSENT_TO_MISSING(false),
+
+    /**
+     * Whether to retain token locations when reading tree-model containers,
+     * for use when traversing the resulting tree as a token stream.
+     * Disabled by default; ordinary nodes incur no additional per-node
+     * memory overhead. Locations are stored in containers, so a standalone
+     * scalar node has no location. Custom node factories and existing ordinary
+     * containers used as update targets also retain their original node types.
+     *
+     * @since 3.4
+     */
+    TRACK_TOKEN_LOCATIONS(false),
     ;
 
     private final static int FEATURE_INDEX = DatatypeFeatures.FEATURE_INDEX_JSON_NODE;

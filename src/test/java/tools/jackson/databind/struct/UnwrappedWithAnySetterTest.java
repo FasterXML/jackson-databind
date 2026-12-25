@@ -86,11 +86,6 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
         public AnyInner b;
     }
 
-    static class NestedMid {
-        @JsonUnwrapped(prefix = "b-")
-        public AnyInner inner;
-    }
-
     static class AnyFieldInner {
         @JsonAnySetter
         public Map<String, Object> props;
@@ -241,9 +236,10 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
     @Test
     void anySetterNestedPrefixes() throws Exception
     {
-        PrefixOuter<NestedMid> result = MAPPER.readValue("""
+        PrefixOuter<TwoInners> result = MAPPER.readValue("""
                 {"a-b-age":64}""", new TypeReference<>() { });
-        assertEquals(Map.of("age", 64), result.inner.inner.props);
+        assertEquals(Map.of(), result.inner.a.props);
+        assertEquals(Map.of("age", 64), result.inner.b.props);
     }
 
     // Same type with prefix, and as root value: must not affect each other

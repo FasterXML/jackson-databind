@@ -44,8 +44,9 @@ public class UnwrappedPropertyHandler
     /**
      * Flag that indicates that we cannot tell from property names alone whether an
      * incoming property is "unwrapped": either some unwrapped deserializer has an
-     * "any setter" (see {@link com.fasterxml.jackson.annotation.JsonAnySetter}), or
-     * is "opaque" -- declares no property names (via
+     * "any setter" (see {@link com.fasterxml.jackson.annotation.JsonAnySetter}) and is
+     * not one of {@link #_anySetterDeserializers}, or is "opaque" -- declares no
+     * property names (via
      * {@link ValueDeserializer#collectAllPropertyNamesTo}), as is the case for custom
      * unwrapping deserializers that capture arbitrary fields. When set, all
      * otherwise-unrecognized properties are routed to the unwrapped deserializers --
@@ -180,18 +181,10 @@ public class UnwrappedPropertyHandler
         List<SettableBeanProperty> renamedCreatorProps = renameProperties(ctxt, _creatorProperties, transformer);
         List<SettableBeanProperty> renamedProps = renameProperties(ctxt, _properties, transformer);
 
-        // Collect unwrapped property names and check whether we must accept all unknowns
-        Set<String> names = new HashSet<>();
-        Set<String> ciNames = new HashSet<>();
-        List<ValueDeserializer<?>> anySetterDesers = new ArrayList<>();
-        final Locale nameLocale = ctxt.getConfig().getPropertyNameLocale();
-        boolean acceptsAll = _collectUnwrappedPropertyNames(renamedProps, renamedCreatorProps,
-                names, ciNames, _caseInsensitiveTypeIds(ctxt) ? nameLocale : null,
+        return new UnwrappedPropertyHandler(renamedCreatorProps, renamedProps,
+                Collections.emptySet(), false)
                 // only non-empty if enclosing bean has any-setter
-                _anySetterDeserializers.isEmpty() ? null : anySetterDesers);
-
-        return new UnwrappedPropertyHandler(renamedCreatorProps, renamedProps, names,
-                acceptsAll, ciNames, nameLocale, anySetterDesers);
+                .initializeUnwrappedPropertyNames(ctxt, !_anySetterDeserializers.isEmpty());
     }
 
     private List<SettableBeanProperty> renameProperties(DeserializationContext ctxt,
@@ -336,8 +329,9 @@ public class UnwrappedPropertyHandler
      * @since 3.4
      */
     public boolean hasUnwrappedProperty(String propName, Set<String> ignoredNames) {
-        // [databind#6001]: an "any setter" or opaque (non-introspectable) unwrapper
-        //   means we cannot tell which properties are unwrapped, so accept all.
+        // [databind#6001]: an "any setter" (unless checked below) or opaque
+        //   (non-introspectable) unwrapper means we cannot tell which properties are
+        //   unwrapped, so accept all.
         if (_acceptsAllUnwrapped) {
             return true;
         }
@@ -398,7 +392,8 @@ public class UnwrappedPropertyHandler
      *    "any setter" are added, instead of accepting all properties because of them
      *
      * @return {@code true} if all otherwise-unrecognized properties must be accepted
-     *    as unwrapped (some deserializer has an "any setter" or is "opaque").
+     *    as unwrapped (some deserializer has an "any setter", and was not added to
+     *    {@code anySetterDesers}; or is "opaque").
      *
      * @since 3.1
      */

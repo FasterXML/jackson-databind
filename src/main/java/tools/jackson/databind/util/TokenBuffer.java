@@ -2162,6 +2162,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         {
             Number n = _numberValue(NR_BIGDECIMAL, true);
             if (n instanceof BigDecimal bd) {
+                _validateScaleIfDeferred(bd);
                 return bd;
             } else if (n instanceof Integer) {
                 return BigDecimal.valueOf(n.intValue());
@@ -2270,7 +2271,11 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         @Override
         public final Number getNumberValue() {
             // [databind#5786]: respect _forceBigDecimal for deferred float values
-            return _numberValue(-1, _forceBigDecimal);
+            final Number n = _numberValue(-1, _forceBigDecimal);
+            if (n instanceof BigDecimal bd) {
+                _validateScaleIfDeferred(bd);
+            }
+            return n;
         }
 
         @Override
@@ -2280,6 +2285,25 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 throw _constructNotNumericType(_currToken, 0);
             }
             return _currentObject();
+        }
+
+        /**
+         * Helper method to call on {@link BigDecimal} about to be exposed to caller:
+         * checks scale if value was buffered as (undecoded) {@code String}, in which case
+         * the original parser could not check it. Values buffered as {@link BigDecimal}
+         * are not checked: they were either checked by the original parser, or were never
+         * decoded from input (as with {@code ObjectMapper.convertValue()}).
+         *<p>
+         * NOTE: not called from {@link #_numberValue} since that is also used for
+         * internal conversions, which the limit does not apply to.
+         *
+         * @since 3.4
+         */
+        // [databind#6488]
+        private void _validateScaleIfDeferred(BigDecimal value) {
+            if (_currentObject() instanceof String) {
+                _validateBigDecimalScale(value);
+            }
         }
 
         private Number _numberValue(final int targetNumType, final boolean preferBigNumbers) {

@@ -985,8 +985,11 @@ public class NumberDeserializers
                 if (NumberInput.looksLikeValidNumber(text)) {
                     p.streamReadConstraints().validateFPLength(text.length());
                     if (ctxt.isEnabled(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)) {
-                        return NumberInput.parseBigDecimal(
+                        final BigDecimal bd = NumberInput.parseBigDecimal(
                                 text, p.isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
+                        // [databind#6488]: parser only checks scale of numbers, not of Strings
+                        p.streamReadConstraints().validateBigDecimalScale(bd.scale());
+                        return bd;
                     }
                     return NumberInput.parseDouble(text, p.isEnabled(StreamReadFeature.USE_FAST_DOUBLE_PARSER));
                 }
@@ -1193,7 +1196,11 @@ public class NumberDeserializers
             if (NumberInput.looksLikeValidNumber(text)) {
                 p.streamReadConstraints().validateFPLength(text.length());
                 try {
-                    return NumberInput.parseBigDecimal(text, p.isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
+                    final BigDecimal bd = NumberInput.parseBigDecimal(text,
+                            p.isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
+                    // [databind#6488]: parser only checks scale of numbers, not of Strings
+                    p.streamReadConstraints().validateBigDecimalScale(bd.scale());
+                    return bd;
                 } catch (IllegalArgumentException iae) { }
             }
             return (BigDecimal) ctxt.handleWeirdStringValue(_valueClass, text,

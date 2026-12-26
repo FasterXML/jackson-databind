@@ -535,6 +535,20 @@ public class JDKTypeSerializationTest
         assertEquals(exp345, MAPPER.writeValueAsString(bbuf2.duplicate()));
     }
 
+    @Test
+    public void byteBufferWithBase64Variant() throws Exception
+    {
+        ObjectWriter writer = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL);
+        byte[] input = { 0, -5, -1 };
+        ByteBuffer heap = ByteBuffer.wrap(input, 1, 2);
+        ByteBuffer direct = ByteBuffer.allocateDirect(input.length).put(input).position(1);
+
+        assertEquals(q("-_8"), writer.writeValueAsString(heap));
+        assertEquals(q("-_8"), writer.writeValueAsString(direct));
+        assertEquals(1, heap.position());
+        assertEquals(1, direct.position());
+    }
+
     // [databind#2197]
     @Test
     public void testVoidSerialization() throws Exception

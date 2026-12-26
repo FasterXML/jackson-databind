@@ -247,15 +247,15 @@ File jsonFile = new File("test.json");
 JsonGenerator g = mapper.createGenerator(jsonFile, JsonEncoding.UTF8);
 // write JSON: { "message" : "Hello world!" }
 g.writeStartObject();
-g.writeStringField("message", "Hello world!");
+g.writeStringProperty("message", "Hello world!");
 g.writeEndObject();
 g.close();
 
 // Second: read file back
 try (JsonParser p = mapper.createParser(jsonFile)) {
   JsonToken t = p.nextToken(); // Should be JsonToken.START_OBJECT
-  t = p.nextToken(); // JsonToken.FIELD_NAME
-  if ((t != JsonToken.FIELD_NAME) || !"message".equals(p.getCurrentName())) {
+  t = p.nextToken(); // JsonToken.PROPERTY_NAME
+  if ((t != JsonToken.PROPERTY_NAME) || !"message".equals(p.currentName())) {
    // handle error
   }
   t = p.nextToken();

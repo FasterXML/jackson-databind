@@ -20,6 +20,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
+import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.ViewMatcher;
 
 /**
@@ -93,6 +94,14 @@ public abstract class SettableAnyProperty
      */
     protected final IgnorePropertiesUtil.Checker _inclusionChecker;
 
+    /**
+     * Transformer enclosing bean is unwrapped with, if any: only names it could have
+     * produced are accepted, and its prefix/suffix is removed from them.
+     *
+     * @since 3.4
+     */
+    protected NameTransformer _nameTransformer = NameTransformer.NOP;
+
     /*
     /**********************************************************************
     /* Life-cycle
@@ -148,6 +157,7 @@ public abstract class SettableAnyProperty
         _failOnNulls = (nullProvider instanceof NullsFailProvider);
         _inclusionChecker = inclusionChecker;
         _viewMatcher = src._viewMatcher;
+        _nameTransformer = src._nameTransformer;
     }
 
     public static SettableAnyProperty constructForMethod(DeserializationContext ctxt,
@@ -260,6 +270,21 @@ public abstract class SettableAnyProperty
         return this;
     }
 
+    /**
+     * Fluent factory for creating instance to use when enclosing bean is unwrapped
+     * with given transformer. Has no effect on custom sub-classes that do not
+     * override {@link #withInclusionChecker}.
+     *
+     * @since 3.4
+     */
+    public SettableAnyProperty unwrapped(NameTransformer transformer) {
+        SettableAnyProperty copy = withInclusionChecker(_inclusionChecker);
+        if (copy != this) {
+            copy._nameTransformer = NameTransformer.chainedTransformer(transformer, _nameTransformer);
+        }
+        return copy;
+    }
+
     public void fixAccess(DeserializationConfig config) {
         _setter.fixAccess(
                 config.isEnabled(MapperFeature.OVERRIDE_PUBLIC_ACCESS_MODIFIERS));
@@ -327,9 +352,23 @@ public abstract class SettableAnyProperty
     public boolean hasViews() { return _viewMatcher != null; }
 
     /**
+     * Accessor for name to pass to any-setter for given property: differs from
+     * {@code propName} only if enclosing bean is unwrapped with prefix and/or suffix.
+     *
+     * @return Name without prefix/suffix; {@code null} if {@code propName} does not have
+     *    them, and is therefore not a property of the enclosing bean
+     *
+     * @since 3.4
+     */
+    public String nameToSet(String propName) {
+        return _nameTransformer.reverse(propName);
+    }
+
+    /**
      * Method called before deserializing value of property {@code propName} to check
      * whether the value is to be skipped instead of being passed in: either because
-     * the name is excluded by {@code @JsonIgnoreProperties} / {@code @JsonIncludeProperties}
+     * the name does not belong to the enclosing bean (see {@link #nameToSet}) or
+     * is excluded by {@code @JsonIgnoreProperties} / {@code @JsonIncludeProperties}
      * declared on the any-setter, in which case the value is skipped here, or because
      * it is an explicit {@code null} to skip (see {@link #skipOrFailOnNull}).
      *
@@ -341,7 +380,9 @@ public abstract class SettableAnyProperty
     public boolean skipValue(JsonParser p, DeserializationContext ctxt, String propName)
         throws JacksonException
     {
-        if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(propName)) {
+        final String name = nameToSet(propName);
+        if ((name == null)
+                || ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(name))) {
             p.skipChildren();
             return true;
         }
@@ -397,6 +438,7 @@ public abstract class SettableAnyProperty
             if (skipValue(p, ctxt, propName)) {
                 return;
             }
+            propName = nameToSet(propName);
             Object key = (_keyDeserializer == null) ? propName
                     : _keyDeserializer.deserializeKey(propName, ctxt);
             set(ctxt, instance, key, deserialize(p, ctxt));
@@ -682,7 +724,7 @@ public abstract class SettableAnyProperty
             if (skipValue(p, ctxt, propName)) {
                 return;
             }
-            setProperty(instance, propName, (JsonNode) deserialize(p, ctxt));
+            setProperty(instance, nameToSet(propName), (JsonNode) deserialize(p, ctxt));
         }
 
         @Override

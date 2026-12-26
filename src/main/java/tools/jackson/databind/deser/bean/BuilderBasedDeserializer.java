@@ -91,7 +91,19 @@ public class BuilderBasedDeserializer
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
             BeanPropertyMap renamedProperties, boolean ignoreAllUnknown
     ) {
-        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown);
+        this(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected BuilderBasedDeserializer(BuilderBasedDeserializer src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown,
+            NameTransformer transformer) {
+        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown,
+                transformer);
         _buildMethod = src._buildMethod;
         _targetType = src._targetType;
         _propertyNameMatcher = _beanProperties.getNameMatcher();
@@ -155,7 +167,8 @@ public class BuilderBasedDeserializer
             }
             // and handle direct unwrapping as well:
             BeanPropertyMap props = _beanProperties.renameAll(ctxt, transformer);
-            return new BuilderBasedDeserializer(this, uwHandler, pbCreator, props, true);
+            return new BuilderBasedDeserializer(this, uwHandler, pbCreator, props, true,
+                    transformer);
         } finally { _currentlyTransforming = null; }
     }
 

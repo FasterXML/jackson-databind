@@ -21,14 +21,15 @@ public class ByteBufferSerializer extends StdScalarSerializer<ByteBuffer>
         // first, simple case when wrapping an array...
         if (bbuf.hasArray()) {
             final int pos = bbuf.position();
-            gen.writeBinary(bbuf.array(), bbuf.arrayOffset() + pos, bbuf.limit() - pos);
+            gen.writeBinary(provider.getConfig().getBase64Variant(),
+                    bbuf.array(), bbuf.arrayOffset() + pos, bbuf.limit() - pos);
             return;
         }
         // the other case is more complicated however. Best to handle with InputStream wrapper.
         // Prior to jackson-databind#4164 we rewound here, but that didn't match heap buffer behavior.
         ByteBuffer copy = bbuf.asReadOnlyBuffer();
         try (ByteBufferBackedInputStream in = new ByteBufferBackedInputStream(copy)) {
-            gen.writeBinary(in, copy.remaining());
+            gen.writeBinary(provider.getConfig().getBase64Variant(), in, copy.remaining());
         }
     }
 

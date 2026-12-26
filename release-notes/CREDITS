@@ -1109,3 +1109,8 @@ Tyler Gregory (@typat)
    `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
    `@JsonValue` types since 3.0.0
   [3.4.0]
+
+Shin seongsu (@shinseongsu)
+ * Reported, fixed #6383: Record update with `readerForUpdating()` passes existing values
+   to wrong parameters for non-canonical `@JsonCreator`
+  [3.4.0]

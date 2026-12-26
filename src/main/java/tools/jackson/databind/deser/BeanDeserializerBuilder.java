@@ -121,6 +121,16 @@ public class BeanDeserializerBuilder
      */
     protected JsonPOJOBuilder.Value _builderConfig;
 
+    /**
+     * For Record types with a non-canonical property-based Creator: index of
+     * the Record component linked to each Creator parameter (by Creator index;
+     * {@code -1} if none), for Record "update".
+     * {@code null} for canonical constructor (indexes match) and other types.
+     *
+     * @since 3.4
+     */
+    protected int[] _recordComponentIndexes;
+
     /*
     /**********************************************************************
     /* Life-cycle: construction
@@ -161,6 +171,7 @@ public class BeanDeserializerBuilder
 
         _buildMethod = src._buildMethod;
         _builderConfig = src._builderConfig;
+        _recordComponentIndexes = src._recordComponentIndexes;
     }
 
     private static HashMap<String, SettableBeanProperty> _copy(HashMap<String, SettableBeanProperty> src) {
@@ -293,6 +304,13 @@ public class BeanDeserializerBuilder
         addProperty(prop);
     }
 
+    /**
+     * @since 3.4
+     */
+    public void setRecordComponentIndexes(int[] indexes) {
+        _recordComponentIndexes = indexes;
+    }
+
     public void setAnySetter(SettableAnyProperty s)
     {
         if (_anySetter != null && s != null) {
@@ -351,6 +369,13 @@ public class BeanDeserializerBuilder
 
     public SettableBeanProperty removeProperty(PropertyName name) {
         return _properties.remove(name.getSimpleName());
+    }
+
+    /**
+     * @since 3.4
+     */
+    public int[] getRecordComponentIndexes() {
+        return _recordComponentIndexes;
     }
 
     public SettableAnyProperty getAnySetter() {

@@ -370,14 +370,22 @@ public class BeanDeserializer
         // (JSON cannot overwrite them; see Step 2).
         final Class<?> recordClass = _beanType.getRawClass();
         final Method[] accessors = _resolveRecordAccessors(ctxt);
+        // [databind#6383]: Creator index is component index only for the canonical
+        // constructor; for other Creators use mapping resolved when building
+        final int[] componentIndexes = _recordComponentIndexes;
         for (SettableBeanProperty creatorProp : creator.allPropertiesInOrder()) {
             if (creatorProp == null) {
                 continue;
             }
-            final int creatorIndex = creatorProp.getCreatorIndex();
-            if (creatorIndex >= 0 && creatorIndex < accessors.length) {
+            int componentIndex = creatorProp.getCreatorIndex();
+            if ((componentIndexes != null) && (componentIndex >= 0)) {
+                // no matching component (-1): not pre-populated
+                componentIndex = (componentIndex < componentIndexes.length)
+                        ? componentIndexes[componentIndex] : -1;
+            }
+            if (componentIndex >= 0 && componentIndex < accessors.length) {
                 try {
-                    Object value = accessors[creatorIndex].invoke(existingRecord);
+                    Object value = accessors[componentIndex].invoke(existingRecord);
                     buffer.assignParameter(creatorProp, value);
                 } catch (Exception e) {
                     throw wrapAndThrow(e, recordClass, creatorProp.getName(), ctxt);

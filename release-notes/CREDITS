@@ -1123,3 +1123,6 @@ David (@david-d25)
  * Contributed #6721: Partial fix for #3679: pass Map size to writeStartObject() for
    unfiltered MapSerializer
   [3.4.0]
+ * Reported, fixed #6723: Collection and array serializers pass unfiltered length to
+   `writeStartArray()` when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
+  [3.4.0]

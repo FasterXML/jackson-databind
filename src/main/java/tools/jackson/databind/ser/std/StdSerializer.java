@@ -464,6 +464,27 @@ public abstract class StdSerializer<T>
         return unwrapSingle.booleanValue();
     }
 
+    /**
+     * Helper method for writing start of a JSON Array for container with known
+     * number of elements: size is only passed to generator if it is certain
+     * to match the number of elements written.
+     *
+     * @param size Number of elements in container, before any filtering
+     * @param mayFilter Whether some of elements may be filtered out
+     *
+     * @since 3.4
+     */
+    protected final static void _writeStartArray(JsonGenerator g, Object value,
+            int size, boolean mayFilter)
+    {
+        // NOTE! Must NOT pass size if some elements may be filtered
+        if (mayFilter && (size > 0)) {
+            g.writeStartArray(value);
+        } else {
+            g.writeStartArray(value, size);
+        }
+    }
+
     protected final static boolean _neitherNull(Object a, Object b) {
         return (a != null) && (b != null);
     }

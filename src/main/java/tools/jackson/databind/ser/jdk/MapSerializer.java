@@ -1,6 +1,7 @@
 package tools.jackson.databind.ser.jdk;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentMap;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -538,8 +539,10 @@ public class MapSerializer
         }
         // Order first: may fail, and may change the number of entries
         final Map<?,?> ordered = _orderEntriesIfEnabled(value, gen, ctxt);
-        // Only specify the size when every entry of the (possibly sorted) Map is written.
-        if (_writesAllEntries()) {
+        // Only specify the size when every entry of the (possibly sorted) Map is written;
+        // and never for concurrent Maps (unless copied for sorting) as number of entries
+        // may change between `size()` and iteration.
+        if (_writesAllEntries() && !(ordered instanceof ConcurrentMap<?,?>)) {
             gen.writeStartObject(value, ordered.size());
         } else {
             gen.writeStartObject(value);

@@ -3,6 +3,8 @@ package tools.jackson.databind.ser.jdk;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 
 import org.junit.jupiter.api.Test;
 
@@ -280,6 +282,22 @@ class MapFiniteLength3679Test extends DatabindTestUtil
         assertEquals(2, map.size());
         assertMapSizes(SORTING_MAPPER.writer(), map, """
                 {"1.0":"second"}""", new ObjectSize(1, 1));
+    }
+
+    // Size of concurrent Maps may change before entries are iterated over
+    @Test
+    void concurrentMapsWithoutSize() {
+        assertMapSizes(MAPPER.writer(), new ConcurrentHashMap<>(Map.of("a", 1)), """
+                {"a":1}""", new ObjectSize(UNKNOWN_SIZE, 1));
+        assertMapSizes(MAPPER.writer(), new ConcurrentSkipListMap<>(Map.of("a", 1, "b", 2)), """
+                {"a":1,"b":2}""", new ObjectSize(UNKNOWN_SIZE, 2));
+    }
+
+    // but copy made for sorting is stable
+    @Test
+    void sortedConcurrentMapWithSize() {
+        assertMapSizes(SORTING_MAPPER.writer(), new ConcurrentHashMap<>(Map.of("b", 2, "a", 1)), """
+                {"a":1,"b":2}""", new ObjectSize(2, 2));
     }
 
     @Test

@@ -106,9 +106,7 @@ public class LocalDateDeserializer extends JSR310DateTimeDeserializerBase<LocalD
             if (ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                     && (t == JsonToken.VALUE_STRING || t==JsonToken.VALUE_EMBEDDED_OBJECT)) {
                 final LocalDate parsed = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return parsed;            
             }
             if (t == JsonToken.VALUE_NUMBER_INT) {

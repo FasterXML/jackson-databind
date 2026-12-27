@@ -21,6 +21,12 @@ import tools.jackson.databind.ser.std.StdScalarSerializer;
  * per-type defaulting) so that if <code>JsonFormat.Shape.NUMBER</code>
  * (or <code>ARRAY</code>) is used, will serialize as "host address"
  * (dotted numbers) instead of simple conversion.
+ *<p>
+ * NOTE: by default the host name is written if the address has one. Such output cannot
+ * be read back as {@link java.net.InetAddress}, since deserialization only accepts
+ * IP address literals (to avoid DNS lookups). Use <code>JsonFormat.Shape.NUMBER</code>
+ * (or <code>ARRAY</code>) if values need to be read back. Output is a JSON String
+ * regardless of shape.
  */
 @JacksonStdImpl
 public class InetAddressSerializer

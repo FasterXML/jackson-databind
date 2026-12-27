@@ -2172,6 +2172,7 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         {
             Number n = _numberValue(NR_BIGDECIMAL, true);
             if (n instanceof BigDecimal bd) {
+                _validateScaleIfDeferred(bd);
                 return bd;
             } else if (n instanceof Integer) {
                 return BigDecimal.valueOf(n.intValue());
@@ -2288,7 +2289,11 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         @Override
         public final Number getNumberValue() {
             // [databind#5786]: respect _forceBigDecimal for deferred float values
-            return _numberValue(-1, _forceBigDecimal);
+            final Number n = _numberValue(-1, _forceBigDecimal);
+            if (n instanceof BigDecimal bd) {
+                _validateScaleIfDeferred(bd);
+            }
+            return n;
         }
 
         @Override
@@ -2298,6 +2303,20 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
                 throw _constructNotNumericType(_currToken, 0);
             }
             return _currentObject();
+        }
+
+        /**
+         * Checks scale of {@link BigDecimal} to expose, if buffered as undecoded {@code String}
+         * (original parser could not check it). Not done by {@link #_numberValue} since that
+         * is also used for internal conversions, which should not fail due to scale.
+         *
+         * @since 3.4
+         */
+        private void _validateScaleIfDeferred(BigDecimal value) {
+            // [databind#6488]
+            if (_currentObject() instanceof String) {
+                _validateBigDecimalScale(value);
+            }
         }
 
         private Number _numberValue(final int targetNumType, final boolean preferBigNumbers) {

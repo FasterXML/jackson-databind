@@ -1410,4 +1410,77 @@ public class DeserializationProblemHandlerTest
         IntPrimitiveBean bean = mapper.readValue(a2q("{'x':true}"), IntPrimitiveBean.class);
         assertEquals(0, bean.x);
     }
+
+    static class IntAndNameBean {
+        public int x = -1;
+        public String name;
+    }
+
+    // [databind#6712]: handler that skips nested Array, returns fixed value
+    private static ObjectMapper _nestedArrayMapper(Object value, boolean failOnNull)
+    {
+        return jsonMapperBuilder()
+                .addHandler(new WeirdTokenHandler(value))
+                .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .configure(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, failOnNull)
+                .build();
+    }
+
+    // [databind#6712]: if handler replaces nested Array, outer Array must be fully
+    // consumed (otherwise fails here due to trailing token)
+    @Test
+    public void nestedArrayReplacedByHandler() throws Exception
+    {
+        final Map<Class<?>, Object> values = new LinkedHashMap<>();
+        values.put(Boolean.TYPE, true);
+        values.put(Byte.TYPE, (byte) 3);
+        values.put(Short.TYPE, (short) 3);
+        values.put(Integer.TYPE, 3);
+        values.put(Long.TYPE, 3L);
+        values.put(Float.TYPE, 3.5f);
+        values.put(Double.TYPE, 3.5);
+        values.put(Date.class, new Date(3L));
+        values.put(IntAndNameBean.class, new IntAndNameBean());
+
+        for (Map.Entry<Class<?>, Object> entry : values.entrySet()) {
+            assertEquals(entry.getValue(),
+                    _nestedArrayMapper(entry.getValue(), true)
+                        .readValue("[[1]]", entry.getKey()),
+                    entry.getKey().getName());
+        }
+
+        // and content after nested Array should be processed normally
+        IntAndNameBean bean = _nestedArrayMapper(3, true).readValue("""
+                {"x": [[1]], "name": "Bob"}
+                """, IntAndNameBean.class);
+        assertEquals(3, bean.x);
+        assertEquals("Bob", bean.name);
+    }
+
+    // [databind#6712]: `null` from handler for nested Array should not cause
+    // NullPointerException
+    @Test
+    public void nullFromHandlerForNestedArray() throws Exception
+    {
+        final Map<Class<?>, Object> defaults = new LinkedHashMap<>();
+        defaults.put(Boolean.TYPE, false);
+        defaults.put(Byte.TYPE, (byte) 0);
+        defaults.put(Short.TYPE, (short) 0);
+        defaults.put(Integer.TYPE, 0);
+        defaults.put(Long.TYPE, 0L);
+        defaults.put(Float.TYPE, 0f);
+        defaults.put(Double.TYPE, 0.0);
+
+        final ObjectMapper mapper = _nestedArrayMapper(null, false);
+        final ObjectMapper strict = _nestedArrayMapper(null, true);
+        for (Map.Entry<Class<?>, Object> entry : defaults.entrySet()) {
+            final Class<?> type = entry.getKey();
+            assertEquals(entry.getValue(), mapper.readValue("[[1]]", type), type.getName());
+            MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                    () -> strict.readValue("[[1]]", type), type.getName());
+            verifyException(e, "Cannot coerce `null` returned by `DeserializationProblemHandler`"
+                    +" for token `JsonToken.START_ARRAY`");
+        }
+    }
 }

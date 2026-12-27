@@ -1,8 +1,11 @@
 package tools.jackson.databind.ser.filter;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -76,6 +79,22 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
         public float[] value;
 
         public NonEmptyFloatArray(float... v) { value = v; }
+    }
+
+    // [databind#6714]: `NON_ABSENT` only suppresses nulls and "absent" reference values
+    @JsonPropertyOrder({ "strings", "objects", "arrays", "opts" })
+    static class NonAbsentArrays6714 {
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public String[] strings = { "", null, "a" };
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Object[] objects = { "", null, 1 };
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public int[][] arrays = { { }, null, { 1 } };
+
+        @JsonInclude(content = JsonInclude.Include.NON_ABSENT)
+        public Optional<?>[] opts = { Optional.empty(), null, Optional.of("") };
     }
 
     // [databind#5515] Content filtering on arrays (CUSTOM / NON_EMPTY / NON_DEFAULT)
@@ -228,5 +247,14 @@ public class JsonIncludeArrayTest extends DatabindTestUtil
                 MAPPER.writeValueAsString(new NonDefaultArrayWithNullPojo("x", "a")));
         // the default value itself is still suppressed
         assertEquals("{}", MAPPER.writeValueAsString(new NonDefaultArrayWithNullPojo()));
+    }
+
+    // [databind#6714]: "empty" values not suppressed with `NON_ABSENT`, "absent" ones are
+    @Test
+    public void nonAbsentContentRetainsEmpty6714() throws Exception
+    {
+        assertEquals("""
+                {"strings":["","a"],"objects":["",1],"arrays":[[],[1]],"opts":[""]}""",
+                MAPPER_CONTAINERS.writeValueAsString(new NonAbsentArrays6714()));
     }
 }

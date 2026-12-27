@@ -183,9 +183,7 @@ class FactoryBasedEnumDeserializer
                 value = p.getValueAsString();
             }
             if (unwrapping) {
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
             }
         } else { // zero-args; just skip whatever value there may be
             p.skipChildren();

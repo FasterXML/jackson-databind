@@ -170,4 +170,26 @@ public abstract class NumericNode
      * so caller must ensure validity prior to calling
      */
     public abstract long _asLongValueUnchecked();
+
+    /**
+     * Method that returns the underlying value as a {@code float} without any
+     * checks: unlike {@link #floatValue()}, returns +/-Infinity for values
+     * outside {@code float} range.
+     *
+     * @since 3.4
+     */
+    protected float _asFloatValueUnchecked() {
+        return numberValue().floatValue();
+    }
+
+    /**
+     * Method that returns the underlying value as a {@code double} without any
+     * checks: unlike {@link #doubleValue()}, returns +/-Infinity for values
+     * outside {@code double} range.
+     *
+     * @since 3.4
+     */
+    protected double _asDoubleValueUnchecked() {
+        return numberValue().doubleValue();
+    }
 }

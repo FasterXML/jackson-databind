@@ -27,8 +27,6 @@ class MapFiniteLength3679Test extends DatabindTestUtil
 {
     private static final int UNKNOWN_SIZE = -1;
 
-    // Count completed properties from the underlying generator's context, including
-    // properties written with SerializableString names or convenience methods.
     private record ObjectSize(int declared, int actual) { }
 
     private static class ObjectWrite {
@@ -81,6 +79,8 @@ class MapFiniteLength3679Test extends DatabindTestUtil
         public JsonGenerator writeEndObject() {
             ObjectWrite write = openObjects.peek();
             if ((write != null) && (write.context == streamWriteContext())) {
+                // Count completed properties from the underlying generator's context, including
+                // properties written with SerializableString names or convenience methods.
                 write.actual = write.context.getEntryCount();
                 openObjects.pop();
             }
@@ -385,9 +385,8 @@ class MapFiniteLength3679Test extends DatabindTestUtil
         TypedMap map = new TypedMap();
         map.put("b", 2);
         map.put("a", 1);
-        GeneratorSpy gen = serialize(SORTING_MAPPER.writerFor(TypedMap.class), map, """
-                ["map",{"a":1,"b":2}]""");
-        assertTrue(gen.objects.stream().allMatch(write -> write.declared == UNKNOWN_SIZE));
+        assertMapSizes(SORTING_MAPPER.writerFor(TypedMap.class), map, """
+                ["map",{"a":1,"b":2}]""", new ObjectSize(UNKNOWN_SIZE, 2));
     }
 
     @Test

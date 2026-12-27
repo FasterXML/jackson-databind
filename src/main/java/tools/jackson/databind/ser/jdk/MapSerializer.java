@@ -934,9 +934,7 @@ public class MapSerializer
         throws JacksonException
     {
         // [databind#6136]: same ordering as with unfiltered "any properties"
-        if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
-            value = _orderEntries(value, gen, ctxt);
-        }
+        value = _orderEntriesIfEnabled(value, gen, ctxt);
         // [databind#6136]: any-getter may have its own filter; if so, entries must pass both
         final PropertyFilter mapFilter = (_filterId == null) ? null
                 : findPropertyFilter(ctxt, _filterId, value);

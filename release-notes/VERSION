@@ -181,6 +181,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6702: `@JacksonInject(useInput = OptBoolean.TRUE)` on Field/Setter: value not
   injected if no value in input
  (fix by @cowtowncoder, w/ Claude code)
+#6711: Return +/-Infinity from `TreeTraversingParser` for out-of-range `double`/`float`
+ (reported, fixed by @david-d25)
 #6712: Nested Arrays unwrapped with `DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS`
   for `OptionalInt`/`OptionalLong`/`OptionalDouble`, `StackTraceElement` and
   Builder-based POJOs (should fail like other types); content after nested Array

@@ -1109,3 +1109,8 @@ Tyler Gregory (@typat)
    `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
    `@JsonValue` types since 3.0.0
   [3.4.0]
+
+@baisiqi6
+ * Reported, fixed #6723: Collection and array serializers pass unfiltered length to
+   `writeStartArray()` when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
+  [3.4.0]

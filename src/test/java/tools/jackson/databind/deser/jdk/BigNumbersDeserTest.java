@@ -15,6 +15,7 @@ import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.exc.InvalidFormatException;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,11 +39,18 @@ public class BigNumbersDeserTest
 
     // Type id after number: number gets buffered
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-    @JsonSubTypes(@JsonSubTypes.Type(value = PolyDecimal.class, name = "dec"))
+    @JsonSubTypes({
+        @JsonSubTypes.Type(value = PolyDecimal.class, name = "dec"),
+        @JsonSubTypes.Type(value = PolyString.class, name = "str")
+    })
     static class PolyBase { }
 
     static class PolyDecimal extends PolyBase {
         public BigDecimal number;
+    }
+
+    static class PolyString extends PolyBase {
+        public String number;
     }
 
     /*
@@ -196,6 +204,29 @@ public class BigNumbersDeserTest
         _verifyScaleTooBig(() -> mapper.readValue("1e101", BigInteger.class));
         // but `double` is not
         assertEquals(1e101, mapper.readValue("1e101", Double.class));
+
+        // Keys of `JsonNode`s are not checked when read, so need to be on conversion
+        final JsonNode tree = mapper.readTree("""
+                {"1e101":"x"}
+                """);
+        _verifyScaleTooBig(() -> mapper.treeToValue(tree, mapper.constructType(keyType)));
+    }
+
+    // [databind#6488]: no `BigDecimal` exposed, so no limit: whether buffered or not
+    @Test
+    public void bigDecimalScaleLimitNotForStrings() throws Exception
+    {
+        final ObjectMapper mapper = _scaleLimitedMapper();
+        for (String json : new String[] {
+                """
+                {"type":"str","number":1e101}
+                """,
+                """
+                {"number":1e101,"type":"str"}
+                """ }) {
+            PolyString result = (PolyString) mapper.readValue(json, PolyBase.class);
+            assertEquals("1e101", result.number);
+        }
     }
 
     // [databind#6488]: values never decoded from input are exempt
@@ -208,6 +239,10 @@ public class BigNumbersDeserTest
         assertEquals(Map.of("a", value), mapper.convertValue(Map.of("a", value), Object.class));
         assertEquals(value, mapper.treeToValue(
                 mapper.getNodeFactory().numberNode(value), BigDecimal.class));
+        // also as keys
+        final Map<BigDecimal, String> map = Map.of(value, "x");
+        assertEquals(map, mapper.convertValue(map,
+                new TypeReference<Map<BigDecimal, String>>() { }));
     }
 
     private ObjectMapper _scaleLimitedMapper() {

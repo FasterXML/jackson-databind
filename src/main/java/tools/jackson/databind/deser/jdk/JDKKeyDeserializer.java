@@ -213,8 +213,11 @@ public class JDKKeyDeserializer extends KeyDeserializer
         case TYPE_BIG_DECIMAL:
             ctxt.streamReadConstraints().validateFPLength(key.length());
             final BigDecimal bd = NumberInput.parseBigDecimal(key, true);
-            // [databind#6488]
-            ctxt.streamReadConstraints().validateBigDecimalScale(bd.scale());
+            // [databind#6488]: prefer constraints of the parser: for `convertValue()` it
+            // reads from `TokenBuffer` with default ones (no scale limit), unlike context
+            final JsonParser p = ctxt.getParser();
+            ((p == null) ? ctxt.streamReadConstraints() : p.streamReadConstraints())
+                .validateBigDecimalScale(bd.scale());
             return bd;
         case TYPE_LOCALE:
         case TYPE_CURRENCY:

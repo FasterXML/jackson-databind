@@ -15,6 +15,8 @@ import tools.jackson.core.util.JsonGeneratorDelegate;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.FilterProvider;
+import tools.jackson.databind.ser.PropertyFilter;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
 import tools.jackson.databind.ser.std.SimpleFilterProvider;
 import tools.jackson.databind.testutil.DatabindTestUtil;
@@ -341,14 +343,14 @@ class MapFiniteLength3679Test extends DatabindTestUtil
     void propertyFilterLookupSeesMapAsCurrentValue() {
         FilteredBean bean = new FilteredBean();
         List<Object> seenCurrentValues = new ArrayList<>();
-        ObjectWriter writer = MAPPER.writer(new tools.jackson.databind.ser.FilterProvider() {
+        ObjectWriter writer = MAPPER.writer(new FilterProvider() {
             @Override
-            public tools.jackson.databind.ser.FilterProvider snapshot() {
+            public FilterProvider snapshot() {
                 return this;
             }
 
             @Override
-            public tools.jackson.databind.ser.PropertyFilter findPropertyFilter(
+            public PropertyFilter findPropertyFilter(
                     SerializationContext ctxt, Object filterId, Object valueToFilter) {
                 seenCurrentValues.add(ctxt.getGenerator().currentValue());
                 return SimpleBeanPropertyFilter.filterOutAllExcept("keep");

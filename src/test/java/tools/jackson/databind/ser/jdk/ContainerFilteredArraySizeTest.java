@@ -8,9 +8,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import tools.jackson.core.JsonGenerator;
-import tools.jackson.core.TokenStreamContext;
 import tools.jackson.core.util.JsonGeneratorDelegate;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -94,7 +92,6 @@ public class ContainerFilteredArraySizeTest extends DatabindTestUtil
 
     static class ArraySizeSpy extends JsonGeneratorDelegate {
         final Map<String, ArrayStart> starts = new LinkedHashMap<>();
-        final Map<String, Integer> actualCounts = new LinkedHashMap<>();
 
         ArraySizeSpy(JsonGenerator delegate) {
             super(delegate);
@@ -124,13 +121,6 @@ public class ContainerFilteredArraySizeTest extends DatabindTestUtil
         }
 
         @Override
-        public JsonGenerator writeEndArray() {
-            TokenStreamContext array = streamWriteContext();
-            actualCounts.put(array.getParent().currentName(), array.getEntryCount());
-            return super.writeEndArray();
-        }
-
-        @Override
         public JsonGenerator writeArray(int[] value, int offset, int len) {
             recordStart(len, value != null, true);
             return super.writeArray(value, offset, len);
@@ -155,6 +145,11 @@ public class ContainerFilteredArraySizeTest extends DatabindTestUtil
 
     private static final ObjectMapper FILTERED = jsonMapperBuilder()
             .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS)
+            .build();
+
+    private static final ObjectMapper FILTERED_UNWRAPPED = jsonMapperBuilder()
+            .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS,
+                    SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
             .build();
 
     private static final String MIXED_JSON = """
@@ -193,7 +188,7 @@ public class ContainerFilteredArraySizeTest extends DatabindTestUtil
 
     @Test
     void filteringDisabled() {
-        assertArraySizes(UNFILTERED, new Containers(0, 1, 2), MIXED_JSON, 3, 3);
+        assertArraySizes(UNFILTERED, new Containers(0, 1, 2), MIXED_JSON, 3);
     }
 
     @Test
@@ -202,50 +197,37 @@ public class ContainerFilteredArraySizeTest extends DatabindTestUtil
                 .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS)
                 .disable(MapperFeature.USE_ANNOTATIONS)
                 .build();
-        assertArraySizes(mapper, new Containers(0, 1, 2), MIXED_JSON, 3, 3);
+        assertArraySizes(mapper, new Containers(0, 1, 2), MIXED_JSON, 3);
     }
 
     @Test
     void filteringSuppressesElements() {
-        assertArraySizes(FILTERED, new Containers(0, 1, 2), RETAINED_JSON, UNKNOWN_SIZE, 2);
+        assertArraySizes(FILTERED, new Containers(0, 1, 2), RETAINED_JSON, UNKNOWN_SIZE);
     }
 
     @Test
     void filteringRetainsAllElements() {
-        assertArraySizes(FILTERED, new Containers(1, 2), RETAINED_JSON, UNKNOWN_SIZE, 2);
+        assertArraySizes(FILTERED, new Containers(1, 2), RETAINED_JSON, UNKNOWN_SIZE);
     }
 
     @Test
     void emptyContainersWithFiltering() {
-        assertArraySizes(FILTERED, new Containers(), EMPTY_JSON, 0, 0);
+        assertArraySizes(FILTERED, new Containers(), EMPTY_JSON, 0);
     }
 
     @Test
     void emptyContainersWithoutFiltering() {
-        assertArraySizes(UNFILTERED, new Containers(), EMPTY_JSON, 0, 0);
+        assertArraySizes(UNFILTERED, new Containers(), EMPTY_JSON, 0);
     }
 
     @Test
     void filteredSingletonsWithUnwrapping() {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS,
-                        SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
-                .build();
-        assertArraySizes(mapper, new Containers(0), EMPTY_JSON, UNKNOWN_SIZE, 0);
+        assertArraySizes(FILTERED_UNWRAPPED, new Containers(0), EMPTY_JSON, UNKNOWN_SIZE);
     }
 
     @Test
     void retainedSingletonsWithUnwrapping() {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .enable(SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS,
-                        SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
-                .build();
-        StringWriter out = new StringWriter();
-        ArraySizeSpy spy = new ArraySizeSpy(mapper.createGenerator(out));
-        try (spy) {
-            mapper.writeValue(spy, new Containers(1));
-        }
-        assertEquals(mapper.readTree("""
+        ArraySizeSpy spy = writeAndVerify(FILTERED_UNWRAPPED, new Containers(1), """
                 {
                     "objectSet": 1, "objectList": 1,
                     "stringSet": "1", "stringList": "1",
@@ -253,42 +235,31 @@ public class ContainerFilteredArraySizeTest extends DatabindTestUtil
                     "booleans": true, "shorts": 1, "ints": 1, "longs": 1,
                     "floats": 1.0, "doubles": 1.0
                 }
-                """), mapper.readTree(out.toString()));
+                """);
         assertTrue(spy.starts.isEmpty());
     }
 
     private void assertArraySizes(ObjectMapper mapper, Containers value,
-            String expectedJson, int declaredLen, int actualCount) {
-        StringWriter out = new StringWriter();
-        ArraySizeSpy spy = new ArraySizeSpy(mapper.createGenerator(out));
-        try (spy) {
-            mapper.writeValue(spy, value);
-        }
-        JsonNode actual = mapper.readTree(out.toString());
-        assertEquals(mapper.readTree(expectedJson), actual);
+            String expectedJson, int declaredLen) {
+        ArraySizeSpy spy = writeAndVerify(mapper, value, expectedJson);
         assertEquals(13, spy.starts.size());
-        for (Map.Entry<String, JsonNode> property : actual.properties()) {
-            String name = property.getKey();
-            JsonNode array = property.getValue();
-            assertTrue(array.isArray(), name);
-            // Bulk writes bypass the delegate's start/end overrides. Count their
-            // actual elements from the emitted JSON, independently of the size hint.
-            int count = array.size();
-            ArrayStart start = spy.starts.get(name);
-            assertNotNull(start, name);
-            if (start.bulk()) {
-                spy.actualCounts.put(name, count);
-            }
-            assertEquals(actualCount, count, name);
-            assertEquals(count, spy.actualCounts.get(name), name);
-            if (start.declaredLen() != UNKNOWN_SIZE) {
-                assertEquals(count, start.declaredLen(), name);
-            }
+        spy.starts.forEach((name, start) -> {
             assertEquals(declaredLen, start.declaredLen(), name);
             assertTrue(start.hasValue(), name);
             boolean expectBulk = (declaredLen != UNKNOWN_SIZE)
                     && (name.equals("ints") || name.equals("longs") || name.equals("doubles"));
             assertEquals(expectBulk, start.bulk(), name);
+        });
+    }
+
+    private ArraySizeSpy writeAndVerify(ObjectMapper mapper, Containers value,
+            String expectedJson) {
+        StringWriter out = new StringWriter();
+        ArraySizeSpy spy = new ArraySizeSpy(mapper.createGenerator(out));
+        try (spy) {
+            mapper.writeValue(spy, value);
         }
+        assertEquals(mapper.readTree(expectedJson), mapper.readTree(out.toString()));
+        return spy;
     }
 }

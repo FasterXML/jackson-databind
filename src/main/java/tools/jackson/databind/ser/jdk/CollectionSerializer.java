@@ -120,11 +120,7 @@ public class CollectionSerializer
             serializeContentsImpl(value, g, ctxt);
             return;
         }
-        if ((len > 0) && _needToCheckFiltering(ctxt)) {
-            g.writeStartArray(value);
-        } else {
-            g.writeStartArray(value, len);
-        }
+        _writeStartArray(g, value, len, _needToCheckFiltering(ctxt));
         serializeContentsImpl(value, g, ctxt);
         g.writeEndArray();
     }

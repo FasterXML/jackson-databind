@@ -985,11 +985,7 @@ public class NumberDeserializers
                 if (NumberInput.looksLikeValidNumber(text)) {
                     p.streamReadConstraints().validateFPLength(text.length());
                     if (ctxt.isEnabled(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)) {
-                        final BigDecimal bd = NumberInput.parseBigDecimal(
-                                text, p.isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
-                        // [databind#6488]: parser only checks scale of numbers, not of Strings
-                        p.streamReadConstraints().validateBigDecimalScale(bd.scale());
-                        return bd;
+                        return _parseBigDecimal(p, text);
                     }
                     return NumberInput.parseDouble(text, p.isEnabled(StreamReadFeature.USE_FAST_DOUBLE_PARSER));
                 }
@@ -1196,15 +1192,26 @@ public class NumberDeserializers
             if (NumberInput.looksLikeValidNumber(text)) {
                 p.streamReadConstraints().validateFPLength(text.length());
                 try {
-                    final BigDecimal bd = NumberInput.parseBigDecimal(text,
-                            p.isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
-                    // [databind#6488]: parser only checks scale of numbers, not of Strings
-                    p.streamReadConstraints().validateBigDecimalScale(bd.scale());
-                    return bd;
+                    return _parseBigDecimal(p, text);
                 } catch (IllegalArgumentException iae) { }
             }
             return (BigDecimal) ctxt.handleWeirdStringValue(_valueClass, text,
                     "not a valid representation");
         }
+    }
+
+    /**
+     * Helper method for decoding {@link BigDecimal} from (already length-checked) String
+     * value, checking its scale: parser only does that for actual numbers.
+     *
+     * @since 3.4
+     */
+    private static BigDecimal _parseBigDecimal(JsonParser p, String text)
+    {
+        // [databind#6488]
+        final BigDecimal bd = NumberInput.parseBigDecimal(text,
+                p.isEnabled(StreamReadFeature.USE_FAST_BIG_NUMBER_PARSER));
+        p.streamReadConstraints().validateBigDecimalScale(bd.scale());
+        return bd;
     }
 }

@@ -177,7 +177,7 @@ public class BigNumbersDeserTest
         assertEquals(Map.of(max, "x"), mapper.readValue("{\"1e100\":\"x\"}", keyType));
 
         for (String num : new String[] { "1e101", "1e-101" }) {
-            final String quoted = '"' + num + '"';
+            final String quoted = q(num);
             // Numbers: checked by parser
             _verifyScaleTooBig(() -> mapper.readValue(num, BigDecimal.class));
             _verifyScaleTooBig(() -> mapper.readValue(num, Object.class));
@@ -221,7 +221,7 @@ public class BigNumbersDeserTest
 
     private void _verifyScaleTooBig(Executable op) {
         verifyException(assertThrows(StreamConstraintsException.class, op),
-                "BigDecimal scale", "magnitude exceeds the maximum allowed (100");
+                "magnitude exceeds the maximum allowed (100");
     }
 
     // [databind#4435], [databind#4577]

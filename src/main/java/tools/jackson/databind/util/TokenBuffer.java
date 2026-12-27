@@ -2288,19 +2288,14 @@ sb.append("NativeObjectIds=").append(_hasNativeObjectIds).append(",");
         }
 
         /**
-         * Helper method to call on {@link BigDecimal} about to be exposed to caller:
-         * checks scale if value was buffered as (undecoded) {@code String}, in which case
-         * the original parser could not check it. Values buffered as {@link BigDecimal}
-         * are not checked: they were either checked by the original parser, or were never
-         * decoded from input (as with {@code ObjectMapper.convertValue()}).
-         *<p>
-         * NOTE: not called from {@link #_numberValue} since that is also used for
-         * internal conversions, which the limit does not apply to.
+         * Checks scale of {@link BigDecimal} to expose, if buffered as undecoded {@code String}
+         * (original parser could not check it). Not done by {@link #_numberValue} since that
+         * is also used for internal conversions, which should not fail due to scale.
          *
          * @since 3.4
          */
-        // [databind#6488]
         private void _validateScaleIfDeferred(BigDecimal value) {
+            // [databind#6488]
             if (_currentObject() instanceof String) {
                 _validateBigDecimalScale(value);
             }

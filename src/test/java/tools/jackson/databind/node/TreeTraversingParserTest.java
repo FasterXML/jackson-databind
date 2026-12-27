@@ -1,6 +1,7 @@
 package tools.jackson.databind.node;
 
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.*;
 
@@ -460,41 +461,50 @@ public class TreeTraversingParserTest
         public float f;
     }
 
+    private static final String HUGE_INT = "1" + "0".repeat(400);
+
     // Like streaming parsers, must return +/-Infinity for values outside of
     // `double` (or `float`) range, instead of failing with `JsonNodeException`
     @Test
-    public void testDoubleAndFloatOutOfRange() throws Exception
+    public void doubleAndFloatOutOfRange() throws Exception
     {
-        final String hugeInt = "1" + "0".repeat(400);
-        JsonNode[] nodes = new JsonNode[] {
-                DecimalNode.valueOf(new java.math.BigDecimal("1e309")),
-                DecimalNode.valueOf(new java.math.BigDecimal("-1e309")),
-                BigIntegerNode.valueOf(new BigInteger(hugeInt)),
-                BigIntegerNode.valueOf(new BigInteger("-" + hugeInt)),
-        };
-        for (JsonNode n : nodes) {
-            final boolean neg = n.asString().startsWith("-");
-            try (JsonParser p = n.traverse(ObjectReadContext.empty())) {
-                assertNotNull(p.nextToken());
-                assertEquals(neg ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY,
-                        p.getDoubleValue());
-                assertEquals(neg ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY,
-                        p.getFloatValue());
-            }
+        _verifyInfinite(Double.POSITIVE_INFINITY, DecimalNode.valueOf(new BigDecimal("1e309")));
+        _verifyInfinite(Double.NEGATIVE_INFINITY, DecimalNode.valueOf(new BigDecimal("-1e309")));
+        _verifyInfinite(Double.POSITIVE_INFINITY, BigIntegerNode.valueOf(new BigInteger(HUGE_INT)));
+        _verifyInfinite(Double.NEGATIVE_INFINITY, BigIntegerNode.valueOf(new BigInteger("-" + HUGE_INT)));
+    }
+
+    private void _verifyInfinite(double exp, JsonNode n) throws Exception
+    {
+        try (JsonParser p = n.traverse(ObjectReadContext.empty())) {
+            assertNotNull(p.nextToken());
+            assertEquals(exp, p.getDoubleValue());
+            assertEquals((float) exp, p.getFloatValue());
         }
-        // `double` in range, but beyond `float` range
+    }
+
+    // `double` in range, but beyond `float` range
+    @Test
+    public void floatOutOfRangeFromDouble() throws Exception
+    {
         try (JsonParser p = DoubleNode.valueOf(1e300).traverse(ObjectReadContext.empty())) {
-            p.nextToken();
+            assertNotNull(p.nextToken());
             assertEquals(1e300, p.getDoubleValue());
             assertEquals(Float.POSITIVE_INFINITY, p.getFloatValue());
         }
+    }
 
-        // and same via `treeToValue()` as with `readValue()`
+    // `treeToValue()` must give same result as `readValue()`
+    @Test
+    public void doubleAndFloatOutOfRangeViaTreeToValue() throws Exception
+    {
         ObjectMapper mapper = jsonMapperBuilder()
                 .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                 .build();
-        for (String json : new String[] { a2q("{'d':1e309,'f':1e309}"),
-                a2q("{'d':"+hugeInt+",'f':"+hugeInt+"}") }) {
+        for (String num : List.of("1e309", HUGE_INT)) {
+            String json = """
+                    {"d":%s,"f":%s}
+                    """.formatted(num, num);
             DoubleFloatBean fromText = mapper.readValue(json, DoubleFloatBean.class);
             DoubleFloatBean fromTree = mapper.treeToValue(mapper.readTree(json), DoubleFloatBean.class);
             assertEquals(Double.POSITIVE_INFINITY, fromText.d);

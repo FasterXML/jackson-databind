@@ -373,12 +373,12 @@ public class TreeTraversingParser
     public double getDoubleValue() throws InputCoercionException {
         // Must not use strict `JsonNode.doubleValue()`: like streaming parsers,
         // return +/-Infinity for values outside `double` range
-        return currentNumericNode(NR_DOUBLE).numberValue().doubleValue();
+        return ((NumericNode) currentNumericNode(NR_DOUBLE))._asDoubleValueUnchecked();
     }
 
     @Override
     public float getFloatValue() throws InputCoercionException {
-        return currentNumericNode(NR_FLOAT).numberValue().floatValue();
+        return ((NumericNode) currentNumericNode(NR_FLOAT))._asFloatValueUnchecked();
     }
 
     @Override

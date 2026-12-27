@@ -95,6 +95,18 @@ public class TestDecimalUtils extends DateTimeTestBase
     {
         _verifyOutOfRange("1e10000000");
         _verifyOutOfRange("-1e10000000");
+        // `precision() - scale()` would overflow `int` here
+        _verifyOutOfRange("1e2147483638");
+        _verifyOutOfRange("-1e2147483638");
+    }
+
+    // Zero is zero, whatever its exponent
+    @Test
+    public void extractSecondsAndNanosZeroWithExponent()
+    {
+        checkExtractSecondsAndNanos(0L, 0, new BigDecimal("0E+20"));
+        checkExtractSecondsAndNanos(0L, 0, new BigDecimal("-0E+100"));
+        checkExtractSecondsAndNanos(0L, 0, new BigDecimal("0E-20"));
     }
 
     @Test

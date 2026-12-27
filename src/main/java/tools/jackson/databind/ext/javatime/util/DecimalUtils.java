@@ -126,13 +126,16 @@ public final class DecimalUtils
         long secondsOnly;
         int nanosOnly;
 
+        // NOTE: `precision() - scale()` computed as `long`, as it may overflow `int`
         BigDecimal nanoseconds = seconds.scaleByPowerOfTen(9);
-        if (nanoseconds.precision() - nanoseconds.scale() <= 0) {
-            // There are no non-zero digits to the left of the decimal point.
+        if ((seconds.signum() == 0)
+                || ((long) nanoseconds.precision() - nanoseconds.scale()) <= 0) {
+            // Zero (possibly with a large exponent, like `0E+20`), or there are
+            // no non-zero digits to the left of the decimal point.
             // This protects against very negative exponents.
             secondsOnly = nanosOnly = 0;
         }
-        else if ((seconds.precision() - seconds.scale()) > 19) {
+        else if (((long) seconds.precision() - seconds.scale()) > 19) {
             // More than 19 integer digits: cannot fit in a long. Checked without
             // computing the value, to protect against very positive exponents.
             throw _secondsOverflow(seconds);

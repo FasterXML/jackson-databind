@@ -124,6 +124,17 @@ public class DurationDeserTest extends DateTimeTestBase
     {
         _verifyOutOfRange("1e10000000");
         _verifyOutOfRange("-1e10000000");
+        // `precision() - scale()` would overflow `int` here
+        _verifyOutOfRange("1e2147483638");
+    }
+
+    // Zero is zero, whatever its exponent
+    @Test
+    public void deserializationAsFloatZeroWithExponent() throws Exception
+    {
+        final ObjectReader r = READER.without(DateTimeFeature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS);
+        assertEquals(Duration.ZERO, r.readValue("0e20"));
+        assertEquals(Duration.ZERO, r.readValue("-0e100"));
     }
 
     private void _verifyOutOfRange(String input)

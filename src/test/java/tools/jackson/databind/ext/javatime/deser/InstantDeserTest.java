@@ -155,6 +155,16 @@ public class InstantDeserTest extends DateTimeTestBase
     {
         _verifyOutOfRange("1e10000000");
         _verifyOutOfRange("-1e10000000");
+        // `precision() - scale()` would overflow `int` here
+        _verifyOutOfRange("1e2147483638");
+    }
+
+    // Zero is zero, whatever its exponent
+    @Test
+    public void deserializationAsFloatZeroWithExponent() throws Exception
+    {
+        assertEquals(Instant.EPOCH, READER.readValue("0e20"));
+        assertEquals(Instant.EPOCH, READER.readValue("-0e100"));
     }
 
     private void _verifyOutOfRange(String input)

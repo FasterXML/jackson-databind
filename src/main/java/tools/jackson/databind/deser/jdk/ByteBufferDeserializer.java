@@ -21,7 +21,7 @@ public class ByteBufferDeserializer extends StdScalarDeserializer<ByteBuffer>
 
     @Override
     public ByteBuffer deserialize(JsonParser parser, DeserializationContext ctxt) throws JacksonException {
-        byte[] b = parser.getBinaryValue();
+        byte[] b = parser.getBinaryValue(ctxt.getBase64Variant());
         return ByteBuffer.wrap(b);
     }
 

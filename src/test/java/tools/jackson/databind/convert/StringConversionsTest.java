@@ -99,4 +99,16 @@ public class StringConversionsTest
                 StringWrapperWithConvert.class);
         assertEquals("xyz", value.value);
     }
+
+    // [databind#6725]
+    @Test
+    public void bytesToCharArrayWithBase64Variant() throws Exception
+    {
+        final ObjectMapper mapper = JsonMapper.builder()
+                .defaultBase64Variant(Base64Variants.MODIFIED_FOR_URL)
+                .build();
+        final byte[] input = { -5, -1 };
+        assertEquals("-_8", mapper.convertValue(input, String.class));
+        assertEquals("-_8", new String(mapper.convertValue(input, char[].class)));
+    }
 }

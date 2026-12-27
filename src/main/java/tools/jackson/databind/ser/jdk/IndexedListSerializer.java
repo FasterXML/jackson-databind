@@ -94,7 +94,7 @@ public final class IndexedListSerializer
             serializeContents(value, g, ctxt);
             return;
         }
-        g.writeStartArray(value, len);
+        _writeStartArray(g, value, len, _needToCheckFiltering(ctxt));
         serializeContents(value, g, ctxt);
         g.writeEndArray();
     }

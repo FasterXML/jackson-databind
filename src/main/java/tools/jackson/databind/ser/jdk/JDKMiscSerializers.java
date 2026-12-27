@@ -134,7 +134,8 @@ public class JDKMiscSerializers
         public void serialize(ByteArrayOutputStream value, JsonGenerator gen,
                 SerializationContext ctxt) throws JacksonException
         {
-            gen.writeBinary(value.toByteArray());
+            final byte[] b = value.toByteArray();
+            gen.writeBinary(ctxt.getConfig().getBase64Variant(), b, 0, b.length);
         }
 
         @Override

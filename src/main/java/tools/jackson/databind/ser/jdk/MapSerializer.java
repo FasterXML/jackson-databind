@@ -1,6 +1,7 @@
 package tools.jackson.databind.ser.jdk;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentMap;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -524,8 +525,29 @@ public class MapSerializer
     public void serialize(Map<?,?> value, JsonGenerator gen, SerializationContext ctxt)
         throws JacksonException
     {
-        gen.writeStartObject(value);
-        serializeWithoutTypeInfo(value, gen, ctxt);
+        // Preserve the call to the overridable method for custom serializers.
+        if (getClass() != MapSerializer.class) {
+            gen.writeStartObject(value);
+            serializeWithoutTypeInfo(value, gen, ctxt);
+            gen.writeEndObject();
+            return;
+        }
+        if (value.isEmpty()) {
+            gen.writeStartObject(value, 0);
+            gen.writeEndObject();
+            return;
+        }
+        // Order first: may fail, and may change the number of entries
+        final Map<?,?> ordered = _orderEntriesIfEnabled(value, gen, ctxt);
+        // Only specify the size when every entry of the (possibly sorted) Map is written;
+        // and never for concurrent Maps (unless copied for sorting) as number of entries
+        // may change between `size()` and iteration.
+        if (_writesAllEntries() && !(ordered instanceof ConcurrentMap<?,?>)) {
+            gen.writeStartObject(value, ordered.size());
+        } else {
+            gen.writeStartObject(value);
+        }
+        _serializeOrderedEntries(ordered, gen, ctxt);
         gen.writeEndObject();
     }
 
@@ -559,19 +581,41 @@ public class MapSerializer
         throws JacksonException
     {
         if (!value.isEmpty()) {
-            if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
-                value = _orderEntries(value, gen, ctxt);
-            }
-            PropertyFilter pf;
-            if ((_filterId != null) && (pf = findPropertyFilter(ctxt, _filterId, value)) != null) {
-                serializeFilteredEntries(value, gen, ctxt, pf, _suppressableValue);
-            } else if ((_suppressableValue != null) || _suppressNulls) {
-                serializeOptionalFields(value, gen, ctxt, _suppressableValue);
-            } else if (_valueSerializer != null) {
-                serializeEntriesUsing(value, gen, ctxt, _valueSerializer);
-            } else {
-                serializeEntries(value, gen, ctxt);
-            }
+            _serializeOrderedEntries(_orderEntriesIfEnabled(value, gen, ctxt), gen, ctxt);
+        }
+    }
+
+    private Map<?,?> _orderEntriesIfEnabled(Map<?,?> value, JsonGenerator gen,
+            SerializationContext ctxt)
+        throws JacksonException
+    {
+        if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
+            return _orderEntries(value, gen, ctxt);
+        }
+        return value;
+    }
+
+    // Whether no entry can get dropped by filtering, inclusion or suppression
+    private boolean _writesAllEntries() {
+        return (_filterId == null) && (_inclusionChecker == null)
+                && (_suppressableValue == null) && !_suppressNulls;
+    }
+
+    // NOTE: must only be called after start marker has been written: property filter
+    // lookup may access `gen.currentValue()`
+    private void _serializeOrderedEntries(Map<?,?> value, JsonGenerator gen,
+            SerializationContext ctxt)
+        throws JacksonException
+    {
+        PropertyFilter pf;
+        if ((_filterId != null) && (pf = findPropertyFilter(ctxt, _filterId, value)) != null) {
+            serializeFilteredEntries(value, gen, ctxt, pf, _suppressableValue);
+        } else if ((_suppressableValue != null) || _suppressNulls) {
+            serializeOptionalFields(value, gen, ctxt, _suppressableValue);
+        } else if (_valueSerializer != null) {
+            serializeEntriesUsing(value, gen, ctxt, _valueSerializer);
+        } else {
+            serializeEntries(value, gen, ctxt);
         }
     }
 
@@ -893,9 +937,7 @@ public class MapSerializer
         throws JacksonException
     {
         // [databind#6136]: same ordering as with unfiltered "any properties"
-        if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
-            value = _orderEntries(value, gen, ctxt);
-        }
+        value = _orderEntriesIfEnabled(value, gen, ctxt);
         // [databind#6136]: any-getter may have its own filter; if so, entries must pass both
         final PropertyFilter mapFilter = (_filterId == null) ? null
                 : findPropertyFilter(ctxt, _filterId, value);

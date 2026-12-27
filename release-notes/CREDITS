@@ -1119,10 +1119,7 @@ David (@david-d25)
    with unwrapping or "AsEmpty" coercion
   [3.3.2]
 
-Martin Paljak (@martinpaljak)
- * Reported #3679: CBOR: finite-length maps support on ObjectMapper
-  [3.4.0]
-
 @baisiqi6
- * Contributed fix for #3679: CBOR: finite-length maps support on ObjectMapper
+ * Contributed #6721: Partial fix for #3679: pass Map size to writeStartObject() for
+   unfiltered MapSerializer
   [3.4.0]

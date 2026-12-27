@@ -1006,3 +1006,8 @@ Tyler Gregory (@typat)
 付典 (@fudianchn)
  * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
   [3.3.2]
+
+David (@david-d25)
+ * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
+   with unwrapping or "AsEmpty" coercion
+  [3.3.2]

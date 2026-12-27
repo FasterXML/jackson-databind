@@ -774,7 +774,7 @@ public abstract class StdDeserializer<T>
                 return (Integer) getNullValue(ctxt);
             }
             if (act == CoercionAction.AsEmpty) {
-                return (Integer) getEmptyValue(ctxt);
+                return _emptyValueAsInteger(ctxt);
             }
             return p.getValueAsInt();
         case JsonTokenId.ID_NUMBER_INT: // NOTE: caller assumed to check in fast path
@@ -800,7 +800,7 @@ public abstract class StdDeserializer<T>
             return (Integer) getNullValue(ctxt);
         }
         if (act == CoercionAction.AsEmpty) {
-            return (Integer) getEmptyValue(ctxt);
+            return _emptyValueAsInteger(ctxt);
         }
         text = text.trim();
         if (_checkTextualNull(ctxt, text)) {
@@ -915,7 +915,7 @@ public abstract class StdDeserializer<T>
                 return (Long) getNullValue(ctxt);
             }
             if (act == CoercionAction.AsEmpty) {
-                return (Long) getEmptyValue(ctxt);
+                return _emptyValueAsLong(ctxt);
             }
             return p.getValueAsLong();
         case JsonTokenId.ID_NULL: // null fine for non-primitive
@@ -941,7 +941,7 @@ public abstract class StdDeserializer<T>
             return (Long) getNullValue(ctxt);
         }
         if (act == CoercionAction.AsEmpty) {
-            return (Long) getEmptyValue(ctxt);
+            return _emptyValueAsLong(ctxt);
         }
         text = text.trim();
         if (_checkTextualNull(ctxt, text)) {
@@ -951,6 +951,17 @@ public abstract class StdDeserializer<T>
         return _parseLong(p, ctxt, text);
     }
 
+    // "Empty value" is usually `Integer`/`Long`, but `_parseInteger()`/`_parseLong()`
+    // are also used by deserializers of other types (like `AtomicInteger`, `AtomicLong`)
+    private Integer _emptyValueAsInteger(DeserializationContext ctxt) {
+        final Number empty = (Number) getEmptyValue(ctxt);
+        return (empty == null) ? null : empty.intValue();
+    }
+
+    private Long _emptyValueAsLong(DeserializationContext ctxt) {
+        final Number empty = (Number) getEmptyValue(ctxt);
+        return (empty == null) ? null : empty.longValue();
+    }
 
     protected Long _parseLong(JsonParser p, DeserializationContext ctxt,
             String text)

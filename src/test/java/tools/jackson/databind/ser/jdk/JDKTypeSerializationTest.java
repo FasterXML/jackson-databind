@@ -477,6 +477,15 @@ public class JDKTypeSerializationTest
         assertEquals(exp, MAPPER.writeValueAsString(baos));
     }
 
+    @Test
+    public void byteArrayOutputStreamWithBase64Variant() throws Exception
+    {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        baos.write(new byte[] { -5, -1 });
+        assertEquals(q("-_8"), MAPPER.writer(Base64Variants.MODIFIED_FOR_URL)
+                .writeValueAsString(baos));
+    }
+
     // // // Tests from UntypedSerializationTest
 
     @Test

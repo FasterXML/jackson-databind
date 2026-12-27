@@ -1,15 +1,21 @@
 package tools.jackson.databind.jsontype;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import tools.jackson.databind.DatabindContext;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.exc.InvalidTypeIdException;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.jsontype.TestSubtypesSubPackage.SuperType.InnerType;
 import tools.jackson.databind.jsontype.subpackage.SubCSubPackage;
 import tools.jackson.databind.testutil.DatabindTestUtil;
@@ -30,8 +36,28 @@ public class TestSubtypesSubPackage extends DatabindTestUtil
     @JsonTypeInfo(use=JsonTypeInfo.Id.CLASS)
     static abstract class ClassIdBase { }
 
-    static class ClassIdSub extends ClassIdBase {
-        public int d;
+    static class ClassIdSub extends ClassIdBase { }
+
+    // Records base types passed for subtype validation; allows all subtypes
+    static class BaseTypeRecordingValidator extends PolymorphicTypeValidator.Base
+    {
+        private static final long serialVersionUID = 1L;
+
+        final List<Class<?>> baseTypes = new ArrayList<>();
+
+        @Override
+        public Validity validateSubClassName(DatabindContext ctxt, JavaType baseType,
+                String subClassName) {
+            baseTypes.add(baseType.getRawClass());
+            return Validity.INDETERMINATE;
+        }
+
+        @Override
+        public Validity validateSubType(DatabindContext ctxt, JavaType baseType,
+                JavaType subType) {
+            baseTypes.add(baseType.getRawClass());
+            return Validity.ALLOWED;
+        }
     }
 
     /*
@@ -105,5 +131,27 @@ public class TestSubtypesSubPackage extends DatabindTestUtil
                         {"@class":"no.such.Type"}
                         """, ClassIdSub.class));
         assertEquals(ClassIdSub.class, e.getBaseType().getRawClass());
+    }
+
+    // Validator needs to be given declared type too, both for name and for class
+    @Test
+    public void subtypeValidatedAgainstDeclaredType() throws Exception
+    {
+        _verifyValidatedBaseType("""
+                {"@c":".subpackage.SubCSubPackage","c":3}
+                """, SubCSubPackage.class);
+        _verifyValidatedBaseType("""
+                {"@class":"%s"}
+                """.formatted(ClassIdSub.class.getName()), ClassIdSub.class);
+    }
+
+    private void _verifyValidatedBaseType(String json, Class<?> declaredType) throws Exception
+    {
+        BaseTypeRecordingValidator ptv = new BaseTypeRecordingValidator();
+        ObjectMapper mapper = JsonMapper.builder()
+                .polymorphicTypeValidator(ptv)
+                .build();
+        assertInstanceOf(declaredType, mapper.readValue(json, declaredType));
+        assertEquals(List.of(declaredType, declaredType), ptv.baseTypes);
     }
 }

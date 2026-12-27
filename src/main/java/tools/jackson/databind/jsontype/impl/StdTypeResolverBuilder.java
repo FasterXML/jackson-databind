@@ -25,8 +25,10 @@ public class StdTypeResolverBuilder
     protected JsonTypeInfo.As _includeAs;
     
     /**
-     * The type representing the base class. Typically the class holding the JsonTypeInfo annotation.
-     * 
+     * Super type found to hold the (inherited) {@code @JsonTypeInfo} annotation, if any.
+     * Only used to determine package prefix for {@code Id.MINIMAL_CLASS}: type ids
+     * are resolved against the declared base type.
+     *
      * @since 3.2
      */
     protected final JavaType _detectedBaseType;
@@ -85,8 +87,9 @@ public class StdTypeResolverBuilder
     }
 
     /**
-     * The type representing the base class. Typically the class holding the JsonTypeInfo annotation.
-     * 
+     * @param detectedBaseType Super type found to hold the {@code @JsonTypeInfo} annotation,
+     *   if any (may be {@code null}); see {@link #_detectedBaseType}
+     *
      * @since 3.2
      */
     public StdTypeResolverBuilder(JsonTypeInfo.Value settings, JavaType detectedBaseType) {
@@ -344,9 +347,7 @@ public class StdTypeResolverBuilder
         if (_customIdResolver != null) { return _customIdResolver; }
         if (_idType == null) throw new IllegalStateException("Cannot build, 'init()' not yet called");
         
-        // NOTE: type ids are always resolved against declared base type; detected one
-        // ([databind#4983]) only determines package prefix for `Id.MINIMAL_CLASS`
-        
+        // NOTE: detected base type ([databind#4983]) only affects `Id.MINIMAL_CLASS` prefix
         switch (_idType) {
         case DEDUCTION: // Deduction produces class names to be resolved
         case CLASS:

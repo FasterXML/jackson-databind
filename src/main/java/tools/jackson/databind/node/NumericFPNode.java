@@ -359,10 +359,6 @@ public abstract class NumericFPNode extends NumericNode
      */
     boolean _bigIntegerScaleInRange() { return true; }
 
-    // NOTE: we do not need these ones (not enough commonality):
-    //protected abstract float _asFloatValueUnchecked();
-    //protected abstract double _asDoubleValueUnchecked();
-
     /**
      * Method for sub-classes to implement; returns the underlying
      * value as a {@link BigDecimal} without any checks (wrt NaN), so caller

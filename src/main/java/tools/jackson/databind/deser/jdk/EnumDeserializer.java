@@ -359,16 +359,7 @@ public class EnumDeserializer
                 return null;
             }
 
-            CoercionAction act;
-            if (nameOrig.isEmpty()) {
-                act = _findCoercionFromEmptyString(ctxt);
-                act = _checkCoercionFail(ctxt, act, handledType(), nameOrig,
-                        "empty String (\"\")");
-            } else {
-                act = _findCoercionFromBlankString(ctxt);
-                act = _checkCoercionFail(ctxt, act, handledType(), nameOrig,
-                        "blank String (all whitespace)");
-            }
+            final CoercionAction act = _checkFromStringCoercion(ctxt, nameOrig);
             switch (act) {
             case AsEmpty:
             case TryConvert:

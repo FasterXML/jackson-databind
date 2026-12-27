@@ -1110,6 +1110,26 @@ Tyler Gregory (@typat)
    `@JsonValue` types since 3.0.0
   [3.4.0]
 
+付典 (@fudianchn)
+ * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
+  [3.3.2]
+
+David (@david-d25)
+ * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
+   with unwrapping or "AsEmpty" coercion
+  [3.3.2]
+ * Reported, fixed #6711: Return +/-Infinity from `TreeTraversingParser` for out-of-range
+   `double`/`float`
+  [3.4.0]
+
+@baisiqi6
+ * Contributed #6721: Partial fix for #3679: pass Map size to writeStartObject() for
+   unfiltered MapSerializer
+  [3.4.0]
+ * Reported, fixed #6723: Collection and array serializers pass unfiltered length to
+   `writeStartArray()` when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
+  [3.4.0]
+
 @havefunatcode
  * Fixed #6359: Self-referencing type with property-level `@JsonIdentityInfo`: nested value
    misses settings applied later in `resolve()`

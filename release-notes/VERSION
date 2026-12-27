@@ -98,6 +98,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6476: `POJONode.asDecimal()` loses precision for wrapped `AtomicLong` (and other
   integral `Number`s that are not boxed primitives)
  (fix by @cowtowncoder, w/ Claude code)
+#6488: Apply `StreamReadConstraints.maxBigDecimalScale` to `BigDecimal`s decoded
+  by databind (from JSON Strings, `Map` keys, buffered numbers)
+ (requested by @pjfanning)
+ (fix by @cowtowncoder, w/ Claude code)
 #6499: `@JsonSetter(contentNulls)` on `Map.Entry` property not applied to entry value,
   but propagates into nested container value
  (fix by @cowtowncoder, w/ Claude code)
@@ -181,6 +185,25 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6702: `@JacksonInject(useInput = OptBoolean.TRUE)` on Field/Setter: value not
   injected if no value in input
  (fix by @cowtowncoder, w/ Claude code)
+#6711: Return +/-Infinity from `TreeTraversingParser` for out-of-range `double`/`float`
+ (reported, fixed by @david-d25)
+#6712: Nested Arrays unwrapped with `DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS`
+  for `OptionalInt`/`OptionalLong`/`OptionalDouble`, `StackTraceElement` and
+  Builder-based POJOs (should fail like other types); content after nested Array
+  misread if `DeserializationProblemHandler` handles the failure; blank String
+  coercion failure reported as "empty String"
+  NOTE: `DeserializationProblemHandler` must consume nested Array, but not enclosing one
+ (fix by @cowtowncoder, w/ Claude code)
+#6714: `@JsonInclude(content = NON_ABSENT)` suppresses all "empty" elements of
+  `Collection`s and arrays (with `SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS`):
+  should only suppress nulls and "absent" values of reference types, as with `Map`s
+ (fix by @cowtowncoder, w/ Claude code)
+#6721: Partial fix for #3679: pass Map size to writeStartObject() for unfiltered
+  MapSerializer
+ (fix by @baisiqi6)
+#6723: Collection and array serializers pass unfiltered length to `writeStartArray()`
+  when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
+ (reported, fixed by @baisiqi6)
 
 3.3.2 (not yet released)
 
@@ -217,6 +240,18 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
+ (fix by @cowtowncoder, w/ Claude code)
+#6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
+  unwrapping or "AsEmpty" coercion
+ (reported, fixed by @david-d25)
+#6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
+  of `JsonInclude.Include.NON_DEFAULT`
+ (fix by @cowtowncoder, w/ Claude code)
+#6719: Resolve type ids against declared base type when `@JsonTypeInfo` is inherited
+ (fix by @pjfanning, w/ Claude code)
+#6725: Configured Base64 variant not honored for `ByteBuffer` values
+ (reported, fixed by @fudianchn)
+#6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
  (fix by @cowtowncoder, w/ Claude code)
 
 3.3.1 (13-Dec-2026)
@@ -945,6 +980,16 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (fix by @cowtowncoder, w/ Claude code)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
+ (fix by @cowtowncoder, w/ Claude code)
+#6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
+  unwrapping or "AsEmpty" coercion
+ (reported, fixed by @david-d25)
+#6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
+  of `JsonInclude.Include.NON_DEFAULT`
+ (fix by @cowtowncoder, w/ Claude code)
+#6725: Configured Base64 variant not honored for `ByteBuffer` values
+ (reported, fixed by @fudianchn)
+#6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
  (fix by @cowtowncoder, w/ Claude code)
 
 3.1.10 (13-Dec-2026)

@@ -1,6 +1,9 @@
 package tools.jackson.databind.deser.dos;
 
 import java.util.Date;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +38,10 @@ public class DeepArrayWrappingForDeser3590Test
                 Long.class, Long.TYPE,
                 Float.class, Float.TYPE,
                 Double.class, Double.TYPE,
-                Date.class
+                Date.class,
+                // [databind#6712]
+                OptionalInt.class, OptionalLong.class, OptionalDouble.class,
+                StackTraceElement.class
         }) {
             MismatchedInputException e = assertThrows(MismatchedInputException.class,
                     () -> MAPPER.readValue(TOO_DEEP_DOC, cls), cls.getName());

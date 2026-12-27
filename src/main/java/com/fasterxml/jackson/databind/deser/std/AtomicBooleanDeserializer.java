@@ -26,7 +26,9 @@ public class AtomicBooleanDeserializer extends StdScalarDeserializer<AtomicBoole
         }
         // Unwrapping (or empty-Array coercion) must be handled here: base-class
         // `_parseXxx()` would cast result of `deserialize()` to wrapper type
-        if (p.isExpectedStartArrayToken()) {
+        // NOTE: must not use `isExpectedStartArrayToken()`, which for XML would convert
+        // START_OBJECT, preventing "Scalar from Object" handling
+        if (t == JsonToken.START_ARRAY) {
             return _deserializeFromArray(p, ctxt);
         }
         // 12-Jun-2020, tatu: May look convoluted, but need to work correctly with

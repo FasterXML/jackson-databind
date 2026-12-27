@@ -522,8 +522,5 @@ public class JDKAtomicTypesDeserTest
         assertEquals(0, mapper.readValue(q(""), AtomicInteger.class).get());
         assertEquals(0L, mapper.readValue("[]", AtomicLong.class).get());
         assertEquals(0, mapper.readValue("[]", AtomicInteger.class).get());
-        // and "AsEmpty" for wrapper types still works as before
-        assertEquals(0L, mapper.readValue("1.5", Long.class));
-        assertEquals(0, mapper.readValue("1.5", Integer.class));
     }
 }

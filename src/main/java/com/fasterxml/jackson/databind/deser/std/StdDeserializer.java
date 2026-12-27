@@ -1123,19 +1123,13 @@ public abstract class StdDeserializer<T>
     // "Empty value" is usually `Integer`/`Long`, but `_parseInteger()`/`_parseLong()`
     // are also used by deserializers of other types (like `AtomicInteger`, `AtomicLong`)
     private Integer _emptyValueAsInteger(DeserializationContext ctxt) throws JsonMappingException {
-        final Object empty = getEmptyValue(ctxt);
-        if ((empty == null) || (empty instanceof Integer)) {
-            return (Integer) empty;
-        }
-        return ((Number) empty).intValue();
+        final Number empty = (Number) getEmptyValue(ctxt);
+        return (empty == null) ? null : empty.intValue();
     }
 
     private Long _emptyValueAsLong(DeserializationContext ctxt) throws JsonMappingException {
-        final Object empty = getEmptyValue(ctxt);
-        if ((empty == null) || (empty instanceof Long)) {
-            return (Long) empty;
-        }
-        return ((Number) empty).longValue();
+        final Number empty = (Number) getEmptyValue(ctxt);
+        return (empty == null) ? null : empty.longValue();
     }
 
     /**

@@ -601,8 +601,8 @@ public class MapSerializer
                 && (_suppressableValue == null) && !_suppressNulls;
     }
 
-    // NOTE: must be called after start marker written, so that `findPropertyFilter()`
-    // observes the Map as `gen.currentValue()`
+    // NOTE: must only be called after start marker has been written: property filter
+    // lookup may access `gen.currentValue()`
     private void _serializeOrderedEntries(Map<?,?> value, JsonGenerator gen,
             SerializationContext ctxt)
         throws JacksonException

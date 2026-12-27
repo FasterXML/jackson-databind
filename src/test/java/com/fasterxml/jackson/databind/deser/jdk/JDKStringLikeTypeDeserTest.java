@@ -86,6 +86,16 @@ public class JDKStringLikeTypeDeserTest
         assertEquals(0, result.remaining());
     }
 
+    // [databind#6725]
+    @Test
+    public void byteBufferWithBase64Variant() throws Exception
+    {
+        ByteBuffer result = MAPPER.reader(Base64Variants.MODIFIED_FOR_URL)
+                .forType(ByteBuffer.class)
+                .readValue(q("-_8"));
+        assertEquals(ByteBuffer.wrap(new byte[] { -5, -1 }), result);
+    }
+
     @Test
     public void testCharset() throws Exception
     {

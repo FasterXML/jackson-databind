@@ -2221,3 +2221,7 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
 Kayokoi (@wozhenbang2004)
  * Implemented #6177: Add `DeserializationFeature.FAIL_ON_DUPLICATE_SET_ELEMENTS`
   [2.24.0]
+
+付典 (@fudianchn)
+ * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
+  [2.24.0]

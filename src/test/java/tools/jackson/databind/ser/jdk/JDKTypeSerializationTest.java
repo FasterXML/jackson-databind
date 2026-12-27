@@ -535,6 +535,32 @@ public class JDKTypeSerializationTest
         assertEquals(exp345, MAPPER.writeValueAsString(bbuf2.duplicate()));
     }
 
+    // [databind#6725]
+    @Test
+    public void byteBufferWithBase64Variant() throws Exception
+    {
+        ObjectWriter writer = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL);
+        byte[] input = { 0, -5, -1 };
+        ByteBuffer heap = ByteBuffer.wrap(input, 1, 2);
+        ByteBuffer direct = ByteBuffer.allocateDirect(input.length).put(input).position(1);
+
+        assertEquals(q("-_8"), writer.writeValueAsString(heap));
+        assertEquals(q("-_8"), writer.writeValueAsString(direct));
+        assertEquals(1, heap.position());
+        assertEquals(1, direct.position());
+    }
+
+    // [databind#6725]
+    @Test
+    public void binaryUUIDWithBase64Variant() throws Exception
+    {
+        final UUID uuid = UUID.fromString("fbff0000-0000-0000-0000-000000000000");
+        String json = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL)
+                .writeValueAsString(new UUIDWrapperBinary(uuid));
+        assertEquals("{\"uuid\":\"-_8AAAAAAAAAAAAAAAAAAA\"}", json);
+        assertEquals(uuid, MAPPER.readerFor(UUID.class).at("/uuid").readValue(json));
+    }
+
     // [databind#2197]
     @Test
     public void testVoidSerialization() throws Exception

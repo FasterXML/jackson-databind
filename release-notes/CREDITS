@@ -1109,3 +1109,7 @@ Tyler Gregory (@typat)
    `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
    `@JsonValue` types since 3.0.0
   [3.4.0]
+
+付典 (@fudianchn)
+ * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
+  [3.3.2]

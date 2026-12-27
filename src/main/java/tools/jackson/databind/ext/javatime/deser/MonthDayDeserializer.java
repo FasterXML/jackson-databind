@@ -85,9 +85,7 @@ public class MonthDayDeserializer extends JSR310DateTimeDeserializerBase<MonthDa
             if ((t == JsonToken.VALUE_STRING || t == JsonToken.VALUE_EMBEDDED_OBJECT)
                     && ctxt.isEnabled(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)) {
                 final MonthDay parsed = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return parsed;
             }
             if (t != JsonToken.VALUE_NUMBER_INT) {

@@ -143,6 +143,62 @@ public class CustomSerializersTest extends DatabindTestUtil
         }
     }
 
+    // [databind#6713]
+    @JsonPropertyOrder({ "typed", "prop" })
+    static class TypedSiblingBean6713
+    {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.WRAPPER_ARRAY)
+        @JsonSubTypes({
+            @JsonSubTypes.Type(value = LinkedHashMap.class, name = "map"),
+            @JsonSubTypes.Type(value = AbstractMap.SimpleEntry.class, name = "entry"),
+            @JsonSubTypes.Type(value = AsArrayBean6713.class, name = "array")
+        })
+        public Object typed;
+
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object prop = 42;
+
+        public TypedSiblingBean6713(Object t) { typed = t; }
+    }
+
+    @JsonPropertyOrder({ "first", "prop1", "second", "prop2" })
+    static class ObjectIdParent6713 {
+        public ObjectIdBean6713 first = new ObjectIdBean6713();
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object prop1 = 1;
+        // same value, to be written as id reference
+        public ObjectIdBean6713 second = first;
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object prop2 = 2;
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "@type")
+    @JsonTypeName("bean")
+    @JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
+    static class ObjectIdBean6713 {
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object value = 42;
+    }
+
+    enum Enum6713 { A, B }
+
+    @JsonPropertyOrder({ "enums", "prop" })
+    static class EnumSetBean6713 {
+        public EnumSet<Enum6713> enums = EnumSet.of(Enum6713.A);
+
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object prop = 42;
+    }
+
+    // NOTE: needs enough properties not to use "unrolled" serializer
+    @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+    @JsonPropertyOrder(alphabetic = true)
+    static class AsArrayBean6713 {
+        public int a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7;
+        @JsonSerialize(using=ParentClassSerializer.class)
+        public Object h = 8;
+    }
+
     // IMPORTANT: must associate serializer via property annotations
     protected static class StringListWrapper
     {
@@ -858,6 +914,57 @@ public class CustomSerializersTest extends DatabindTestUtil
                 MAPPER.writer()
                     .without(JsonWriteFeature.ESCAPE_FORWARD_SLASHES)
                     .writeValueAsString(new Issue631Bean(42)));
+    }
+
+    // [databind#6713]: typed value must not overwrite "current value" of its parent
+    @Test
+    public void currentValueRetainedAfterTypedMap6713()
+    {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("a", 1);
+        assertEquals("""
+                {"typed":["map",{"a":1}],"prop":"TypedSiblingBean6713/42"}""",
+                MAPPER.writeValueAsString(new TypedSiblingBean6713(map)));
+    }
+
+    // [databind#6713]
+    @Test
+    public void currentValueRetainedAfterTypedMapEntry6713()
+    {
+        assertEquals("""
+                {"typed":["entry",{"a":1}],"prop":"TypedSiblingBean6713/42"}""",
+                MAPPER.writeValueAsString(new TypedSiblingBean6713(
+                        new AbstractMap.SimpleEntry<>("a", 1))));
+    }
+
+    // [databind#6713]
+    @Test
+    public void currentValueRetainedAfterTypedPojoAsArray6713()
+    {
+        assertEquals("""
+                {"typed":["array",[1,2,3,4,5,6,7,"AsArrayBean6713/8"]],"prop":"TypedSiblingBean6713/42"}""",
+                MAPPER.writeValueAsString(new TypedSiblingBean6713(new AsArrayBean6713())));
+    }
+
+    // [databind#6713]: neither with full value nor with id reference
+    @Test
+    public void currentValueRetainedAfterTypedObjectId6713()
+    {
+        assertEquals("""
+                {"first":{"@type":"bean","@id":1,"value":"ObjectIdBean6713/42"},\
+                "prop1":"ObjectIdParent6713/1","second":1,"prop2":"ObjectIdParent6713/2"}""",
+                MAPPER.writeValueAsString(new ObjectIdParent6713()));
+    }
+
+    // [databind#6713]: nor should `EnumSet` with unwrapped single element
+    @Test
+    public void currentValueRetainedAfterUnwrappedEnumSet6713()
+    {
+        assertEquals("""
+                {"enums":"A","prop":"EnumSetBean6713/42"}""",
+                MAPPER.writer()
+                    .with(SerializationFeature.WRITE_SINGLE_ELEM_ARRAYS_UNWRAPPED)
+                    .writeValueAsString(new EnumSetBean6713()));
     }
 
     @Test

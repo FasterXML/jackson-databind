@@ -9,7 +9,6 @@ import tools.jackson.databind.JavaType;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonIntegerFormatVisitor;
 import tools.jackson.databind.ser.std.StdScalarSerializer;
 
 @JacksonStdImpl
@@ -28,11 +27,7 @@ public class OptionalIntSerializer extends StdScalarSerializer<OptionalInt>
     public void acceptJsonFormatVisitor(JsonFormatVisitorWrapper visitor,
             JavaType typeHint)
     {
-        JsonIntegerFormatVisitor v2 = visitor
-                .expectIntegerFormat(typeHint);
-        if (v2 != null) {
-            v2.numberType(JsonParser.NumberType.INT);
-        }
+        visitIntFormat(visitor, typeHint, JsonParser.NumberType.INT);
     }
 
     @Override

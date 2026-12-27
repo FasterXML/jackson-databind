@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
+import com.fasterxml.jackson.core.Base64Variants;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
 
@@ -89,6 +90,17 @@ public class UUIDSerializationTest extends DatabindTestUtil
                 .build();
         assertEquals("{\"uuid\":\"AAAAAAAAAAAAAAAAAAAAAA==\"}",
                 m.writeValueAsString(new UUIDWrapperVanilla(nullUUID)));
+    }
+
+    // [databind#6725]
+    @Test
+    public void binaryUUIDWithBase64Variant() throws Exception
+    {
+        final UUID uuid = UUID.fromString("fbff0000-0000-0000-0000-000000000000");
+        String json = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL)
+                .writeValueAsString(new UUIDWrapperBinary(uuid));
+        assertEquals("{\"uuid\":\"-_8AAAAAAAAAAAAAAAAAAA\"}", json);
+        assertEquals(uuid, MAPPER.readerFor(UUID.class).at("/uuid").readValue(json));
     }
 
     // [databind#5225]: problem with tree conversion

@@ -321,7 +321,7 @@ public abstract class PrimitiveArrayDeserializers<T> extends StdDeserializer<T>
                 }
                 // 04-Feb-2011, tatu: byte[] can be converted; assuming base64 is wanted
                 if (ob instanceof byte[]) {
-                    return Base64Variants.getDefaultVariant().encode((byte[]) ob, false).toCharArray();
+                    return ctxt.getBase64Variant().encode((byte[]) ob, false).toCharArray();
                 }
                 // not recognized, just fall through
             }

@@ -477,6 +477,7 @@ public class JDKTypeSerializationTest
         assertEquals(exp, MAPPER.writeValueAsString(baos));
     }
 
+    // [databind#6727]
     @Test
     public void byteArrayOutputStreamWithBase64Variant() throws Exception
     {

@@ -34,7 +34,6 @@ import tools.jackson.databind.BeanProperty;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.jsontype.TypeDeserializer;
 
 /**
@@ -156,8 +155,7 @@ public class JSR310StringParsableDeserializer
     {
         string = string.trim();
         if (string.length() == 0) {
-            CoercionAction act = ctxt.findCoercionAction(logicalType(), _valueClass,
-                    CoercionInputShape.EmptyString);
+            CoercionAction act = _findCoercionFromEmptyString(ctxt);
             if (act == CoercionAction.Fail) {
                 ctxt.reportInputMismatch(this,
 "Cannot coerce empty String (\"\") to %s (but could if enabling coercion using `CoercionConfig`)",

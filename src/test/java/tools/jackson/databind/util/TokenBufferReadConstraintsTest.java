@@ -1,5 +1,8 @@
 package tools.jackson.databind.util;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.core.JsonParser;
@@ -10,6 +13,8 @@ import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -25,6 +30,11 @@ public class TokenBufferReadConstraintsTest extends DatabindTestUtil
     private final JsonFactory CONSTRAINED_F = JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder()
                     .maxTokenCount(MAX_TOKENS).build())
+            .build();
+
+    private final JsonFactory SCALE_LIMITED_F = JsonFactory.builder()
+            .streamReadConstraints(StreamReadConstraints.builder()
+                    .maxBigDecimalScale(100).build())
             .build();
 
     // 10 tokens: START_ARRAY, 8 x VALUE_NUMBER_INT, END_ARRAY
@@ -79,6 +89,73 @@ public class TokenBufferReadConstraintsTest extends DatabindTestUtil
             int count = 0;
             while (p.nextToken() != null) { ++count; }
             assertEquals(10, count);
+        }
+    }
+
+    // [databind#6488]: numbers copied from parser are buffered undecoded, so scale
+    // needs to be checked when buffer decodes them
+    @Test
+    void bigDecimalScaleEnforcedForDeferred() throws Exception
+    {
+        try (JsonParser p = _scaleLimitedBuffer("1e101").asParser()) {
+            p.nextToken();
+            // Verify that value is indeed deferred
+            assertInstanceOf(String.class, p.getNumberValueDeferred());
+            verifyException(assertThrows(StreamConstraintsException.class, p::getDecimalValue),
+                    "BigDecimal scale (-101) magnitude exceeds the maximum allowed (100");
+        }
+        try (JsonParser p = _scaleLimitedBuffer("1e101").forceUseOfBigDecimal(true).asParser()) {
+            p.nextToken();
+            verifyException(assertThrows(StreamConstraintsException.class, p::getNumberValue),
+                    "BigDecimal scale (-101) magnitude exceeds the maximum allowed (100");
+        }
+        try (JsonParser p = _scaleLimitedBuffer("1e100").asParser()) {
+            p.nextToken();
+            assertEquals(new BigDecimal("1e100"), p.getDecimalValue());
+        }
+    }
+
+    // [databind#6488]: limit only for `BigDecimal`s exposed, not internal conversions
+    @Test
+    void bigDecimalScaleNotEnforcedForOtherTypes() throws Exception
+    {
+        try (JsonParser p = _scaleLimitedBuffer("1e101").asParser()) {
+            p.nextToken();
+            assertEquals(1e101, p.getDoubleValue());
+            assertEquals(1e101, p.getNumberValue());
+            assertEquals(BigInteger.TEN.pow(101), p.getBigIntegerValue());
+        }
+        // 2^63 - 1: as `double` rounds up to 2^63, so `BigDecimal` is used internally
+        final String maxLong = "9223372036854775807." + "0".repeat(101);
+        try (JsonParser p = _scaleLimitedBuffer(maxLong).asParser()) {
+            p.nextToken();
+            assertEquals(Long.MAX_VALUE, p.getLongValue());
+        }
+    }
+
+    // [databind#6488]: values never decoded from input are exempt
+    @Test
+    void bigDecimalScaleNotEnforcedForBigDecimal() throws Exception
+    {
+        final BigDecimal value = new BigDecimal("1e101");
+        try (JsonParser src = SCALE_LIMITED_F.createParser(ObjectReadContext.empty(), "0")) {
+            TokenBuffer buf = new TokenBuffer(src, null);
+            buf.writeNumber(value);
+            try (JsonParser p = buf.asParser()) {
+                p.nextToken();
+                assertEquals(value, p.getDecimalValue());
+                assertEquals(value, p.getNumberValue());
+            }
+        }
+    }
+
+    private TokenBuffer _scaleLimitedBuffer(String json) throws Exception
+    {
+        try (JsonParser p = SCALE_LIMITED_F.createParser(ObjectReadContext.empty(), json)) {
+            p.nextToken();
+            TokenBuffer buf = new TokenBuffer(p, null);
+            buf.copyCurrentEvent(p);
+            return buf;
         }
     }
 }

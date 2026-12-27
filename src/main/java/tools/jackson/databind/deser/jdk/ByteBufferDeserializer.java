@@ -25,7 +25,7 @@ public class ByteBufferDeserializer extends StdScalarDeserializer<ByteBuffer>
         if (!parser.hasCurrentToken()) {
             return (ByteBuffer) ctxt.handleUnexpectedToken(getValueType(ctxt), parser);
         }
-        byte[] b = parser.getBinaryValue();
+        byte[] b = parser.getBinaryValue(ctxt.getBase64Variant());
         return ByteBuffer.wrap(b);
     }
 

@@ -9,7 +9,6 @@ import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.deser.*;
 import tools.jackson.databind.deser.ReadableObjectId.Referring;
 import tools.jackson.databind.deser.std.ContainerDeserializerBase;
@@ -367,8 +366,6 @@ public class CollectionDeserializer
             String value)
         throws JacksonException
     {
-        final Class<?> rawTargetType = handledType();
-
         // Some parsers (like Ion, for corrupt content) may report VALUE_STRING without text
         if (value == null) {
             return (Collection<Object>) ctxt.handleUnexpectedToken(getValueType(ctxt), p);
@@ -377,35 +374,14 @@ public class CollectionDeserializer
         // 05-Nov-2020, ckozak: As per [jackson-databind#2922] string values may be handled
         // using handleNonArray, however empty strings may result in a null or empty collection
         // depending on configuration.
-
-        // Start by verifying if we got empty/blank string since accessing
-        // CoercionAction may be costlier than String value we'll almost certainly
-        // need anyway
-        if (value.isEmpty()) {
-            CoercionAction act = ctxt.findCoercionAction(logicalType(), rawTargetType,
-                    CoercionInputShape.EmptyString);
-            // handleNonArray may successfully deserialize the result (if
-            // ACCEPT_SINGLE_VALUE_AS_ARRAY is enabled, for example) otherwise it
-            // is capable of failing just as well as _deserializeFromEmptyString.
-            if (act != null && act != CoercionAction.Fail) {
-                return (Collection<Object>) _deserializeFromEmptyString(
-                        p, ctxt, act, rawTargetType, "empty String (\"\")");
-            }
-            // note: `CoercionAction.Fail` falls through because we may need to allow
-            // `ACCEPT_SINGLE_VALUE_AS_ARRAY` handling later on
+        // 26-Mar-2021, tatu: as per [dataformat-xml#460], need to support blank String too
+        final CoercionAction act = _findCoercionFromEmptyOrBlankString(ctxt, value);
+        if (act != CoercionAction.Fail) {
+            return (Collection<Object>) _deserializeFromEmptyString(
+                    p, ctxt, act, handledType(), "empty or blank String");
         }
-        // 26-Mar-2021, tatu: Some day is today; as per [dataformat-xml#460],
-        //    we do need to support blank String too...
-        else if (_isBlank(value)) {
-            final CoercionAction act = ctxt.findCoercionFromBlankString(logicalType(), rawTargetType,
-                    CoercionAction.Fail);
-            if (act != CoercionAction.Fail) {
-                return (Collection<Object>) _deserializeFromEmptyString(
-                        p, ctxt, act, rawTargetType, "blank String (all whitespace)");
-            }
-            // note: `CoercionAction.Fail` falls through because we may need to allow
-            // `ACCEPT_SINGLE_VALUE_AS_ARRAY` handling later on
-        }
+        // note: `CoercionAction.Fail` falls through because we may need to allow
+        // `ACCEPT_SINGLE_VALUE_AS_ARRAY` handling later on
         return _handleNonArray(p, ctxt, createDefaultInstance(ctxt));
     }
 

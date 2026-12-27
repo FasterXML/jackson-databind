@@ -120,6 +120,23 @@ public class TestInjectables extends DatabindTestUtil
         public String value;
     }
 
+    static class UseInputTrueDelegatingBean {
+        @JacksonInject(value = "v", useInput = OptBoolean.TRUE)
+        public String value;
+
+        @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+        UseInputTrueDelegatingBean(Map<String, Object> props) {
+            value = (String) props.get("value");
+        }
+    }
+
+    static class UseInputTrueSetterBean {
+        String _value;
+
+        @JacksonInject(value = "v", useInput = OptBoolean.TRUE)
+        public void setValue(String v) { _value = v; }
+    }
+
     static class SetterBean {
         String _value;
 
@@ -185,6 +202,20 @@ public class TestInjectables extends DatabindTestUtil
         @JsonCreator
         RenamedFieldAndCreatorBean(@JacksonInject("v") @JsonProperty("value") String v) {
             _value = v;
+        }
+    }
+
+    // Creator parameter gets injection annotation merged from Field
+    static class InjectableFieldAndPlainCreatorBean {
+        @JacksonInject("v")
+        @JsonProperty("value")
+        String _value;
+
+        String _fromCreator;
+
+        @JsonCreator
+        InjectableFieldAndPlainCreatorBean(@JsonProperty("value") String v) {
+            _fromCreator = v;
         }
     }
 
@@ -486,6 +517,8 @@ public class TestInjectables extends DatabindTestUtil
         assertEquals("input", bean.value);
     }
 
+    // With `useInput` of TRUE, value from input has precedence; but without
+    // one, value is to be injected
     @Test
     void useInputTrueField() throws Exception
     {
@@ -493,6 +526,41 @@ public class TestInjectables extends DatabindTestUtil
                 {"value":"input"}
                 """);
         assertEquals("input", bean.value);
+
+        bean = _reader(UseInputTrueFieldBean.class).readValue("{}");
+        assertEquals("injected", bean.value);
+    }
+
+    // Existing value not to be overwritten when updating
+    @Test
+    void useInputTrueFieldWhenUpdating() throws Exception
+    {
+        UseInputTrueFieldBean bean = new UseInputTrueFieldBean();
+        bean.value = "existing";
+        _reader(UseInputTrueFieldBean.class).withValueToUpdate(bean).readValue("{}");
+        assertEquals("existing", bean.value);
+    }
+
+    // Nor value assigned by delegating Creator
+    @Test
+    void useInputTrueFieldWithDelegatingCreator() throws Exception
+    {
+        UseInputTrueDelegatingBean bean = _reader(UseInputTrueDelegatingBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean.value);
+    }
+
+    @Test
+    void useInputTrueSetter() throws Exception
+    {
+        UseInputTrueSetterBean bean = _reader(UseInputTrueSetterBean.class).readValue("""
+                {"value":"input"}
+                """);
+        assertEquals("input", bean._value);
+
+        bean = _reader(UseInputTrueSetterBean.class).readValue("{}");
+        assertEquals("injected", bean._value);
     }
 
     @Test
@@ -680,6 +748,31 @@ public class TestInjectables extends DatabindTestUtil
         assertNotSame(prop, injectable);
         assertEquals("f", injectable.findInjectionDefinition().getId());
         assertInstanceOf(AnnotatedField.class, injectable.findInjectionMember());
+    }
+
+    // Creator parameter has injection annotation merged from Field: has precedence
+    // for the property, with Field still injected, under name of the property
+    @Test
+    void creatorPropertyWithInjectionMergedFromField() throws Exception
+    {
+        BeanDescription beanDesc = _introspect(InjectableFieldAndPlainCreatorBean.class);
+        assertEquals(1, beanDesc.findProperties().size());
+        BeanPropertyDefinition prop = beanDesc.findProperties().get(0);
+        assertEquals("v", prop.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedParameter.class, prop.findInjectionMember());
+
+        assertEquals(1, beanDesc.findInjectableProperties().size());
+        BeanPropertyDefinition injectable = beanDesc.findInjectableProperties().get(0);
+        assertEquals("value", injectable.getName());
+        assertEquals("v", injectable.findInjectionDefinition().getId());
+        assertInstanceOf(AnnotatedField.class, injectable.findInjectionMember());
+
+        RecordingInjectableValues injectables = new RecordingInjectableValues();
+        InjectableFieldAndPlainCreatorBean bean = _reader(STRICT_MAPPER,
+                InjectableFieldAndPlainCreatorBean.class, injectables).readValue("{}");
+        assertEquals("injected", bean._fromCreator);
+        assertEquals("injected", bean._value);
+        assertEquals(List.of("value", "value"), injectables.propertyNames);
     }
 
     @Test

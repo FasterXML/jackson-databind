@@ -210,7 +210,7 @@ public class BeanAsArrayBuilderDeserializer
         }
         Object builder = _valueInstantiator.createUsingDefault(ctxt);
         if (_injectables != null) {
-            injectValues(ctxt, builder);
+            injectValuesBeforeInput(ctxt, builder);
         }
         Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         final SettableBeanProperty[] props = _orderedProperties;

@@ -1501,7 +1501,14 @@ value, _coercedTypeDesc());
             Class<?> rawTargetType)
         throws JacksonException
     {
-        return _checkToStringCoercion(p, ctxt, rawTargetType, p.getNumberValue(), CoercionInputShape.Float);
+        final CoercionAction act = ctxt.findCoercionAction(LogicalType.Textual,
+                rawTargetType, CoercionInputShape.Float);
+        // [databind#6488]: only decode number if needed (may fail due to scale limit)
+        if (act == CoercionAction.Fail) {
+            return _checkCoercionFail(ctxt, act, rawTargetType, p.getNumberValue(),
+                    "Float value (" + p.getString() + ")");
+        }
+        return act;
     }
 
     /**

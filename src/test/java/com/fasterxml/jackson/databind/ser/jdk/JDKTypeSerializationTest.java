@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
+import com.fasterxml.jackson.core.Base64Variants;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.testutil.DatabindTestUtil;
@@ -243,6 +244,23 @@ public class JDKTypeSerializationTest
         bbuf.position(2);
         ByteBuffer duplicated = bbuf.duplicate();
         assertEquals(exp, MAPPER.writeValueAsString(duplicated));
+    }
+
+    // [databind#6725]
+    @Test
+    public void byteBufferWithBase64Variant() throws Exception
+    {
+        ObjectWriter writer = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL);
+        byte[] input = { 0, -5, -1 };
+        ByteBuffer heap = ByteBuffer.wrap(input, 1, 2);
+        ByteBuffer direct = ByteBuffer.allocateDirect(input.length);
+        direct.put(input);
+        direct.position(1);
+
+        assertEquals(q("-_8"), writer.writeValueAsString(heap));
+        assertEquals(q("-_8"), writer.writeValueAsString(direct));
+        assertEquals(1, heap.position());
+        assertEquals(1, direct.position());
     }
 
     // [databind#2197]

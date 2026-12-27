@@ -2213,3 +2213,7 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
    values outside of `int` range
   [2.24.0]
+
+付典 (@fudianchn)
+ * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
+  [2.24.0]

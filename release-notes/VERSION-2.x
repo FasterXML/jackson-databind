@@ -53,6 +53,9 @@ Project: jackson-databind
 #6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
   `@JsonIncludeProperties` to `null`-keyed Map entry
  (fix by @cowtowncoder, w/ Claude code)
+#6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
+  unwrapping or "AsEmpty" coercion
+ (reported, fixed by @david-d25)
 #6725: Configured Base64 variant not honored for `ByteBuffer` values
  (reported, fixed by @fudianchn)
 

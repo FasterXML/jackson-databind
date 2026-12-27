@@ -57,8 +57,10 @@ Project: jackson-databind
 #6682: `ORDER_MAP_ENTRIES_BY_KEYS` does not apply type ids, `@JsonFilter` or
   `@JsonIncludeProperties` to `null`-keyed Map entry
  (fix by @cowtowncoder, w/ Claude code)
-#6725: Configured Base64 variant not honored for `ByteBuffer` values
+#6725: Configured Base64 variant not honored for `ByteBuffer` values, `UUID`s written
+  as binary, or embedded binary values read as `char[]`
  (reported, fixed by @fudianchn)
+ (additional fixes by @cowtowncoder, w/ Claude code)
 
 2.23.2 (not yet released)
 

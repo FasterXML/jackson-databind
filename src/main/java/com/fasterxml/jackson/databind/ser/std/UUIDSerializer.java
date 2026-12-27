@@ -83,7 +83,8 @@ public class UUIDSerializer
     {
         // First: perhaps we could serialize it as raw binary data?
         if (_writeAsBinary(gen)) {
-            gen.writeBinary(_asBytes(value));
+            final byte[] b = _asBytes(value);
+            gen.writeBinary(provider.getConfig().getBase64Variant(), b, 0, b.length);
             return;
         }
 

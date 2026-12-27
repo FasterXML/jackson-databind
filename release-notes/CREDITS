@@ -1118,3 +1118,8 @@ David (@david-d25)
  * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
    with unwrapping or "AsEmpty" coercion
   [3.3.2]
+
+@baisiqi6
+ * Contributed #6721: Partial fix for #3679: pass Map size to writeStartObject() for
+   unfiltered MapSerializer
+  [3.4.0]

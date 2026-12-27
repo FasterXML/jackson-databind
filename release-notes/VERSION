@@ -192,6 +192,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
   `Collection`s and arrays (with `SerializationFeature.APPLY_JSON_INCLUDE_FOR_CONTAINERS`):
   should only suppress nulls and "absent" values of reference types, as with `Map`s
  (fix by @cowtowncoder, w/ Claude code)
+#6721: Partial fix for #3679: pass Map size to writeStartObject() for unfiltered
+  MapSerializer
+ (fix by @baisiqi6)
 
 3.3.2 (not yet released)
 

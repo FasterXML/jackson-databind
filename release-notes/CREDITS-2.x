@@ -2225,3 +2225,8 @@ Kayokoi (@wozhenbang2004)
 付典 (@fudianchn)
  * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
   [2.24.0]
+
+David (@david-d25)
+ * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
+   with unwrapping or "AsEmpty" coercion
+  [2.24.0]

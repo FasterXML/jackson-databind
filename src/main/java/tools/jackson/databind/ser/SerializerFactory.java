@@ -78,6 +78,17 @@ public abstract class SerializerFactory
     public abstract SerializerFactory withSerializerModifier(ValueSerializerModifier modifier);
 
     /**
+     * Mutant factory method for creating a new factory instance with additional
+     * serializer modifier: modifier will get appended as the last one to be called.
+     *
+     * @since 3.4
+     */
+    public SerializerFactory withAppendedSerializerModifier(ValueSerializerModifier modifier) {
+        throw new UnsupportedOperationException(getClass().getName()
+                +" does not implement `withAppendedSerializerModifier()`");
+    }
+
+    /**
      * @since 3.0
      */
     public abstract SerializerFactory withNullValueSerializer(ValueSerializer<?> nvs);

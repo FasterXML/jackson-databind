@@ -51,6 +51,9 @@ public abstract class BeanSerializerBase
      */
     final protected BeanPropertyWriter[] _props;
 
+    /** Whether all regular properties always write exactly one field. */
+    protected boolean _fixedPropertyCount;
+
     /**
      * Optional filters used to suppress output of properties that
      * are only to be included in certain views
@@ -100,6 +103,7 @@ public abstract class BeanSerializerBase
         _beanType = type;
         _props = properties;
         _filteredProps = filteredProperties;
+        _fixedPropertyCount = _hasFixedPropertyCount(_props);
         if (builder == null) { // mostly for testing
             // 20-Sep-2019, tatu: Actually not just that but also "dummy" serializer for
             //     case of no bean properties, too
@@ -132,6 +136,7 @@ public abstract class BeanSerializerBase
         _beanType = src._beanType;
         _props = properties;
         _filteredProps = filteredProperties;
+        _fixedPropertyCount = _hasFixedPropertyCount(_props);
 
         _typeId = src._typeId;
         _objectIdWriter = src._objectIdWriter;
@@ -152,6 +157,7 @@ public abstract class BeanSerializerBase
         _beanType = src._beanType;
         _props = src._props;
         _filteredProps = src._filteredProps;
+        _fixedPropertyCount = _hasFixedPropertyCount(_props);
 
         _typeId = src._typeId;
         _objectIdWriter = objectIdWriter;
@@ -184,6 +190,7 @@ public abstract class BeanSerializerBase
         }
         _props = propsOut.toArray(NO_PROPS);
         _filteredProps = (fpropsOut == null) ? null : fpropsOut.toArray(NO_PROPS);
+        _fixedPropertyCount = _hasFixedPropertyCount(_props);
 
         _typeId = src._typeId;
         _objectIdWriter = src._objectIdWriter;
@@ -266,6 +273,21 @@ public abstract class BeanSerializerBase
         System.arraycopy(result, 0, result, 1, idIndex);
         result[0] = idProp;
         return result;
+    }
+
+    private static boolean _hasFixedPropertyCount(BeanPropertyWriter[] props)
+    {
+        for (BeanPropertyWriter prop : props) {
+            if ((prop == null) || (prop.getClass() != BeanPropertyWriter.class)
+                    || !prop.hasNullSerializer() || (prop.getSuppressableValue() != null)) {
+                return false;
+            }
+            TypeSerializer typeSer = prop.getTypeSerializer();
+            if ((typeSer != null) && (typeSer.getTypeInclusion() == JsonTypeInfo.As.EXTERNAL_PROPERTY)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /*
@@ -360,6 +382,7 @@ public abstract class BeanSerializerBase
         // property names) are known, verify no unwrapped property clashes with any
         // other property
         _verifyNoUnwrappedPropertyConflict(ctxt);
+        _fixedPropertyCount = _hasFixedPropertyCount(_props);
     }
 
     /**

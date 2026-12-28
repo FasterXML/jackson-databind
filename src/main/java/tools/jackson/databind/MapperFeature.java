@@ -623,7 +623,28 @@ public enum MapperFeature
      *
      * @since 3.2
      */
-    EXTERNAL_TYPE_ID_ALWAYS_VISIBLE(false)
+    EXTERNAL_TYPE_ID_ALWAYS_VISIBLE(false),
+
+    /**
+     * Feature that determines whether Creator properties are required
+     * by default during deserialization.
+     *<p>
+     * When enabled, Creator properties without an explicit requirement
+     * are treated as required. Properties explicitly marked with
+     * {@code @JsonProperty(isRequired = OptBoolean.FALSE)}
+     * remain optional.
+     *<p>
+     * This feature applies regardless of the property type, including
+     * {@link java.util.Optional}.
+     *<p>
+     * Unlike {@link DeserializationFeature#FAIL_ON_MISSING_CREATOR_PROPERTIES},
+     * this feature respects explicitly optional Creator properties.
+     *<p>
+     * Feature is disabled by default.
+     *
+     * @since 3.4
+     */
+    REQUIRE_CREATOR_PROPERTIES(false)
     ;
 
     private final boolean _defaultState;

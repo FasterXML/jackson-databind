@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.core.Base64Variants;
 import tools.jackson.databind.*;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
@@ -53,6 +54,16 @@ public class ByteBufferDeserializerTest extends DatabindTestUtil
         byte[] INPUT = new byte[] { 1, 3, 9, -1, 6 };
         String json = MAPPER.writeValueAsString(INPUT);
         assertArrayEquals(INPUT, _bytes(MAPPER.readValue(json, ByteBuffer.class)));
+    }
+
+    // [databind#6725]
+    @Test
+    public void byteBufferWithBase64Variant() throws Exception
+    {
+        ByteBuffer result = MAPPER.reader(Base64Variants.MODIFIED_FOR_URL)
+                .forType(ByteBuffer.class)
+                .readValue(q("-_8"));
+        assertEquals(ByteBuffer.wrap(new byte[] { -5, -1 }), result);
     }
 
     @Test

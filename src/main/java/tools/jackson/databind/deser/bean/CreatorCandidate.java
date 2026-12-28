@@ -32,8 +32,18 @@ public final class CreatorCandidate
         Param[] params = new Param[pcount];
         for (int i = 0; i < pcount; ++i) {
             AnnotatedParameter annParam = creator.getParameter(i);
-            JacksonInject.Value injectId = intr.findInjectableValue(config, annParam);
-            params[i] = new Param(annParam, (propDefs == null) ? null : propDefs[i], injectId);
+            final BeanPropertyDefinition propDef = (propDefs == null) ? null : propDefs[i];
+            final JacksonInject.Value injectId;
+            // [databind#6695]: property definition (if any) has injection definition
+            // for Creator parameter
+            if ((propDef == null) || !propDef.hasConstructorParameter()) {
+                injectId = intr.findInjectableValue(config, annParam);
+            } else if (propDef.findInjectionMember() instanceof AnnotatedParameter) {
+                injectId = propDef.findInjectionDefinition();
+            } else {
+                injectId = null;
+            }
+            params[i] = new Param(annParam, propDef, injectId);
         }
         return new CreatorCandidate(config, creator, params, pcount);
     }

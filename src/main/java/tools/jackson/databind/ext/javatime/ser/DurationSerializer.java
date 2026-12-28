@@ -32,7 +32,6 @@ import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.ext.javatime.util.DecimalUtils;
 import tools.jackson.databind.ext.javatime.util.DurationUnitConverter;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
-import tools.jackson.databind.jsonFormatVisitors.JsonIntegerFormatVisitor;
 import tools.jackson.databind.jsonFormatVisitors.JsonValueFormat;
 
 /**
@@ -160,16 +159,12 @@ public class DurationSerializer extends JSR310FormattedSerializerBase<Duration>
     @Override
     protected void _acceptTimestampVisitor(JsonFormatVisitorWrapper visitor, JavaType typeHint)
     {
-        JsonIntegerFormatVisitor v2 = visitor.expectIntegerFormat(typeHint);
-        if (v2 != null) {
-            v2.numberType(JsonParser.NumberType.LONG);
-            SerializationContext ctxt = visitor.getContext();
-            if ((ctxt != null) && useNanoseconds(ctxt)) {
-                // big number, no more specific qualifier to use...
-            } else { // otherwise good old Unix timestamp, in milliseconds
-                v2.format(JsonValueFormat.UTC_MILLISEC);
-            }
-        }
+        final SerializationContext ctxt = visitor.getContext();
+        // if nanoseconds, big number, no more specific qualifier to use;
+        // otherwise good old Unix timestamp, in milliseconds
+        final boolean asNanos = (ctxt != null) && useNanoseconds(ctxt);
+        visitIntFormat(visitor, typeHint, JsonParser.NumberType.LONG,
+                asNanos ? null : JsonValueFormat.UTC_MILLISEC);
     }
 
     @Override

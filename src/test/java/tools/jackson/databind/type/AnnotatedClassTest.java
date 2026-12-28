@@ -1,5 +1,7 @@
 package tools.jackson.databind.type;
 
+import java.util.Iterator;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
@@ -95,6 +97,23 @@ public class AnnotatedClassTest
                 fail("Unexpected field name '"+fname+"'");
             }
         }
+    }
+
+    // [databind#6698]: Fields to be collected just once
+    @Test
+    public void fieldsCollectedOnlyOnce()
+    {
+        SerializationConfig config = MAPPER.serializationConfig();
+        JavaType t = MAPPER.constructType(FieldBean.class);
+        AnnotatedClass ac = AnnotatedClassResolver.resolve(config, t, config);
+
+        Iterator<AnnotatedField> it1 = ac.fields().iterator();
+        Iterator<AnnotatedField> it2 = ac.fields().iterator();
+        // Same instances, not just equal ones
+        assertSame(it1.next(), it2.next());
+        assertSame(it1.next(), it2.next());
+        assertFalse(it1.hasNext());
+        assertFalse(it2.hasNext());
     }
 
     // For [databind#1005]

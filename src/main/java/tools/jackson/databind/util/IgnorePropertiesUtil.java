@@ -1,9 +1,6 @@
 package tools.jackson.databind.util;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.*;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonIncludeProperties;
@@ -52,6 +49,36 @@ public class IgnorePropertiesUtil
             return null;
         }
         return Checker.construct(toIgnore, toInclude);
+    }
+
+    /**
+     * Factory method for creating and returning a {@link Checker} instance, if (and only if)
+     * one is needed, for matching names case-insensitively: given names are lower-cased
+     * and names passed to {@link Checker#shouldIgnore} MUST be lower-cased as well
+     * (using same {@code Locale}).
+     *
+     * @param toIgnore Set of property names to ignore (may be null)
+     * @param toInclude Set of only property names to include (if null, undefined)
+     * @param locale Locale to use for lower-casing names
+     *
+     * @return Checker, if validity checks are needed; {@code null} otherwise
+     *
+     * @since 3.4
+     */
+    public static Checker buildCaseInsensitiveCheckerIfNeeded(Collection<String> toIgnore,
+            Collection<String> toInclude, Locale locale) {
+        return buildCheckerIfNeeded(_lowerCase(toIgnore, locale), _lowerCase(toInclude, locale));
+    }
+
+    private static Set<String> _lowerCase(Collection<String> names, Locale locale) {
+        if (names == null) {
+            return null;
+        }
+        Set<String> result = new HashSet<>();
+        for (String name : names) {
+            result.add(name.toLowerCase(locale));
+        }
+        return result;
     }
 
     /**

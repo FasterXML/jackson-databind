@@ -366,15 +366,32 @@ public class OffsetDateTimeDeserTest
 
     private static ZoneOffset getDefaultOffset(OffsetDateTime date)
     {
-        return ZoneId.systemDefault().getRules().getOffset(date.toLocalDateTime());
+        return ZoneId.systemDefault().getRules().getOffset(date.toInstant());
     }
 
     private static ZoneOffset getOffset(OffsetDateTime date, ZoneId zone)
     {
-        return zone.getRules().getOffset(date.toLocalDateTime());
+        return zone.getRules().getOffset(date.toInstant());
     }
 
     private static String offsetWithoutColon(String string){
         return new StringBuilder(string).deleteCharAt(string.lastIndexOf(":")).toString();
+    }
+    @Test
+    public void testDeserializationAcrossDstTransitions() {
+        ObjectMapper mapper = mapperBuilder()
+                .enable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .defaultTimeZone(TimeZone.getTimeZone("America/New_York"))
+                .build();
+
+        assertEquals(
+                OffsetDateTime.parse("2024-11-03T00:30:00-04:00"),
+                mapper.readValue("\"2024-11-03T04:30:00Z\"", OffsetDateTime.class)
+        );
+
+        assertEquals(
+                OffsetDateTime.parse("2024-03-10T01:30:00-05:00"),
+                mapper.readValue("\"2024-03-10T06:30:00Z\"", OffsetDateTime.class)
+        );
     }
 }

@@ -393,5 +393,11 @@ public class OffsetDateTimeDeserTest
                 OffsetDateTime.parse("2024-03-10T01:30:00-05:00"),
                 mapper.readValue("\"2024-03-10T06:30:00Z\"", OffsetDateTime.class)
         );
+        ObjectReader reader = mapper.readerFor(OffsetDateTime.class)
+            .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
+
+        OffsetDateTime actual = reader.readValue("\"2024-11-03T04:30:00Z\"");
+
+        assertEquals(OffsetDateTime.parse("2024-11-03T04:30:00Z"), actual);
     }
 }

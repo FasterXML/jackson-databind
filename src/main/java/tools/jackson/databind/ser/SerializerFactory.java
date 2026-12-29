@@ -83,10 +83,7 @@ public abstract class SerializerFactory
      *
      * @since 3.4
      */
-    public SerializerFactory withAppendedSerializerModifier(ValueSerializerModifier modifier) {
-        throw new UnsupportedOperationException(getClass().getName()
-                +" does not implement `withAppendedSerializerModifier()`");
-    }
+    public abstract SerializerFactory withAppendedSerializerModifier(ValueSerializerModifier modifier);
 
     /**
      * @since 3.0

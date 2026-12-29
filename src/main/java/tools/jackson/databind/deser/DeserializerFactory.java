@@ -171,10 +171,7 @@ public abstract class DeserializerFactory
      *
      * @since 3.4
      */
-    public DeserializerFactory withAppendedDeserializerModifier(ValueDeserializerModifier modifier) {
-        throw new UnsupportedOperationException(getClass().getName()
-                +" does not implement `withAppendedDeserializerModifier()`");
-    }
+    public abstract DeserializerFactory withAppendedDeserializerModifier(ValueDeserializerModifier modifier);
 
     /**
      * Convenience method for creating a new factory instance with additional

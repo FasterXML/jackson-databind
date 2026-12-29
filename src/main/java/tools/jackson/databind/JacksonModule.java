@@ -242,10 +242,7 @@ public abstract class JacksonModule
          *
          * @since 3.4
          */
-        public default SetupContext appendDeserializerModifier(ValueDeserializerModifier mod) {
-            throw new UnsupportedOperationException(getClass().getName()
-                    +" does not implement `appendDeserializerModifier()`");
-        }
+        public SetupContext appendDeserializerModifier(ValueDeserializerModifier mod);
 
         /**
          * Method that module can use to register additional {@link tools.jackson.databind.deser.ValueInstantiator}s,
@@ -301,10 +298,7 @@ public abstract class JacksonModule
          *
          * @since 3.4
          */
-        public default SetupContext appendSerializerModifier(ValueSerializerModifier mod) {
-            throw new UnsupportedOperationException(getClass().getName()
-                    +" does not implement `appendSerializerModifier()`");
-        }
+        public SetupContext appendSerializerModifier(ValueSerializerModifier mod);
 
         /**
          * Method that module can use to override handler called to write JSON Object key

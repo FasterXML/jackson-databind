@@ -19,7 +19,6 @@ package tools.jackson.databind.ext.javatime.util;
 import tools.jackson.core.io.NumberInput;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.time.Instant;
 import java.util.function.BiFunction;
 
@@ -126,29 +125,24 @@ public final class DecimalUtils
         long secondsOnly;
         int nanosOnly;
 
-        // NOTE: `precision() - scale()` computed as `long`, as it may overflow `int`
-        BigDecimal nanoseconds = seconds.scaleByPowerOfTen(9);
-        if ((seconds.signum() == 0)
-                || ((long) nanoseconds.precision() - nanoseconds.scale()) <= 0) {
-            // Zero (possibly with a large exponent, like `0E+20`), or there are
-            // no non-zero digits to the left of the decimal point.
+        // Number of digits left of the decimal point (negative if there are leading
+        // fractional zeroes); computed as `long`, as it may overflow `int`
+        final long integerDigits = (long) seconds.precision() - seconds.scale();
+        if (seconds.signum() == 0 || integerDigits <= -9) {
+            // Zero (possibly with a large exponent, like `0E+20`), or less than 1 nanosecond.
             // This protects against very negative exponents.
             secondsOnly = nanosOnly = 0;
         }
-        else if (((long) seconds.precision() - seconds.scale()) > 19) {
-            // More than 19 integer digits: cannot fit in a long. Checked without
-            // computing the value, to protect against very positive exponents.
-            throw _secondsOverflow(seconds);
+        else if (integerDigits > 19) {
+            // Cannot fit in a long. Checked without computing the value,
+            // to protect against very positive exponents.
+            throw new ArithmeticException("Seconds value out of range of `long`");
         }
         else {
-            // Now we know that seconds has reasonable scale, we can safely chop it apart;
-            // but must not silently drop high-order bits (as `longValue()` would)
-            final BigInteger wholeSeconds = seconds.toBigInteger();
-            if (wholeSeconds.bitLength() > 63) {
-                throw _secondsOverflow(seconds);
-            }
-            secondsOnly = wholeSeconds.longValue();
-            nanosOnly = nanoseconds.subtract(BigDecimal.valueOf(secondsOnly).scaleByPowerOfTen(9)).intValue();
+            // Now we know that seconds has reasonable scale, we can safely chop it apart
+            // (failing if still outside of `long` range)
+            secondsOnly = seconds.toBigInteger().longValueExact();
+            nanosOnly = seconds.subtract(BigDecimal.valueOf(secondsOnly)).scaleByPowerOfTen(9).intValue();
 
             if (secondsOnly < 0 && secondsOnly > Instant.MIN.getEpochSecond()) {
                 // [modules-java8#337] since 2.19, not always we need to adjust nanos
@@ -160,10 +154,5 @@ public final class DecimalUtils
         }
 
         return convert.apply(secondsOnly, nanosOnly);
-    }
-
-    private static ArithmeticException _secondsOverflow(BigDecimal seconds) {
-        return new ArithmeticException("Seconds value ("+seconds
-                +") out of range of `long` (" + Long.MIN_VALUE + " - " + Long.MAX_VALUE + ")");
     }
 }

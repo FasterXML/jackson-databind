@@ -141,7 +141,7 @@ public class InstantDeserTest extends DateTimeTestBase
      */
     @Timeout(value = 800, unit = TimeUnit.MILLISECONDS)
     @Test
-    public void testDeserializationAsFloatLargeExponents() throws Exception
+    public void deserializationAsFloatLargeNegativeExponents() throws Exception
     {
         for (String input : new String[] { "1e-10000000", "-1e-10000000" }) {
             assertEquals(0, READER.<Instant>readValue(input).getEpochSecond(), input);

@@ -214,6 +214,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6736: correct OffsetDateTime adjustment across DST transitions
  (reported by @DungNguyen2203)
  (fix by @arpitpandey2)
+#6739: Remove special handling of "natural" types from `JsonValueSerializer`
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.2 (not yet released)
 

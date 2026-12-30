@@ -152,7 +152,7 @@ public class StdSubtypeResolver
             }
         }
         // and then check subtypes via annotations from base type (recursively)
-        NamedType rootType = new NamedType(type.getRawType(), null);
+        NamedType rootType = _findRootType(config, type, ai);
         _collectAndResolve(config, type, rootType, ai, subtypes);
         return new ArrayList<>(subtypes.values());
     }
@@ -233,6 +233,23 @@ public class StdSubtypeResolver
     /* Internal methods
     /**********************************************************
      */
+
+    // [databind#6704]: if the type itself is registered, with an explicit name, by
+    // (inherited) `@JsonSubTypes`, that name has precedence over its own `@JsonTypeName`
+    private NamedType _findRootType(MapperConfig<?> config, AnnotatedClass type,
+            AnnotationIntrospector ai)
+    {
+        final Class<?> raw = type.getRawType();
+        Collection<NamedType> st = ai.findSubtypes(config, type);
+        if (st != null) {
+            for (NamedType nt : st) {
+                if (nt.hasName() && (nt.getType() == raw)) {
+                    return nt;
+                }
+            }
+        }
+        return new NamedType(raw, null);
+    }
 
     /**
      * Method called to find subtypes for a specific type (class), using

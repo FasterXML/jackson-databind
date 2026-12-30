@@ -991,6 +991,11 @@ public class JsonValueSerializer
         }
 
         @Override
+        public boolean requiresTypeIdForNaturalScalars() {
+            return true;
+        }
+
+        @Override
         public WritableTypeId writeTypePrefix(JsonGenerator g, SerializationContext ctxt,
                 WritableTypeId typeId) throws JacksonException
         {

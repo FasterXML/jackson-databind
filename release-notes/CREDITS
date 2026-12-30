@@ -1145,3 +1145,7 @@ Nguyễn Trung Dũng (@DungNguyen2203)
 Arpit Pandey (@arpitpandey2)
  * Contributed fix for #6736: correct OffsetDateTime adjustment across DST transitions
   [3.4.0]
+
+Thanh Nguyen (@ThanhNguyxn07)
+ * Contributed fix for #6691: preserve type IDs for scalar @JsonValue delegates
+  [3.4.0]

@@ -295,6 +295,14 @@ public class BeanPropertyMap
         for (int i = 0, end = _propsInOrder.length; i < end; ++i) {
             if (_propsInOrder[i] == oldProp) {
                 _propsInOrder[i] = newProp;
+                // The name matcher can hold a separate array shared with the deserializer.
+                if ((_propsWithAliases != null) && (_propsWithAliases != _propsInOrder)) {
+                    for (int j = 0; j < _propsWithAliases.length; ++j) {
+                        if (_propsWithAliases[j] == oldProp) {
+                            _propsWithAliases[j] = newProp;
+                        }
+                    }
+                }
                 return;
             }
         }

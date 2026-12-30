@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -13,6 +14,7 @@ import tools.jackson.databind.*;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import static tools.jackson.databind.testutil.DatabindTestUtil.a2q;
 import static tools.jackson.databind.testutil.DatabindTestUtil.newJsonMapper;
@@ -38,6 +40,18 @@ public class RecursiveIgnorePropertiesTest
 
         @JsonIgnoreProperties({"ignoreMe"})
         public List<JackExt> linked;
+
+        public List<KeyValue> metadata;
+    }
+
+    // for [databind#6353]
+    static class AliasedItem {
+        @JsonAlias({"qty", "amount"})
+        public int quantity;
+        public String ignoreMe;
+
+        @JsonIgnoreProperties("ignoreMe")
+        public List<AliasedItem> linked;
 
         public List<KeyValue> metadata;
     }
@@ -143,6 +157,32 @@ public class RecursiveIgnorePropertiesTest
                 """;
         JackExt value = MAPPER.readValue(JSON, JackExt.class);
         assertNotNull(value);
+    }
+
+    @Test
+    public void testRecursiveIgnoreWithAliasedProperties6353() throws Exception
+    {
+        AliasedItem root = MAPPER.readValue("""
+                {
+                  "quantity": 5,
+                  "ignoreMe": "root",
+                  "linked": [
+                    {
+                      "qty": 6,
+                      "ignoreMe": "child",
+                      "metadata": [{"key": "position", "value": "2"}]
+                    },
+                    {"amount": 7}
+                  ]
+                }
+                """, AliasedItem.class);
+
+        assertEquals(5, root.quantity);
+        assertEquals("root", root.ignoreMe);
+        assertEquals(6, root.linked.get(0).quantity);
+        assertEquals("2", root.linked.get(0).metadata.get(0).value);
+        assertNull(root.linked.get(0).ignoreMe);
+        assertEquals(7, root.linked.get(1).quantity);
     }
 
     // for [databind#4417]

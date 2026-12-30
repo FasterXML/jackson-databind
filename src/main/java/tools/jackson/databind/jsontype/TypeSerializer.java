@@ -63,7 +63,12 @@ public abstract class TypeSerializer
 
     /**
      * Whether natural scalars must write a type id because the id describes
-     * a different value than the scalar being serialized.
+     * a different value than the scalar being serialized (as is the case for
+     * {@code @JsonValue}, where the id is that of the enclosing POJO).
+     *<p>
+     * Default implementation returns {@code false}.
+     *
+     * @since 3.4
      */
     public boolean requiresTypeIdForNaturalScalars() {
         return false;

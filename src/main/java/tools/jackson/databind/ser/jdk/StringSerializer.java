@@ -13,6 +13,9 @@ import tools.jackson.databind.ser.std.StdScalarSerializer;
  *<p>
  * Since this is one of "native" types, no type information is ever
  * included on serialization (unlike for most scalar types as of 1.5)
+ *<p>
+ * Exception: type information is included if
+ * {@link TypeSerializer#requiresTypeIdForNaturalScalars()} returns {@code true}.
  */
 @JacksonStdImpl
 public final class StringSerializer
@@ -43,6 +46,7 @@ public final class StringSerializer
         if (typeSer.requiresTypeIdForNaturalScalars()) {
             super.serializeWithType(value, g, ctxt, typeSer);
         } else {
+            // no type info, just regular serialization
             g.writeString((String) value);
         }
     }

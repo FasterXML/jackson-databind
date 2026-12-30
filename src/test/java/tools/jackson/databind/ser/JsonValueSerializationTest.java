@@ -3,6 +3,7 @@ package tools.jackson.databind.ser;
 import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +21,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 import tools.jackson.databind.util.RawValue;
+import tools.jackson.databind.util.StdConverter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -327,6 +329,35 @@ public class JsonValueSerializationTest
         LocaleValue6535 { }
     }
 
+    // [databind#6691]
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME)
+    interface Typed6691 { }
+
+    @JsonTypeName("direct")
+    record Direct6691(@JsonValue String value) implements Typed6691 { }
+
+    @JsonTypeName("optional")
+    record OptionalString6691(@JsonValue Optional<String> value) implements Typed6691 { }
+
+    @JsonTypeName("reference")
+    record Reference6691(@JsonValue AtomicReference<Integer> value) implements Typed6691 { }
+
+    @JsonTypeName("converted")
+    record Converted6691(@JsonValue ConvertedValue6691 value) implements Typed6691 { }
+
+    @JsonTypeName("double")
+    record OptionalDouble6691(@JsonValue Optional<Double> value) implements Typed6691 { }
+
+    @JsonSerialize(converter = ToBoolean6691.class)
+    static class ConvertedValue6691 { }
+
+    static class ToBoolean6691 extends StdConverter<ConvertedValue6691, Boolean> {
+        @Override
+        public Boolean convert(ConvertedValue6691 value) {
+            return true;
+        }
+    }
+
     /*
     /**********************************************************************
     /* Test cases, @JsonValue
@@ -534,6 +565,47 @@ public class JsonValueSerializationTest
         assertEquals("""
                 {"@kind":"scalar","value":"hello"}""",
                 mapper.writeValueAsString(new TypedScalarValue6535()));
+    }
+
+    // [databind#6691]
+    @Test
+    public void typeIdForStringJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["direct","x"]""",
+                MAPPER.writeValueAsString(new Direct6691("x")));
+    }
+
+    @Test
+    public void typeIdForOptionalStringJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["optional","x"]""",
+                MAPPER.writeValueAsString(new OptionalString6691(Optional.of("x"))));
+    }
+
+    @Test
+    public void typeIdForReferenceIntegerJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["reference",42]""",
+                MAPPER.writeValueAsString(new Reference6691(new AtomicReference<>(42))));
+    }
+
+    @Test
+    public void typeIdForConvertedBooleanJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["converted",true]""",
+                MAPPER.writeValueAsString(new Converted6691(new ConvertedValue6691())));
+    }
+
+    @Test
+    public void typeIdForOptionalDoubleJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["double",1.5]""",
+                MAPPER.writeValueAsString(new OptionalDouble6691(Optional.of(1.5))));
     }
 
     /*

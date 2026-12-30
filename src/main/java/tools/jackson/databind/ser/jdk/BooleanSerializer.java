@@ -18,6 +18,9 @@ import tools.jackson.databind.ser.std.ToStringSerializer;
  *<p>
  * Since this is one of "natural" (aka "native") types, no type information is ever
  * included on serialization (unlike for most other scalar types)
+ *<p>
+ * Exception: type information is included if
+ * {@link TypeSerializer#requiresTypeIdForNaturalScalars()} returns {@code true}.
  */
 @JacksonStdImpl
 public final class BooleanSerializer
@@ -67,6 +70,7 @@ public final class BooleanSerializer
         if (typeSer.requiresTypeIdForNaturalScalars()) {
             super.serializeWithType(value, g, provider, typeSer);
         } else {
+            // no type info, just regular serialization
             g.writeBoolean(Boolean.TRUE.equals(value));
         }
     }

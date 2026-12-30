@@ -178,6 +178,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6689: `@JsonUnwrapped(prefix/suffix)` not applied to `@JsonAnyGetter` and
   `@JsonAnySetter` keys of the unwrapped bean
  (fix by @cowtowncoder, w/ Claude code)
+#6691: preserve type IDs for scalar @JsonValue delegates
+ (fix by @ThanhNguyxn07)
 #6695: Unify handling of injectable accessors (`@JacksonInject` annotated Fields,
   Methods) with regular property definitions, accessors
  (fix by @cowtowncoder, w/ Claude code)

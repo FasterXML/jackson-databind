@@ -527,15 +527,15 @@ public class TreeTraversingParser
         if (_closed || _nodeCursor == null) {
             return null;
         }
-        return _nodeCursor.currentNode();
+        // ObjectCursor already holds the next value while reporting its name.
+        return (_currToken == JsonToken.PROPERTY_NAME) ? null : _nodeCursor.currentNode();
     }
 
     protected JsonNode currentNumericNode(int targetNumType)
     {
         JsonNode n = currentNode();
         if (n == null || !n.isNumber()) {
-            JsonToken t = (n == null) ? null : n.asToken();
-            throw _constructNotNumericType(t, -1);
+            throw _constructNotNumericType(_currToken, -1);
         }
         return n;
     }

@@ -131,6 +131,24 @@ public class DeserializerFactoryConfig
 
     /**
      * Fluent/factory method used to construct a configuration object that
+     * has same configuration as this instance plus one additional
+     * deserializer modifier. Added modifier has the lowest priority (that is, it
+     * gets called after all already registered modifiers).
+     *
+     * @since 3.4
+     */
+    public DeserializerFactoryConfig withAppendedDeserializerModifier(ValueDeserializerModifier modifier)
+    {
+        if (modifier == null) {
+            throw new IllegalArgumentException("Cannot pass null modifier");
+        }
+        ValueDeserializerModifier[] all = ArrayBuilders.appendToListNoDup(_modifiers, modifier);
+        return new DeserializerFactoryConfig(_additionalDeserializers, _additionalKeyDeserializers,
+                all, _valueInstantiators);
+    }
+
+    /**
+     * Fluent/factory method used to construct a configuration object that
      * has same configuration as this instance plus specified additional
      * value instantiator provider object.
      * Added instantiator provider has the highest priority (that is, it

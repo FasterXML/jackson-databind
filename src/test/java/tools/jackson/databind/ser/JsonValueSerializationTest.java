@@ -352,6 +352,22 @@ public class JsonValueSerializationTest
     record BooleanAsNumber6691(@JsonValue @JsonFormat(shape = JsonFormat.Shape.NUMBER) Boolean value)
         implements Typed6691 { }
 
+    @JsonTypeName("dynamic")
+    record Dynamic6691(@JsonValue Object value) implements Typed6691 { }
+
+    @JsonTypeName("explicit")
+    record ExplicitSerializer6691(
+            @JsonValue @JsonSerialize(using = UntypedOnlySerializer6691.class) String value)
+        implements Typed6691 { }
+
+    // Does not implement `serializeWithType()`
+    static class UntypedOnlySerializer6691 extends ValueSerializer<String> {
+        @Override
+        public void serialize(String value, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeString("<" + value + ">");
+        }
+    }
+
     @JsonSerialize(converter = ToBoolean6691.class)
     static class ConvertedValue6691 { }
 
@@ -621,6 +637,31 @@ public class JsonValueSerializationTest
         assertEquals("""
                 ["booleanAsNumber",0]""",
                 MAPPER.writeValueAsString(new BooleanAsNumber6691(false)));
+    }
+
+    @Test
+    public void typeIdForDynamicNaturalJsonValue() throws Exception
+    {
+        _verifyDynamicTypeId("\"x\"", "x");
+        _verifyDynamicTypeId("42", 42);
+        _verifyDynamicTypeId("true", true);
+        _verifyDynamicTypeId("1.5", 1.5);
+        _verifyDynamicTypeId("\"NaN\"", Double.NaN);
+    }
+
+    private void _verifyDynamicTypeId(String expValue, Object value) throws Exception
+    {
+        assertEquals("""
+                ["dynamic",%s]""".formatted(expValue),
+                MAPPER.writeValueAsString(new Dynamic6691(value)));
+    }
+
+    @Test
+    public void typeIdForJsonValueWithExplicitUntypedSerializer() throws Exception
+    {
+        assertEquals("""
+                ["explicit","<x>"]""",
+                MAPPER.writeValueAsString(new ExplicitSerializer6691("x")));
     }
 
     /*

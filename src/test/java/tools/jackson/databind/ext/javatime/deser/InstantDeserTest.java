@@ -119,27 +119,59 @@ public class InstantDeserTest extends DateTimeTestBase
                 (Instant.MIN.getEpochSecond() - 1) + ".0" }) {
             assertThrows(DateTimeParseException.class, () -> READER.readValue(input), input);
         }
+    }
 
-        // InstantDeserializer currently uses BigDecimal.longValue() which has surprising behavior
-        // for numbers outside the range of Long.  Numbers less than 1e64 will result in the lower 64 bits.
-        // Numbers at or above 1e64 will always result in zero.
-        for (String input : new String[] { "1e64", "-1e64" }) {
-            assertEquals(0, READER.<Instant>readValue(input).getEpochSecond(), input);
-        }
+    // Values outside of `long` range used to silently wrap around (keeping only
+    // the lower 64 bits), or result in zero at or above 1e64
+    @Test
+    public void deserializationAsFloatOutOfLongRange() throws Exception
+    {
+        _verifyOutOfRange("18446744073709551617.5");
+        _verifyOutOfRange("-18446744073709551615.0");
+        _verifyOutOfRange("1e19");
+        _verifyOutOfRange("-1e19");
+        _verifyOutOfRange("1e64");
+        _verifyOutOfRange("-1e64");
     }
 
     /**
-     * Numbers with very large (positive or negative) exponents can take a long time,
+     * Numbers with very large negative exponents can take a long time,
      * but still result in zero.
      * https://github.com/FasterXML/jackson-databind/issues/2141
      */
     @Timeout(value = 800, unit = TimeUnit.MILLISECONDS)
     @Test
-    public void testDeserializationAsFloatLargeExponents() throws Exception
+    public void deserializationAsFloatLargeNegativeExponents() throws Exception
     {
-        for (String input : new String[] { "1e10000000", "-1e10000000", "1e-10000000", "-1e-10000000" }) {
+        for (String input : new String[] { "1e-10000000", "-1e-10000000" }) {
             assertEquals(0, READER.<Instant>readValue(input).getEpochSecond(), input);
         }
+    }
+
+    // Very large positive exponents must also be handled quickly; used to result in zero
+    @Timeout(value = 800, unit = TimeUnit.MILLISECONDS)
+    @Test
+    public void deserializationAsFloatLargePositiveExponents() throws Exception
+    {
+        _verifyOutOfRange("1e10000000");
+        _verifyOutOfRange("-1e10000000");
+        // `precision() - scale()` would overflow `int` here
+        _verifyOutOfRange("1e2147483638");
+    }
+
+    // Zero is zero, whatever its exponent
+    @Test
+    public void deserializationAsFloatZeroWithExponent() throws Exception
+    {
+        assertEquals(Instant.EPOCH, READER.readValue("0e20"));
+        assertEquals(Instant.EPOCH, READER.readValue("-0e100"));
+    }
+
+    private void _verifyOutOfRange(String input)
+    {
+        DateTimeParseException e = assertThrows(DateTimeParseException.class,
+                () -> READER.readValue(input), input);
+        assertInstanceOf(ArithmeticException.class, e.getCause(), input);
     }
 
     /*

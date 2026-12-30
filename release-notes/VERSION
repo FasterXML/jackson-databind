@@ -252,6 +252,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
   of `JsonInclude.Include.NON_DEFAULT`
  (fix by @cowtowncoder, w/ Claude code)
+#6718: Reject element content for DOM `Text` and `CDATASection`; apply default
+  max nesting to DOM parsing
+ (fix by @pjfanning, w/ Claude code)
 #6719: Resolve type ids against declared base type when `@JsonTypeInfo` is inherited
  (fix by @pjfanning, w/ Claude code)
 #6725: Configured Base64 variant not honored for `ByteBuffer` values

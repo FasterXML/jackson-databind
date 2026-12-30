@@ -247,18 +247,18 @@ public abstract class StdSerializer<T>
             Throwable t, Object bean, String fieldName)
         throws JacksonException
     {
-        _wrapAndThrow(ctxt, t, new JacksonException.Reference(bean, fieldName));
+        throw _wrapException(ctxt, t, new JacksonException.Reference(bean, fieldName));
     }
 
     public void wrapAndThrow(SerializationContext ctxt,
             Throwable t, Object bean, int index)
         throws JacksonException
     {
-        _wrapAndThrow(ctxt, t, new JacksonException.Reference(bean, index));
+        throw _wrapException(ctxt, t, new JacksonException.Reference(bean, index));
     }
 
     // @since 3.4
-    private void _wrapAndThrow(SerializationContext ctxt, Throwable t,
+    protected final JacksonException _wrapException(SerializationContext ctxt, Throwable t,
             JacksonException.Reference ref)
         throws JacksonException
     {
@@ -281,7 +281,7 @@ public abstract class StdSerializer<T>
             }
         }
         // Need to add reference information
-        throw DatabindException.wrapWithPath(ctxt, t, ref);
+        return DatabindException.wrapWithPath(ctxt, t, ref);
     }
 
     /*

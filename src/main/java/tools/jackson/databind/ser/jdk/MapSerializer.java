@@ -9,7 +9,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import tools.jackson.core.*;
 import tools.jackson.core.type.WritableTypeId;
-import tools.jackson.core.util.JsonGeneratorDelegate;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.exc.InvalidDefinitionException;
@@ -23,6 +22,7 @@ import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
+import tools.jackson.databind.util.TokenBuffer;
 
 /**
  * Standard serializer implementation for serializing {link java.util.Map} types.
@@ -693,7 +693,7 @@ public class MapSerializer
         for (Map.Entry<?,?> entry : value.entrySet()) {
             // First find key serializer
             final Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer = _selectKeySerializer(keyElem, gen, ctxt, false);
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, false);
             if (keySerializer == null) {
                 continue;
             }
@@ -748,7 +748,7 @@ public class MapSerializer
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
             Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer = _selectKeySerializer(keyElem, gen, ctxt, true);
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, true);
             if (keySerializer == null) {
                 continue;
             }
@@ -788,7 +788,7 @@ public class MapSerializer
         for (Map.Entry<?,?> entry : value.entrySet()) {
             // First, serialize key; unless ignorable by key
             final Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer = _selectKeySerializer(keyElem, gen, ctxt, true);
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, true);
             if (keySerializer == null) {
                 continue;
             }
@@ -841,7 +841,7 @@ public class MapSerializer
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
             Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer = _selectKeySerializer(keyElem, gen, ctxt, false);
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, false);
             if (keySerializer == null) {
                 continue;
             }
@@ -925,7 +925,7 @@ public class MapSerializer
         for (Map.Entry<?,?> entry : value.entrySet()) {
             // First, serialize key; unless ignorable by key
             final Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer = _selectKeySerializer(keyElem, gen, ctxt, true);
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, true);
             if (keySerializer == null) {
                 continue;
             }
@@ -970,6 +970,16 @@ public class MapSerializer
         }
     }
 
+    private ValueSerializer<Object> _selectKeySerializerWithPath(Map<?,?> map, Object key,
+            JsonGenerator gen, SerializationContext ctxt, boolean filterNull)
+    {
+        try {
+            return _selectKeySerializer(key, gen, ctxt, filterNull);
+        } catch (Exception e) {
+            throw _wrapException(ctxt, e, new JacksonException.Reference(map, String.valueOf(key)));
+        }
+    }
+
     private ValueSerializer<Object> _selectKeySerializer(Object key, JsonGenerator gen,
             SerializationContext ctxt, boolean filterNull)
     {
@@ -984,46 +994,45 @@ public class MapSerializer
             return _inclusionChecker.shouldIgnore(key) ? null : _keySerializer;
         }
 
-        // Capture the field name without writing to the output or invoking a custom
-        // key serializer again for an entry that passes the filter.
-        KeyNameCapture capture = new KeyNameCapture(gen);
+        // Stage the key in a separate generator so it cannot write to the real output
+        // before deciding whether the entry belongs in the result.
+        KeyNameCapture capture = new KeyNameCapture(ctxt);
+        capture.writeStartObject(gen.currentValue());
         _keySerializer.serialize(key, capture, ctxt);
-        if (capture.writeName == null) {
+        JsonParser parser = capture.asParser();
+        parser.nextToken(); // The object context written above.
+        String name = parser.nextName();
+        boolean singleName = name != null && parser.nextToken() == null;
+        parser.close();
+        if (!singleName) {
             throw InvalidDefinitionException.from(gen,
-                    "Map key serializer did not write a property name", _keyType);
+                    "Map key serializer must write exactly one property name", _keyType);
         }
-        return _inclusionChecker.shouldIgnore(capture.name) ? null
-                : new CapturedKeySerializer(capture.writeName);
+        if (_inclusionChecker.shouldIgnore(name)) {
+            return null;
+        }
+        Consumer<JsonGenerator> writeName = capture.writeName;
+        return new CapturedKeySerializer((writeName == null) ? g -> g.writeName(name) : writeName);
     }
 
-    private static final class KeyNameCapture extends JsonGeneratorDelegate
+    private static final class KeyNameCapture extends TokenBuffer
     {
-        String name;
         Consumer<JsonGenerator> writeName;
 
-        KeyNameCapture(JsonGenerator gen) {
-            super(gen);
-        }
-
-        @Override
-        public JsonGenerator writeName(String value) {
-            name = value;
-            writeName = gen -> gen.writeName(value);
-            return this;
+        KeyNameCapture(SerializationContext ctxt) {
+            super(ctxt, false);
         }
 
         @Override
         public JsonGenerator writeName(SerializableString value) {
-            name = value.getValue();
             writeName = gen -> gen.writeName(value);
-            return this;
+            return super.writeName(value);
         }
 
         @Override
         public JsonGenerator writePropertyId(long value) {
-            name = Long.toString(value);
             writeName = gen -> gen.writePropertyId(value);
-            return this;
+            return super.writePropertyId(value);
         }
     }
 

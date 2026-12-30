@@ -1,5 +1,7 @@
 package tools.jackson.databind.ser.jdk;
 
+import java.io.StringWriter;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -15,6 +17,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.io.SerializedString;
+import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ValueSerializer;
@@ -26,6 +30,7 @@ import tools.jackson.databind.ser.std.SimpleFilterProvider;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,14 +62,18 @@ class MapKeyInclusion6282Test extends DatabindTestUtil
 
     static class CustomKeys {
         @JsonSerialize(keyUsing = PrefixedKeySerializer.class)
-        @JsonIncludeProperties("key-7")
-        public Map<Integer, String> entries = Map.of(7, "keep", 9, "drop");
+        @JsonIncludeProperties({"key-7", "key-8"})
+        public Map<Integer, String> entries = Map.of(7, "keep", 8, "also keep", 9, "drop");
     }
 
     static class PrefixedKeySerializer extends ValueSerializer<Integer> {
         @Override
         public void serialize(Integer value, JsonGenerator gen, SerializationContext ctxt) {
-            gen.writeName("key-" + value);
+            if (value == 8) {
+                gen.writeName("key-" + value);
+            } else {
+                gen.writeName(new SerializedString("key-" + value));
+            }
         }
     }
 
@@ -120,6 +129,48 @@ class MapKeyInclusion6282Test extends DatabindTestUtil
         public Map<Integer, String> entries = Map.of(1, "a");
     }
 
+    static class RawWritingKeySerializer extends ValueSerializer<Integer> {
+        @Override
+        public void serialize(Integer key, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeName("ignored");
+            gen.writeRaw("unexpected output");
+        }
+    }
+
+    static class InvalidRawKeyMap {
+        @JsonSerialize(keyUsing = RawWritingKeySerializer.class)
+        @JsonIgnoreProperties("ignored")
+        public Map<Integer, String> entries = Map.of(7, "skip");
+    }
+
+    static class MultipleNamesKeySerializer extends ValueSerializer<Integer> {
+        @Override
+        public void serialize(Integer key, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeName("first");
+            gen.writeName("second");
+        }
+    }
+
+    static class InvalidMultipleNamesKeyMap {
+        @JsonSerialize(keyUsing = MultipleNamesKeySerializer.class)
+        @JsonIgnoreProperties("first")
+        public Map<Integer, String> entries = Map.of(7, "skip");
+    }
+
+    static class FailingKeySerializer extends ValueSerializer<Integer> {
+        @Override
+        public void serialize(Integer key, JsonGenerator gen, SerializationContext ctxt) {
+            throw new IllegalStateException("key serialization failed");
+        }
+    }
+
+    static class FailingFilteredKeyMap {
+        @JsonSerialize(keyUsing = FailingKeySerializer.class)
+        @JsonIncludeProperties("key-9")
+        @JsonInclude(content = JsonInclude.Include.NON_NULL)
+        public Map<Integer, String> entries = Map.of(9, "value");
+    }
+
     private static Map<Integer, String> entriesWithNull() {
         Map<Integer, String> entries = new LinkedHashMap<>();
         entries.put(1, "a");
@@ -143,7 +194,7 @@ class MapKeyInclusion6282Test extends DatabindTestUtil
 
     @Test
     void filtersNamesWrittenByCustomKeySerializers() {
-        assertEquals(MAPPER.readTree(a2q("{'entries':{'key-7':'keep'}}")),
+        assertEquals(MAPPER.readTree(a2q("{'entries':{'key-7':'keep','key-8':'also keep'}}")),
                 MAPPER.valueToTree(new CustomKeys()));
     }
 
@@ -175,6 +226,31 @@ class MapKeyInclusion6282Test extends DatabindTestUtil
     void reportsKeySerializersThatEmitNoName() {
         InvalidDefinitionException error = assertThrows(InvalidDefinitionException.class,
                 () -> MAPPER.writeValueAsString(new InvalidKeyMap()));
-        assertTrue(error.getMessage().contains("Map key serializer did not write a property name"));
+        assertTrue(error.getMessage().contains("Map key serializer must write exactly one property name"));
+    }
+
+    @Test
+    void doesNotLeakRawOutputFromFilteredKeySerializer() {
+        StringWriter out = new StringWriter();
+        assertThrows(DatabindException.class,
+                () -> MAPPER.writeValue(out, new InvalidRawKeyMap()));
+        assertFalse(out.toString().contains("unexpected output"));
+    }
+
+    @Test
+    void rejectsSerializersThatWriteMoreThanOneName() {
+        InvalidDefinitionException error = assertThrows(InvalidDefinitionException.class,
+                () -> MAPPER.writeValueAsString(new InvalidMultipleNamesKeyMap()));
+        assertTrue(error.getMessage().contains("exactly one property name"));
+    }
+
+    @Test
+    void reportsTheMapKeyWhenCaptureFails() {
+        DatabindException error = assertThrows(DatabindException.class,
+                () -> MAPPER.writeValueAsString(new FailingFilteredKeyMap()));
+        assertTrue(error.getPathReference().contains("[\"9\"]"), error.getPathReference());
+        assertTrue(Arrays.stream(error.getStackTrace()).anyMatch(frame ->
+                frame.getClassName().equals(MapSerializer.class.getName())
+                        && frame.getMethodName().equals("_selectKeySerializerWithPath")));
     }
 }

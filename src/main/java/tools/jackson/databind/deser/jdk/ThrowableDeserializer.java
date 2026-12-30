@@ -259,7 +259,20 @@ public class ThrowableDeserializer
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
                     BeanPropertyMap renamedProperties,
             boolean ignoreAllUnknown, StdPropNames stdPropNames) {
-        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown);
+        this(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown, stdPropNames,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected ThrowableDeserializer(BeanDeserializer src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
+                    BeanPropertyMap renamedProperties,
+            boolean ignoreAllUnknown, StdPropNames stdPropNames,
+            NameTransformer transformer) {
+        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown,
+                transformer);
         _stdPropNames = stdPropNames;
     }
 
@@ -283,7 +296,8 @@ public class ThrowableDeserializer
         }
         // and handle direct unwrapping as well:
         return new ThrowableDeserializer(this, uwHandler, pbCreator,
-                _beanProperties.renameAll(ctxt, transformer), true, _stdPropNames);
+                _beanProperties.renameAll(ctxt, transformer), true, _stdPropNames,
+                transformer);
     }
 
     /*
@@ -291,6 +305,17 @@ public class ThrowableDeserializer
     /* Overridden methods
     /**********************************************************************
      */
+
+    // [databind#6689]: standard properties matched by `deserializeFromObject()` itself
+    //   (so not if Creator used) do not get prefix/suffix
+    @Override // @since 3.4
+    public boolean acceptsUnwrappedProperty(String propName) {
+        return super.acceptsUnwrappedProperty(propName)
+                || ((_propertyBasedCreator == null)
+                        && (_stdPropNames.message.equalsIgnoreCase(propName)
+                            || _stdPropNames.suppressed.equalsIgnoreCase(propName)
+                            || _stdPropNames.localizedMessage.equalsIgnoreCase(propName)));
+    }
 
     @Override
     public Object deserializeFromObject(JsonParser p, DeserializationContext ctxt)

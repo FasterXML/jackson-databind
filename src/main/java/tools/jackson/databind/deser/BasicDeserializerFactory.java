@@ -118,6 +118,11 @@ public abstract class BasicDeserializerFactory
         return withConfig(_factoryConfig.withDeserializerModifier(modifier));
     }
 
+    @Override // since 3.4
+    public final DeserializerFactory withAppendedDeserializerModifier(ValueDeserializerModifier modifier) {
+        return withConfig(_factoryConfig.withAppendedDeserializerModifier(modifier));
+    }
+
     /**
      * Convenience method for creating a new factory instance with additional
      * {@link ValueInstantiators}.

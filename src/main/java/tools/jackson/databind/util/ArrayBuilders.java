@@ -232,4 +232,30 @@ public final class ArrayBuilders
         result[0] = element;
         return result;
     }
+
+    /**
+     * Counterpart of {@link #insertInListNoDup} that adds the element as the
+     * last one: if the element already exists, it is moved to the end.
+     *
+     * @since 3.4
+     */
+    public static <T> T[] appendToListNoDup(T[] array, T element)
+    {
+        final int len = array.length;
+
+        for (int ix = 0; ix < len; ++ix) {
+            if (array[ix] == element) {
+                if (ix == len - 1) {
+                    return array;
+                }
+                T[] result = array.clone();
+                System.arraycopy(array, ix + 1, result, ix, len - ix - 1);
+                result[len - 1] = element;
+                return result;
+            }
+        }
+        T[] result = Arrays.copyOf(array, len + 1);
+        result[len] = element;
+        return result;
+    }
 }

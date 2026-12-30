@@ -348,6 +348,10 @@ public class JsonValueSerializationTest
     @JsonTypeName("double")
     record OptionalDouble6691(@JsonValue Optional<Double> value) implements Typed6691 { }
 
+    @JsonTypeName("booleanAsNumber")
+    record BooleanAsNumber6691(@JsonValue @JsonFormat(shape = JsonFormat.Shape.NUMBER) Boolean value)
+        implements Typed6691 { }
+
     @JsonSerialize(converter = ToBoolean6691.class)
     static class ConvertedValue6691 { }
 
@@ -606,6 +610,17 @@ public class JsonValueSerializationTest
         assertEquals("""
                 ["double",1.5]""",
                 MAPPER.writeValueAsString(new OptionalDouble6691(Optional.of(1.5))));
+    }
+
+    @Test
+    public void typeIdForBooleanAsNumberJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["booleanAsNumber",1]""",
+                MAPPER.writeValueAsString(new BooleanAsNumber6691(true)));
+        assertEquals("""
+                ["booleanAsNumber",0]""",
+                MAPPER.writeValueAsString(new BooleanAsNumber6691(false)));
     }
 
     /*

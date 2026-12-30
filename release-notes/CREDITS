@@ -1136,3 +1136,12 @@ David (@david-d25)
  * Reported, fixed #6723: Collection and array serializers pass unfiltered length to
    `writeStartArray()` when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
   [3.4.0]
+
+Nguyễn Trung Dũng (@DungNguyen2203)
+ * Reported #6736: `OffsetDateTime` gets the wrong offset near DST changes when adjusted
+   to a context time zone
+  [3.4.0]
+
+Arpit Pandey (@arpitpandey2)
+ * Contributed fix for #6736: correct OffsetDateTime adjustment across DST transitions
+  [3.4.0]

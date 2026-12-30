@@ -41,12 +41,21 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
  (fix by @cowtowncoder, w/ Claude code)
+#6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
+  unwrapping or "AsEmpty" coercion
+ (reported, fixed by @david-d25)
 #6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
   of `JsonInclude.Include.NON_DEFAULT`
  (fix by @cowtowncoder, w/ Claude code)
 #6718: Reject element content when deserializing DOM `Text` and `CDATASection`;
   apply default maximum nesting depth when parsing DOM values
  (fix by @pjfanning, w/ Claude code)
+#6719: Resolve type ids against declared base type when `@JsonTypeInfo` is inherited
+ (fix by @pjfanning, w/ Claude code)
+#6725: Configured Base64 variant not honored for `ByteBuffer` values
+ (reported, fixed by @fudianchn)
+#6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.1 (13-Dec-2026)
 
@@ -775,8 +784,15 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
  (fix by @cowtowncoder, w/ Claude code)
+#6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
+  unwrapping or "AsEmpty" coercion
+ (reported, fixed by @david-d25)
 #6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
   of `JsonInclude.Include.NON_DEFAULT`
+ (fix by @cowtowncoder, w/ Claude code)
+#6725: Configured Base64 variant not honored for `ByteBuffer` values
+ (reported, fixed by @fudianchn)
+#6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
  (fix by @cowtowncoder, w/ Claude code)
 
 3.1.10 (13-Dec-2026)

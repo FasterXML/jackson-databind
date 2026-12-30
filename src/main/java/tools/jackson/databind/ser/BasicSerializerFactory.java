@@ -108,6 +108,11 @@ public abstract class BasicSerializerFactory
         return withConfig(_factoryConfig.withSerializerModifier(modifier));
     }
 
+    @Override // since 3.4
+    public final SerializerFactory withAppendedSerializerModifier(ValueSerializerModifier modifier) {
+        return withConfig(_factoryConfig.withAppendedSerializerModifier(modifier));
+    }
+
     @Override
     public final SerializerFactory withNullValueSerializer(ValueSerializer<?> nvs) {
         return withConfig(_factoryConfig.withNullValueSerializer(nvs));

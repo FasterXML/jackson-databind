@@ -85,10 +85,11 @@ public final class IndexedStringListSerializer
             serializeContentsNonFiltered(value, g, ctxt, 1);
             return;
         }
-        g.writeStartArray(value, len);
-        if (_needToCheckFiltering(ctxt)) {
+        if ((len > 0) && _needToCheckFiltering(ctxt)) {
+            g.writeStartArray(value);
             serializeContentsFiltered(value, g, ctxt, len);
         } else {
+            g.writeStartArray(value, len);
             serializeContentsNonFiltered(value, g, ctxt, len);
         }
         g.writeEndArray();

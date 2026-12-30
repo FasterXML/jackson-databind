@@ -39,6 +39,9 @@ Steven Schlansker (@stevenschlansker)
  * Reported #6437: `OptionalInt`/`OptionalLong`/`OptionalDouble` deserializers report
    `AccessPattern.ALWAYS_NULL` but return an empty Optional
   [3.3.1]
+ * Contributed #6735: Add `SetupContext.appendSerializerModifier()` and
+   `appendDeserializerModifier()`
+  [3.4.0]
 
 Michael Dillon (@michaelcdillon)
  * Requested #2593: StackTraceElement w/ >= Java 9 doesn't deserialize properly
@@ -1108,4 +1111,41 @@ Tyler Gregory (@typat)
  * Contributed fix for #6535: `JsonValueSerializer.serializeWithType` degrades
    `@JsonTypeInfo(include = As.PROPERTY)` to `As.WRAPPER_ARRAY` for non-final
    `@JsonValue` types since 3.0.0
+  [3.4.0]
+
+付典 (@fudianchn)
+ * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
+  [3.3.2]
+
+David (@david-d25)
+ * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
+   with unwrapping or "AsEmpty" coercion
+  [3.3.2]
+ * Reported, fixed #6711: Return +/-Infinity from `TreeTraversingParser` for out-of-range
+   `double`/`float`
+  [3.4.0]
+ * Reported, fixed #6729: Fail on out-of-range decimal timestamps for `Duration` and `Instant`
+  [3.4.0]
+ * Reported, fixed #6730: Check range before truncating fraction in `POJONode.asShort()`/`asInt()`
+  [3.4.0]
+
+@baisiqi6
+ * Contributed #6721: Partial fix for #3679: pass Map size to writeStartObject() for
+   unfiltered MapSerializer
+  [3.4.0]
+ * Reported, fixed #6723: Collection and array serializers pass unfiltered length to
+   `writeStartArray()` when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
+  [3.4.0]
+
+Nguyễn Trung Dũng (@DungNguyen2203)
+ * Reported #6736: `OffsetDateTime` gets the wrong offset near DST changes when adjusted
+   to a context time zone
+  [3.4.0]
+
+Arpit Pandey (@arpitpandey2)
+ * Contributed fix for #6736: correct OffsetDateTime adjustment across DST transitions
+  [3.4.0]
+
+Thanh Nguyen (@ThanhNguyxn07)
+ * Contributed fix for #6691: preserve type IDs for scalar @JsonValue delegates
   [3.4.0]

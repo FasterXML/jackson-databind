@@ -24,13 +24,11 @@ public class ModifierOrderTest extends DatabindTestUtil
     {
         private static final long serialVersionUID = 1L;
 
-        private final String _id;
         private final boolean _append;
         private final List<String> _calls;
 
         RecordingModule(String id, boolean append, List<String> calls) {
             super(id);
-            _id = id;
             _append = append;
             _calls = calls;
         }
@@ -44,7 +42,7 @@ public class ModifierOrderTest extends DatabindTestUtil
                 public ValueSerializer<?> modifySerializer(SerializationConfig config,
                         BeanDescription.Supplier beanDescRef, ValueSerializer<?> serializer) {
                     if (beanDescRef.getBeanClass() == Bean.class) {
-                        _calls.add(_id);
+                        _calls.add(getModuleName());
                     }
                     return serializer;
                 }
@@ -56,7 +54,7 @@ public class ModifierOrderTest extends DatabindTestUtil
                 public ValueDeserializer<?> modifyDeserializer(DeserializationConfig config,
                         BeanDescription.Supplier beanDescRef, ValueDeserializer<?> deserializer) {
                     if (beanDescRef.getBeanClass() == Bean.class) {
-                        _calls.add(_id);
+                        _calls.add(getModuleName());
                     }
                     return deserializer;
                 }

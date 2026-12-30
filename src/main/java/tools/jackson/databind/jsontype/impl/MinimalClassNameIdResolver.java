@@ -34,6 +34,10 @@ public class MinimalClassNameIdResolver
      */
     protected final String _basePackagePrefix;
 
+    /**
+     * @deprecated Use constructor that also takes {@code prefixType}
+     */
+    @Deprecated(since = "3.4")
     protected MinimalClassNameIdResolver(JavaType baseType,
             Collection<NamedType> subtypes,
             PolymorphicTypeValidator ptv)
@@ -63,10 +67,14 @@ public class MinimalClassNameIdResolver
         }
     }
 
+    /**
+     * @deprecated Use {@link #construct(JavaType, JavaType, Collection, PolymorphicTypeValidator)}
+     */
+    @Deprecated(since = "3.4")
     public static MinimalClassNameIdResolver construct(JavaType baseType,
             Collection<NamedType> subtypes,
             PolymorphicTypeValidator ptv) {
-        return new MinimalClassNameIdResolver(baseType, subtypes, ptv);
+        return new MinimalClassNameIdResolver(baseType, baseType, subtypes, ptv);
     }
 
     /**

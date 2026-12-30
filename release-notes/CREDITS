@@ -39,6 +39,9 @@ Steven Schlansker (@stevenschlansker)
  * Reported #6437: `OptionalInt`/`OptionalLong`/`OptionalDouble` deserializers report
    `AccessPattern.ALWAYS_NULL` but return an empty Optional
   [3.3.1]
+ * Contributed #6735: Add `SetupContext.appendSerializerModifier()` and
+   `appendDeserializerModifier()`
+  [3.4.0]
 
 Michael Dillon (@michaelcdillon)
  * Requested #2593: StackTraceElement w/ >= Java 9 doesn't deserialize properly
@@ -1120,6 +1123,8 @@ David (@david-d25)
   [3.3.2]
  * Reported, fixed #6711: Return +/-Infinity from `TreeTraversingParser` for out-of-range
    `double`/`float`
+  [3.4.0]
+ * Reported, fixed #6729: Fail on out-of-range decimal timestamps for `Duration` and `Instant`
   [3.4.0]
 
 @baisiqi6

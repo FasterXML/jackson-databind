@@ -230,6 +230,21 @@ public abstract class JacksonModule
         public SetupContext addDeserializerModifier(ValueDeserializerModifier mod);
 
         /**
+         * Method that module can use to register a modifier that is called after
+         * all modifiers registered with {@link #addDeserializerModifier}, regardless
+         * of the order in which modules are registered.
+         * Useful for modules that need to process the final deserializer, such as ones
+         * that replace standard deserializers with optimized equivalents.
+         *<p>
+         * Modifiers registered with this method are called in the order of registration.
+         *
+         * @param mod Modifier to register
+         *
+         * @since 3.4
+         */
+        public SetupContext appendDeserializerModifier(ValueDeserializerModifier mod);
+
+        /**
          * Method that module can use to register additional {@link tools.jackson.databind.deser.ValueInstantiator}s,
          * by adding {@link ValueInstantiators} object that gets called when
          * instantatiator is needed by a deserializer.
@@ -269,6 +284,21 @@ public abstract class JacksonModule
          * @param mod Modifier to register
          */
         public SetupContext addSerializerModifier(ValueSerializerModifier mod);
+
+        /**
+         * Method that module can use to register a modifier that is called after
+         * all modifiers registered with {@link #addSerializerModifier}, regardless
+         * of the order in which modules are registered.
+         * Useful for modules that need to process the final serializer, such as ones
+         * that replace standard serializers with optimized equivalents.
+         *<p>
+         * Modifiers registered with this method are called in the order of registration.
+         *
+         * @param mod Modifier to register
+         *
+         * @since 3.4
+         */
+        public SetupContext appendSerializerModifier(ValueSerializerModifier mod);
 
         /**
          * Method that module can use to override handler called to write JSON Object key

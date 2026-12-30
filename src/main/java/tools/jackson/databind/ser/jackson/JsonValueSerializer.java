@@ -990,6 +990,13 @@ public class JsonValueSerializer
             return true;
         }
 
+        // Delegate since custom type serializers may override it; other `typeId()`
+        // variants call this one
+        @Override
+        public WritableTypeId typeId(Object value, JsonToken valueShape) {
+            return _typeSerializer.typeId(_forObject, valueShape);
+        }
+
         @Override
         public WritableTypeId writeTypePrefix(JsonGenerator g, SerializationContext ctxt,
                 WritableTypeId typeId) throws JacksonException

@@ -161,6 +161,12 @@ public class ModuleContextBase
     }
 
     @Override
+    public SetupContext appendDeserializerModifier(ValueDeserializerModifier modifier) {
+        _set(_deserializerFactory().withAppendedDeserializerModifier(modifier));
+        return this;
+    }
+
+    @Override
     public SetupContext addValueInstantiators(ValueInstantiators instantiators) {
         _set(_deserializerFactory().withValueInstantiators(instantiators));
         return this;
@@ -187,6 +193,12 @@ public class ModuleContextBase
     @Override
     public SetupContext addSerializerModifier(ValueSerializerModifier modifier) {
         _set(_serializerFactory().withSerializerModifier(modifier));
+        return this;
+    }
+
+    @Override
+    public SetupContext appendSerializerModifier(ValueSerializerModifier modifier) {
+        _set(_serializerFactory().withAppendedSerializerModifier(modifier));
         return this;
     }
 

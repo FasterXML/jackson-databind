@@ -104,6 +104,22 @@ public final class SerializerFactoryConfig
                 _nullKeySerializer, _nullValueSerializer);
     }
 
+    /**
+     * Fluent/factory method used to construct a configuration object that
+     * has same configuration as this instance plus one additional
+     * serializer modifier. Added modifier has the lowest priority (that is, it
+     * gets called after all already registered modifiers).
+     *
+     * @since 3.4
+     */
+    public SerializerFactoryConfig withAppendedSerializerModifier(ValueSerializerModifier modifier)
+    {
+        Objects.requireNonNull(modifier, "Cannot pass null ValueSerializerModifier");
+        ValueSerializerModifier[] modifiers = ArrayBuilders.appendToListNoDup(_modifiers, modifier);
+        return new SerializerFactoryConfig(_additionalSerializers, _additionalKeySerializers, modifiers,
+                _nullKeySerializer, _nullValueSerializer);
+    }
+
     @SuppressWarnings("unchecked")
     public SerializerFactoryConfig withNullValueSerializer(ValueSerializer<?> nvs) {
         Objects.requireNonNull(nvs, "Cannot pass null ValueSerializer");

@@ -306,6 +306,17 @@ public class ThrowableDeserializer
     /**********************************************************************
      */
 
+    // [databind#6689]: standard properties matched by `deserializeFromObject()` itself
+    //   (so not if Creator used) do not get prefix/suffix
+    @Override // @since 3.4
+    public boolean acceptsUnwrappedProperty(String propName) {
+        return super.acceptsUnwrappedProperty(propName)
+                || ((_propertyBasedCreator == null)
+                        && (_stdPropNames.message.equalsIgnoreCase(propName)
+                            || _stdPropNames.suppressed.equalsIgnoreCase(propName)
+                            || _stdPropNames.localizedMessage.equalsIgnoreCase(propName)));
+    }
+
     @Override
     public Object deserializeFromObject(JsonParser p, DeserializationContext ctxt)
         throws JacksonException

@@ -2,6 +2,7 @@ package tools.jackson.databind.struct;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -14,6 +15,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 import tools.jackson.databind.util.StdConverter;
@@ -149,6 +151,9 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
     static class AnyException extends RuntimeException {
         @JsonAnySetter
         public Map<String, Object> props = new LinkedHashMap<>();
+
+        public AnyException() { }
+        public AnyException(String msg) { super(msg); }
     }
 
     static class IdentityConverter extends StdConverter<AnyInner, AnyInner> {
@@ -171,6 +176,39 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
 
     static class PolyInnerImpl extends PolyInner {
         public int x;
+    }
+
+    record CreatorOuterWithAny(@JsonUnwrapped(prefix = "a-") AnyInner inner,
+            @JsonAnySetter Map<String, Object> own) { }
+
+    // Any-setter is not a Creator parameter, unlike with above
+    static class CreatorOuterWithAnyField {
+        final AnyInner inner;
+
+        @JsonAnySetter
+        public Map<String, Object> own = new LinkedHashMap<>();
+
+        // Mode needed: single-parameter Creator would be Delegating otherwise
+        @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
+        CreatorOuterWithAnyField(@JsonUnwrapped(prefix = "a-") AnyInner inner) {
+            this.inner = inner;
+        }
+    }
+
+    record CreatorOuter(@JsonUnwrapped(prefix = "a-") AnyInner inner) { }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME)
+    @JsonSubTypes(@JsonSubTypes.Type(value = ExtValue.class, name = "v"))
+    interface ExtBase { }
+
+    static class ExtValue implements ExtBase {
+        public int x;
+    }
+
+    static class ExternalIdInner extends AnyInner {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXTERNAL_PROPERTY,
+                property = "kind")
+        public ExtBase value;
     }
 
     private final ObjectMapper MAPPER = newJsonMapper();
@@ -353,6 +391,87 @@ public class UnwrappedWithAnySetterTest extends DatabindTestUtil
                 {"kind":"impl","x":3,"a-p":1,"zzz":2}""", new TypeReference<>() { });
         assertEquals(3, assertInstanceOf(PolyInnerImpl.class, result.inner).x);
         assertEquals(Map.of("a-p", 1, "zzz", 2), result.inner.props);
+        assertEquals(Map.of(), result.own);
+    }
+
+    @Test
+    void anySetterOfEnclosingAsCreatorParameter() throws Exception
+    {
+        assertCreatorOuter(PREFIX_AND_OTHER_JSON, Map.of("p", 1), Map.of("zzz", 2));
+        assertCreatorOuter("""
+                {"zzz":2,"a-p":1,"yyy":[3]}""", Map.of("p", 1), Map.of("zzz", 2, "yyy", List.of(3)));
+        assertCreatorOuter("""
+                {"a-p":1}""", Map.of("p", 1), Map.of());
+
+        CreatorOuterWithAnyField field = MAPPER.readValue(PREFIX_AND_OTHER_JSON, CreatorOuterWithAnyField.class);
+        assertEquals(Map.of("p", 1), field.inner.props);
+        assertEquals(Map.of("zzz", 2), field.own);
+    }
+
+    private void assertCreatorOuter(String json, Map<String, Object> expInner,
+            Map<String, Object> expOwn) throws Exception
+    {
+        CreatorOuterWithAny result = MAPPER.readValue(json, CreatorOuterWithAny.class);
+        assertEquals(expInner, result.inner().props);
+        assertEquals(expOwn, result.own());
+    }
+
+    // Names without prefix are unknown, if enclosing bean has no any-setter
+    @Test
+    void unknownWithPrefixedAnySetter() throws Exception
+    {
+        ObjectReader failing = MAPPER.reader()
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        ObjectReader lenient = MAPPER.reader()
+                .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        final TypeReference<PrefixOuter<AnyInner>> type = new TypeReference<>() { };
+
+        UnrecognizedPropertyException e = assertThrows(UnrecognizedPropertyException.class,
+                () -> failing.forType(type).readValue(PREFIX_AND_OTHER_JSON));
+        assertEquals("zzz", e.getPropertyName());
+        e = assertThrows(UnrecognizedPropertyException.class,
+                () -> failing.forType(CreatorOuter.class).readValue(PREFIX_AND_OTHER_JSON));
+        assertEquals("zzz", e.getPropertyName());
+
+        PrefixOuter<AnyInner> result = lenient.forType(type).readValue(PREFIX_AND_OTHER_JSON);
+        assertEquals(Map.of("p", 1), result.inner.props);
+        CreatorOuter result2 = lenient.forType(CreatorOuter.class).readValue(PREFIX_AND_OTHER_JSON);
+        assertEquals(Map.of("p", 1), result2.inner().props);
+    }
+
+    // Properties with external type id have no prefix, but belong to the unwrapped bean
+    @Test
+    void externalTypeIdWithPrefixedAnySetter() throws Exception
+    {
+        final String json = """
+                {"kind":"v","value":{"x":3},"a-p":1}""";
+        PrefixOuter<ExternalIdInner> noAny = MAPPER.readerFor(new TypeReference<PrefixOuter<ExternalIdInner>>() { })
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue(json);
+        assertEquals(3, assertInstanceOf(ExtValue.class, noAny.inner.value).x);
+        assertEquals(Map.of("p", 1), noAny.inner.props);
+
+        PrefixOuterWithAny<ExternalIdInner> result = MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals(3, assertInstanceOf(ExtValue.class, result.inner.value).x);
+        assertEquals(Map.of("p", 1), result.inner.props);
+        assertEquals(Map.of(), result.own);
+    }
+
+    // Same for standard properties of `Throwable`
+    @Test
+    void throwableWithPrefixedAnySetter() throws Exception
+    {
+        final String json = """
+                {"message":"m","localizedMessage":"m","suppressed":[],"a-p":1}""";
+        PrefixOuter<AnyException> noAny = MAPPER.readerFor(new TypeReference<PrefixOuter<AnyException>>() { })
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue(json);
+        assertEquals("m", noAny.inner.getMessage());
+        assertEquals(Map.of("p", 1), noAny.inner.props);
+
+        PrefixOuterWithAny<AnyException> result = MAPPER.readValue(json, new TypeReference<>() { });
+        assertEquals("m", result.inner.getMessage());
+        assertEquals(Map.of("p", 1), result.inner.props);
         assertEquals(Map.of(), result.own);
     }
 }

@@ -505,7 +505,8 @@ public abstract class ValueDeserializer<T>
     /**
      * Method called on "unwrapped" deserializer for which {@link #hasAnySetter()} returns
      * {@code true}, to check whether property with given name is to be passed to it:
-     * if not, it is passed to "any-setter" of the enclosing bean instead.
+     * if not, it is handled by the enclosing bean instead (passed to its "any-setter"
+     * if it has one, handled as unknown property if not).
      *<p>
      * Default implementation returns {@code true}.
      *

@@ -1365,7 +1365,10 @@ public class BeanDeserializer
         //    Ok however to pass via setter or field.
 
         final PropertyBasedCreator creator = _propertyBasedCreator;
-        PropertyValueBuffer buffer = creator.startBuilding(p, ctxt, _objectIdReader, false);
+        // [databind#6689]: any-setter may be a Creator parameter
+        PropertyValueBuffer buffer = (_anySetter != null)
+            ? creator.startBuildingWithAnySetter(p, ctxt, _objectIdReader, _anySetter, false)
+            : creator.startBuilding(p, ctxt, _objectIdReader, false);
 
         TokenBuffer tokens = ctxt.bufferForInputBuffering(p);
         tokens.writeStartObject();
@@ -1446,7 +1449,12 @@ public class BeanDeserializer
                 tokens.writeName(propName);
                 tokens.append(b2);
                 try {
-                    buffer.bufferAnyProperty(_anySetter, propName, b2.asParserOnFirstToken(ctxt), ctxt);
+                    JsonParser p2 = b2.asParserOnFirstToken(ctxt);
+                    if (_anySetter.isFieldType() || _anySetter.isSetterType()) {
+                        buffer.bufferAnyProperty(_anySetter, propName, p2, ctxt);
+                    } else {
+                        buffer.bufferAnyParameterProperty(_anySetter, propName, p2, ctxt);
+                    }
                 } catch (Exception e) {
                     throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
                 }

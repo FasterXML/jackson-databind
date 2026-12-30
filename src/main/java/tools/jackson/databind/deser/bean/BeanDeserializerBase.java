@@ -743,8 +743,7 @@ public abstract class BeanDeserializerBase
         if (unwrapped != null) { // we consider this non-standard, to offline handling
             _nonStandardCreation = true;
             // [databind#650]: Initialize unwrapped property names for hasUnwrappedProperty()
-            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt,
-                    _anySetter != null);
+            _unwrappedPropertyHandler = unwrapped.initializeUnwrappedPropertyNames(ctxt);
         } else {
             _unwrappedPropertyHandler = null;
         }
@@ -1391,6 +1390,9 @@ ClassUtil.getTypeDescription(ct));
         return ((_anySetter != null) && (_anySetter.nameToSet(propName) != null))
                 // Aliases do not get prefix/suffix
                 || (_beanProperties.getNameMatcher().matchName(propName) >= 0)
+                // Nor do properties with external type id, or the type ids
+                || ((_externalTypeIdHandler != null)
+                        && _externalTypeIdHandler.handlesProperty(propName))
                 || ((_unwrappedPropertyHandler != null)
                         && _unwrappedPropertyHandler.hasUnwrappedProperty(propName));
     }

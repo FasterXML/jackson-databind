@@ -57,10 +57,9 @@ public class UnwrappedPropertyHandler
     protected final boolean _acceptsAllUnwrapped;
 
     /**
-     * If the enclosing bean has an "any setter", unwrapped deserializers that have one
-     * too: these need to be asked which names they accept, since the rest belong to the
-     * enclosing bean ([databind#6689]). Empty if enclosing bean has no "any setter": if so,
-     * {@link #_acceptsAllUnwrapped} is set instead.
+     * Unwrapped deserializers that have an "any setter": these need to be asked which
+     * names they accept, since the rest belong to the enclosing bean (its "any setter",
+     * or handling of unknown properties) ([databind#6689]).
      *
      * @since 3.4
      */
@@ -134,7 +133,7 @@ public class UnwrappedPropertyHandler
      *
      * @since 3.1
      *
-     * @deprecated Since 3.4 use {@link #initializeUnwrappedPropertyNames(DeserializationContext, boolean)}
+     * @deprecated Since 3.4 use {@link #initializeUnwrappedPropertyNames(DeserializationContext)}
      */
     @Deprecated // since 3.4
     public UnwrappedPropertyHandler initializeUnwrappedPropertyNames() {
@@ -147,19 +146,16 @@ public class UnwrappedPropertyHandler
     /**
      * Creates a new UnwrappedPropertyHandler with initialized unwrapped property names cache.
      *
-     * @param enclosingHasAnySetter Whether enclosing bean has an "any setter"
-     *
      * @since 3.4
      */
-    public UnwrappedPropertyHandler initializeUnwrappedPropertyNames(DeserializationContext ctxt,
-            boolean enclosingHasAnySetter) {
+    public UnwrappedPropertyHandler initializeUnwrappedPropertyNames(DeserializationContext ctxt) {
         Set<String> unwrappedNames = new HashSet<>();
         Set<String> ciNames = new HashSet<>();
         List<ValueDeserializer<?>> anySetterDesers = new ArrayList<>();
         final Locale nameLocale = ctxt.getConfig().getPropertyNameLocale();
         boolean acceptsAll = _collectUnwrappedPropertyNames(_properties, _creatorProperties,
                 unwrappedNames, ciNames, _caseInsensitiveTypeIds(ctxt) ? nameLocale : null,
-                enclosingHasAnySetter ? anySetterDesers : null);
+                anySetterDesers);
         return new UnwrappedPropertyHandler(_creatorProperties, _properties, unwrappedNames,
                 acceptsAll, ciNames, nameLocale, anySetterDesers);
     }
@@ -183,8 +179,7 @@ public class UnwrappedPropertyHandler
 
         return new UnwrappedPropertyHandler(renamedCreatorProps, renamedProps,
                 Collections.emptySet(), false)
-                // only non-empty if enclosing bean has any-setter
-                .initializeUnwrappedPropertyNames(ctxt, !_anySetterDeserializers.isEmpty());
+                .initializeUnwrappedPropertyNames(ctxt);
     }
 
     private List<SettableBeanProperty> renameProperties(DeserializationContext ctxt,

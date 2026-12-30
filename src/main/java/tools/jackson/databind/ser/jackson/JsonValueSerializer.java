@@ -132,7 +132,7 @@ public class JsonValueSerializer
         _valueType = valueType;
         _staticTyping = staticTyping;
         _accessor = accessor;
-        _forceTypeInformation = true; // gets reconsidered when we are contextualized
+        _forceTypeInformation = true; // cleared if value serializer gets resolved statically
         _ignoredProperties = ignoredProperties;
         _emptyCheckDisabled = false;
         _keySerializer = false;
@@ -335,8 +335,6 @@ public class JsonValueSerializer
                 ser = ctxt.resolveEagerly(_valueType,
                         () -> ctxt.findPrimaryPropertySerializer(_valueType, valueProp));
                 if (ser == null) {
-                    // (no forcing of type information: only for explicitly configured
-                    // value serializers)
                     final JsonValueSerializer cyclic = withCyclicValueType();
                     // must not silently replace sub-class with (one of) its base class(es)
                     if (cyclic.getClass() != getClass()) {
@@ -350,8 +348,7 @@ public class JsonValueSerializer
                             .withEmptyCheckDisabled(emptyCheckDisabled);
                 }
                 ser = _withIgnoreProperties(ser, _ignoredProperties);
-                // No need to force type information, even for "natural" types:
-                // see `TypeSerializer.requiresTypeIdForNaturalScalars()`
+                // false -> resolved serializer writes type information itself
                 return withResolved(valueProp, vts, ser, false)
                         .withEmptyCheckDisabled(emptyCheckDisabled);
             }
@@ -787,8 +784,8 @@ public class JsonValueSerializer
 
         // Explicitly configured value serializer may not support `serializeWithType()`,
         // so write type info here (note: type is for the wrapper type, not enclosed value!)
-        // [databind#6535]: Let dynamic delegates write the type property for
-        // object-shaped values.
+        // Otherwise value serializer writes it, via `TypeSerializerRerouter` below
+        // (see [databind#6535], [databind#6691])
         if (_forceTypeInformation && (_valueSerializer != null)) {
             // Confusing? Type id is for POJO and NOT for value returned by JsonValue accessor...
             WritableTypeId typeIdDef = typeSer0.writeTypePrefix(gen, ctxt,

@@ -3,6 +3,7 @@ package tools.jackson.databind.ser;
 import java.io.StringWriter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.Test;
 
@@ -514,17 +515,8 @@ class BeanFiniteLength3679Test extends DatabindTestUtil
 
     @Test
     void customBeanSerializer() {
-        ObjectMapper mapper = jsonMapperBuilder()
-                .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
-                    @Override
-                    public ValueSerializer<?> modifySerializer(SerializationConfig config,
-                            BeanDescription.Supplier beanDesc, ValueSerializer<?> serializer) {
-                        if (beanDesc.getBeanClass() == Bean7.class) {
-                            return new CustomBeanSerializer((BeanSerializer) serializer);
-                        }
-                        return serializer;
-                    }
-                })).build();
+        ObjectMapper mapper = mapperReplacing(Bean7.class,
+                ser -> new CustomBeanSerializer((BeanSerializer) ser));
         assertSizes(mapper.writer(), new Bean7(), """
                 {"a":1,"b":null,"c":3,"d":4,"e":5,"f":6,"g":null,"extra":8}""",
                 new ObjectSize(UNKNOWN_SIZE, 8));
@@ -532,19 +524,23 @@ class BeanFiniteLength3679Test extends DatabindTestUtil
 
     @Test
     void customUnrolledBeanSerializer() {
-        ObjectMapper mapper = jsonMapperBuilder()
+        ObjectMapper mapper = mapperReplacing(Bean2.class,
+                ser -> new CustomUnrolledBeanSerializer((UnrolledBeanSerializer) ser));
+        assertSizes(mapper.writer(), new Bean2(), """
+                {"a":1}""", new ObjectSize(UNKNOWN_SIZE, 1));
+    }
+
+    private static ObjectMapper mapperReplacing(Class<?> beanClass,
+            UnaryOperator<ValueSerializer<?>> replacer) {
+        return jsonMapperBuilder()
                 .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
                     @Override
                     public ValueSerializer<?> modifySerializer(SerializationConfig config,
                             BeanDescription.Supplier beanDesc, ValueSerializer<?> serializer) {
-                        if (beanDesc.getBeanClass() == Bean2.class) {
-                            return new CustomUnrolledBeanSerializer((UnrolledBeanSerializer) serializer);
-                        }
-                        return serializer;
+                        return (beanDesc.getBeanClass() == beanClass)
+                                ? replacer.apply(serializer) : serializer;
                     }
                 })).build();
-        assertSizes(mapper.writer(), new Bean2(), """
-                {"a":1}""", new ObjectSize(UNKNOWN_SIZE, 1));
     }
 
     private void assertInclusion(JsonInclude.Include inclusion, Class<?> classMixIn,

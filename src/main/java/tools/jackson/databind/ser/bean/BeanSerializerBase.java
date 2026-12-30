@@ -51,7 +51,16 @@ public abstract class BeanSerializerBase
      */
     final protected BeanPropertyWriter[] _props;
 
-    /** Whether all regular properties always write exactly one field. */
+    /**
+     * Whether every writer in {@link #_props} is known to always write exactly
+     * one property. Calculated by {@link #resolve} (and retained or re-calculated
+     * for copies): {@code false} before that.
+     *<p>
+     * NOTE: does not cover output added or removed by sub-classes, so may only be
+     * relied on along with a check for the exact serializer class.
+     *
+     * @since 3.4
+     */
     protected boolean _fixedPropertyCount;
 
     /**
@@ -103,7 +112,6 @@ public abstract class BeanSerializerBase
         _beanType = type;
         _props = properties;
         _filteredProps = filteredProperties;
-        _fixedPropertyCount = _hasFixedPropertyCount(_props);
         if (builder == null) { // mostly for testing
             // 20-Sep-2019, tatu: Actually not just that but also "dummy" serializer for
             //     case of no bean properties, too
@@ -157,7 +165,7 @@ public abstract class BeanSerializerBase
         _beanType = src._beanType;
         _props = src._props;
         _filteredProps = src._filteredProps;
-        _fixedPropertyCount = _hasFixedPropertyCount(_props);
+        _fixedPropertyCount = src._fixedPropertyCount;
 
         _typeId = src._typeId;
         _objectIdWriter = objectIdWriter;
@@ -275,10 +283,11 @@ public abstract class BeanSerializerBase
         return result;
     }
 
+    // @since 3.4
     private static boolean _hasFixedPropertyCount(BeanPropertyWriter[] props)
     {
         for (BeanPropertyWriter prop : props) {
-            if ((prop == null) || (prop.getClass() != BeanPropertyWriter.class)
+            if ((prop.getClass() != BeanPropertyWriter.class)
                     || !prop.hasNullSerializer() || (prop.getSuppressableValue() != null)) {
                 return false;
             }

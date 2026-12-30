@@ -494,6 +494,30 @@ public class BeanDeserializer
     }
 
     /**
+     * Helper method for buffering value to pass to any-setter once the bean has
+     * been constructed or, if any-setter is a Creator parameter, when constructing it.
+     *
+     * @since 3.4
+     */
+    private void _bufferAnyProperty(JsonParser p, DeserializationContext ctxt,
+            PropertyValueBuffer buffer, String propName)
+        throws JacksonException
+    {
+        try {
+            // [databind#4639] Since 2.18.1 AnySetter might not part of the creator, but just some field.
+            if (_anySetter.isFieldType() ||
+                    // [databind#4639] 2.18.2: Also should account for setter type :-/
+                    _anySetter.isSetterType()) {
+                buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
+            } else {
+                buffer.bufferAnyParameterProperty(_anySetter, propName, p, ctxt);
+            }
+        } catch (Exception e) {
+            throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
+        }
+    }
+
+    /**
      * Helper method for lazily resolving (and caching) Record component accessors,
      * fixing access (as allowed by configuration) once per deserializer instance
      * instead of on every update.
@@ -942,18 +966,7 @@ public class BeanDeserializer
                 if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                     continue;
                 }
-                try {
-                    // [databind#4639] Since 2.18.1 AnySetter might not part of the creator, but just some field.
-                    if (_anySetter.isFieldType() ||
-                            // [databind#4639] 2.18.2: Also should account for setter type :-/
-                            _anySetter.isSetterType()) {
-                        buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
-                    } else {
-                        buffer.bufferAnyParameterProperty(_anySetter, propName, p, ctxt);
-                    }
-                } catch (Exception e) {
-                    throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
-                }
+                _bufferAnyProperty(p, ctxt, buffer, propName);
                 continue;
             }
             // 29-Mar-2021, tatu: [databind#3082] May skip collection if we know
@@ -1448,16 +1461,7 @@ public class BeanDeserializer
                 TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
                 tokens.writeName(propName);
                 tokens.append(b2);
-                try {
-                    JsonParser p2 = b2.asParserOnFirstToken(ctxt);
-                    if (_anySetter.isFieldType() || _anySetter.isSetterType()) {
-                        buffer.bufferAnyProperty(_anySetter, propName, p2, ctxt);
-                    } else {
-                        buffer.bufferAnyParameterProperty(_anySetter, propName, p2, ctxt);
-                    }
-                } catch (Exception e) {
-                    throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
-                }
+                _bufferAnyProperty(b2.asParserOnFirstToken(ctxt), ctxt, buffer, propName);
             }
         }
 

@@ -158,12 +158,12 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Short.MIN_VALUE || L > Short.MAX_VALUE) {
+        Short S = _extractAsShort();
+        if (S == null) {
             // report range fail
             _reportShortConversionRangeFail("asShort()");
         }
-        return L.shortValue();
+        return S;
     }
 
     @Override
@@ -178,11 +178,11 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Short.MIN_VALUE || L > Short.MAX_VALUE) {
+        Short S = _extractAsShort();
+        if (S == null) {
             return defaultValue;
         }
-        return L.shortValue();
+        return S;
     }
 
     @Override
@@ -198,11 +198,11 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Short.MIN_VALUE || L > Short.MAX_VALUE) {
+        Short S = _extractAsShort();
+        if (S == null) {
             return Optional.empty();
         }
-        return Optional.of(L.shortValue());
+        return Optional.of(S);
     }
 
     // `intValue()` (etc) fine as defaults (fail); but need to override `asInt()`
@@ -221,12 +221,12 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Integer.MIN_VALUE || L > Integer.MAX_VALUE) {
+        Integer I = _extractAsInt();
+        if (I == null) {
             // report range fail
             _reportIntConversionRangeFail("asInt()");
         }
-        return L.intValue();
+        return I;
     }
 
     @Override
@@ -238,11 +238,11 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Integer.MIN_VALUE || L > Integer.MAX_VALUE) {
+        Integer I = _extractAsInt();
+        if (I == null) {
             return defaultValue;
         }
-        return L.intValue();
+        return I;
     }
 
     @Override
@@ -254,11 +254,11 @@ public class POJONode
         }
 
         // Then, extract from Number
-        Long L = _extractAsLong();
-        if (L == null || L < Integer.MIN_VALUE || L > Integer.MAX_VALUE) {
+        Integer I = _extractAsInt();
+        if (I == null) {
             return OptionalInt.empty();
         }
-        return OptionalInt.of(L.intValue());
+        return OptionalInt.of(I);
     }
 
     // `longValue()` (etc) fine as defaults (fail); but need to override `asLong()`
@@ -540,6 +540,51 @@ public class POJONode
             }
         }
         return null;
+    }
+
+    // extract Short from Number, or return null if range check fails
+    // @since 3.4
+    private Short _extractAsShort() {
+        Long L = _extractAsLongInRange(Short.MIN_VALUE, Short.MAX_VALUE,
+                BD_MIN_SHORT, BD_MAX_SHORT);
+        return (L == null) ? null : L.shortValue();
+    }
+
+    // extract Integer from Number, or return null if range check fails
+    // @since 3.4
+    private Integer _extractAsInt() {
+        Long L = _extractAsLongInRange(Integer.MIN_VALUE, Integer.MAX_VALUE,
+                BD_MIN_INTEGER, BD_MAX_INTEGER);
+        return (L == null) ? null : L.intValue();
+    }
+
+    // Like `_extractAsLong()`, but returns null if value is outside of given range
+    // (which must be within `int` range, to be exact as `double`).
+    // Range is checked BEFORE truncating fraction (as `DoubleNode` and `DecimalNode`
+    // do), so that, for example, `32767.5` is not within `short` range.
+    // @since 3.4
+    private Long _extractAsLongInRange(long min, long max,
+            BigDecimal bdMin, BigDecimal bdMax) {
+        if (_value instanceof BigDecimal dec) {
+            if ((dec.compareTo(bdMin) >= 0) && (dec.compareTo(bdMax) <= 0)) {
+                return dec.longValue();
+            }
+            return null;
+        }
+        if ((_value instanceof Number N) && _isFloatingPoint(N)) {
+            // NaN fails both comparisons
+            final double d = N.doubleValue();
+            if ((d >= min) && (d <= max)) {
+                return (long) d;
+            }
+            return null;
+        }
+        // No fraction to consider for the rest
+        Long L = _extractAsLong();
+        if ((L == null) || (L < min) || (L > max)) {
+            return null;
+        }
+        return L;
     }
 
     // extract BigInteger from Number, or return null if not a Number or if

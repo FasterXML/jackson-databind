@@ -1124,6 +1124,10 @@ David (@david-d25)
  * Reported, fixed #6711: Return +/-Infinity from `TreeTraversingParser` for out-of-range
    `double`/`float`
   [3.4.0]
+ * Reported, fixed #6729: Fail on out-of-range decimal timestamps for `Duration` and `Instant`
+  [3.4.0]
+ * Reported, fixed #6730: Check range before truncating fraction in `POJONode.asShort()`/`asInt()`
+  [3.4.0]
 
 @baisiqi6
  * Contributed #6721: Partial fix for #3679: pass Map size to writeStartObject() for

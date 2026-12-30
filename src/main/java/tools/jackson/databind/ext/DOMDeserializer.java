@@ -32,6 +32,7 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
      */
     private final static String WRAPPER_ELEMENT = "jacksonDomWrapper";
 
+    // @since 3.3.2
     private final static String MAX_ELEMENT_DEPTH =
             "http://www.oracle.com/xml/jaxp/properties/maxElementDepth";
 
@@ -65,6 +66,8 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
     // Use same default maximum nesting for XML elements as for JSON content, but only
     // if there is no limit yet: must neither relax limit JDK has (newer JDKs default
     // to a lower one) nor override one explicitly configured with System property.
+    //
+    // @since 3.3.2
     private static void _applyDefaultMaxDepth(DocumentBuilderFactory parserFactory)
     {
         try {
@@ -194,6 +197,8 @@ public abstract class DOMDeserializer<T> extends FromStringDeserializer<T>
      * contained in wrapper element created by {@link #parseWrapped}. Comments and
      * processing instructions are skipped; anything else (in practice, elements) is
      * not valid content for a character data node and is reported as a failure.
+     *
+     * @since 3.3.2
      */
     static String _characterData(Element wrapper) throws IllegalArgumentException
     {

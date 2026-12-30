@@ -17,6 +17,7 @@ import tools.jackson.databind.annotation.JsonAppend;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ser.bean.BeanSerializerBase;
 import tools.jackson.databind.ser.std.SimpleBeanPropertyFilter;
 import tools.jackson.databind.ser.std.SimpleFilterProvider;
 import tools.jackson.databind.testutil.DatabindTestUtil;
@@ -293,6 +294,28 @@ class BeanFiniteLength3679Test extends DatabindTestUtil
         }
     }
 
+    // Custom serializer that opts in to passing of property count
+    static class OptInBeanSerializer extends BeanSerializer {
+        OptInBeanSerializer(BeanSerializer src) {
+            super(src);
+        }
+
+        OptInBeanSerializer(BeanSerializer src, Set<String> toIgnore, Set<String> toInclude) {
+            super(src, toIgnore, toInclude);
+        }
+
+        @Override
+        protected boolean _writesExactlyProps() {
+            return true;
+        }
+
+        @Override
+        protected BeanSerializerBase withByNameInclusion(Set<String> toIgnore,
+                Set<String> toInclude) {
+            return new OptInBeanSerializer(this, toIgnore, toInclude);
+        }
+    }
+
     static class CustomUnrolledBeanSerializer extends UnrolledBeanSerializer {
         CustomUnrolledBeanSerializer(UnrolledBeanSerializer src) {
             super(src, Set.of(), null);
@@ -528,6 +551,28 @@ class BeanFiniteLength3679Test extends DatabindTestUtil
                 ser -> new CustomUnrolledBeanSerializer((UnrolledBeanSerializer) ser));
         assertSizes(mapper.writer(), new Bean2(), """
                 {"a":1}""", new ObjectSize(UNKNOWN_SIZE, 1));
+    }
+
+    @Test
+    void optInBeanSerializer() {
+        ObjectMapper mapper = mapperReplacing(Bean7.class,
+                ser -> new OptInBeanSerializer((BeanSerializer) ser));
+        assertSizes(mapper.writer(), new Bean7(), """
+                {"a":1,"b":null,"c":3,"d":4,"e":5,"f":6,"g":null}""", new ObjectSize(7, 7));
+        // and retained by contextual copies
+        assertSizes(mapper.writer(), new PrunedBean(), """
+                {"ignored":{"a":1,"c":3},"included":{"a":1,"g":null}}""",
+                new ObjectSize(2, 2), new ObjectSize(2, 2), new ObjectSize(2, 2));
+    }
+
+    // Opting in must not bypass checks of individual properties
+    @Test
+    void optInBeanSerializerWithDynamicProperties() {
+        ObjectMapper mapper = mapperReplacing(LargeDynamicBean.class,
+                ser -> new OptInBeanSerializer((BeanSerializer) ser));
+        assertSizes(mapper.writer(), new LargeDynamicBean(), """
+                {"a":1,"b":null,"c":3,"d":4,"e":5,"f":6,"typed":{"x":1},"type":"child"}""",
+                new ObjectSize(UNKNOWN_SIZE, 8), new ObjectSize(UNKNOWN_SIZE, 1));
     }
 
     private static ObjectMapper mapperReplacing(Class<?> beanClass,

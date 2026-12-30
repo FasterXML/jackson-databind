@@ -167,7 +167,7 @@ public class BeanSerializer
             gen.writeEndObject();
             return;
         }
-        if (_fixedPropertyCount && (getClass() == BeanSerializer.class)) {
+        if (_fixedPropertyCount) {
             gen.writeStartObject(bean, _props.length);
         } else {
             gen.writeStartObject(bean);

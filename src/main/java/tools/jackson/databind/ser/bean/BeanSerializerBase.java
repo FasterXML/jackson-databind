@@ -52,12 +52,13 @@ public abstract class BeanSerializerBase
     final protected BeanPropertyWriter[] _props;
 
     /**
-     * Whether every writer in {@link #_props} is known to always write exactly
-     * one property. Calculated by {@link #resolve} (and retained or re-calculated
-     * for copies): {@code false} before that.
+     * Whether this serializer is known to always write exactly one property for
+     * each of {@link #_props} (when no filtering is applied). Calculated ahead of
+     * time, by {@link #resolve} and copy constructors, to avoid checks during
+     * serialization.
      *<p>
-     * NOTE: does not cover output added or removed by sub-classes, so may only be
-     * relied on along with a check for the exact serializer class.
+     * Always {@code false} for custom sub-classes, unless they opt in by overriding
+     * {@link #_writesExactlyProps}.
      *
      * @since 3.4
      */
@@ -144,7 +145,7 @@ public abstract class BeanSerializerBase
         _beanType = src._beanType;
         _props = properties;
         _filteredProps = filteredProperties;
-        _fixedPropertyCount = _hasFixedPropertyCount(_props);
+        _fixedPropertyCount = _hasFixedPropertyCount();
 
         _typeId = src._typeId;
         _objectIdWriter = src._objectIdWriter;
@@ -165,7 +166,7 @@ public abstract class BeanSerializerBase
         _beanType = src._beanType;
         _props = src._props;
         _filteredProps = src._filteredProps;
-        _fixedPropertyCount = src._fixedPropertyCount;
+        _fixedPropertyCount = _hasFixedPropertyCount();
 
         _typeId = src._typeId;
         _objectIdWriter = objectIdWriter;
@@ -198,7 +199,7 @@ public abstract class BeanSerializerBase
         }
         _props = propsOut.toArray(NO_PROPS);
         _filteredProps = (fpropsOut == null) ? null : fpropsOut.toArray(NO_PROPS);
-        _fixedPropertyCount = _hasFixedPropertyCount(_props);
+        _fixedPropertyCount = _hasFixedPropertyCount();
 
         _typeId = src._typeId;
         _objectIdWriter = src._objectIdWriter;
@@ -283,10 +284,35 @@ public abstract class BeanSerializerBase
         return result;
     }
 
-    // @since 3.4
-    private static boolean _hasFixedPropertyCount(BeanPropertyWriter[] props)
+    /**
+     * Method that indicates whether this serializer implementation writes exactly the
+     * properties in {@link #_props} (when no filtering is applied), without adding or
+     * removing any: if so, number of properties may be passed to
+     * {@link JsonGenerator#writeStartObject(Object, int)}. Properties themselves are
+     * checked separately, so implementations need not consider things like
+     * {@code @JsonInclude}.
+     *<p>
+     * Default implementation returns {@code true} only for standard serializer
+     * classes, not their sub-classes: sub-classes that can guarantee this may
+     * override to return {@code true}.
+     *<p>
+     * NOTE: called from constructors, so must not depend on sub-class state.
+     *
+     * @since 3.4
+     */
+    protected boolean _writesExactlyProps()
     {
-        for (BeanPropertyWriter prop : props) {
+        final Class<?> cls = getClass();
+        return (cls == BeanSerializer.class) || (cls == UnrolledBeanSerializer.class);
+    }
+
+    // @since 3.4
+    private boolean _hasFixedPropertyCount()
+    {
+        if (!_writesExactlyProps()) {
+            return false;
+        }
+        for (BeanPropertyWriter prop : _props) {
             if ((prop.getClass() != BeanPropertyWriter.class)
                     || !prop.hasNullSerializer() || (prop.getSuppressableValue() != null)) {
                 return false;
@@ -391,7 +417,7 @@ public abstract class BeanSerializerBase
         // property names) are known, verify no unwrapped property clashes with any
         // other property
         _verifyNoUnwrappedPropertyConflict(ctxt);
-        _fixedPropertyCount = _hasFixedPropertyCount(_props);
+        _fixedPropertyCount = _hasFixedPropertyCount();
     }
 
     /**

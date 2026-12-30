@@ -182,7 +182,7 @@ public class UnrolledBeanSerializer
     protected void serializeNonFiltered(Object bean, JsonGenerator gen, SerializationContext provider)
         throws JacksonException
     {
-        if (_fixedPropertyCount && (getClass() == UnrolledBeanSerializer.class)) {
+        if (_fixedPropertyCount) {
             gen.writeStartObject(bean, _propCount);
         } else {
             gen.writeStartObject(bean);

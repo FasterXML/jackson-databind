@@ -1,6 +1,7 @@
 package tools.jackson.databind.jsontype.deduct;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -147,7 +148,7 @@ public class BasicPolymorphicDeductionTest extends DatabindTestUtil {
     Cat cat = jsonMapperBuilder() // Don't use shared mapper!
       .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES, true)
       .build()
-      .readValue(deadCatJson.toUpperCase(), Cat.class);
+      .readValue(deadCatJson.toUpperCase(Locale.ROOT), Cat.class);
     assertInstanceOf(DeadCat.class, cat);
     assertSame(cat.getClass(), DeadCat.class);
     assertEquals("FELIX", cat.name);

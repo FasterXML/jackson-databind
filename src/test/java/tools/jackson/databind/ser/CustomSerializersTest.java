@@ -1029,4 +1029,56 @@ public class CustomSerializersTest extends DatabindTestUtil
         String userJson = mapper.writeValueAsString(user);
         assertEquals("{\"name\":\"John\"}", userJson);
     }
+
+    @JsonPropertyOrder({ "x", "y" })
+    static class Point {
+        public int x = 1;
+        public int y = 2;
+    }
+
+    static class PointAsArray {
+        @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+        public Point point = new Point();
+    }
+
+    static class ArrayWrappingSerializer extends DelegatingSerializer {
+        ArrayWrappingSerializer(ValueSerializer<?> delegatee) {
+            super(delegatee);
+        }
+
+        @Override
+        protected ValueSerializer<Object> newDelegatingInstance(ValueSerializer<?> newDelegatee) {
+            return new ArrayWrappingSerializer(newDelegatee);
+        }
+
+        @Override
+        public void serialize(Object value, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeStartArray();
+            super.serialize(value, gen, ctxt);
+            gen.writeEndArray();
+        }
+    }
+
+    // Delegatee cannot apply the shape itself, so its serializer is re-created
+    @Test
+    void delegatingSerializerWithPropertyFormatOverride()
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .addModule(new SimpleModule()
+                        .setSerializerModifier(new ValueSerializerModifier() {
+                            private static final long serialVersionUID = 1L;
+
+                            @Override
+                            public ValueSerializer<?> modifySerializer(SerializationConfig config,
+                                    BeanDescription.Supplier beanDescRef, ValueSerializer<?> serializer) {
+                                return (beanDescRef.getBeanClass() == Point.class)
+                                        ? new ArrayWrappingSerializer(serializer) : serializer;
+                            }
+                        }))
+                .build();
+        assertEquals("""
+                {"point":[[1,2]]}""", mapper.writeValueAsString(new PointAsArray()));
+        assertEquals("""
+                [{"x":1,"y":2}]""", mapper.writeValueAsString(new Point()));
+    }
 }

@@ -305,6 +305,14 @@ public class OffsetTimeDeserTest extends DateTimeTestBase
     }
 
     @Test
+    public void testDeserializationFromArrayMissingMinutes()
+    {
+        MismatchedInputException e = assertThrows(MismatchedInputException.class,
+                () -> READER.readValue("[10]"));
+        verifyException(e, "minutes");
+    }
+
+    @Test
     public void testDeserializationFromArrayMissingTimeZone() throws Exception
     {
         // Array with numeric values (or just hour and minute) but missing timezone string at the end

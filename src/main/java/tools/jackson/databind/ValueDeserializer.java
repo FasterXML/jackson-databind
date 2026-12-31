@@ -503,6 +503,20 @@ public abstract class ValueDeserializer<T>
     }
 
     /**
+     * Method called on "unwrapped" deserializer for which {@link #hasAnySetter()} returns
+     * {@code true}, to check whether property with given name is to be passed to it:
+     * if not, it is handled by the enclosing bean instead (passed to its "any-setter"
+     * if it has one, handled as unknown property if not).
+     *<p>
+     * Default implementation returns {@code true}.
+     *
+     * @since 3.4
+     */
+    public boolean acceptsUnwrappedProperty(String propName) {
+        return true;
+    }
+
+    /**
      * Method to collect names of properties (including nested unwrapped properties)
      * that deserializer matches case-insensitively (see
      * {@link MapperFeature#ACCEPT_CASE_INSENSITIVE_PROPERTIES}), if any: names are

@@ -125,21 +125,24 @@ public final class DecimalUtils
         long secondsOnly;
         int nanosOnly;
 
-        BigDecimal nanoseconds = seconds.scaleByPowerOfTen(9);
-        if (nanoseconds.precision() - nanoseconds.scale() <= 0) {
-            // There are no non-zero digits to the left of the decimal point.
+        // Number of digits left of the decimal point (negative if there are leading
+        // fractional zeroes); computed as `long`, as it may overflow `int`
+        final long integerDigits = (long) seconds.precision() - seconds.scale();
+        if (seconds.signum() == 0 || integerDigits <= -9) {
+            // Zero (possibly with a large exponent, like `0E+20`), or less than 1 nanosecond.
             // This protects against very negative exponents.
             secondsOnly = nanosOnly = 0;
         }
-        else if (seconds.scale() < -63) {
-            // There would be no low-order bits once we chop to a long.
-            // This protects against very positive exponents.
-            secondsOnly = nanosOnly = 0;
+        else if (integerDigits > 19) {
+            // Cannot fit in a long. Checked without computing the value,
+            // to protect against very positive exponents.
+            throw new ArithmeticException("Seconds value out of range of `long`");
         }
         else {
-            // Now we know that seconds has reasonable scale, we can safely chop it apart.
-            secondsOnly = seconds.longValue();
-            nanosOnly = nanoseconds.subtract(BigDecimal.valueOf(secondsOnly).scaleByPowerOfTen(9)).intValue();
+            // Now we know that seconds has reasonable scale, we can safely chop it apart
+            // (failing if still outside of `long` range)
+            secondsOnly = seconds.toBigInteger().longValueExact();
+            nanosOnly = seconds.subtract(BigDecimal.valueOf(secondsOnly)).scaleByPowerOfTen(9).intValue();
 
             if (secondsOnly < 0 && secondsOnly > Instant.MIN.getEpochSecond()) {
                 // [modules-java8#337] since 2.19, not always we need to adjust nanos

@@ -1,6 +1,7 @@
 package tools.jackson.databind.ser.jdk;
 
 import java.io.Serial;
+import java.time.Month;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
@@ -8,6 +9,7 @@ import java.util.Locale;
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
+import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.introspect.AnnotatedClass;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
@@ -317,12 +319,21 @@ public abstract class JDKKeySerializers
             // 26-Nov-2025, tatu: In 3.0 order was opposite (TO_STRING first,
             //    then INDEX); changed in 3.1
             if (ctxt.isEnabled(EnumFeature.WRITE_ENUM_KEYS_USING_INDEX)) {
-                g.writeName(String.valueOf(en.ordinal()));
+                g.writeName(String.valueOf(_index(en, ctxt)));
             } else if (ctxt.isEnabled(EnumFeature.WRITE_ENUMS_USING_TO_STRING)) {
                 g.writeName(_valuesToWrite.enumValueFromToString(ctxt.getConfig(), en));
             } else {
                 g.writeName(_valuesToWrite.enumValueFromName(ctxt.getConfig(), en));
             }
+        }
+
+        // `Month` keys are read by `MonthDeserializer`, so index must be one- or zero-based
+        // like that of `Month` values
+        private static int _index(Enum<?> en, SerializationContext ctxt) {
+            if ((en instanceof Month month) && ctxt.isEnabled(DateTimeFeature.ONE_BASED_MONTHS)) {
+                return month.getValue();
+            }
+            return en.ordinal();
         }
     }
 }

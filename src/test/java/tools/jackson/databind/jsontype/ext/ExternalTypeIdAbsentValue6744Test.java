@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
@@ -27,6 +28,18 @@ public class ExternalTypeIdAbsentValue6744Test extends DatabindTestUtil
     }
 
     private final ObjectMapper MAPPER = newJsonMapper();
+
+    @Test
+    public void typeIdWithoutValueRetainsDefault() throws Exception
+    {
+        Order6744 order = MAPPER.readerFor(Order6744.class)
+                .without(DeserializationFeature.FAIL_ON_MISSING_EXTERNAL_TYPE_ID_PROPERTY)
+                .readValue("""
+                {"id": 1, "paymentType": "Object"}
+                """);
+        assertEquals(1, order.id);
+        assertEquals("cash", order.payment);
+    }
 
     @Test
     public void absentValueRetainsDefault() throws Exception

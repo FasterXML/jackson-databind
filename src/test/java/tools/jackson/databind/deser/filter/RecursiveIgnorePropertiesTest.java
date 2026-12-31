@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -13,6 +14,7 @@ import tools.jackson.databind.*;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import static tools.jackson.databind.testutil.DatabindTestUtil.a2q;
 import static tools.jackson.databind.testutil.DatabindTestUtil.newJsonMapper;
@@ -51,6 +53,18 @@ public class RecursiveIgnorePropertiesTest
     static class Item4417 {
         @JsonIgnoreProperties({ "whatever" })
         public List<Item4417> items;
+    }
+
+    // for [databind#6353]
+    static class Aliased6353 {
+        public String id;
+        public String ignoreMe;
+
+        @JsonIgnoreProperties({"ignoreMe"})
+        public List<Aliased6353> linked;
+
+        @JsonAlias({"meta", "md"})
+        public List<KeyValue> metadata;
     }
 
     static class Persons {
@@ -152,5 +166,31 @@ public class RecursiveIgnorePropertiesTest
         Item4417 result = MAPPER.readValue(a2q("{'items': [{'items': []}]}"),
                 Item4417.class);
         assertEquals(1, result.items.size(), 1);
+    }
+
+    // for [databind#6353]
+    @Test
+    public void recursiveIgnoreWithAlias6353() throws Exception
+    {
+        Aliased6353 result = MAPPER.readValue("""
+                {
+                  "id": "root",
+                  "ignoreMe": "x",
+                  "metadata": [ { "key": "k0", "value": "v0" } ],
+                  "linked": [
+                    { "id": "a", "ignoreMe": "y", "metadata": [ { "key": "k1", "value": "v1" } ] },
+                    { "id": "b", "ignoreMe": "y", "meta": [ { "key": "k2", "value": "v2" } ] },
+                    { "id": "c", "ignoreMe": "y", "md": [ { "key": "k3", "value": "v3" } ] }
+                  ]
+                }
+                """, Aliased6353.class);
+        assertEquals("x", result.ignoreMe);
+        assertEquals("v0", result.metadata.get(0).value);
+        assertEquals(3, result.linked.size());
+        for (int i = 0; i < 3; ++i) {
+            Aliased6353 linked = result.linked.get(i);
+            assertNull(linked.ignoreMe);
+            assertEquals("v" + (i + 1), linked.metadata.get(0).value);
+        }
     }
 }

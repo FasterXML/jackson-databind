@@ -382,6 +382,11 @@ public class ExternalTypeHandler
         Object bean = creator.build(ctxt, buffer);
         // third: assign non-creator properties
         for (int i = 0; i < len; ++i) {
+            // [databind#6744]: if neither value nor type id was seen, nothing to assign:
+            // must retain default value property may have
+            if ((_typeIds[i] == null) && (_tokens[i] == null)) {
+                continue;
+            }
             SettableBeanProperty prop = _properties[i].getProperty();
             if (!prop.isCreatorProperty()) {
                 prop.set(ctxt, bean, values[i]);

@@ -46,6 +46,43 @@ public class TreeTraversingParserTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
+    public void testPropertyNameDoesNotExposeNumber() throws Exception
+    {
+        ObjectNode tree = MAPPER.createObjectNode().put("score", Double.NaN);
+        try (JsonParser p = tree.traverse(ObjectReadContext.empty())) {
+            assertToken(JsonToken.START_OBJECT, p.nextToken());
+            assertToken(JsonToken.PROPERTY_NAME, p.nextToken());
+            assertEquals("score", p.getString());
+            assertNull(p.getNumberType());
+            assertEquals(NumberTypeFP.UNKNOWN, p.getNumberTypeFP());
+            assertFalse(p.isNaN());
+            InputCoercionException e = assertThrows(InputCoercionException.class,
+                    p::getNumberValue);
+            verifyException(e, "PROPERTY_NAME");
+
+            assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
+            assertEquals(NumberType.DOUBLE, p.getNumberType());
+            assertTrue(p.isNaN());
+        }
+    }
+
+    @Test
+    public void testPropertyNameDoesNotExposeBinaryValue() throws Exception
+    {
+        byte[] bytes = new byte[] { 1, 2, 3 };
+        ObjectNode tree = MAPPER.createObjectNode().put("data", bytes);
+        try (JsonParser p = tree.traverse(ObjectReadContext.empty())) {
+            assertToken(JsonToken.START_OBJECT, p.nextToken());
+            assertToken(JsonToken.PROPERTY_NAME, p.nextToken());
+            assertNull(p.getEmbeddedObject());
+            assertNull(p.getBinaryValue());
+
+            assertToken(JsonToken.VALUE_EMBEDDED_OBJECT, p.nextToken());
+            assertArrayEquals(bytes, p.getBinaryValue());
+        }
+    }
+
+    @Test
     public void testSimple() throws Exception
     {
         // For convenience, parse tree from JSON first

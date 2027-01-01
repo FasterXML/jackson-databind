@@ -6,11 +6,13 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.*;
+import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.introspect.BeanPropertyDefinition;
 import tools.jackson.databind.jsontype.NamedType;
 import tools.jackson.databind.jsontype.TypeDeserializer;
 import tools.jackson.databind.jsontype.TypeIdResolver;
 import tools.jackson.databind.util.ClassUtil;
+import tools.jackson.databind.util.NameTransformer;
 import tools.jackson.databind.util.TokenBuffer;
 
 /**
@@ -74,7 +76,8 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
             if (removeAbstract && !ClassUtil.isConcrete(subtyped.getRawClass())) {
                 continue;
             }
-            List<BeanPropertyDefinition> properties = ctxt.introspectBeanDescription(subtyped).findProperties();
+            List<BeanPropertyDefinition> properties = new ArrayList<>();
+            _collectProperties(ctxt, subtyped, NameTransformer.NOP, new HashSet<>(), properties);
 
             BitSet fingerprint = new BitSet(nextProperty + properties.size());
             for (BeanPropertyDefinition property : properties) {
@@ -112,6 +115,31 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
             }
         }
         return fingerprints;
+    }
+
+    // Properties of `@JsonUnwrapped` values appear in the enclosing JSON Object, so
+    // it is their (transformed) names that can be used for deduction
+    private void _collectProperties(DeserializationContext ctxt, JavaType type,
+            NameTransformer transformer, Set<Class<?>> seen,
+            List<BeanPropertyDefinition> result)
+    {
+        if (!seen.add(type.getRawClass())) {
+            return;
+        }
+        for (BeanPropertyDefinition property : ctxt.introspectBeanDescription(type).findProperties()) {
+            AnnotatedMember member = property.getPrimaryMember();
+            NameTransformer unwrapper = (member == null) ? null
+                    : ctxt.getAnnotationIntrospector().findUnwrappingNameTransformer(
+                            ctxt.getConfig(), member);
+            if (unwrapper == null) {
+                result.add((transformer == NameTransformer.NOP) ? property
+                        : property.withSimpleName(transformer.transform(property.getName())));
+            } else {
+                _collectProperties(ctxt, property.getPrimaryType(),
+                        NameTransformer.chainedTransformer(transformer, unwrapper), seen, result);
+            }
+        }
+        seen.remove(type.getRawClass());
     }
 
     @Override

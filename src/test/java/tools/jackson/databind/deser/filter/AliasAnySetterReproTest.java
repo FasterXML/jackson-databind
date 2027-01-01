@@ -3,7 +3,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.annotation.*;
-import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.*;
 import tools.jackson.databind.json.JsonMapper;
 public class AliasAnySetterReproTest {
  private final JsonMapper MAPPER = JsonMapper.builder().build();

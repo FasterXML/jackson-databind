@@ -1830,7 +1830,7 @@ ctor.creator()));
                       // for instantiation...
                       prop.removeIgnored();
                       // ...which will then be ignored (the incoming property value) during deserialization
-                    _collectIgnorals(prop.getName());
+                    _collectIgnorals(prop);
                     continue;
                 }
 
@@ -1840,7 +1840,7 @@ ctor.creator()));
                 if (!prop.anyExplicitsWithoutIgnoral()) {
                     it.remove();
                     _retainRemovedInjectable(prop);
-                    _collectIgnorals(prop.getName());
+                    _collectIgnorals(prop);
                     continue;
                 }
                 // otherwise just remove ones marked to be ignored
@@ -1855,7 +1855,7 @@ ctor.creator()));
                     if (!_forSerialization) {
                         prop.removeFields();
                     }
-                    _collectIgnorals(prop.getName());
+                    _collectIgnorals(prop);
                 }
             }
         }
@@ -1889,6 +1889,14 @@ ctor.creator()));
      * Used by {@link #_renameProperties} to skip renaming ignored properties, and
      * surfaced externally via {@link #getIgnoredPropertyNames()}.
      */
+    protected void _collectIgnorals(POJOPropertyBuilder prop)
+    {
+        _collectIgnorals(prop.getName());
+        for (PropertyName alias : prop.findAliases()) {
+            _collectIgnorals(alias.getSimpleName());
+        }
+    }
+
     protected void _collectIgnorals(String name)
     {
         if (name != null) {

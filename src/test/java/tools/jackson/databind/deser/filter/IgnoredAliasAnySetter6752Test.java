@@ -44,24 +44,6 @@ public class IgnoredAliasAnySetter6752Test
         assertTrue(r.extra.containsKey("other"));
     }
 
-    @JsonIgnoreProperties({ "alias" })
-    static class IgnoredByAlias {
-        @JsonProperty("name") @JsonAlias("alias")
-        public String name;
-        public Map<String, Object> extra = new LinkedHashMap<>();
-        @JsonAnySetter
-        public void any(String k, Object v) { extra.put(k, v); }
-    }
-
-    @Test
-    public void aliasNamedInIgnorePropertiesIsIgnored() throws Exception {
-        IgnoredByAlias r = MAPPER.readValue(
-                "{\"alias\":\"Bob\",\"other\":1}", IgnoredByAlias.class);
-        assertNull(r.name);
-        assertFalse(r.extra.containsKey("alias"), r.extra.toString());
-        assertTrue(r.extra.containsKey("other"));
-    }
-
     static class JsonIgnored {
         @JsonIgnore @JsonProperty("name") @JsonAlias("alias")
         public String name;

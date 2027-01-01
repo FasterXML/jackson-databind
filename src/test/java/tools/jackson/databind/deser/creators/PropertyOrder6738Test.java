@@ -1,6 +1,8 @@
 package tools.jackson.databind.deser.creators;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -32,12 +34,16 @@ public class PropertyOrder6738Test extends DatabindTestUtil
     }
 
     static class Simple {
-        public int a;
-        public int b;
-        public int c;
+        final List<String> setterCalls = new ArrayList<>();
 
         @JsonCreator
         Simple(@JsonProperty("id") int id) { }
+
+        public void setA(int a) { setterCalls.add("a"); }
+
+        public void setB(int b) { setterCalls.add("b"); }
+
+        public void setC(int c) { setterCalls.add("c"); }
     }
 
     private final ObjectMapper MAPPER = newJsonMapper();
@@ -79,8 +85,6 @@ public class PropertyOrder6738Test extends DatabindTestUtil
     {
         Simple simple = MAPPER.readValue(a2q("{'id':1,'c':3,'a':1,'b':2}"), Simple.class);
 
-        assertEquals(1, simple.a);
-        assertEquals(2, simple.b);
-        assertEquals(3, simple.c);
+        assertEquals(List.of("c", "a", "b"), simple.setterCalls);
     }
 }

@@ -55,9 +55,15 @@ public class UnwrappingBeanPropertyWriter
         String newName = transformer.transform(oldName);
 
         // important: combine transformers:
-        transformer = NameTransformer.chainedTransformer(transformer, _nameTransformer);
+        NameTransformer combined = NameTransformer.chainedTransformer(transformer, _nameTransformer);
 
-        return _new(transformer, new SerializedString(newName));
+        UnwrappingBeanPropertyWriter result = _new(combined, new SerializedString(newName));
+        // Serializer of a final type is assigned already, with property names that
+        // do not yet include the new transformation: so must rename those too
+        if (result._serializer != null) {
+            result._serializer = result._serializer.unwrappingSerializer(transformer);
+        }
+        return result;
     }
 
     /**

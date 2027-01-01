@@ -84,4 +84,45 @@ public class IgnoredAliasAnySetter6752Test
         assertTrue(r.extra.containsKey("other"));
         assertEquals(1, r.extra.size());
     }
+
+    static class IgnoredAliasVsActive {
+        @JsonIgnore @JsonProperty("name") @JsonAlias("active")
+        public String name;
+        public String active;
+        public Map<String, Object> extra = new LinkedHashMap<>();
+        @JsonAnySetter
+        public void any(String k, Object v) { extra.put(k, v); }
+    }
+
+    @Test
+    public void ignoredAliasDoesNotShadowActiveProperty() throws Exception {
+        IgnoredAliasVsActive r = MAPPER.readValue(
+                "{\"name\":\"A\",\"active\":\"Bob\",\"other\":1}",
+                IgnoredAliasVsActive.class);
+        assertNull(r.name);
+        assertEquals("Bob", r.active);
+        assertFalse(r.extra.containsKey("active"), r.extra.toString());
+        assertTrue(r.extra.containsKey("other"));
+    }
+
+    static class IgnoredAliasVsRenamedActive {
+        @JsonIgnore @JsonProperty("name") @JsonAlias("active")
+        public String name;
+        @JsonProperty("active")
+        public String other;
+        public Map<String, Object> extra = new LinkedHashMap<>();
+        @JsonAnySetter
+        public void any(String k, Object v) { extra.put(k, v); }
+    }
+
+    @Test
+    public void ignoredAliasDoesNotShadowRenamedActiveProperty() throws Exception {
+        IgnoredAliasVsRenamedActive r = MAPPER.readValue(
+                "{\"name\":\"A\",\"active\":\"Bob\",\"other\":1}",
+                IgnoredAliasVsRenamedActive.class);
+        assertNull(r.name);
+        assertEquals("Bob", r.other);
+        assertFalse(r.extra.containsKey("active"), r.extra.toString());
+        assertTrue(r.extra.containsKey("other"));
+    }
 }

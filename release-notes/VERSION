@@ -55,8 +55,7 @@ No changes since 3.1
  (reported, fixed by @fudianchn)
 #6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
  (fix by @cowtowncoder, w/ Claude code)
-#6749: `DelegatingSerializer` fails with "delegatee must not be null" for property
-  with `@JsonFormat(shape = ARRAY)`
+#6749: Fix `DelegatingSerializer` failure with `@JsonFormat` shape on a property
  (reported, fixed by @stevenschlansker, w/ Claude code)
 
 3.1.10 (13-Dec-2026)

@@ -120,10 +120,11 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
     // Properties of `@JsonUnwrapped` values appear in the enclosing JSON Object, so
     // it is their (transformed) names that can be used for deduction
     private void _collectProperties(DeserializationContext ctxt, JavaType type,
-            NameTransformer transformer, Set<Class<?>> seen,
+            NameTransformer transformer, Set<JavaType> seen,
             List<BeanPropertyDefinition> result)
     {
-        if (!seen.add(type.getRawClass())) {
+        // full type, not raw class: generic wrappers may nest, like `Wrapper<Wrapper<T>>`
+        if (!seen.add(type)) {
             return;
         }
         for (BeanPropertyDefinition property : ctxt.introspectBeanDescription(type).findProperties()) {
@@ -139,7 +140,7 @@ public class AsDeductionTypeDeserializer extends AsPropertyTypeDeserializer
                         NameTransformer.chainedTransformer(transformer, unwrapper), seen, result);
             }
         }
-        seen.remove(type.getRawClass());
+        seen.remove(type);
     }
 
     @Override

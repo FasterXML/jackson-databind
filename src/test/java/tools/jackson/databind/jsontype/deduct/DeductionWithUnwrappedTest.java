@@ -18,7 +18,7 @@ public class DeductionWithUnwrappedTest extends DatabindTestUtil
 
     @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
     @JsonSubTypes({ @JsonSubTypes.Type(Person.class), @JsonSubTypes.Type(Nested.class),
-        @JsonSubTypes.Type(Other.class) })
+        @JsonSubTypes.Type(Other.class), @JsonSubTypes.Type(Generic.class) })
     interface Base { }
 
     record Person(@JsonUnwrapped Name name) implements Base { }
@@ -26,6 +26,12 @@ public class DeductionWithUnwrappedTest extends DatabindTestUtil
     record Nested(@JsonUnwrapped(prefix="out_") Wrapper wrapper) implements Base { }
 
     record Other(int code) implements Base { }
+
+    record Box<T>(@JsonUnwrapped T value) { }
+
+    record Label(String text) { }
+
+    record Generic(@JsonUnwrapped Box<Box<Label>> box) implements Base { }
 
     private final ObjectMapper MAPPER = newJsonMapper();
 
@@ -41,6 +47,13 @@ public class DeductionWithUnwrappedTest extends DatabindTestUtil
     void nestedUnwrappedWithPrefixes() {
         assertEquals(new Nested(new Wrapper(new Name("Bob", "Smith"))),
                 MAPPER.readValue(a2q("{'out_in_first':'Bob','out_in_last':'Smith'}"), Base.class));
+    }
+
+    // same raw class twice, but not a cycle
+    @Test
+    void nestedGenericWrappers() {
+        assertEquals(new Generic(new Box<>(new Box<>(new Label("x")))),
+                MAPPER.readValue(a2q("{'text':'x'}"), Base.class));
     }
 
     @Test

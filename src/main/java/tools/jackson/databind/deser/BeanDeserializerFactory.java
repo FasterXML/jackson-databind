@@ -780,18 +780,6 @@ public class BeanDeserializerFactory
      * as well as properties that have "ignorable types".
      * Note that this will not remove properties that have no setters.
      */
-    private boolean _isIgnoredByAlias(BeanPropertyDefinition property, Set<String> ignored)
-    {
-        if ((ignored != null) && !ignored.isEmpty()) {
-            for (PropertyName alias : property.findAliases()) {
-                if (ignored.contains(alias.getSimpleName())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     protected List<BeanPropertyDefinition> filterBeanProps(DeserializationContext ctxt,
             BeanDescription.Supplier beanDescRef, BeanDeserializerBuilder builder,
             List<BeanPropertyDefinition> propDefsIn,
@@ -806,7 +794,7 @@ public class BeanDeserializerFactory
         for (BeanPropertyDefinition property : propDefsIn) {
             String name = property.getName();
             // explicit ignoral using @JsonIgnoreProperties of @JsonIncludeProperties needs to block entries
-            if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included) || _isIgnoredByAlias(property, ignored)) {
+            if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
                 builder.addIgnorable(name);
                 for (PropertyName alias : property.findAliases()) { ignoredAliases.add(alias.getSimpleName()); }
                 continue;

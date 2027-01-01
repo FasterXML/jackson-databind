@@ -295,6 +295,11 @@ public class BeanPropertyMap
         for (int i = 0, end = _propsInOrder.length; i < end; ++i) {
             if (_propsInOrder[i] == oldProp) {
                 _propsInOrder[i] = newProp;
+                // [databind#6353]: with aliases, matcher uses a separate array in which
+                // property may occur multiple times: once as primary, once per alias
+                if (_propsWithAliases != null) {
+                    Collections.replaceAll(Arrays.asList(_propsWithAliases), oldProp, newProp);
+                }
                 return;
             }
         }

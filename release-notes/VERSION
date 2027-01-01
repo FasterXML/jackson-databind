@@ -53,6 +53,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6303: `IllegalArgumentException` thrown by a setter is reported as a type mismatch
   ("Problem deserializing property ... expected type ... actual type")
  (reported, fixed by @caiocv18)
+#6353: `NullPointerException` deserializing recursive types with `@JsonAlias` and
+  property-level `@JsonIgnoreProperties`: alias-matched properties not contextualized
+ (reported by @cowtowncoder)
+ (fix by @Andr1mon)
 #6361: `@JsonIgnoreType` not honored for Creator properties (including Record
   components)
  (reported, fixed by @aysha-afrah26)

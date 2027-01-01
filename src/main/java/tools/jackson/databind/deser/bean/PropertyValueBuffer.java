@@ -75,6 +75,14 @@ public class PropertyValueBuffer
     protected PropertyValue _buffered;
 
     /**
+     * Tail pointer for {@code _buffered} linked list, so that we can
+     * append (instead of prepend) to preserve JSON property order.
+     *
+     * @since 3.4
+     */
+    protected PropertyValue _bufferedTail;
+
+    /**
      * In case there is an Object Id property to handle, this is the value
      * we have for it.
      */
@@ -466,11 +474,11 @@ public class PropertyValueBuffer
     }
 
     public void bufferProperty(SettableBeanProperty prop, Object value) {
-        _buffered = new PropertyValue.Regular(_buffered, value, prop);
+        appendBuffered(new PropertyValue.Regular(null, value, prop));
     }
 
     public void bufferAnyProperty(SettableAnyProperty prop, String propName, Object value) {
-        _buffered = new PropertyValue.Any(_buffered, value, prop, propName);
+        appendBuffered(new PropertyValue.Any(null, value, prop, propName));
     }
 
     /**
@@ -485,7 +493,21 @@ public class PropertyValueBuffer
     }
 
     public void bufferMapProperty(Object key, Object value) {
-        _buffered = new PropertyValue.Map(_buffered, value, key);
+        appendBuffered(new PropertyValue.Map(null, value, key));
+    }
+
+    /**
+     * Appends given entry to the end of the {@code _buffered} linked list, so that
+     * buffered properties are assigned in the same order they appear in the JSON
+     * document.
+     */
+    protected void appendBuffered(PropertyValue newEntry) {
+        if (_bufferedTail == null) {
+            _buffered = newEntry;
+        } else {
+            _bufferedTail.next = newEntry;
+        }
+        _bufferedTail = newEntry;
     }
 
     // [databind#5353]: append (not prepend) to preserve JSON property order
@@ -511,6 +533,6 @@ public class PropertyValueBuffer
     }
 
     public void bufferMergingProperty(SettableBeanProperty prop, TokenBuffer buffered) {
-        _buffered = new PropertyValue.Merging(_buffered, buffered, prop);
+        appendBuffered(new PropertyValue.Merging(null, buffered, prop));
     }
 }

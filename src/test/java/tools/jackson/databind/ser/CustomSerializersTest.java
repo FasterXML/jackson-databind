@@ -1030,15 +1030,9 @@ public class CustomSerializersTest extends DatabindTestUtil
         assertEquals("{\"name\":\"John\"}", userJson);
     }
 
-    @JsonPropertyOrder({ "x", "y" })
-    static class Point {
-        public int x = 1;
-        public int y = 2;
-    }
-
     static class PointAsArray {
         @JsonFormat(shape = JsonFormat.Shape.ARRAY)
-        public Point point = new Point();
+        public Point point = new Point(1, 2);
     }
 
     static class ArrayWrappingSerializer extends DelegatingSerializer {
@@ -1079,6 +1073,6 @@ public class CustomSerializersTest extends DatabindTestUtil
         assertEquals("""
                 {"point":[[1,2]]}""", mapper.writeValueAsString(new PointAsArray()));
         assertEquals("""
-                [{"x":1,"y":2}]""", mapper.writeValueAsString(new Point()));
+                [{"x":1,"y":2}]""", mapper.writeValueAsString(new Point(1, 2)));
     }
 }

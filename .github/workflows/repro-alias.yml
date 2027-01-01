@@ -13,4 +13,4 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: ./mvnw -B -Dtest=tools.jackson.databind.deser.filter.AliasAnySetterReproTest test
+      - run: ./mvnw -B test

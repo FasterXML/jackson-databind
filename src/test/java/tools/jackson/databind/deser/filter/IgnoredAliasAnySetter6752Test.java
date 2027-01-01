@@ -125,4 +125,28 @@ public class IgnoredAliasAnySetter6752Test
         assertFalse(r.extra.containsKey("active"), r.extra.toString());
         assertTrue(r.extra.containsKey("other"));
     }
+
+    static class IgnoredAliasVsActiveCreator {
+        @JsonIgnore @JsonProperty("name") @JsonAlias("active")
+        public String name;
+        public final String active;
+        public Map<String, Object> extra = new LinkedHashMap<>();
+        @JsonCreator
+        public IgnoredAliasVsActiveCreator(@JsonProperty("active") String active) {
+            this.active = active;
+        }
+        @JsonAnySetter
+        public void any(String k, Object v) { extra.put(k, v); }
+    }
+
+    @Test
+    public void ignoredAliasDoesNotShadowActiveCreatorProperty() throws Exception {
+        IgnoredAliasVsActiveCreator r = MAPPER.readValue(
+                "{\"name\":\"A\",\"active\":\"Bob\",\"other\":1}",
+                IgnoredAliasVsActiveCreator.class);
+        assertNull(r.name);
+        assertEquals("Bob", r.active);
+        assertFalse(r.extra.containsKey("active"), r.extra.toString());
+        assertTrue(r.extra.containsKey("other"));
+    }
 }

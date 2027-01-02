@@ -342,4 +342,17 @@ public class SerializationOrderTest
         assertEquals(a2q("{'notes':'notes','firstName':'first','lastName':'last'}"),
                 json);
     }
+
+    // [databind#6647]: duplicate @JsonProperty(index) must not drop a property
+    static class DuplicateIndexBean {
+        @JsonProperty(index = 1) public int a = 1;
+        @JsonProperty(index = 1) public int b = 2;
+        public int c = 3;
+    }
+
+    @Test
+    public void testDuplicateIndexDoesNotDropProperty() throws Exception {
+        String json = MAPPER.writeValueAsString(new DuplicateIndexBean());
+        assertEquals(a2q("{'a':1,'b':2,'c':3}"), json);
+    }
 }

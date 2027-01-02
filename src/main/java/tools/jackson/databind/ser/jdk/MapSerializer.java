@@ -2,6 +2,7 @@ package tools.jackson.databind.ser.jdk;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Consumer;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -10,6 +11,7 @@ import tools.jackson.core.*;
 import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JacksonStdImpl;
+import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor;
@@ -20,6 +22,7 @@ import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
+import tools.jackson.databind.util.TokenBuffer;
 
 /**
  * Standard serializer implementation for serializing {link java.util.Map} types.
@@ -642,7 +645,6 @@ public class MapSerializer
             serializeTypedEntries(value, gen, ctxt, null);
             return;
         }
-        final ValueSerializer<Object> keySerializer = _keySerializer;
         Object keyElem = null;
 
         try {
@@ -650,15 +652,11 @@ public class MapSerializer
                 Object valueElem = entry.getValue();
                 // First, serialize key
                 keyElem = entry.getKey();
-                if (keyElem == null) {
-                    _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
-                } else {
-                    // One twist: is entry ignorable? If so, skip
-                    if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
-                        continue;
-                    }
-                    keySerializer.serialize(keyElem, gen, ctxt);
+                ValueSerializer<Object> keySerializer = _selectKeySerializer(keyElem, gen, ctxt, false);
+                if (keySerializer == null) {
+                    continue;
                 }
+                keySerializer.serialize(keyElem, gen, ctxt);
                 // And then value
                 if (valueElem == null) {
                     ctxt.defaultSerializeNullValue(gen);
@@ -695,14 +693,9 @@ public class MapSerializer
         for (Map.Entry<?,?> entry : value.entrySet()) {
             // First find key serializer
             final Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer;
-            if (keyElem == null) {
-                keySerializer = _findNullKeySerializer(ctxt);
-            } else {
-                if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
-                    continue;
-                }
-                keySerializer = _keySerializer;
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, false);
+            if (keySerializer == null) {
+                continue;
             }
 
             // Then value serializer
@@ -751,20 +744,15 @@ public class MapSerializer
             ValueSerializer<Object> ser)
         throws JacksonException
     {
-        final ValueSerializer<Object> keySerializer = _keySerializer;
         final TypeSerializer typeSer = _valueTypeSerializer;
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
             Object keyElem = entry.getKey();
-            if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, true);
+            if (keySerializer == null) {
                 continue;
             }
-
-            if (keyElem == null) {
-                _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
-            } else {
-                keySerializer.serialize(keyElem, gen, ctxt);
-            }
+            keySerializer.serialize(keyElem, gen, ctxt);
             final Object valueElem = entry.getValue();
             if (valueElem == null) {
                 ctxt.defaultSerializeNullValue(gen);
@@ -800,15 +788,9 @@ public class MapSerializer
         for (Map.Entry<?,?> entry : value.entrySet()) {
             // First, serialize key; unless ignorable by key
             final Object keyElem = entry.getKey();
-            if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, true);
+            if (keySerializer == null) {
                 continue;
-            }
-
-            ValueSerializer<Object> keySerializer;
-            if (keyElem == null) {
-                keySerializer = _findNullKeySerializer(ctxt);
-            } else {
-                keySerializer = _keySerializer;
             }
             // or by value; nulls often suppressed
             final Object valueElem = entry.getValue();
@@ -859,15 +841,9 @@ public class MapSerializer
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
             Object keyElem = entry.getKey();
-            ValueSerializer<Object> keySerializer;
-            if (keyElem == null) {
-                keySerializer = _findNullKeySerializer(ctxt);
-            } else {
-                // One twist: is entry ignorable? If so, skip
-                if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
-                    continue;
-                }
-                keySerializer = _keySerializer;
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, false);
+            if (keySerializer == null) {
+                continue;
             }
             final Object valueElem = entry.getValue();
 
@@ -949,15 +925,9 @@ public class MapSerializer
         for (Map.Entry<?,?> entry : value.entrySet()) {
             // First, serialize key; unless ignorable by key
             final Object keyElem = entry.getKey();
-            if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
+            ValueSerializer<Object> keySerializer = _selectKeySerializerWithPath(value, keyElem, gen, ctxt, true);
+            if (keySerializer == null) {
                 continue;
-            }
-
-            ValueSerializer<Object> keySerializer;
-            if (keyElem == null) {
-                keySerializer = _findNullKeySerializer(ctxt);
-            } else {
-                keySerializer = _keySerializer;
             }
             // or by value; nulls often suppressed
             final Object valueElem = entry.getValue();
@@ -997,6 +967,86 @@ public class MapSerializer
             } catch (Exception e) {
                 wrapAndThrow(ctxt, e, value, String.valueOf(keyElem));
             }
+        }
+    }
+
+    private ValueSerializer<Object> _selectKeySerializerWithPath(Map<?,?> map, Object key,
+            JsonGenerator gen, SerializationContext ctxt, boolean filterNull)
+    {
+        try {
+            return _selectKeySerializer(key, gen, ctxt, filterNull);
+        } catch (Exception e) {
+            throw _wrapException(ctxt, e, new JacksonException.Reference(map, String.valueOf(key)));
+        }
+    }
+
+    private ValueSerializer<Object> _selectKeySerializer(Object key, JsonGenerator gen,
+            SerializationContext ctxt, boolean filterNull)
+    {
+        if (_inclusionChecker == null) {
+            return (key == null) ? _findNullKeySerializer(ctxt) : _keySerializer;
+        }
+        if (key == null) {
+            return (filterNull && _inclusionChecker.shouldIgnore(null))
+                    ? null : _findNullKeySerializer(ctxt);
+        }
+        if (key instanceof String) {
+            return _inclusionChecker.shouldIgnore(key) ? null : _keySerializer;
+        }
+
+        // Stage the key in a separate generator so it cannot write to the real output
+        // before deciding whether the entry belongs in the result.
+        KeyNameCapture capture = new KeyNameCapture(ctxt);
+        capture.writeStartObject(gen.currentValue());
+        _keySerializer.serialize(key, capture, ctxt);
+        JsonParser parser = capture.asParser();
+        parser.nextToken(); // The object context written above.
+        String name = parser.nextName();
+        boolean singleName = name != null && parser.nextToken() == null;
+        parser.close();
+        if (!singleName) {
+            throw InvalidDefinitionException.from(gen,
+                    "Map key serializer must write exactly one property name", _keyType);
+        }
+        if (_inclusionChecker.shouldIgnore(name)) {
+            return null;
+        }
+        Consumer<JsonGenerator> writeName = capture.writeName;
+        return new CapturedKeySerializer((writeName == null) ? g -> g.writeName(name) : writeName);
+    }
+
+    private static final class KeyNameCapture extends TokenBuffer
+    {
+        Consumer<JsonGenerator> writeName;
+
+        KeyNameCapture(SerializationContext ctxt) {
+            super(ctxt, false);
+        }
+
+        @Override
+        public JsonGenerator writeName(SerializableString value) {
+            writeName = gen -> gen.writeName(value);
+            return super.writeName(value);
+        }
+
+        @Override
+        public JsonGenerator writePropertyId(long value) {
+            writeName = gen -> gen.writePropertyId(value);
+            return super.writePropertyId(value);
+        }
+    }
+
+    private static final class CapturedKeySerializer extends ValueSerializer<Object>
+    {
+        private final Consumer<JsonGenerator> _writeName;
+
+        CapturedKeySerializer(Consumer<JsonGenerator> writeName) {
+            _writeName = writeName;
+        }
+
+        @Override
+        public void serialize(Object key, JsonGenerator gen, SerializationContext ctxt) {
+            _writeName.accept(gen);
         }
     }
 

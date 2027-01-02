@@ -5,7 +5,6 @@ import java.lang.reflect.RecordComponent;
 import java.util.*;
 
 import tools.jackson.core.*;
-import tools.jackson.core.json.UTF8StreamJsonParser;
 import tools.jackson.core.sym.PropertyNameMatcher;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.CoercionAction;
@@ -54,9 +53,7 @@ public class BeanDeserializer
      *
      * @since 3.4
      */
-    private volatile transient CreatorLookup _creatorLookup;
-
-    private record CreatorLookup(SettableBeanProperty[] properties, long maxNameBytes) { }
+    private volatile transient SettableBeanProperty[] _creatorLookup;
 
     // Marker for names not (yet) passed through `_propNameMatcher`; distinct from
     // `PropertyNameMatcher.MATCH_UNKNOWN_NAME` (passed, but no match)
@@ -878,7 +875,7 @@ public class BeanDeserializer
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         final boolean skipUnknown = _shouldSkipUnknowns(ctxt);
         List<BeanReferring> referrings = null;
-        final SettableBeanProperty[] byIndex = _creatorProperties(p, creator);
+        final SettableBeanProperty[] byIndex = _creatorProperties(creator);
 
         // First name has already been read by the caller.
         for (int match = NAME_NOT_MATCHED; p.hasToken(JsonToken.PROPERTY_NAME);
@@ -1077,32 +1074,23 @@ public class BeanDeserializer
         return NAME_NOT_MATCHED;
     }
 
-    private SettableBeanProperty[] _creatorProperties(JsonParser p, PropertyBasedCreator creator) {
-        // Match UTF-8 names before decoding them.
-        // Leave delegates and case overrides on the ordinary name lookup path.
-        if (p.getClass() != UTF8StreamJsonParser.class || _propNameMatcher == null
-                || _beanProperties.isCaseInsensitive()) {
+    private SettableBeanProperty[] _creatorProperties(PropertyBasedCreator creator) {
+        if (_propNameMatcher == null || _beanProperties.isCaseInsensitive()) {
             return null;
         }
-        CreatorLookup lookup = _creatorLookup;
-        if (lookup == null) {
+        SettableBeanProperty[] props = _creatorLookup;
+        if (props == null) {
             String[] names = _propNameMatcher.nameLookup();
             if (names == null) {
                 return null;
             }
-            SettableBeanProperty[] props = new SettableBeanProperty[names.length];
-            int longest = 0;
+            props = new SettableBeanProperty[names.length];
             for (int i = 0; i < names.length; ++i) {
                 props[i] = creator.findCreatorProperty(names[i]);
-                longest = Math.max(longest, names[i].length());
             }
-            // Direct matches skip decoding and its length check. Each UTF-16
-            // code unit contributes at most three UTF-8 bytes.
-            lookup = new CreatorLookup(props, 3L * longest);
-            _creatorLookup = lookup;
+            _creatorLookup = props;
         }
-        return (lookup.maxNameBytes <= p.streamReadConstraints().getMaxNameLength())
-                ? lookup.properties : null;
+        return props;
     }
 
     private BeanReferring handleUnresolvedReference(DeserializationContext ctxt,

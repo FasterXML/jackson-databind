@@ -230,7 +230,11 @@ public class BuilderBasedDeserializer
             throws JacksonException
     {
         if (_anySetter != null) {
-            _anySetter.finishAnySetter(ctxt, builder, true);
+            if (_anySetter.hasPendingReferences()) {
+                ctxt.reportBadDefinition(_anySetter.getProperty().getType(),
+                        "Cannot resolve forward Object Id references after building the target");
+            }
+            _anySetter.finishAnySetter(ctxt, builder);
         }
         // As per [databind#777], allow returning builder itself
         if (null == _buildMethod) {
@@ -282,7 +286,7 @@ public class BuilderBasedDeserializer
     }
 
     private BuilderBasedDeserializer _forRead() {
-        if (_anySetter == null || !_anySetter.needsBuffering()) {
+        if (!_needsAnySetterBuffering()) {
             return this;
         }
         BuilderBasedDeserializer reader = new BuilderBasedDeserializer(this);

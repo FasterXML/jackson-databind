@@ -178,14 +178,7 @@ public abstract class SettableAnyProperty
             KeyDeserializer keyDeser,
             ValueDeserializer<Object> valueDeser, TypeDeserializer typeDeser)
     {
-        Class<?> mapType = field.getRawType();
-        // 02-Aug-2022, tatu: Ideally would be resolved to a concrete type by caller but
-        //    alas doesn't appear to happen. Nor does `BasicDeserializerFactory` expose method
-        //    for finding default or explicit mappings.
-        if (mapType == Map.class) {
-            mapType = LinkedHashMap.class;
-        }
-        ValueInstantiator vi = JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
+        ValueInstantiator vi = _findMapInstantiator(ctxt, field.getRawType());
         return _withViews(ctxt, field, new MapFieldAnyProperty(property, field, valueType,
                 keyDeser, valueDeser, typeDeser,
                 vi));
@@ -197,11 +190,7 @@ public abstract class SettableAnyProperty
             KeyDeserializer keyDeser,
             ValueDeserializer<Object> valueDeser, TypeDeserializer typeDeser)
     {
-        Class<?> mapType = property.getType().getRawClass();
-        if (mapType == Map.class) {
-            mapType = LinkedHashMap.class;
-        }
-        ValueInstantiator vi = JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
+        ValueInstantiator vi = _findMapInstantiator(ctxt, property.getType().getRawClass());
         return _withViews(ctxt, setter, new MapMethodAnyProperty(property, setter, valueType,
                 keyDeser, valueDeser, typeDeser,
                 vi));
@@ -222,14 +211,7 @@ public abstract class SettableAnyProperty
             BeanProperty property, AnnotatedMember field, JavaType valueType, KeyDeserializer keyDeser,
             ValueDeserializer<Object> valueDeser, TypeDeserializer typeDeser, int parameterIndex
     ) {
-        Class<?> mapType = field.getRawType();
-        // 02-Aug-2022, tatu: Ideally would be resolved to a concrete type by caller but
-        //    alas doesn't appear to happen. Nor does `BasicDeserializerFactory` expose method
-        //    for finding default or explicit mappings.
-        if (mapType == Map.class) {
-            mapType = LinkedHashMap.class;
-        }
-        ValueInstantiator vi = JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
+        ValueInstantiator vi = _findMapInstantiator(ctxt, field.getRawType());
         return _withViews(ctxt, field, new MapParameterAnyProperty(property, field, valueType,
                 keyDeser, valueDeser, typeDeser, vi, parameterIndex));
     }
@@ -239,6 +221,24 @@ public abstract class SettableAnyProperty
     ) {
         return _withViews(ctxt, mutator, new JsonNodeParameterAnyProperty(prop, mutator, valueType,
                 valueDeser, ctxt.getNodeFactory(), parameterIndex));
+    }
+
+    /**
+     * Helper method called by factory methods to find instantiator for the {@code Map}
+     * to collect properties in; {@code null} if none found for type.
+     *
+     * @since 3.4
+     */
+    private static ValueInstantiator _findMapInstantiator(DeserializationContext ctxt,
+            Class<?> mapType)
+    {
+        // 02-Aug-2022, tatu: Ideally would be resolved to a concrete type by caller but
+        //    alas doesn't appear to happen. Nor does `BasicDeserializerFactory` expose method
+        //    for finding default or explicit mappings.
+        if (mapType == Map.class) {
+            mapType = LinkedHashMap.class;
+        }
+        return JDKValueInstantiators.findStdValueInstantiator(ctxt.getConfig(), mapType);
     }
 
     /**
@@ -440,14 +440,40 @@ public abstract class SettableAnyProperty
         throw new UnsupportedOperationException("Cannot call createParameterObject() on " + getClass().getName());
     }
 
-    /** @since 3.4 */
+    /**
+     * Whether this any-setter collects all properties, to pass them with a single call
+     * from {@link #finishAnySetter}. If so, {@link #forDeserialization} must be used to
+     * get the instance to use for each read, and {@link #deserializeAndSet} may be called
+     * with {@code null} instance (if the bean has not yet been constructed).
+     *
+     * @since 3.4
+     */
     public boolean needsBuffering() { return false; }
 
-    /** @since 3.4 */
+    /**
+     * Accessor for instance to use for reading a single bean: new instance if
+     * {@link #needsBuffering} returns {@code true}, otherwise this instance.
+     *
+     * @since 3.4
+     */
     public SettableAnyProperty forDeserialization() { return this; }
 
-    /** @since 3.4 */
-    public void finishAnySetter(DeserializationContext ctxt, Object instance, boolean builder)
+    /**
+     * Whether any of collected values is an Object Id reference not yet resolved,
+     * in which case {@link #finishAnySetter} has to defer the call.
+     *
+     * @since 3.4
+     */
+    public boolean hasPendingReferences() { return false; }
+
+    /**
+     * Method called once all properties of the bean have been read, to pass
+     * collected properties (if any): does nothing unless {@link #needsBuffering}
+     * returns {@code true}.
+     *
+     * @since 3.4
+     */
+    public void finishAnySetter(DeserializationContext ctxt, Object instance)
         throws JacksonException { }
 
     /*
@@ -477,14 +503,24 @@ public abstract class SettableAnyProperty
             if (_valueDeserializer.getObjectIdReader(ctxt) == null) {
                 throw DatabindException.from(p, "Unresolved forward reference but no identity info.", reference);
             }
-            if (this instanceof MapMethodAnyProperty mapMethod) {
-                mapMethod.defer(reference, key);
-            } else {
-                AnySetterReferring referring = new AnySetterReferring(this, reference,
-                        _type.getRawClass(), instance, propName);
-                reference.getRoid().appendReferring(referring);
-            }
+            _deferReference(reference, instance, propName, key);
         }
+    }
+
+    /**
+     * Method called to register handler for setting the value once given
+     * forward reference is resolved.
+     *
+     * @param propName Name of property, as passed to any-setter
+     * @param key Key deserialized from {@code propName}
+     *
+     * @since 3.4
+     */
+    protected void _deferReference(UnresolvedForwardReference reference,
+            Object instance, String propName, Object key)
+    {
+        reference.getRoid().appendReferring(new AnySetterReferring(this, reference,
+                _type.getRawClass(), instance, propName));
     }
 
     public Object deserialize(JsonParser p, DeserializationContext ctxt) throws JacksonException
@@ -764,6 +800,9 @@ public abstract class SettableAnyProperty
         public boolean needsBuffering() { return true; }
 
         @Override
+        public boolean hasPendingReferences() { return pending != 0; }
+
+        @Override
         public SettableAnyProperty forDeserialization() {
             return new MapMethodAnyProperty(this, _valueDeserializer, _nullProvider, _inclusionChecker);
         }
@@ -784,38 +823,34 @@ public abstract class SettableAnyProperty
 
         // From the first unresolved value on, replay inserts in input order,
         // not resolution order: the last occurrence of a key wins.
-        private void defer(UnresolvedForwardReference reference, Object key) {
+        @Override
+        protected void _deferReference(UnresolvedForwardReference reference,
+                Object instance, String propName, Object key)
+        {
             if (deferred == null) {
                 deferred = new ArrayList<>();
             }
             Map.Entry<Object,Object> entry = new AbstractMap.SimpleEntry<>(key, null);
             deferred.add(entry);
             ++pending;
-            reference.getRoid().appendReferring(new Referring(reference, _type.getRawClass()) {
-                @Override
-                void skipUnresolvedReference(DeserializationContext ctxt) {
-                    handleResolvedForwardReference(ctxt, reference.getUnresolvedId(), MISSING);
-                }
+            reference.getRoid().appendReferring(new MapEntryReferring(this, reference,
+                    _type.getRawClass(), entry));
+        }
 
-                @Override
-                public void handleResolvedForwardReference(DeserializationContext ctxt, Object id, Object value) {
-                    entry.setValue(value);
-                    if (--pending == 0 && target != null) {
-                        finishAnySetter(ctxt, target, false);
-                    }
-                }
-            });
+        private void resolveEntry(DeserializationContext ctxt,
+                Map.Entry<Object,Object> entry, Object value)
+        {
+            entry.setValue(value);
+            if (--pending == 0 && target != null) {
+                finishAnySetter(ctxt, target);
+            }
         }
 
         @Override
-        public void finishAnySetter(DeserializationContext ctxt, Object instance, boolean builder)
+        public void finishAnySetter(DeserializationContext ctxt, Object instance)
             throws JacksonException
         {
-            if (pending != 0) {
-                if (builder) {
-                    ctxt.reportBadDefinition(_property.getType(),
-                            "Cannot resolve forward Object Id references after building the target");
-                }
+            if (hasPendingReferences()) {
                 target = instance;
                 return;
             }
@@ -854,6 +889,33 @@ public abstract class SettableAnyProperty
                         ClassUtil.nameOf(_property.getType().getRawClass()), _property.getName()));
             }
             return (Map<Object,Object>) _valueInstantiator.createUsingDefault(ctxt);
+        }
+
+        /**
+         * @since 3.4
+         */
+        private static class MapEntryReferring extends Referring {
+            private final MapMethodAnyProperty _parent;
+            private final Map.Entry<Object,Object> _entry;
+
+            MapEntryReferring(MapMethodAnyProperty parent,
+                    UnresolvedForwardReference reference, Class<?> type,
+                    Map.Entry<Object,Object> entry)
+            {
+                super(reference, type);
+                _parent = parent;
+                _entry = entry;
+            }
+
+            @Override
+            void skipUnresolvedReference(DeserializationContext ctxt) {
+                _parent.resolveEntry(ctxt, _entry, MISSING);
+            }
+
+            @Override
+            public void handleResolvedForwardReference(DeserializationContext ctxt, Object id, Object value) {
+                _parent.resolveEntry(ctxt, _entry, value);
+            }
         }
     }
 

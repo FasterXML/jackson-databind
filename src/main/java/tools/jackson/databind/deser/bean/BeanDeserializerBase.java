@@ -310,7 +310,7 @@ public abstract class BeanDeserializerBase
                 && (_injectables == null)
                 // A buffered any-setter must pass through the end-of-object hook,
                 // including when an optimized deserializer overrides the vanilla path.
-                && (_anySetter == null || !_anySetter.needsBuffering())
+                && !_needsAnySetterBuffering()
                 // also, may need to reorder stuff if we expect Object Id:
                 && (_objectIdReader == null)
                 ;
@@ -1386,6 +1386,16 @@ ClassUtil.getTypeDescription(ct));
     @Override
     public boolean hasAnySetter() {
         return _anySetter != null;
+    }
+
+    /**
+     * @return {@code True} if there is an any-setter that collects properties to pass
+     *    with a single call, see {@link SettableAnyProperty#needsBuffering}
+     *
+     * @since 3.4
+     */
+    protected final boolean _needsAnySetterBuffering() {
+        return (_anySetter != null) && _anySetter.needsBuffering();
     }
 
     @Override // @since 3.4

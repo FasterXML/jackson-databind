@@ -958,6 +958,7 @@ ClassUtil.name(name), ((AnnotatedParameter) m).getIndex());
         if (mutator instanceof AnnotatedMethod am) {
             if (am.getParameterCount() == 1) {
                 JavaType paramType = am.getParameterType(0);
+                // Standard introspection only finds `Map`-valued ones, but custom may differ
                 if (!paramType.isMapLikeType()) {
                     return ctxt.reportBadDefinition(beanDescRef.getType(), String.format(
                             "Unsupported type for any-setter: %s -- single-argument methods only support `Map`s",

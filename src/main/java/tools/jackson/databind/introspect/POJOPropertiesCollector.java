@@ -1290,13 +1290,20 @@ ctor.creator()));
                 _addSetterMethod(props, m);
             } else if (argCount == 2) { // any setter?
                 if (Boolean.TRUE.equals(_annotationIntrospector.hasAnySetter(_config, m))) {
-                    if (_anySetters == null) {
-                        _anySetters = new LinkedList<>();
-                    }
-                    _anySetters.add(m);
+                    _addAnySetter(m);
                 }
             }
         }
+    }
+
+    /**
+     * @since 3.4
+     */
+    private void _addAnySetter(AnnotatedMethod m) {
+        if (_anySetters == null) {
+            _anySetters = new LinkedList<>();
+        }
+        _anySetters.add(m);
     }
 
     protected void _addGetterMethod(Map<String, POJOPropertyBuilder> props,
@@ -1413,10 +1420,7 @@ ctor.creator()));
     {
         if (Map.class.isAssignableFrom(m.getRawParameterType(0))
                 && Boolean.TRUE.equals(_annotationIntrospector.hasAnySetter(_config, m))) {
-            if (_anySetters == null) {
-                _anySetters = new LinkedList<>();
-            }
-            _anySetters.add(m);
+            _addAnySetter(m);
             return;
         }
 

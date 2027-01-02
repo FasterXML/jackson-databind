@@ -657,9 +657,7 @@ public class AnySetterTest extends DatabindTestUtil
                 """, JsonAnySetterOnMapMethod4889.class);
         assertEquals(2, result.id);
         assertEquals(1, result.anySetterCalls);
-        assertNotNull(result.other);
-        assertEquals("Joe", result.other.get("name"));
-        assertEquals("New Jersey", result.other.get("city"));
+        assertEquals(Map.of("name", "Joe", "city", "New Jersey"), result.other);
     }
 
     @Test
@@ -702,17 +700,14 @@ public class AnySetterTest extends DatabindTestUtil
 
     @Test
     public void jsonAnySetterOnUnsupportedCustomMapMethod4889() throws Exception {
-        try {
-            MAPPER.readValue("""
+        DatabindException e = assertThrows(DatabindException.class,
+                () -> MAPPER.readValue("""
                     {"name":"Joe"}
-                    """, JsonAnySetterOnCustomMapMethod4889.class);
-            fail("Should not pass");
-        } catch (DatabindException e) {
-            verifyException(e, "Cannot create an instance of");
-            // must name the Map type, not its value type
-            verifyException(e, "`tools.jackson.databind.deser.AnySetterTest$CustomMap`");
-            verifyException(e, "for use as \"any-setter\" 'setOther'");
-        }
+                    """, JsonAnySetterOnCustomMapMethod4889.class));
+        verifyException(e, "Cannot create an instance of");
+        // must name the Map type, not its value type
+        verifyException(e, "`tools.jackson.databind.deser.AnySetterTest$CustomMap`");
+        verifyException(e, "for use as \"any-setter\" 'setOther'");
     }
 
     @Test
@@ -928,9 +923,7 @@ public class AnySetterTest extends DatabindTestUtil
                 """, AnySetterMapMethodCreatorBean4889.class);
         assertEquals(2, bean.id);
         assertEquals(1, bean.anySetterCalls);
-        assertNotNull(bean.any);
-        assertEquals("Joe", bean.any.get("name"));
-        assertEquals("New Jersey", bean.any.get("city"));
+        assertEquals(Map.of("name", "Joe", "city", "New Jersey"), bean.any);
     }
 
     /*

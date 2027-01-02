@@ -330,6 +330,10 @@ public class TestInjectables extends DatabindTestUtil
         @JacksonInject public String first, second;
     }
 
+    static class TwoFieldsWithExplicitId {
+        @JacksonInject("v") public String first, second;
+    }
+
     record TwoParameters(@JacksonInject String first, @JacksonInject String second) { }
     record RenamedComponent(@JsonProperty("renamed") @JacksonInject("v") String original) { }
 
@@ -1022,6 +1026,18 @@ public class TestInjectables extends DatabindTestUtil
                     () -> MAPPER.readValue("{}", type), type.getName());
             assertEquals(String.class.getName(), e.getValueId());
         }
+    }
+
+    @Test
+    void sharedIdOnFields() {
+        TwoFields implicit = MAPPER.readerFor(TwoFields.class)
+                .with(new InjectableValues.Std().addValue(String.class, "injected")).readValue("{}");
+        assertEquals("injected", implicit.first);
+        assertEquals("injected", implicit.second);
+
+        TwoFieldsWithExplicitId explicit = _reader(TwoFieldsWithExplicitId.class).readValue("{}");
+        assertEquals("injected", explicit.first);
+        assertEquals("injected", explicit.second);
     }
 
     @Test

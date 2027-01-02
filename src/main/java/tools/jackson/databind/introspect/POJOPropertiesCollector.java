@@ -1513,6 +1513,7 @@ ctor.creator()));
         record Key(String propName, Object id) { }
         record Target(AnnotatedMember member, POJOPropertyBuilder owner) { }
 
+        final PropertyNamingStrategy naming = initial ? null : _findNamingStrategy();
         final Map<Key, Target> targets = new HashMap<>();
         // Creator parameters first, have precedence
         for (POJOPropertyBuilder prop : props.values()) {
@@ -1525,15 +1526,15 @@ ctor.creator()));
         for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry
                 : List.copyOf(_injectableCandidates.entrySet())) {
             final AnnotatedMember m = entry.getKey();
-            POJOPropertyBuilder owner = null;
-            for (POJOPropertyBuilder prop : props.values()) {
-                if (prop._hasMutator(m)) {
-                    owner = prop;
-                    break;
-                }
-            }
+            POJOPropertyBuilder owner = _findPropertyByMutator(props, m);
+            // Final Fields are not (usually) included in properties, nor non-visible ones
+            // after removal: need to match by name, including one from naming strategy
             if ((owner == null) && (m instanceof AnnotatedField f)) {
-                owner = _findPropertyByFieldName(props, f, initial);
+                if (initial) {
+                    owner = props.get(f.getName());
+                } else if (naming != null) {
+                    owner = props.get(naming.nameForField(_config, f, f.getName()));
+                }
             }
             if (owner == null) {
                 continue;
@@ -1541,7 +1542,7 @@ ctor.creator()));
             final Key key = new Key(_injectablePropertyName(owner, m), entry.getValue().getId());
             final Target prev = targets.get(key);
             if ((prev != null) && (prev.member() instanceof AnnotatedParameter)) {
-                _removeMaskedInjectable(m, owner, null, null);
+                _removeMaskedInjectable(m, owner, null);
                 continue;
             }
             targets.put(key, new Target(m, owner));
@@ -1550,35 +1551,32 @@ ctor.creator()));
                     reportProblem("Duplicate injectable value with id '%s' for property '%s' (%s vs %s)",
                             key.id(), key.propName(), prev.member(), m);
                 }
-                final boolean sameOwner = (prev.owner() == owner);
                 _removeMaskedInjectable(prev.member(), prev.owner(),
-                        sameOwner ? entry.getValue() : null, sameOwner ? m : null);
+                        (prev.owner() == owner) ? m : null);
             }
         }
     }
 
     // @since 3.4
     private void _removeMaskedInjectable(AnnotatedMember masked, POJOPropertyBuilder owner,
-            JacksonInject.Value replacement, AnnotatedMember replacementMember)
+            AnnotatedMember replacement)
     {
         _injectableCandidates.remove(masked);
         if (masked.equals(owner.findInjectionMember())) {
-            owner.setInjection(replacement, replacementMember);
+            owner.setInjection(_injectableCandidates.get(replacement), replacement);
         }
     }
 
-    // Final Fields are not (usually) included in properties, nor non-visible ones
-    // after removal: need to match by name, including one from naming strategy
     // @since 3.4
-    private POJOPropertyBuilder _findPropertyByFieldName(Map<String, POJOPropertyBuilder> props,
-            AnnotatedField f, boolean initial)
+    private POJOPropertyBuilder _findPropertyByMutator(Map<String, POJOPropertyBuilder> props,
+            AnnotatedMember m)
     {
-        if (initial) {
-            return props.get(f.getName());
+        for (POJOPropertyBuilder prop : props.values()) {
+            if (prop._hasMutator(m)) {
+                return prop;
+            }
         }
-        final PropertyNamingStrategy naming = _findNamingStrategy();
-        return (naming == null) ? null
-                : props.get(naming.nameForField(_config, f, f.getName()));
+        return null;
     }
 
     // Name that property of given accessor will have after explicit renaming
@@ -1609,19 +1607,17 @@ ctor.creator()));
             _injectableCandidates = new LinkedHashMap<>();
         }
         _injectableCandidates.put(m, injection);
-        for (POJOPropertyBuilder prop : props.values()) {
-            if (prop._hasMutator(m)) {
-                // Note: Method overrides Field, if property has both
-                prop.setInjection(injection, m);
-                break;
-            }
+        final POJOPropertyBuilder prop = _findPropertyByMutator(props, m);
+        if (prop != null) {
+            // Note: Method overrides Field, if property has both
+            prop.setInjection(injection, m);
         }
     }
 
     /**
      * Method called (after properties are otherwise complete) to find definitions
      * of properties for all Fields and Methods to use for value injection
-     * (see {@link #_injectables}).
+     * (see {@link #_injectableCandidates}).
      *
      * @since 3.4
      */
@@ -1775,12 +1771,6 @@ ctor.creator()));
 
     protected void _doAddInjectable(JacksonInject.Value injectable, AnnotatedMember m)
     {
-        if (injectable == null) {
-            return;
-        }
-        if (_injectables == null) {
-            _injectables = new LinkedHashMap<>();
-        }
         // [databind#5217]: same id may be used by multiple properties
         _injectables.putIfAbsent(injectable.getId(), m);
     }

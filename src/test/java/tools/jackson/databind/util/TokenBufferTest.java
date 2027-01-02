@@ -1431,4 +1431,43 @@ public class TokenBufferTest extends DatabindTestUtil
             }
         }
     }
+
+    @Test
+    public void nonFiniteAndLargeFloatConversions() throws Exception
+    {
+        for (Number nan : new Number[] { Double.NaN, Float.NaN }) {
+            assertThrows(InputCoercionException.class, () -> MAPPER.convertValue(nan, int.class));
+            assertThrows(InputCoercionException.class, () -> MAPPER.convertValue(nan, long.class));
+        }
+
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            buf.writeNumber(1e20);
+            buf.writeNumber(-1e20);
+            try (JsonParser p = buf.asParser()) {
+                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
+                assertEquals(new BigInteger("100000000000000000000"), p.getBigIntegerValue());
+                assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
+                assertEquals(new BigInteger("-100000000000000000000"), p.getBigIntegerValue());
+            }
+        }
+
+        for (double nonFinite : new double[] { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY }) {
+            try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+                buf.writeNumber(nonFinite);
+                try (JsonParser p = buf.asParser()) {
+                    assertToken(JsonToken.VALUE_NUMBER_FLOAT, p.nextToken());
+                    assertThrows(InputCoercionException.class, p::getBigIntegerValue);
+                    assertThrows(InputCoercionException.class, p::getDecimalValue);
+                }
+            }
+        }
+
+        try (TokenBuffer buf = TokenBuffer.forGeneration()) {
+            buf.writeNumber((short) 5);
+            try (JsonParser p = buf.asParser()) {
+                assertToken(JsonToken.VALUE_NUMBER_INT, p.nextToken());
+                assertEquals(BigDecimal.valueOf(5), p.getDecimalValue());
+            }
+        }
+    }
 }

@@ -316,7 +316,9 @@ public class PropertyValueBuffer
         // Second: required? (ignorable Creator properties are never bound from input,
         // so cannot be "missing")
         if (!prop.isIgnorable()) {
-            if (prop.isRequired()) {
+            if (prop.isRequired()
+                    || (_context.isEnabled(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                        && prop.getMetadata().getRequired() == null)) {
                 _context.reportInputMismatch(prop, "Missing required creator property '%s' (index %d)",
                         prop.getName(), prop.getCreatorIndex());
             }

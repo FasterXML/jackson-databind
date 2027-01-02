@@ -1,5 +1,7 @@
 package tools.jackson.databind.deser.creators;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.*;
@@ -8,7 +10,6 @@ import tools.jackson.databind.*;
 import tools.jackson.databind.exc.MismatchedInputException;
 
 import static org.junit.jupiter.api.Assertions.*;
-
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class CreatorPropertyConstraintsTest
@@ -79,6 +80,31 @@ public class CreatorPropertyConstraintsTest
                         @JsonProperty(value = "bar", access = JsonProperty.Access.READ_ONLY) String bar) {
             this.foo = foo;
             this.bar = bar;
+        }
+    }
+
+    // [databind#3507]
+    record Person3507(
+        String firstName,
+        String lastName,
+        Optional<Integer> age,
+        @JsonProperty(isRequired = OptBoolean.FALSE) String nickname
+    ) { }
+
+    // [databind#3507]
+    static class Bean3507 {
+        final String name;
+        final String nickname;
+
+        @JsonCreator
+        public Bean3507(
+                @JsonProperty(value = "name", isRequired = OptBoolean.DEFAULT)
+                String name,
+                @JsonProperty(value = "nickname", isRequired = OptBoolean.FALSE)
+                String nickname)
+        {
+            this.name = name;
+            this.nickname = nickname;
         }
     }
 
@@ -172,5 +198,117 @@ public class CreatorPropertyConstraintsTest
         // should either pass `null` (same as [databind#1890]), or, fail
         // with useful exception (and not claiming no name specified)
         assertNull(bean.bar);
+    }
+
+    // [databind#3507]
+    @Test
+    void testDefaultCreatorProperties3507() throws Exception
+    {
+        Person3507 person = MAPPER.readValue(
+                a2q("{'firstName':'Joe'}"),
+                Person3507.class);
+
+        assertEquals("Joe", person.firstName());
+        assertNull(person.lastName());
+        assertEquals(Optional.empty(), person.age());
+        assertNull(person.nickname());
+    }
+
+    // [databind#3507]
+    @Test
+    void testMissingCreatorProperty3507() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                .build();
+
+        MismatchedInputException e = assertThrows(
+                MismatchedInputException.class,
+                () -> mapper.readValue(
+                        a2q("{'firstName':'Joe'}"),
+                        Person3507.class));
+        verifyException(e, "Missing required creator property 'lastName'");
+    }
+
+    // [databind#3507]
+    @Test
+    void testExplicitlyOptionalCreatorProperty3507() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                .build();
+
+        Person3507 person = mapper.readValue(
+                a2q("{'firstName':'Joe','lastName':'Smith','age':25}"),
+                Person3507.class);
+        assertEquals("Joe", person.firstName());
+        assertEquals("Smith", person.lastName());
+        assertEquals(Optional.of(25), person.age());
+        assertNull(person.nickname());
+    }
+
+    // [databind#3507]
+    @Test
+    void testMissingOptionalTypeCreatorProperty3507() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                .build();
+
+        MismatchedInputException e = assertThrows(
+                MismatchedInputException.class,
+                () -> mapper.readValue(
+                        a2q("{'firstName':'Joe','lastName':'Smith'}"),
+                        Person3507.class));
+        verifyException(e, "Missing required creator property 'age'");
+    }
+
+    // [databind#3507]
+    @Test
+    void testDefaultRequirementForPojo3507() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                .build();
+
+        MismatchedInputException e = assertThrows(
+                MismatchedInputException.class,
+                () -> mapper.readValue(
+                        a2q("{'nickname':'Joe'}"),
+                        Bean3507.class));
+        verifyException(e, "Missing required creator property 'name'");
+    }
+
+    // [databind#3507]
+    @Test
+    void testExplicitlyOptionalPojoProperty3507() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                .build();
+
+        Bean3507 bean = mapper.readValue(
+                a2q("{'name':'John'}"),
+                Bean3507.class);
+        assertEquals("John", bean.name);
+        assertNull(bean.nickname);
+    }
+
+    // [databind#3507]
+    @Test
+    void testRequireCreatorPropertiesWithStrictValidation3507()
+            throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(MapperFeature.REQUIRE_CREATOR_PROPERTIES)
+                .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
+                .build();
+
+        MismatchedInputException e = assertThrows(
+                MismatchedInputException.class,
+                () -> mapper.readValue(
+                        a2q("{'name':'John'}"),
+                        Bean3507.class));
+        verifyException(e, "Missing creator property 'nickname'");
     }
 }

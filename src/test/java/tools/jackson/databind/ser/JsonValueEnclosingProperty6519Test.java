@@ -1,10 +1,15 @@
 package tools.jackson.databind.ser;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIncludeProperties;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 import tools.jackson.core.JsonGenerator;
@@ -76,6 +81,55 @@ class JsonValueEnclosingProperty6519Test extends DatabindTestUtil
         public ListHolderWithContentSer holder = new ListHolderWithContentSer();
     }
 
+    // [databind#6418]: name filters on enclosing property
+
+    @JsonPropertyOrder({ "keep", "drop" })
+    record Payload(int keep, int drop) { }
+
+    static class UntypedPayloadHolder {
+        @JsonValue
+        public Object value() { return new Payload(1, 2); }
+    }
+
+    static class TypedPayloadHolder {
+        @JsonValue
+        public Payload value() { return new Payload(1, 2); }
+    }
+
+    static class MapHolder {
+        @JsonValue
+        public Map<String, Integer> value() {
+            Map<String, Integer> map = new LinkedHashMap<>();
+            map.put("keep", 1);
+            map.put("drop", 2);
+            return map;
+        }
+    }
+
+    @JsonPropertyOrder({ "untyped", "typed", "map" })
+    static class IgnoreWrapper {
+        @JsonIgnoreProperties("drop")
+        public UntypedPayloadHolder untyped = new UntypedPayloadHolder();
+
+        @JsonIgnoreProperties("drop")
+        public TypedPayloadHolder typed = new TypedPayloadHolder();
+
+        @JsonIgnoreProperties("drop")
+        public MapHolder map = new MapHolder();
+    }
+
+    @JsonPropertyOrder({ "untyped", "typed", "map" })
+    static class IncludeWrapper {
+        @JsonIncludeProperties("keep")
+        public UntypedPayloadHolder untyped = new UntypedPayloadHolder();
+
+        @JsonIncludeProperties("keep")
+        public TypedPayloadHolder typed = new TypedPayloadHolder();
+
+        @JsonIncludeProperties("keep")
+        public MapHolder map = new MapHolder();
+    }
+
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
@@ -104,5 +158,21 @@ class JsonValueEnclosingProperty6519Test extends DatabindTestUtil
         assertEquals("""
                 {"holder":["a","b"]}""",
                 MAPPER.writeValueAsString(new ContentSerWrapper()));
+    }
+
+    // [databind#6418]
+    @Test
+    void enclosingIgnoreProperties() {
+        assertEquals("""
+                {"untyped":{"keep":1},"typed":{"keep":1},"map":{"keep":1}}""",
+                MAPPER.writeValueAsString(new IgnoreWrapper()));
+    }
+
+    // [databind#6418]
+    @Test
+    void enclosingIncludeProperties() {
+        assertEquals("""
+                {"untyped":{"keep":1},"typed":{"keep":1},"map":{"keep":1}}""",
+                MAPPER.writeValueAsString(new IncludeWrapper()));
     }
 }

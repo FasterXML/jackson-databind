@@ -2124,3 +2124,7 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6496: Polymorphic type validation should use resolved content types
    if possible (not raw)
   (2.18.13)
+
+Mercury-Redstone Research (@mercury-redstone-research)
+ * Reported #6707: Key tracked Object Ids by id within generator type and scope
+  [2.21.11]

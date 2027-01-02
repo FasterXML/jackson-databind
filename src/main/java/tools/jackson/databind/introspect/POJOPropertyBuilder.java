@@ -962,12 +962,16 @@ public class POJOPropertyBuilder
     public JsonProperty.Access findAccess() {
         // 25-Sep-2017, tatu: IMPORTANT! Called BEFORE merge occurs so MUST traverse
         //    accessors separately
-        JsonProperty.Access acc =  fromMemberAnnotationsExcept(new WithMember<JsonProperty.Access>() {
+        return fromMemberAnnotationsExcept(new WithMember<JsonProperty.Access>() {
             @Override
             public JsonProperty.Access withMember(AnnotatedMember member) {
-                return _annotationIntrospector.findPropertyAccess(_config, member);
+                return _findAccess(member);
             }
         }, JsonProperty.Access.AUTO);
+    }
+
+    private JsonProperty.Access _findAccess(AnnotatedMember member) {
+        JsonProperty.Access acc = _annotationIntrospector.findPropertyAccess(_config, member);
 
         // [databind#2951] add feature to inverse access logic
         if (_config.isEnabled(MapperFeature.INVERSE_READ_WRITE_ACCESS)) {
@@ -978,6 +982,22 @@ public class POJOPropertyBuilder
             }
         }
         return acc;
+    }
+
+    /**
+     * Method for checking whether getter or field explicitly declares property to be
+     * readable. Unlike {@link #findAccess} may be called after renaming has merged
+     * accessors, as it does not consider mutators (which may have been merged in).
+     *
+     * @since 3.4
+     */
+    boolean _hasExplicitReadAccess() {
+        return ((_getters != null) && _isReadAccess(_findAccess(_getters.value)))
+            || ((_fields != null) && _isReadAccess(_findAccess(_fields.value)));
+    }
+
+    private static boolean _isReadAccess(JsonProperty.Access acc) {
+        return (acc == JsonProperty.Access.READ_ONLY) || (acc == JsonProperty.Access.READ_WRITE);
     }
 
     /*
@@ -1074,7 +1094,7 @@ public class POJOPropertyBuilder
             // [databind#2719]: Need to add ignorals, first, keeping in mind
             // we have not yet resolved explicit names, so include implicit
             // and possible explicit names
-            if (parent != null) {
+            if ((parent != null) && !_forSerialization) {
                 parent._collectIgnorals(getName());
                 for (PropertyName pn : findExplicitNames()) {
                     String simpleName = pn.getSimpleName();
@@ -1100,6 +1120,11 @@ public class POJOPropertyBuilder
             // no trimming whatsoever?
             break;
         case WRITE_ONLY:
+            // [databind#6492]: Collect explicit names before removing accessors that
+            // may declare them
+            if ((parent != null) && _forSerialization) {
+                _collectWriteOnlyNames(parent);
+            }
             // remove getters, definitely, but also fields if serializing
             _getters = null;
             if (_forSerialization) {
@@ -1117,6 +1142,32 @@ public class POJOPropertyBuilder
             }
         }
         return acc;
+    }
+
+    // [databind#6492]: If there is just one explicit name, it is the name of the whole
+    // property; but if multiple, only include ones from `WRITE_ONLY` accessors
+    private void _collectWriteOnlyNames(POJOPropertiesCollector parent)
+    {
+        final Set<PropertyName> names = findExplicitNames();
+        if (names.size() == 1) {
+            parent._collectWriteOnlyName(names.iterator().next().getSimpleName());
+        } else if (!names.isEmpty()) {
+            _collectWriteOnlyNames(parent, _fields);
+            _collectWriteOnlyNames(parent, _getters);
+            _collectWriteOnlyNames(parent, _setters);
+            _collectWriteOnlyNames(parent, _ctorParameters);
+        }
+    }
+
+    private void _collectWriteOnlyNames(POJOPropertiesCollector parent,
+            Linked<? extends AnnotatedMember> node)
+    {
+        for (; node != null; node = node.next) {
+            if (node.isNameExplicit
+                    && (_findAccess(node.value) == JsonProperty.Access.WRITE_ONLY)) {
+                parent._collectWriteOnlyName(node.name.getSimpleName());
+            }
+        }
     }
 
     /**

@@ -235,6 +235,44 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
         public String getOther() { return "r"; }
     }
 
+    static class ReadWriteGetterOverRenamedWriteOnly {
+        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        public void setPwd(String v) { }
+
+        @JsonProperty(access = JsonProperty.Access.READ_WRITE)
+        public String getPassword() { return "s"; }
+    }
+
+    // `READ_WRITE` on mutator must not make getter of the same name readable
+    static class ReadWriteSetterWithRenamedWriteOnly {
+        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        private String pwd = "secret";
+
+        @JsonProperty(value = "password", access = JsonProperty.Access.READ_WRITE)
+        public void setPwd(String v) { pwd = v; }
+
+        public String getPassword() { return pwd; }
+    }
+
+    // Only name "x" is write-only: "z" is not
+    static class WriteOnlyOneOfMultipleNames {
+        @JsonProperty(value = "x", access = JsonProperty.Access.WRITE_ONLY)
+        public String a = "A";
+
+        @JsonProperty("z")
+        public void setA(String v) { a = v; }
+
+        public String getX() { return "X"; }
+        public String getZ() { return "Z"; }
+    }
+
+    static class ReadOnlyRenamedInverted {
+        @JsonProperty(value = "password", access = JsonProperty.Access.READ_ONLY)
+        private String pwd = "secret";
+
+        public String getPassword() { return pwd; }
+    }
+
     /*
     /**********************************************************
     /* Test methods
@@ -406,5 +444,38 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
         assertEquals("""
                 {"secret":"r"}""",
                 MAPPER.writeValueAsString(new ReadOnlyGetterOverRenamedWriteOnly()));
+    }
+
+    @Test
+    public void readWriteGetterOverRenamedWriteOnly() throws Exception
+    {
+        assertEquals("""
+                {"password":"s"}""",
+                MAPPER.writeValueAsString(new ReadWriteGetterOverRenamedWriteOnly()));
+    }
+
+    @Test
+    public void readWriteSetterWithRenamedWriteOnly() throws Exception
+    {
+        assertEquals("{}",
+                MAPPER.writeValueAsString(new ReadWriteSetterWithRenamedWriteOnly()));
+    }
+
+    @Test
+    public void writeOnlyOneOfMultipleNames() throws Exception
+    {
+        assertEquals("""
+                {"z":"Z"}""",
+                MAPPER.writeValueAsString(new WriteOnlyOneOfMultipleNames()));
+    }
+
+    // With inverted access `READ_ONLY` means `WRITE_ONLY`
+    @Test
+    public void writeOnlyRenamedWithInvertedAccess() throws Exception
+    {
+        assertEquals("{}", jsonMapperBuilder()
+                .enable(MapperFeature.INVERSE_READ_WRITE_ACCESS)
+                .build()
+                .writeValueAsString(new ReadOnlyRenamedInverted()));
     }
 }

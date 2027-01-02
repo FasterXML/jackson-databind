@@ -13,6 +13,7 @@ import tools.jackson.databind.cfg.SerializerFactoryConfig;
 import tools.jackson.databind.exc.InvalidDefinitionException;
 import tools.jackson.databind.introspect.*;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.ser.bean.WrappedPropertyGroupWriter;
 import tools.jackson.databind.ser.impl.FilteredBeanPropertyWriter;
 import tools.jackson.databind.ser.impl.ObjectIdWriter;
 import tools.jackson.databind.ser.impl.PropertyBasedObjectIdGenerator;
@@ -334,12 +335,6 @@ public class BeanSerializerFactory
         props = filterUnwantedJDKProperties(config, beanDescRef, props);
         props = filterBeanProperties(config, beanDescRef, props);
 
-        // [databind#1410]: Verify no bean property conflicts with class-level
-        //   type id property name (for As.PROPERTY inclusion)
-        // [databind#5615]: Must be done after filterBeanProperties() so that
-        //   @JsonIgnoreProperties-ignored properties are excluded first
-        _verifyNoTypeIdPropertyConflict(ctxt, beanDescRef, props);
-
         // Need to allow reordering of properties to serialize
         if (_factoryConfig.hasSerializerModifiers()) {
             for (ValueSerializerModifier mod : _factoryConfig.serializerModifiers()) {
@@ -352,8 +347,18 @@ public class BeanSerializerFactory
         // access to a property
         builder.setObjectIdWriter(constructObjectIdHandler(ctxt, beanDescRef, props));
 
+        props = _groupWrappedProperties(ctxt, beanDescRef, props);
+
+        // [databind#1410]: Verify no bean property conflicts with class-level
+        //   type id property name (for As.PROPERTY inclusion)
+        // [databind#5615]: Must be done after filterBeanProperties() (and
+        //   _groupWrappedProperties()) so ignored/grouped output names are checked
+        _verifyNoTypeIdPropertyConflict(ctxt, beanDescRef, props);
+
+        Object filterId = findFilterId(config, beanDescRef);
+
         builder.setProperties(props);
-        builder.setFilterId(findFilterId(config, beanDescRef));
+        builder.setFilterId(filterId);
 
         AnnotatedMember anyGetter = beanDescRef.get().findAnyGetter();
         if (anyGetter != null) {
@@ -494,6 +499,15 @@ public class BeanSerializerFactory
                 }
                 BeanPropertyWriter prop = props.get(i);
                 if (propName.equals(prop.getName())) {
+                    AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
+                    if (intr != null && prop.getMember() != null) {
+                        String wrappedGroup = intr.findWrappedGroupName(ctxt.getConfig(), prop.getMember());
+                        if (wrappedGroup != null && !wrappedGroup.isEmpty()) {
+                            ctxt.reportBadTypeDefinition(beanDescRef,
+                                "@JsonWrapped property '%s' cannot be used as Object Id property",
+                                propName);
+                        }
+                    }
                     idProp = prop;
                     // Let's force it to be the first property to output
                     // (although it may still get rearranged etc)
@@ -926,4 +940,118 @@ public class BeanSerializerFactory
                 || JsonGenerator.class.isAssignableFrom(raw)
                 ;
     }
+
+    /**
+     * Method called to group properties by their {@code @JsonWrapped} group name.
+     * Properties with the same non-null group name will be replaced by a single
+     * {@link WrappedPropertyGroupWriter}.
+     * Properties without a group name are left unchanged.
+     */
+    protected List<BeanPropertyWriter> _groupWrappedProperties(SerializationContext ctxt,
+            BeanDescription.Supplier beanDescRef, List<BeanPropertyWriter> props)
+    {
+        final SerializationConfig config = ctxt.getConfig();
+        AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
+        if (intr == null) {
+            return props;
+        }
+
+        // 1. Scan for @JsonWrapped, group by wrapper name (LinkedHashMap keeps
+        // first-occurrence order); remember each wrapped property's name
+        LinkedHashMap<String, List<BeanPropertyWriter>> groups = null;
+        Map<BeanPropertyWriter, String> wrapperNames = new HashMap<>();
+        boolean hasUnwrapped = false;
+
+        for (BeanPropertyWriter prop : props) {
+            AnnotatedMember member = (prop == null) ? null : prop.getMember();
+            if (member == null) {
+                continue;
+            }
+            if (intr.findUnwrappingNameTransformer(config, member) != null) {
+                hasUnwrapped = true;
+            }
+            String wrapperName = intr.findWrappedGroupName(config, member);
+            if (wrapperName == null || wrapperName.isEmpty()) {
+                continue;  // not wrapped, or explicitly disabled via @JsonWrapped("")
+            }
+            wrapperNames.put(prop, wrapperName);
+            if (groups == null) {
+                groups = new LinkedHashMap<>();
+            }
+            groups.computeIfAbsent(wrapperName, k -> new ArrayList<>()).add(prop);
+        }
+
+        if (groups == null) {
+            return props;  // no wrapped properties
+        }
+
+        // 2. Validate: @JsonWrapped + @JsonUnwrapped cannot be mixed on the same bean
+        if (hasUnwrapped) {
+            ctxt.reportBadTypeDefinition(beanDescRef,
+                "Cannot use both @JsonWrapped and @JsonUnwrapped on the same bean '%s': " +
+                "combined serialization is not supported. Use one or the other.",
+                beanDescRef.get().getBeanClass().getName());
+        }
+
+        // 3. Validate: name conflicts (wrapper name vs any property name, flat or wrapped)
+        for (BeanPropertyWriter prop : props) {
+            if (prop != null && groups.containsKey(prop.getName())) {
+                ctxt.reportBadTypeDefinition(beanDescRef,
+                    "Wrapper name '%s' from @JsonWrapped conflicts with existing property '%s'",
+                    prop.getName(), prop.getName());
+            }
+        }
+
+        // 4. Build new property list: replace first occurrence of each group
+        //    with a WrappedPropertyGroupWriter, drop the other members
+        List<BeanPropertyWriter> result = new ArrayList<>(props.size());
+        Set<String> emittedGroups = new HashSet<>();
+        for (BeanPropertyWriter prop : props) {
+            if (prop == null) {
+                continue;
+            }
+            String wrapperName = wrapperNames.get(prop);
+            if (wrapperName == null) {
+                result.add(prop);  // non-wrapped, keep as-is
+                continue;
+            }
+            if (!emittedGroups.add(wrapperName)) {
+                continue;  // already emitted via the group writer
+            }
+            BeanPropertyWriter[] innerWriters = groups.get(wrapperName)
+                .toArray(BeanPropertyWriter[]::new);
+            result.add(new WrappedPropertyGroupWriter(wrapperName, innerWriters,
+                ctxt.getTypeFactory(), config.isEnabled(MapperFeature.DEFAULT_VIEW_INCLUSION)));
+        }
+
+        // 5. Honor explicit @JsonPropertyOrder if it mentions any wrapper group name
+        String[] explicitOrder = intr.findSerializationPropertyOrder(config, beanDescRef.getClassInfo());
+        if (explicitOrder != null && explicitOrder.length > 0) {
+            boolean mentionsWrapper = false;
+            for (String name : explicitOrder) {
+                if (groups.containsKey(name)) {
+                    mentionsWrapper = true;
+                    break;
+                }
+            }
+            if (mentionsWrapper) {
+                Map<String, BeanPropertyWriter> byName = new LinkedHashMap<>();
+                for (BeanPropertyWriter w : result) {
+                    byName.put(w.getName(), w);
+                }
+                List<BeanPropertyWriter> ordered = new ArrayList<>(result.size());
+                for (String name : explicitOrder) {
+                    BeanPropertyWriter w = byName.remove(name);
+                    if (w != null) {
+                        ordered.add(w);
+                    }
+                }
+                ordered.addAll(byName.values());
+                result = ordered;
+            }
+        }
+
+        return result;
+    }
+
 }

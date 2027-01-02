@@ -1,10 +1,13 @@
 package tools.jackson.databind.records;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -44,6 +47,10 @@ public class RecordNullHandlingTest extends DatabindTestUtil
             @JsonSetter(nulls=Nulls.AS_EMPTY) List<String> names,
             @JsonSetter(nulls=Nulls.FAIL) Map<String, Integer> agesByNames)
     { }
+
+    record RecursiveRecord(RecursiveRecord next,
+            @JsonAlias("nick") @JsonSetter(nulls=Nulls.FAIL) String name) {}
+    record RecursiveHolder(@JsonIgnoreProperties("ignored") RecursiveRecord value) {}
 
     private final ObjectMapper NULL_MAPPER = JsonMapper.builder()
             .changeDefaultNullHandling(n -> n.withValueNulls(Nulls.FAIL)
@@ -259,6 +266,19 @@ public class RecordNullHandlingTest extends DatabindTestUtil
             fail("Should not pass with missing/null 'agesByNames'");
         } catch (InvalidNullException e) {
             verifyException(e, "property \"agesByNames\"");
+        }
+    }
+
+    // Contextualized while still being resolved, due to self-reference
+    @Test
+    void failForNullInRecursiveRecord()
+    {
+        final ObjectReader r = DEFAULT_MAPPER.readerFor(RecursiveHolder.class);
+        for (String name : new String[] { "name", "nick" }) {
+            InvalidNullException e = assertThrows(InvalidNullException.class, () -> r.readValue("""
+                    {"value":{"name":"a","next":{"next":null,"%s":null}}}
+                    """.formatted(name).getBytes(StandardCharsets.UTF_8)));
+            verifyException(e, "property \"name\"");
         }
     }
 }

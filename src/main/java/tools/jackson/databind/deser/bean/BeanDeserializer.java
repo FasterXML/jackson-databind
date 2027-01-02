@@ -5,6 +5,7 @@ import java.lang.reflect.RecordComponent;
 import java.util.*;
 
 import tools.jackson.core.*;
+import tools.jackson.core.json.UTF8StreamJsonParser;
 import tools.jackson.core.sym.PropertyNameMatcher;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.CoercionAction;
@@ -45,6 +46,12 @@ public class BeanDeserializer
      * @since 3.3
      */
     private volatile transient Method[] _recordAccessors;
+
+    // Contextual copies may have different names. Populate on first use, after
+    // resolution of recursive types has finished, and do not share with copies.
+    private transient volatile CreatorLookup _creatorLookup;
+
+    private record CreatorLookup(SettableBeanProperty[] properties, long maxNameBytes) { }
 
     /*
     /**********************************************************************
@@ -861,13 +868,18 @@ public class BeanDeserializer
         TokenBuffer unknown = null;
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         final boolean skipUnknown = _shouldSkipUnknowns(ctxt);
-        JsonToken t = p.currentToken();
         List<BeanReferring> referrings = null;
+        final SettableBeanProperty[] byIndex = _creatorProperties(p, creator);
 
-        for (; t == JsonToken.PROPERTY_NAME; t = p.nextToken()) {
+        // First name has already been read by the caller.
+        for (int match = -1; p.hasToken(JsonToken.PROPERTY_NAME);
+                match = _nextCreatorProperty(p, byIndex)) {
             String propName = p.currentName();
             p.nextToken(); // to point to value
-            final SettableBeanProperty creatorProp = creator.findCreatorProperty(propName);
+            SettableBeanProperty creatorProp = (match < 0) ? null : byIndex[match];
+            if (creatorProp == null) {
+                creatorProp = creator.findCreatorProperty(propName);
+            }
             // Object Id property?
             if (buffer.readIdProperty(propName) && creatorProp == null) {
                 continue;
@@ -988,7 +1000,7 @@ public class BeanDeserializer
 
         // [databind#6357]: loop also ends on unexpected token; bean only to be
         // built after actual END_OBJECT
-        if (t != JsonToken.END_OBJECT) {
+        if (!p.hasToken(JsonToken.END_OBJECT)) {
             return _handleUnexpectedWithin(p, ctxt, null);
         }
 
@@ -1046,6 +1058,45 @@ public class BeanDeserializer
             return handleUnknownProperties(ctxt, bean, unknown);
         }
         return bean;
+    }
+
+    private int _nextCreatorProperty(JsonParser p, SettableBeanProperty[] byIndex) {
+        if (byIndex != null) {
+            return p.nextNameMatch(_propNameMatcher);
+        }
+        p.nextToken();
+        return -1;
+    }
+
+    private SettableBeanProperty[] _creatorProperties(JsonParser p, PropertyBasedCreator creator) {
+        // Match UTF-8 names before decoding them.
+        // Leave delegates and case overrides on the ordinary name lookup path.
+        if (p.getClass() != UTF8StreamJsonParser.class || _propNameMatcher == null
+                || _beanProperties.isCaseInsensitive()) {
+            return null;
+        }
+        CreatorLookup lookup = _creatorLookup;
+        if (lookup == null) {
+            String[] names = _propNameMatcher.nameLookup();
+            if (names == null) {
+                return null;
+            }
+            SettableBeanProperty[] props = new SettableBeanProperty[names.length];
+            int longest = 0;
+            for (int i = 0; i < names.length; ++i) {
+                String name = names[i];
+                if (name != null) {
+                    props[i] = creator.findCreatorProperty(name);
+                    longest = Math.max(longest, name.length());
+                }
+            }
+            // Direct matches skip decoding and its length check. Each UTF-16
+            // code unit contributes at most three UTF-8 bytes.
+            lookup = new CreatorLookup(props, 3L * longest);
+            _creatorLookup = lookup;
+        }
+        return (lookup.maxNameBytes <= p.streamReadConstraints().getMaxNameLength())
+                ? lookup.properties : null;
     }
 
     private BeanReferring handleUnresolvedReference(DeserializationContext ctxt,

@@ -1,5 +1,7 @@
 package tools.jackson.databind.records;
 
+import java.nio.charset.StandardCharsets;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
@@ -10,6 +12,9 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 
 import tools.jackson.core.JsonParser;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.exc.StreamConstraintsException;
+import tools.jackson.core.json.JsonFactory;
 
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
@@ -21,6 +26,7 @@ import tools.jackson.databind.deser.std.StdDeserializer;
 import tools.jackson.databind.introspect.AnnotatedClass;
 import tools.jackson.databind.introspect.NopAnnotationIntrospector;
 import tools.jackson.databind.introspect.VisibilityChecker;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
@@ -273,5 +279,19 @@ public class RecordDeserializationTest extends DatabindTestUtil
 
         DuplicatePropPojo4690 result = mapper.readValue(json, DuplicatePropPojo4690.class);
         assertEquals("value2", result.getFirst());
+    }
+
+    @Test
+    void enforceNameLengthForCreatorProperty()
+    {
+        record Data(int id, String description) { }
+
+        ObjectMapper mapper = JsonMapper.builder(JsonFactory.builder()
+                .streamReadConstraints(StreamReadConstraints.builder().maxNameLength(6).build())
+                .build()).build();
+        byte[] json = """
+                {"id":1,"description":"example"}
+                """.getBytes(StandardCharsets.UTF_8);
+        assertThrows(StreamConstraintsException.class, () -> mapper.readValue(json, Data.class));
     }
 }

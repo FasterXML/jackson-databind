@@ -1,6 +1,7 @@
 package tools.jackson.databind.ser.jdk;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentMap;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -14,10 +15,9 @@ import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper;
 import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.ser.PropertyFilter;
+import tools.jackson.databind.ser.impl.ContentInclusion;
 import tools.jackson.databind.ser.std.StdContainerSerializer;
 import tools.jackson.databind.type.TypeFactory;
-import tools.jackson.databind.util.ArrayBuilders;
-import tools.jackson.databind.util.BeanUtil;
 import tools.jackson.databind.util.ClassUtil;
 import tools.jackson.databind.util.IgnorePropertiesUtil;
 
@@ -272,6 +272,23 @@ public class MapSerializer
         return new MapSerializer(this, _valueTypeSerializer, suppressableValue, suppressNulls);
     }
 
+    /**
+     * Mutant factory for constructing an instance that uses specified serializer
+     * for keys, but is otherwise the same.
+     *<p>
+     * NOTE: only {@code public} because it is called by {@code AnyGetterWriter}.
+     *
+     * @since 3.4
+     */
+    public MapSerializer withKeySerializer(ValueSerializer<?> keySerializer) {
+        if (keySerializer == _keySerializer) {
+            return this;
+        }
+        _ensureOverride("withKeySerializer");
+        return new MapSerializer(this, _property, keySerializer, _valueSerializer,
+                _ignoredEntries, _includedEntries);
+    }
+
     // @since 3.0 (different argument order in 2.x)
     public static MapSerializer construct(JavaType mapType,
             boolean staticValueType, TypeSerializer vts,
@@ -324,7 +341,6 @@ public class MapSerializer
     public ValueSerializer<?> createContextual(SerializationContext ctxt,
             BeanProperty property)
     {
-        ValueSerializer<?> ser = null;
         ValueSerializer<?> keySer = null;
         final AnnotationIntrospector intr = ctxt.getAnnotationIntrospector();
         final SerializationConfig config = ctxt.getConfig();
@@ -334,9 +350,8 @@ public class MapSerializer
         if (propertyAcc != null) {
             keySer = ctxt.serializerInstance(propertyAcc,
                     intr.findKeySerializer(config, propertyAcc));
-            ser = ctxt.serializerInstance(propertyAcc,
-                    intr.findContentSerializer(config, propertyAcc));
         }
+        ValueSerializer<?> ser = findAnnotatedContentSerializer(ctxt, property);
         if (ser == null) {
             ser = _valueSerializer;
         }
@@ -385,12 +400,10 @@ public class MapSerializer
             Boolean b = intr.findSerializationSortAlphabetically(config, propertyAcc);
             sortKeys = Boolean.TRUE.equals(b);
         }
-        JsonFormat.Value format = findFormatOverrides(ctxt, property, Map.class);
-        if (format != null) {
-            Boolean B = format.getFeature(JsonFormat.Feature.WRITE_SORTED_MAP_ENTRIES);
-            if (B != null) { // do NOT override if not defined
-                sortKeys = B;
-            }
+        Boolean sortOverride = findFormatFeature(ctxt, property, Map.class,
+                JsonFormat.Feature.WRITE_SORTED_MAP_ENTRIES);
+        if (sortOverride != null) { // do NOT override if not defined
+            sortKeys = sortOverride;
         }
         MapSerializer mser = withResolved(property, keySer, ser, ignored, included, sortKeys);
 
@@ -402,53 +415,10 @@ public class MapSerializer
             }
         }
 
-        JsonInclude.Value inclV = findIncludeOverrides(ctxt, property, Map.class);
-        if (inclV != null) {
-            JsonInclude.Include incl = inclV.getContentInclusion();
-
-            if (incl != JsonInclude.Include.USE_DEFAULTS) {
-                Object valueToSuppress;
-                boolean suppressNulls;
-                switch (incl) {
-                case NON_DEFAULT:
-                    valueToSuppress = BeanUtil.propertyDefaultValue(ctxt, _valueType);
-                    suppressNulls = true;
-                    if (valueToSuppress != null) {
-                        if (valueToSuppress.getClass().isArray()) {
-                            valueToSuppress = ArrayBuilders.getArrayComparator(valueToSuppress);
-                        }
-                    }
-                    break;
-                case NON_ABSENT:
-                    suppressNulls = true;
-                    valueToSuppress = _valueType.isReferenceType() ? MARKER_FOR_EMPTY : null;
-                    break;
-                case NON_EMPTY:
-                    suppressNulls = true;
-                    valueToSuppress = MARKER_FOR_EMPTY;
-                    break;
-                case CUSTOM:
-                    valueToSuppress = ctxt.includeFilterInstance(null, inclV.getContentFilter());
-                    if (valueToSuppress == null) { // is this legal?
-                        suppressNulls = true;
-                    } else {
-                        suppressNulls = ctxt.includeFilterSuppressNulls(valueToSuppress);
-                    }
-                    break;
-                case NON_NULL:
-                    valueToSuppress = null;
-                    suppressNulls = true;
-                    break;
-                case ALWAYS: // default
-                default:
-                    valueToSuppress = null;
-                    // 30-Sep-2016, tatu: Should not need to check global flags here,
-                    //   if inclusion forced to be ALWAYS
-                    suppressNulls = false;
-                    break;
-                }
-                mser = mser.withContentInclusion(valueToSuppress, suppressNulls);
-            }
+        ContentInclusion inclusion = ContentInclusion.construct(ctxt,
+                findIncludeOverrides(ctxt, property, Map.class), _valueType);
+        if (inclusion != null) {
+            mser = mser.withContentInclusion(inclusion.suppressableValue(), inclusion.suppressNulls());
         }
         return mser;
     }
@@ -555,8 +525,29 @@ public class MapSerializer
     public void serialize(Map<?,?> value, JsonGenerator gen, SerializationContext ctxt)
         throws JacksonException
     {
-        gen.writeStartObject(value);
-        serializeWithoutTypeInfo(value, gen, ctxt);
+        // Preserve the call to the overridable method for custom serializers.
+        if (getClass() != MapSerializer.class) {
+            gen.writeStartObject(value);
+            serializeWithoutTypeInfo(value, gen, ctxt);
+            gen.writeEndObject();
+            return;
+        }
+        if (value.isEmpty()) {
+            gen.writeStartObject(value, 0);
+            gen.writeEndObject();
+            return;
+        }
+        // Order first: may fail, and may change the number of entries
+        final Map<?,?> ordered = _orderEntriesIfEnabled(value, gen, ctxt);
+        // Only specify the size when every entry of the (possibly sorted) Map is written;
+        // and never for concurrent Maps (unless copied for sorting) as number of entries
+        // may change between `size()` and iteration.
+        if (_writesAllEntries() && !(ordered instanceof ConcurrentMap<?,?>)) {
+            gen.writeStartObject(value, ordered.size());
+        } else {
+            gen.writeStartObject(value);
+        }
+        _serializeOrderedEntries(ordered, gen, ctxt);
         gen.writeEndObject();
     }
 
@@ -565,10 +556,11 @@ public class MapSerializer
             TypeSerializer typeSer)
         throws JacksonException
     {
-        // [databind#631]: Assign current value, to be accessible by custom serializers
-        gen.assignCurrentValue(value);
         WritableTypeId typeIdDef = typeSer.writeTypePrefix(gen, ctxt,
                 typeSer.typeId(value, JsonToken.START_OBJECT));
+        // [databind#631]: Assign current value, to be accessible by custom serializers
+        // (but only after type prefix, to avoid overwriting that of parent context)
+        gen.assignCurrentValue(value);
         serializeWithoutTypeInfo(value, gen, ctxt);
         typeSer.writeTypeSuffix(gen, ctxt, typeIdDef);
     }
@@ -589,19 +581,41 @@ public class MapSerializer
         throws JacksonException
     {
         if (!value.isEmpty()) {
-            if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
-                value = _orderEntries(value, gen, ctxt);
-            }
-            PropertyFilter pf;
-            if ((_filterId != null) && (pf = findPropertyFilter(ctxt, _filterId, value)) != null) {
-                serializeFilteredEntries(value, gen, ctxt, pf, _suppressableValue);
-            } else if ((_suppressableValue != null) || _suppressNulls) {
-                serializeOptionalFields(value, gen, ctxt, _suppressableValue);
-            } else if (_valueSerializer != null) {
-                serializeEntriesUsing(value, gen, ctxt, _valueSerializer);
-            } else {
-                serializeEntries(value, gen, ctxt);
-            }
+            _serializeOrderedEntries(_orderEntriesIfEnabled(value, gen, ctxt), gen, ctxt);
+        }
+    }
+
+    private Map<?,?> _orderEntriesIfEnabled(Map<?,?> value, JsonGenerator gen,
+            SerializationContext ctxt)
+        throws JacksonException
+    {
+        if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
+            return _orderEntries(value, gen, ctxt);
+        }
+        return value;
+    }
+
+    // Whether no entry can get dropped by filtering, inclusion or suppression
+    private boolean _writesAllEntries() {
+        return (_filterId == null) && (_inclusionChecker == null)
+                && (_suppressableValue == null) && !_suppressNulls;
+    }
+
+    // NOTE: must only be called after start marker has been written: property filter
+    // lookup may access `gen.currentValue()`
+    private void _serializeOrderedEntries(Map<?,?> value, JsonGenerator gen,
+            SerializationContext ctxt)
+        throws JacksonException
+    {
+        PropertyFilter pf;
+        if ((_filterId != null) && (pf = findPropertyFilter(ctxt, _filterId, value)) != null) {
+            serializeFilteredEntries(value, gen, ctxt, pf, _suppressableValue);
+        } else if ((_suppressableValue != null) || _suppressNulls) {
+            serializeOptionalFields(value, gen, ctxt, _suppressableValue);
+        } else if (_valueSerializer != null) {
+            serializeEntriesUsing(value, gen, ctxt, _valueSerializer);
+        } else {
+            serializeEntries(value, gen, ctxt);
         }
     }
 
@@ -637,7 +651,7 @@ public class MapSerializer
                 // First, serialize key
                 keyElem = entry.getKey();
                 if (keyElem == null) {
-                    ctxt.findNullKeySerializer(_keyType, _property).serialize(null, gen, ctxt);
+                    _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
                 } else {
                     // One twist: is entry ignorable? If so, skip
                     if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
@@ -683,7 +697,7 @@ public class MapSerializer
             final Object keyElem = entry.getKey();
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
                     continue;
@@ -747,7 +761,7 @@ public class MapSerializer
             }
 
             if (keyElem == null) {
-                ctxt.findNullKeySerializer(_keyType, _property).serialize(null, gen, ctxt);
+                _findNullKeySerializer(ctxt).serialize(null, gen, ctxt);
             } else {
                 keySerializer.serialize(keyElem, gen, ctxt);
             }
@@ -780,7 +794,7 @@ public class MapSerializer
             Object suppressableValue)
         throws JacksonException
     {
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(false);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
 
         for (Map.Entry<?,?> entry : value.entrySet()) {
@@ -792,7 +806,7 @@ public class MapSerializer
 
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 keySerializer = _keySerializer;
             }
@@ -847,7 +861,7 @@ public class MapSerializer
             Object keyElem = entry.getKey();
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 // One twist: is entry ignorable? If so, skip
                 if ((_inclusionChecker != null) && _inclusionChecker.shouldIgnore(keyElem)) {
@@ -923,13 +937,11 @@ public class MapSerializer
         throws JacksonException
     {
         // [databind#6136]: same ordering as with unfiltered "any properties"
-        if (_sortKeys || ctxt.isEnabled(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)) {
-            value = _orderEntries(value, gen, ctxt);
-        }
+        value = _orderEntriesIfEnabled(value, gen, ctxt);
         // [databind#6136]: any-getter may have its own filter; if so, entries must pass both
         final PropertyFilter mapFilter = (_filterId == null) ? null
                 : findPropertyFilter(ctxt, _filterId, value);
-        final MapProperty prop = new MapProperty(_valueTypeSerializer, _property);
+        final MapProperty prop = _constructMapProperty(true);
         final ChainedMapProperty chainedProp = (mapFilter == null) ? null
                 : new ChainedMapProperty(_valueTypeSerializer, _property, prop, filter, bean);
         final boolean checkEmpty = (MARKER_FOR_EMPTY == suppressableValue);
@@ -943,7 +955,7 @@ public class MapSerializer
 
             ValueSerializer<Object> keySerializer;
             if (keyElem == null) {
-                keySerializer = ctxt.findNullKeySerializer(_keyType, _property);
+                keySerializer = _findNullKeySerializer(ctxt);
             } else {
                 keySerializer = _keySerializer;
             }
@@ -988,6 +1000,56 @@ public class MapSerializer
         }
     }
 
+    // [databind#6689]: names written for `null` keys need to be transformed too
+    private ValueSerializer<Object> _findNullKeySerializer(SerializationContext ctxt)
+    {
+        final ValueSerializer<Object> ser = ctxt.findNullKeySerializer(_keyType, _property);
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? renaming.withDelegate(ser) : ser;
+    }
+
+    // [databind#6689]: filter of the enclosing POJO sees entries by names written, same as
+    // regular properties; but filter of the `Map` itself by actual keys
+    private MapProperty _constructMapProperty(boolean forBeanFilter)
+    {
+        return (_keySerializer instanceof RenamingKeySerializer renaming)
+                ? new RenamedMapProperty(_valueTypeSerializer, _property, renaming, forBeanFilter)
+                : new MapProperty(_valueTypeSerializer, _property);
+    }
+
+    /**
+     * {@link MapProperty} for any-getter entries of a POJO unwrapped with prefix/suffix.
+     */
+    private static final class RenamedMapProperty extends MapProperty
+    {
+        private final RenamingKeySerializer _renaming;
+        private final boolean _exposeRenamed;
+
+        RenamedMapProperty(TypeSerializer typeSer, BeanProperty prop,
+                RenamingKeySerializer renaming, boolean exposeRenamed)
+        {
+            super(typeSer, prop);
+            _renaming = renaming;
+            _exposeRenamed = exposeRenamed;
+        }
+
+        @Override
+        public String getName() {
+            final String name = super.getName();
+            return _exposeRenamed ? _renaming.transform(name) : name;
+        }
+
+        // Name to report is always the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            if (!gen.canOmitProperties()) {
+                gen.writeOmittedProperty(_renaming.transform(super.getName()));
+            }
+        }
+    }
+
     /**
      * {@link MapProperty} that, when included by the filter of the {@code Map} itself,
      * hands the entry to the filter of the enclosing POJO (instead of writing it
@@ -1021,6 +1083,14 @@ public class MapSerializer
                 // (`serializeFilteredAnyProperties()`) will add path reference
                 throw DatabindException.from(ctxt, ClassUtil.exceptionMessage(e), e);
             }
+        }
+
+        // Name to report is the one that would have been written
+        @Override
+        public void serializeAsOmittedProperty(Object map, JsonGenerator gen,
+                SerializationContext ctxt)
+        {
+            _delegate.serializeAsOmittedProperty(_bean, gen, ctxt);
         }
     }
 

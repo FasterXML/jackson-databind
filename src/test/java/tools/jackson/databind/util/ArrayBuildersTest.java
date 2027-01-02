@@ -103,4 +103,19 @@ public class ArrayBuildersTest extends DatabindTestUtil
         assertEquals(2, set.size());
         assertEquals(new HashSet<String>(Arrays.asList("bar", "foo")), set);
     }
+
+    @Test
+    public void testAppendToListNoDup()
+    {
+        final String[] abc = { "a", "b", "c" };
+        assertArrayEquals(new String[] { "a", "b", "c", "d" },
+                ArrayBuilders.appendToListNoDup(abc, "d"));
+        // existing element moves to the end, others keep their order
+        assertArrayEquals(new String[] { "b", "c", "a" },
+                ArrayBuilders.appendToListNoDup(abc, "a"));
+        assertArrayEquals(new String[] { "a", "c", "b" },
+                ArrayBuilders.appendToListNoDup(abc, "b"));
+        assertSame(abc, ArrayBuilders.appendToListNoDup(abc, "c"));
+        assertArrayEquals(new String[] { "a", "b", "c" }, abc);
+    }
 }

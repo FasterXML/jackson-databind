@@ -1,6 +1,8 @@
 package tools.jackson.databind.ser;
 
+import java.io.StringWriter;
 import java.util.*;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
@@ -8,10 +10,13 @@ import com.fasterxml.jackson.annotation.*;
 
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.core.util.JsonGeneratorDelegate;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ser.jdk.JDKKeySerializers;
 import tools.jackson.databind.ser.std.*;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
@@ -908,5 +913,400 @@ public class AnyGetterTest extends DatabindTestUtil
         bean.extra.put("keep", 1);
         bean.extra.put("secret", 2);
         assertEquals(a2q("{'keep':1}"), MAPPER.writeValueAsString(bean));
+    }
+
+    // // // [databind#6689]: any-getter of bean unwrapped with prefix/suffix
+
+    static class AnyInner6689 {
+        public int x = 1;
+
+        @JsonIgnoreProperties("secret")
+        @JsonAnyGetter
+        public Map<String, Object> props = new LinkedHashMap<>();
+
+        AnyInner6689 with(String key, Object value) {
+            props.put(key, value);
+            return this;
+        }
+    }
+
+    @JsonPropertyOrder({ "a", "b" })
+    static class TwoPrefixes6689 {
+        @JsonUnwrapped(prefix = "a-")
+        public AnyInner6689 a;
+
+        @JsonUnwrapped(prefix = "b-", suffix = "!")
+        public AnyInner6689 b;
+    }
+
+    static class Nested6689 {
+        @JsonUnwrapped(prefix = "outer.")
+        public TwoPrefixes6689 mid = new TwoPrefixes6689();
+    }
+
+    static class Unwrapping6689<T> {
+        @JsonUnwrapped(prefix = "a-")
+        public T inner;
+
+        Unwrapping6689(T inner) { this.inner = inner; }
+    }
+
+    static class EnumKeys6689 {
+        @JsonAnyGetter
+        public Map<ABC, Integer> props = Map.of(ABC.A, 3);
+    }
+
+    static class IntKeys6689 {
+        @JsonAnyGetter
+        public Map<Integer, Integer> props = Map.of(12, 3);
+    }
+
+    static class ObjectKeys6689 {
+        @JsonAnyGetter
+        public Map<Object, Integer> props = Map.of("key", 3);
+    }
+
+    static class Node6689 {
+        @JsonIgnoreProperties("secret")
+        @JsonAnyGetter
+        public ObjectNode props;
+
+        Node6689(ObjectNode props) { this.props = props; }
+    }
+
+    @JsonFilter("nodeAnyFilter")
+    static class FilteredNode6689 extends Node6689 {
+        FilteredNode6689(ObjectNode props) { super(props); }
+    }
+
+    @JsonFilter("nodeAnyFilter")
+    static class FilteredAnyInner6689 extends AnyInner6689 { }
+
+    static class CustomSer6689 {
+        @JsonSerialize(using = NodeAnySerializer.class)
+        @JsonAnyGetter
+        public Map<String, Object> props = Map.of("key", 3);
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithPrefixAndSuffix() throws Exception {
+        TwoPrefixes6689 bean = new TwoPrefixes6689();
+        // Only names of entries are changed, not ones within values
+        bean.a = new AnyInner6689().with("age", 64).with("secret", 1)
+                .with("map", Map.of("k", new AnyInner6689().with("y", 2)));
+        bean.b = new AnyInner6689().with("age", null);
+        assertEquals("""
+                {"a-x":1,"a-age":64,"a-map":{"k":{"x":1,"y":2}},"b-x!":1,"b-age!":null}""",
+                MAPPER.writeValueAsString(bean));
+        // and use without unwrapping is not affected
+        assertEquals("""
+                {"x":1,"age":null}""", MAPPER.writeValueAsString(bean.b));
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithNestedPrefixes() throws Exception {
+        Nested6689 bean = new Nested6689();
+        bean.mid.b = new AnyInner6689().with("age", 64);
+        assertEquals("""
+                {"outer.b-x!":1,"outer.b-age!":64}""", MAPPER.writeValueAsString(bean));
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithPrefixNonStringKeys() throws Exception {
+        assertEquals("""
+                {"a-A":3}""",
+                MAPPER.writeValueAsString(new Unwrapping6689<>(new EnumKeys6689())));
+        assertEquals("""
+                {"a-12":3}""",
+                MAPPER.writeValueAsString(new Unwrapping6689<>(new IntKeys6689())));
+        assertEquals("""
+                {"a-key":3}""",
+                MAPPER.writeValueAsString(new Unwrapping6689<>(new ObjectKeys6689())));
+    }
+
+    @Test
+    public void unwrappedObjectNodeAnyGetterWithPrefix() throws Exception {
+        ObjectNode props = MAPPER.createObjectNode();
+        props.put("age", 64);
+        props.put("secret", 1);
+        props.putObject("obj").put("k", 2);
+        assertEquals("""
+                {"a-age":64,"a-obj":{"k":2}}""",
+                MAPPER.writeValueAsString(new Unwrapping6689<>(new Node6689(props))));
+    }
+
+    // Filters are to see names with prefix, same as with regular unwrapped properties
+    @Test
+    public void unwrappedAnyGetterWithPrefixAndFilter() throws Exception {
+        ObjectMapper filtered = JsonMapper.builder()
+                .filterProvider(new SimpleFilterProvider().addFilter("nodeAnyFilter",
+                        SimpleBeanPropertyFilter.serializeAllExcept("a-x", "a-hidden", "age")))
+                .build();
+        final String exp = """
+                {"a-age":64}""";
+
+        ObjectNode props = MAPPER.createObjectNode();
+        props.put("age", 64);
+        props.put("hidden", 1);
+        assertEquals(exp, filtered.writeValueAsString(
+                new Unwrapping6689<>(new FilteredNode6689(props))));
+        assertEquals(exp, filtered.writeValueAsString(new Unwrapping6689<>(
+                new FilteredAnyInner6689().with("age", 64).with("hidden", 1))));
+    }
+
+    // Custom serializer writes names itself so prefix can not be applied: must fail
+    // instead of writing names without prefix
+    @Test
+    public void unwrappedAnyGetterWithPrefixCustomSerializerFails() throws Exception {
+        Exception e = assertThrows(Exception.class,
+                () -> MAPPER.writeValueAsString(new Unwrapping6689<>(new CustomSer6689())));
+        verifyException(e, "not supported with custom serializer");
+    }
+
+    // Custom serializer is not used for `ObjectNode`s so it does not prevent renaming
+    @Test
+    public void unwrappedObjectNodeAnyGetterWithPrefixCustomSerializer() throws Exception {
+        NodeIgnoreCustomSerBean bean = new NodeIgnoreCustomSerBean();
+        bean.extra = MAPPER.createObjectNode();
+        bean.extra.put("keep", 1);
+        bean.extra.put("secret", 2);
+        assertEquals("""
+                {"a-keep":1}""", MAPPER.writeValueAsString(new Unwrapping6689<>(bean)));
+    }
+
+    static class UpperCaseKeySerializer6689 extends JDKKeySerializers.StringKeySerializer {
+        @Override
+        public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName(((String) value).toUpperCase(Locale.ROOT));
+        }
+    }
+
+    static class CustomKeySer6689 {
+        @JsonSerialize(keyUsing = UpperCaseKeySerializer6689.class)
+        @JsonAnyGetter
+        public Map<String, Integer> props = Map.of("key", 3);
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithPrefixCustomKeySerializer() throws Exception {
+        assertEquals("""
+                {"a-KEY":3}""",
+                MAPPER.writeValueAsString(new Unwrapping6689<>(new CustomKeySer6689())));
+    }
+
+    @JsonPropertyOrder({ "a-props", "props" })
+    static class SameNameAsAnyGetter6689 {
+        @JsonProperty("a-props")
+        public int prefixed = 1;
+
+        public int props = 2;
+
+        @JsonUnwrapped(prefix = "a-")
+        public IntKeys6689 inner1 = new IntKeys6689();
+
+        @JsonUnwrapped
+        public ObjectKeys6689 inner2 = new ObjectKeys6689();
+    }
+
+    // Name of any-getter accessor itself is not written, so it can not conflict
+    @Test
+    public void unwrappedAnyGetterNameNoConflict() throws Exception {
+        assertEquals("""
+                {"a-props":1,"props":2,"a-12":3,"key":3}""",
+                MAPPER.writeValueAsString(new SameNameAsAnyGetter6689()));
+    }
+
+    static class CustomAnyGetterWriter6689 extends AnyGetterWriter {
+        CustomAnyGetterWriter6689(AnyGetterWriter src) {
+            super(src, src._property, src._anyGetter, src._anySerializer, src._inclusionChecker);
+        }
+
+        @Override
+        public void getAndSerialize(Object bean, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeStringProperty("masked", "***");
+        }
+    }
+
+    // Must fail instead of silently dropping overrides of the sub-class
+    @Test
+    public void unwrappedAnyGetterWithPrefixCustomWriterFails() throws Exception {
+        ObjectMapper mapper = _mapperWithAnyGetterWriter(CustomAnyGetterWriter6689::new);
+        // verify that custom writer is used
+        assertEquals("""
+                {"masked":"***"}""", mapper.writeValueAsString(new IntKeys6689()));
+        Exception e = assertThrows(Exception.class,
+                () -> mapper.writeValueAsString(new Unwrapping6689<>(new IntKeys6689())));
+        verifyException(e, "must be overridden by");
+    }
+
+    static class FilteredMap6689 {
+        @JsonFilter("mapFilter")
+        @JsonAnyGetter
+        public Map<String, Integer> props = new LinkedHashMap<>();
+        {
+            props.put("keep", 1);
+            props.put("secret", 2);
+            props.put("hidden", 3);
+        }
+    }
+
+    @JsonFilter("beanFilter")
+    static class DoubleFilteredMap6689 extends FilteredMap6689 { }
+
+    // Filter of `Map` itself sees actual keys, regardless of whether bean is unwrapped;
+    // filter of the bean sees names with prefix
+    @Test
+    public void unwrappedAnyGetterWithPrefixAndMapFilter() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("mapFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("secret", "a-keep"))
+                        .addFilter("beanFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("a-hidden", "keep")))
+                .build();
+        assertEquals("""
+                {"keep":1,"hidden":3}""", mapper.writeValueAsString(new FilteredMap6689()));
+        assertEquals("""
+                {"a-keep":1,"a-hidden":3}""",
+                mapper.writeValueAsString(new Unwrapping6689<>(new FilteredMap6689())));
+        assertEquals("""
+                {"a-keep":1}""",
+                mapper.writeValueAsString(new Unwrapping6689<>(new DoubleFilteredMap6689())));
+    }
+
+    static class NullKeySerializer6689 extends ValueSerializer<Object> {
+        @Override
+        public void serialize(Object value, JsonGenerator g, SerializationContext ctxt) {
+            g.writeName("NULL");
+        }
+    }
+
+    static class NullKeyMap6689 {
+        @JsonAnyGetter
+        public Map<String, Object> props = Collections.singletonMap(null, 1);
+    }
+
+    static class NullKeyNonNullMap6689 {
+        @JsonInclude(content = JsonInclude.Include.NON_NULL)
+        @JsonAnyGetter
+        public Map<String, Object> props = Collections.singletonMap(null, 1);
+    }
+
+    static class NullKeyStaticMap6689 {
+        @JsonSerialize(contentAs = Integer.class)
+        @JsonAnyGetter
+        public Map<String, Integer> props = Collections.singletonMap(null, 1);
+    }
+
+    static class NullKeyTypedMap6689 {
+        @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.WRAPPER_ARRAY)
+        public static class Value { public int v = 1; }
+
+        @JsonAnyGetter
+        public Map<String, Value> props = Collections.singletonMap(null, new Value());
+    }
+
+    static class NullKeyFilteredMap6689 {
+        @JsonFilter("all")
+        @JsonAnyGetter
+        public Map<String, Object> props = Collections.singletonMap(null, 1);
+    }
+
+    @JsonFilter("all")
+    static class NullKeyFilteredBean6689 extends NullKeyMap6689 { }
+
+    // Different settings use different methods of `MapSerializer`
+    @Test
+    public void unwrappedAnyGetterWithPrefixNullKey() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .addModule(new SimpleModule()
+                        .setDefaultNullKeySerializer(new NullKeySerializer6689()))
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("all", SimpleBeanPropertyFilter.serializeAll()))
+                .build();
+        for (Object bean : new Object[] { new NullKeyMap6689(), new NullKeyNonNullMap6689(),
+                new NullKeyStaticMap6689(), new NullKeyFilteredMap6689(),
+                new NullKeyFilteredBean6689() }) {
+            assertEquals("""
+                    {"a-NULL":1}""", mapper.writeValueAsString(new Unwrapping6689<>(bean)),
+                    bean.getClass().getName());
+        }
+        assertEquals("""
+                {"a-NULL":["AnyGetterTest$NullKeyTypedMap6689$Value",{"v":1}]}""",
+                mapper.writeValueAsString(new Unwrapping6689<>(new NullKeyTypedMap6689())));
+
+        // but fails by default, same as without unwrapping
+        assertThrows(DatabindException.class,
+                () -> MAPPER.writeValueAsString(new Unwrapping6689<>(new NullKeyMap6689())));
+    }
+
+    // Some formats need to know names of omitted entries: must be ones that would have
+    // been written, regardless of which filter excluded them
+    @Test
+    public void unwrappedAnyGetterWithPrefixOmittedNames() throws Exception {
+        ObjectMapper mapper = JsonMapper.builder()
+                .filterProvider(new SimpleFilterProvider()
+                        .addFilter("mapFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("secret"))
+                        .addFilter("beanFilter",
+                                SimpleBeanPropertyFilter.serializeAllExcept("a-hidden")))
+                .build();
+        assertEquals(List.of("a-secret"),
+                _omittedNames(mapper, new Unwrapping6689<>(new FilteredMap6689())));
+        assertEquals(List.of("a-secret", "a-hidden"),
+                _omittedNames(mapper, new Unwrapping6689<>(new DoubleFilteredMap6689())));
+    }
+
+    private List<String> _omittedNames(ObjectMapper mapper, Object value) throws Exception {
+        final List<String> omitted = new ArrayList<>();
+        try (JsonGenerator g = new JsonGeneratorDelegate(
+                mapper.createGenerator(new StringWriter())) {
+            @Override
+            public boolean canOmitProperties() { return false; }
+
+            @Override
+            public JsonGenerator writeOmittedProperty(String name) {
+                omitted.add(name);
+                return this;
+            }
+        }) {
+            mapper.writeValue(g, value);
+        }
+        return omitted;
+    }
+
+    // Sub-classes may also support renaming by overriding `_new()`
+    static class RenamableAnyGetterWriter6689 extends CustomAnyGetterWriter6689 {
+        RenamableAnyGetterWriter6689(AnyGetterWriter src) { super(src); }
+
+        @Override
+        protected BeanPropertyWriter _new(PropertyName newName) {
+            return new RenamableAnyGetterWriter6689(this);
+        }
+    }
+
+    @Test
+    public void unwrappedAnyGetterWithPrefixRenamableCustomWriter() throws Exception {
+        assertEquals("""
+                {"masked":"***"}""",
+                _mapperWithAnyGetterWriter(RenamableAnyGetterWriter6689::new)
+                    .writeValueAsString(new Unwrapping6689<>(new IntKeys6689())));
+    }
+
+    private ObjectMapper _mapperWithAnyGetterWriter(
+            Function<AnyGetterWriter, AnyGetterWriter> replacer) {
+        return JsonMapper.builder()
+                .addModule(new SimpleModule().setSerializerModifier(new ValueSerializerModifier() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public BeanSerializerBuilder updateBuilder(SerializationConfig config,
+                            BeanDescription.Supplier beanDesc, BeanSerializerBuilder builder) {
+                        builder.getProperties().replaceAll(w -> (w instanceof AnyGetterWriter any)
+                                ? replacer.apply(any) : w);
+                        return builder;
+                    }
+                }))
+                .build();
     }
 }

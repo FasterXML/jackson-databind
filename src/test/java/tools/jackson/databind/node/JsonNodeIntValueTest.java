@@ -264,6 +264,25 @@ public class JsonNodeIntValueTest
         _assertAsIntFailForNaN(NODES.numberNode(Double.POSITIVE_INFINITY));
     }
     
+    // [databind#6730]: `POJONode` must check range before truncating fraction,
+    // as `DoubleNode` and `DecimalNode` do
+    @Test
+    public void asIntFromPojoFPFailRange()
+    {
+        _assertAsIntFailForValueRange(NODES.pojoNode(2147483647.5));
+        _assertAsIntFailForValueRange(NODES.pojoNode(-2147483648.5));
+        _assertAsIntFailForValueRange(NODES.pojoNode(new BigDecimal("2147483647.5")));
+        _assertAsIntFailForValueRange(NODES.pojoNode(new BigDecimal("-2147483648.5")));
+    }
+
+    // Within range, fraction is still truncated
+    @Test
+    public void asIntFromPojoFPWithFraction()
+    {
+        _assertAsInt(2147483646, NODES.pojoNode(new BigDecimal("2147483646.75")));
+        _assertAsInt(Integer.MIN_VALUE, NODES.pojoNode((double) Integer.MIN_VALUE));
+    }
+
     // non-Numeric types
 
     @Test

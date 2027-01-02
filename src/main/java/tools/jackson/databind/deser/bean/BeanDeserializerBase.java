@@ -348,13 +348,24 @@ public abstract class BeanDeserializerBase
         _externalTypeIdHandler = src._externalTypeIdHandler;
     }
 
-    /**
-     * Constructor used in cases where unwrapping-with-name-change has been
-     * invoked and lookup indices need to be updated.
-     */
     protected BeanDeserializerBase(BeanDeserializerBase src,
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown)
+    {
+        this(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * Constructor used in cases where unwrapping-with-name-change has been
+     * invoked and lookup indices need to be updated.
+     *
+     * @since 3.4
+     */
+    protected BeanDeserializerBase(BeanDeserializerBase src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown,
+            NameTransformer transformer)
     {
         super(src._beanType);
 
@@ -365,10 +376,18 @@ public abstract class BeanDeserializerBase
         _arrayDelegateDeserializer = src._arrayDelegateDeserializer;
 
         _backRefs = src._backRefs;
-        _ignorableProps = src._ignorableProps;
         _ignoreAllUnknown = ignoreAllUnknown;
-        _includableProps = src._includableProps;
-        _anySetter = src._anySetter;
+        // [databind#6689]: any-setter must only get names with prefix/suffix (removed);
+        // and names to ignore/include, checked before calling it, must match
+        if ((src._anySetter == null) || (transformer == NameTransformer.NOP)) {
+            _anySetter = src._anySetter;
+            _ignorableProps = src._ignorableProps;
+            _includableProps = src._includableProps;
+        } else {
+            _anySetter = src._anySetter.unwrapped(transformer);
+            _ignorableProps = _transformNames(src._ignorableProps, transformer);
+            _includableProps = _transformNames(src._includableProps, transformer);
+        }
         _injectables = src._injectables;
         _objectIdReader = src._objectIdReader;
 
@@ -1367,6 +1386,29 @@ ClassUtil.getTypeDescription(ct));
     }
 
     @Override // @since 3.4
+    public boolean acceptsUnwrappedProperty(String propName) {
+        return ((_anySetter != null) && (_anySetter.nameToSet(propName) != null))
+                // Aliases do not get prefix/suffix
+                || (_beanProperties.getNameMatcher().matchName(propName) >= 0)
+                // Nor do properties with external type id, or the type ids
+                || ((_externalTypeIdHandler != null)
+                        && _externalTypeIdHandler.handlesProperty(propName))
+                || ((_unwrappedPropertyHandler != null)
+                        && _unwrappedPropertyHandler.hasUnwrappedProperty(propName));
+    }
+
+    private static Set<String> _transformNames(Set<String> names, NameTransformer transformer) {
+        if (names == null) {
+            return null;
+        }
+        Set<String> result = new HashSet<>();
+        for (String name : names) {
+            result.add(transformer.transform(name));
+        }
+        return result;
+    }
+
+    @Override // @since 3.4
     public void collectCaseInsensitivePropertyNamesTo(Set<String> names) {
         // Same names as with `collectAllPropertyNamesTo()`, but only ones that are
         // matched case-insensitively
@@ -1995,6 +2037,22 @@ ClassUtil.getTypeDescription(ct));
     {
         for (ValueInjector injector : _injectables) {
             injector.inject(ctxt, bean);
+        }
+    }
+
+    /**
+     * Variant of {@link #injectValues} to call for an instance just created using
+     * default Creator, before any of values from input are assigned: differs in that
+     * values are also injected for {@code @JacksonInject(useInput = OptBoolean.TRUE)}
+     * (to be overwritten by values from input, if any).
+     *
+     * @since 3.4
+     */
+    protected void injectValuesBeforeInput(DeserializationContext ctxt, Object bean)
+        throws JacksonException
+    {
+        for (ValueInjector injector : _injectables) {
+            injector.inject(ctxt, bean, true);
         }
     }
 

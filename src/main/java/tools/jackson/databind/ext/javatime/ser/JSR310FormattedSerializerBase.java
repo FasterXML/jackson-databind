@@ -139,10 +139,7 @@ abstract class JSR310FormattedSerializerBase<T>
         if (useTimestamp(visitor.getContext())) {
             _acceptTimestampVisitor(visitor, typeHint);
         } else {
-            JsonStringFormatVisitor v2 = visitor.expectStringFormat(typeHint);
-            if (v2 != null) {
-                v2.format(JsonValueFormat.DATE_TIME);
-            }
+            visitStringFormat(visitor, typeHint, JsonValueFormat.DATE_TIME);
         }
     }
 
@@ -150,10 +147,7 @@ abstract class JSR310FormattedSerializerBase<T>
     {
         // By default, most sub-types use JSON Array, so do this:
         // 28-May-2019, tatu: serialized as a List<Integer>, presumably
-        JsonArrayFormatVisitor v2 = visitor.expectArrayFormat(_integerListType(visitor.getContext()));
-        if (v2 != null) {
-            v2.itemsFormat(JsonFormatTypes.INTEGER);
-        }
+        visitArrayFormat(visitor, _integerListType(visitor.getContext()), JsonFormatTypes.INTEGER);
     }
 
     protected JavaType _integerListType(SerializationContext ctxt) {

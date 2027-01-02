@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Locale;
 
 import tools.jackson.core.ErrorReportConfiguration;
 import tools.jackson.core.JsonEncoding;
@@ -94,9 +95,9 @@ public class JacksonTestUtilBase
              fail("Should have failed, but did not");
         }
         String msg = e.getMessage();
-        String lmsg = (msg == null) ? "" : msg.toLowerCase();
+        String lmsg = (msg == null) ? "" : msg.toLowerCase(Locale.ROOT);
         for (String match : anyMatches) {
-            String lmatch = match.toLowerCase();
+            String lmatch = match.toLowerCase(Locale.ROOT);
             if (lmsg.contains(lmatch)) {
                 return;
             }

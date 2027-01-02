@@ -91,7 +91,19 @@ public class BuilderBasedDeserializer
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
             BeanPropertyMap renamedProperties, boolean ignoreAllUnknown
     ) {
-        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown);
+        this(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected BuilderBasedDeserializer(BuilderBasedDeserializer src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator pbCreator,
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown,
+            NameTransformer transformer) {
+        super(src, unwrapHandler, pbCreator, renamedProperties, ignoreAllUnknown,
+                transformer);
         _buildMethod = src._buildMethod;
         _targetType = src._targetType;
         _propertyNameMatcher = _beanProperties.getNameMatcher();
@@ -155,7 +167,8 @@ public class BuilderBasedDeserializer
             }
             // and handle direct unwrapping as well:
             BeanPropertyMap props = _beanProperties.renameAll(ctxt, transformer);
-            return new BuilderBasedDeserializer(this, uwHandler, pbCreator, props, true);
+            return new BuilderBasedDeserializer(this, uwHandler, pbCreator, props, true,
+                    transformer);
         } finally { _currentlyTransforming = null; }
     }
 
@@ -397,7 +410,7 @@ public class BuilderBasedDeserializer
             }
         }
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         if (_needViewProcesing) {
             Class<?> view = ctxt.getActiveView();
@@ -652,10 +665,19 @@ public class BuilderBasedDeserializer
                 return ctxt.handleUnexpectedToken(getValueType(ctxt), JsonToken.START_ARRAY, p, null);
             }
             if (unwrap) {
-                final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
+                final Object value;
+                // [databind#6712]: no nested Arrays, same as with regular POJOs
+                if (t == JsonToken.START_ARRAY) {
+                    // NOTE: cannot use `handleNestedArrayForSingle()` as that would refer
+                    // to Builder type, not value type
+                    value = ctxt.handleUnexpectedToken(_targetType, JsonToken.START_ARRAY, p,
+"Cannot deserialize value of type %s out of %s token: nested Arrays not allowed with %s",
+                            ClassUtil.getTypeDescription(_targetType), JsonToken.START_ARRAY,
+                            "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
+                } else {
+                    value = deserialize(p, ctxt);
                 }
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
         }
@@ -725,7 +747,7 @@ public class BuilderBasedDeserializer
         Object bean = _valueInstantiator.createUsingDefault(ctxt);
 
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
 
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;

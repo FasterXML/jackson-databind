@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.annotation.JacksonStdImpl;
 import tools.jackson.databind.deser.std.StdScalarDeserializer;
@@ -36,6 +37,13 @@ public class AtomicLongDeserializer extends StdScalarDeserializer<AtomicLong>
     {
         if (p.isExpectedNumberIntToken()) {
             return new AtomicLong(p.getLongValue());
+        }
+        // Unwrapping (or empty-Array coercion) must be handled here: base-class
+        // `_parseXxx()` would cast result of `deserialize()` to wrapper type
+        // NOTE: must not use `isExpectedStartArrayToken()`, which for XML would convert
+        // START_OBJECT, preventing "Scalar from Object" handling
+        if (p.hasToken(JsonToken.START_ARRAY)) {
+            return _deserializeFromArray(p, ctxt);
         }
         // 12-Jun-2020, tatu: May look convoluted, but need to work correctly with
         //   CoercionConfig

@@ -7,8 +7,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 
 import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.deser.std.StdDeserializer;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
@@ -203,6 +205,32 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
                 .with(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
                 .readValue(a2q("[{'className':'W','methodName':'wrap','fileName':'W.java','lineNumber':1}]"));
         assertEquals("W", result.getClassName());
+    }
+
+    // [databind#6712]: if handler replaces nested Array, rest of content must be
+    // processed normally
+    @Test
+    public void nestedArrayWithProblemHandler() throws Exception
+    {
+        final StackTraceElement replacement = new StackTraceElement("Handled", "m", "H.java", 1);
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS)
+                .addHandler(new DeserializationProblemHandler() {
+                    @Override
+                    public Object handleUnexpectedToken(DeserializationContext ctxt,
+                            JavaType targetType, JsonToken t, JsonParser p, String failureMsg) {
+                        p.skipChildren();
+                        return replacement;
+                    }
+                })
+                .build();
+        StackTraceElement[] result = mapper.readValue("""
+                [ [ [ {"className":"A"} ] ],
+                  {"className":"B","methodName":"m","fileName":"B.java","lineNumber":2} ]
+                """, StackTraceElement[].class);
+        assertEquals(2, result.length);
+        assertSame(replacement, result[0]);
+        assertEquals("B", result[1].getClassName());
     }
 
     /*

@@ -211,17 +211,18 @@ The asymmetry: one development branch, one latest-release branch, and zero-or-mo
 
 Fixes are **merged forward**: they land on the oldest affected line that the backport policy below allows and are merged up one step at a time toward `3.x` (e.g. `Merge branch '3.1' into 3.2`, then `Merge branch '3.2' into 3.3`, then `Merge branch '3.3' into 3.x`).
 
-**Long-Term Support (LTS)** is an orthogonal designation, *not* reflected in branch names: a released line marked LTS keeps getting fixes well past the point a normal maintenance branch would be retired. Current LTS lines: `3.1`, `2.21`, `2.18`. A branch's LTS status is independent of its role above — `3.1` kept its LTS status after aging down from latest release branch to maintenance branch.
+**Long-Term Support (LTS)** is an orthogonal designation, *not* reflected in branch names: a released line marked LTS keeps getting fixes well past the point a normal maintenance branch would be retired. Current LTS lines: `3.1`, `2.21`. A branch's LTS status is independent of its role above — `3.1` kept its LTS status after aging down from latest release branch to maintenance branch.
 
 Legacy 2.x lines:
 - `2.x` - Development branch, next minor 2.x version (2.24.0-SNAPSHOT)
 - `2.23` - Latest release branch of 2.x
-- `2.22`, `2.21`, `2.18` - Maintenance branches (`2.21` and `2.18` are LTS)
+- `2.22`, `2.21` - Maintenance branches (`2.21` is LTS)
+
+`2.21` is the oldest live 2.x branch: `2.18` and all others older than `2.21` are **closed** and get no fixes, security fixes included.
 
 ### Backport Policy
 
 Which changes each line accepts as a direct target:
-- `2.18` - Security fixes ONLY
 - `2.21` - Security or critical fixes only
 - `3.1` - Security and critical fixes, plus some safe correctness corrections
 - `2.x` - Select safe correctness corrections (in addition to fixes merged forward from older lines). These must also go in `3.1`, since `2.x` merges forward into it

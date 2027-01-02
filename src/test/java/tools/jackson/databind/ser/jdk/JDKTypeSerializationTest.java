@@ -78,6 +78,24 @@ public class JDKTypeSerializationTest
         public InetAddressBean(InetAddress i) { value = i; }
     }
 
+    // [databind#6673]
+    static class InetAddressShapesBean {
+        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+        public InetAddress number;
+
+        @JsonFormat(shape = JsonFormat.Shape.ARRAY)
+        public InetAddress array;
+
+        @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+        public List<InetAddress> list;
+    }
+
+    // [databind#6673]
+    static class InetAddressStringBean {
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
+        public InetAddress value;
+    }
+
     // [databind#2197]
     static class VoidBean {
         public Void value;
@@ -380,6 +398,44 @@ public class JDKTypeSerializationTest
                 mapper.writeValueAsString(new InetAddressBean(named)));
     }
 
+    // [databind#6673]: numeric shapes write address that can be read back
+    @Test
+    public void inetAddressNumericShapesRoundTrip() throws Exception
+    {
+        InetAddress named = InetAddress.getByAddress("myhost.example.com",
+                new byte[] { 1, 2, 3, 4 });
+        InetAddressShapesBean input = new InetAddressShapesBean();
+        input.number = named;
+        input.array = named;
+        input.list = List.of(named);
+
+        String json = MAPPER.writeValueAsString(input);
+        assertEquals(MAPPER.readTree("""
+                {"number":"1.2.3.4","array":"1.2.3.4","list":["1.2.3.4"]}"""),
+                MAPPER.readTree(json));
+
+        // NOTE: `InetAddress.equals()` only compares address, not host name
+        InetAddressShapesBean result = MAPPER.readValue(json, InetAddressShapesBean.class);
+        assertEquals(named, result.number);
+        assertEquals(named, result.array);
+        assertEquals(List.of(named), result.list);
+    }
+
+    // [databind#6673]: property annotation has precedence over config override
+    @Test
+    public void inetAddressStringShapeOverridesNumericDefault() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .withConfigOverride(InetAddress.class,
+                        o -> o.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.NUMBER)))
+                .build();
+        InetAddressStringBean input = new InetAddressStringBean();
+        input.value = InetAddress.getByAddress("myhost.example.com",
+                new byte[] { 1, 2, 3, 4 });
+        assertEquals("""
+                {"value":"myhost.example.com"}""", mapper.writeValueAsString(input));
+    }
+
     @Test
     public void testInetSocketAddress() throws IOException
     {
@@ -479,6 +535,32 @@ public class JDKTypeSerializationTest
         assertEquals(exp345, MAPPER.writeValueAsString(bbuf2.duplicate()));
     }
 
+    // [databind#6725]
+    @Test
+    public void byteBufferWithBase64Variant() throws Exception
+    {
+        ObjectWriter writer = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL);
+        byte[] input = { 0, -5, -1 };
+        ByteBuffer heap = ByteBuffer.wrap(input, 1, 2);
+        ByteBuffer direct = ByteBuffer.allocateDirect(input.length).put(input).position(1);
+
+        assertEquals(q("-_8"), writer.writeValueAsString(heap));
+        assertEquals(q("-_8"), writer.writeValueAsString(direct));
+        assertEquals(1, heap.position());
+        assertEquals(1, direct.position());
+    }
+
+    // [databind#6725]
+    @Test
+    public void binaryUUIDWithBase64Variant() throws Exception
+    {
+        final UUID uuid = UUID.fromString("fbff0000-0000-0000-0000-000000000000");
+        String json = MAPPER.writer(Base64Variants.MODIFIED_FOR_URL)
+                .writeValueAsString(new UUIDWrapperBinary(uuid));
+        assertEquals("{\"uuid\":\"-_8AAAAAAAAAAAAAAAAAAA\"}", json);
+        assertEquals(uuid, MAPPER.readerFor(UUID.class).at("/uuid").readValue(json));
+    }
+
     // [databind#2197]
     @Test
     public void testVoidSerialization() throws Exception
@@ -521,6 +603,16 @@ public class JDKTypeSerializationTest
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         baos.write(bytes);
         assertEquals(exp, MAPPER.writeValueAsString(baos));
+    }
+
+    // [databind#6727]
+    @Test
+    public void byteArrayOutputStreamWithBase64Variant() throws Exception
+    {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        baos.write(new byte[] { -5, -1 });
+        assertEquals(q("-_8"), MAPPER.writer(Base64Variants.MODIFIED_FOR_URL)
+                .writeValueAsString(baos));
     }
 
     // // // Tests from UntypedSerializationTest

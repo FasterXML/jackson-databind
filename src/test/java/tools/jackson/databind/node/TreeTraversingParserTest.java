@@ -1,6 +1,7 @@
 package tools.jackson.databind.node;
 
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.*;
 
@@ -452,6 +453,63 @@ public class TreeTraversingParserTest
                 assertEquals(okValue, p.getLongValue());
                 assertToken(JsonToken.END_OBJECT, p.nextToken());
             }
+        }
+    }
+
+    static class DoubleFloatBean {
+        public double d;
+        public float f;
+    }
+
+    private static final String HUGE_INT = "1" + "0".repeat(400);
+
+    // Like streaming parsers, must return +/-Infinity for values outside of
+    // `double` (or `float`) range, instead of failing with `JsonNodeException`
+    @Test
+    public void doubleAndFloatOutOfRange() throws Exception
+    {
+        _verifyInfinite(Double.POSITIVE_INFINITY, DecimalNode.valueOf(new BigDecimal("1e309")));
+        _verifyInfinite(Double.NEGATIVE_INFINITY, DecimalNode.valueOf(new BigDecimal("-1e309")));
+        _verifyInfinite(Double.POSITIVE_INFINITY, BigIntegerNode.valueOf(new BigInteger(HUGE_INT)));
+        _verifyInfinite(Double.NEGATIVE_INFINITY, BigIntegerNode.valueOf(new BigInteger("-" + HUGE_INT)));
+    }
+
+    private void _verifyInfinite(double exp, JsonNode n) throws Exception
+    {
+        try (JsonParser p = n.traverse(ObjectReadContext.empty())) {
+            assertNotNull(p.nextToken());
+            assertEquals(exp, p.getDoubleValue());
+            assertEquals((float) exp, p.getFloatValue());
+        }
+    }
+
+    // `double` in range, but beyond `float` range
+    @Test
+    public void floatOutOfRangeFromDouble() throws Exception
+    {
+        try (JsonParser p = DoubleNode.valueOf(1e300).traverse(ObjectReadContext.empty())) {
+            assertNotNull(p.nextToken());
+            assertEquals(1e300, p.getDoubleValue());
+            assertEquals(Float.POSITIVE_INFINITY, p.getFloatValue());
+        }
+    }
+
+    // `treeToValue()` must give same result as `readValue()`
+    @Test
+    public void doubleAndFloatOutOfRangeViaTreeToValue() throws Exception
+    {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .build();
+        for (String num : List.of("1e309", HUGE_INT)) {
+            String json = """
+                    {"d":%s,"f":%s}
+                    """.formatted(num, num);
+            DoubleFloatBean fromText = mapper.readValue(json, DoubleFloatBean.class);
+            DoubleFloatBean fromTree = mapper.treeToValue(mapper.readTree(json), DoubleFloatBean.class);
+            assertEquals(Double.POSITIVE_INFINITY, fromText.d);
+            assertEquals(fromText.d, fromTree.d);
+            assertEquals(fromText.f, fromTree.f);
         }
     }
 }

@@ -166,6 +166,14 @@ public abstract class DeserializerFactory
     public abstract DeserializerFactory withDeserializerModifier(ValueDeserializerModifier modifier);
 
     /**
+     * Mutant factory method for creating a new factory instance with additional
+     * deserializer modifier: modifier will get appended as the last one to be called.
+     *
+     * @since 3.4
+     */
+    public abstract DeserializerFactory withAppendedDeserializerModifier(ValueDeserializerModifier modifier);
+
+    /**
      * Convenience method for creating a new factory instance with additional
      * {@link ValueInstantiators}.
      */

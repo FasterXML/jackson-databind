@@ -150,9 +150,11 @@ public class BeanAsArraySerializer
             _serializeWithObjectId(bean, gen, ctxt, typeSer);
             return;
         }
-        gen.assignCurrentValue(bean);
         WritableTypeId typeIdDef = _typeIdDef(typeSer, bean, JsonToken.START_ARRAY);
         typeSer.writeTypePrefix(gen, ctxt, typeIdDef);
+        // [databind#631]: Assign current value, to be accessible by custom serializers
+        // (but only after type prefix, to avoid overwriting that of parent context)
+        gen.assignCurrentValue(bean);
         final boolean filtered = (_filteredProps != null && ctxt.getActiveView() != null);
         if (filtered) {
             serializeFiltered(bean, gen, ctxt);

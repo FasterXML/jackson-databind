@@ -2213,3 +2213,16 @@ Mohammed Abdessetar Elyagoubi (@abdessattar23)
  * Reported #6493: `FloatNode.canConvertToExactIntegral()` returns `false` for integral
    values outside of `int` range
   [2.24.0]
+
+付典 (@fudianchn)
+ * Reported, fixed #6725: Configured Base64 variant not honored for `ByteBuffer` values
+  [2.24.0]
+
+David (@david-d25)
+ * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
+   with unwrapping or "AsEmpty" coercion
+  [2.24.0]
+
+Mercury-Redstone Research (@mercury-redstone-research)
+ * Reported #6707: Key tracked Object Ids by id within generator type and scope
+  [2.21.11]

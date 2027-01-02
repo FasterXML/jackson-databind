@@ -83,7 +83,19 @@ public class BeanDeserializer
     protected BeanDeserializer(BeanDeserializer src,
             UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
             BeanPropertyMap renamedProperties, boolean ignoreAllUnknown) {
-        super(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown);
+        this(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown,
+                NameTransformer.NOP);
+    }
+
+    /**
+     * @since 3.4
+     */
+    protected BeanDeserializer(BeanDeserializer src,
+            UnwrappedPropertyHandler unwrapHandler, PropertyBasedCreator propertyBasedCreator,
+            BeanPropertyMap renamedProperties, boolean ignoreAllUnknown,
+            NameTransformer transformer) {
+        super(src, unwrapHandler, propertyBasedCreator, renamedProperties, ignoreAllUnknown,
+                transformer);
         _propNameMatcher = _beanProperties.getNameMatcher();
         _propsByIndex = _beanProperties.getNameMatcherProperties();
     }
@@ -139,7 +151,7 @@ public class BeanDeserializer
             }
             // and handle direct unwrapping as well:
             return new BeanDeserializer(this, uwHandler, pbCreator,
-                    _beanProperties.renameAll(ctxt, transformer), true);
+                    _beanProperties.renameAll(ctxt, transformer), true, transformer);
         } finally { _currentlyTransforming = null; }
     }
 
@@ -482,6 +494,30 @@ public class BeanDeserializer
     }
 
     /**
+     * Helper method for buffering value to pass to any-setter once the bean has
+     * been constructed or, if any-setter is a Creator parameter, when constructing it.
+     *
+     * @since 3.4
+     */
+    private void _bufferAnyProperty(JsonParser p, DeserializationContext ctxt,
+            PropertyValueBuffer buffer, String propName)
+        throws JacksonException
+    {
+        try {
+            // [databind#4639] Since 2.18.1 AnySetter might not part of the creator, but just some field.
+            if (_anySetter.isFieldType() ||
+                    // [databind#4639] 2.18.2: Also should account for setter type :-/
+                    _anySetter.isSetterType()) {
+                buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
+            } else {
+                buffer.bufferAnyParameterProperty(_anySetter, propName, p, ctxt);
+            }
+        } catch (Exception e) {
+            throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
+        }
+    }
+
+    /**
      * Helper method for lazily resolving (and caching) Record component accessors,
      * fixing access (as allowed by configuration) once per deserializer instance
      * instead of on every update.
@@ -746,7 +782,7 @@ public class BeanDeserializer
             }
         }
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         if (!p.hasTokenId(JsonTokenId.ID_PROPERTY_NAME)) {
             // [databind#6357]: only END_OBJECT means Object is empty
@@ -930,18 +966,7 @@ public class BeanDeserializer
                 if (_skipIfAnySetterNotInView(p, ctxt, propName)) {
                     continue;
                 }
-                try {
-                    // [databind#4639] Since 2.18.1 AnySetter might not part of the creator, but just some field.
-                    if (_anySetter.isFieldType() ||
-                            // [databind#4639] 2.18.2: Also should account for setter type :-/
-                            _anySetter.isSetterType()) {
-                        buffer.bufferAnyProperty(_anySetter, propName, p, ctxt);
-                    } else {
-                        buffer.bufferAnyParameterProperty(_anySetter, propName, p, ctxt);
-                    }
-                } catch (Exception e) {
-                    throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
-                }
+                _bufferAnyProperty(p, ctxt, buffer, propName);
                 continue;
             }
             // 29-Mar-2021, tatu: [databind#3082] May skip collection if we know
@@ -1123,17 +1148,17 @@ public class BeanDeserializer
             if (unwrap) {
                 // 23-Aug-2022, tatu: To prevent unbounded nested arrays, we better
                 //   check there is NOT another START_ARRAY lurking there..
+                final Object value;
                 if (unwrappedToken == JsonToken.START_ARRAY) {
                     JavaType targetType = getValueType(ctxt);
-                    return ctxt.handleUnexpectedToken(targetType, JsonToken.START_ARRAY, p,
+                    value = ctxt.handleUnexpectedToken(targetType, JsonToken.START_ARRAY, p,
 "Cannot deserialize value of type %s from deeply-nested Array: only single wrapper allowed with `%s`",
                             ClassUtil.getTypeDescription(targetType),
                                     "DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS");
+                } else {
+                    value = deserialize(p, ctxt);
                 }
-                final Object value = deserialize(p, ctxt);
-                if (p.nextToken() != JsonToken.END_ARRAY) {
-                    handleMissingEndArrayForSingle(p, ctxt);
-                }
+                _verifyEndArrayForSingle(p, ctxt);
                 return value;
             }
             // 15-Nov-2022, tatu: ... we probably should pass original `JsonToken.START_ARRAY`
@@ -1208,7 +1233,7 @@ public class BeanDeserializer
         p.assignCurrentValue(bean);
 
         if (_injectables != null) {
-            injectValues(ctxt, bean);
+            injectValuesBeforeInput(ctxt, bean);
         }
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         boolean hasUnwrappedContent = false;
@@ -1353,7 +1378,10 @@ public class BeanDeserializer
         //    Ok however to pass via setter or field.
 
         final PropertyBasedCreator creator = _propertyBasedCreator;
-        PropertyValueBuffer buffer = creator.startBuilding(p, ctxt, _objectIdReader, false);
+        // [databind#6689]: any-setter may be a Creator parameter
+        PropertyValueBuffer buffer = (_anySetter != null)
+            ? creator.startBuildingWithAnySetter(p, ctxt, _objectIdReader, _anySetter, false)
+            : creator.startBuilding(p, ctxt, _objectIdReader, false);
 
         TokenBuffer tokens = ctxt.bufferForInputBuffering(p);
         tokens.writeStartObject();
@@ -1433,11 +1461,7 @@ public class BeanDeserializer
                 TokenBuffer b2 = ctxt.bufferAsCopyOfValue(p);
                 tokens.writeName(propName);
                 tokens.append(b2);
-                try {
-                    buffer.bufferAnyProperty(_anySetter, propName, b2.asParserOnFirstToken(ctxt), ctxt);
-                } catch (Exception e) {
-                    throw wrapAndThrow(e, _beanType.getRawClass(), propName, ctxt);
-                }
+                _bufferAnyProperty(b2.asParserOnFirstToken(ctxt), ctxt, buffer, propName);
             }
         }
 

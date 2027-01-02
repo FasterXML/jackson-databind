@@ -34,12 +34,29 @@ public class MinimalClassNameIdResolver
      */
     protected final String _basePackagePrefix;
 
+    /**
+     * @deprecated Use constructor that also takes {@code prefixType}
+     */
+    @Deprecated(since = "3.4")
     protected MinimalClassNameIdResolver(JavaType baseType,
             Collection<NamedType> subtypes,
             PolymorphicTypeValidator ptv)
     {
+        this(baseType, baseType, subtypes, ptv);
+    }
+
+    /**
+     * @param baseType Declared base type that type ids are resolved against
+     * @param prefixType Type whose package is used as the prefix to omit from type ids
+     *
+     * @since 3.3.2
+     */
+    protected MinimalClassNameIdResolver(JavaType baseType, JavaType prefixType,
+            Collection<NamedType> subtypes,
+            PolymorphicTypeValidator ptv)
+    {
         super(baseType, subtypes, ptv);
-        String base = baseType.getRawClass().getName();
+        String base = prefixType.getRawClass().getName();
         int ix = base.lastIndexOf('.');
         if (ix < 0) { // can this ever occur?
             _basePackageName = "";
@@ -50,10 +67,23 @@ public class MinimalClassNameIdResolver
         }
     }
 
+    /**
+     * @deprecated Use {@link #construct(JavaType, JavaType, Collection, PolymorphicTypeValidator)}
+     */
+    @Deprecated(since = "3.4")
     public static MinimalClassNameIdResolver construct(JavaType baseType,
             Collection<NamedType> subtypes,
             PolymorphicTypeValidator ptv) {
-        return new MinimalClassNameIdResolver(baseType, subtypes, ptv);
+        return new MinimalClassNameIdResolver(baseType, baseType, subtypes, ptv);
+    }
+
+    /**
+     * @since 3.3.2
+     */
+    public static MinimalClassNameIdResolver construct(JavaType baseType, JavaType prefixType,
+            Collection<NamedType> subtypes,
+            PolymorphicTypeValidator ptv) {
+        return new MinimalClassNameIdResolver(baseType, prefixType, subtypes, ptv);
     }
 
     @Override

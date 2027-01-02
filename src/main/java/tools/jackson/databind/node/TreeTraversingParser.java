@@ -259,12 +259,16 @@ public class TreeTraversingParser
 
     @Override
     public TokenStreamLocation currentTokenLocation() {
-        return TokenStreamLocation.NA;
+        if (_closed || _currToken == null || _nodeCursor == null) {
+            return TokenStreamLocation.NA;
+        }
+        TokenStreamLocation location = _nodeCursor.tokenLocation(_currToken);
+        return (location == null) ? TokenStreamLocation.NA : location;
     }
 
     @Override
     public TokenStreamLocation currentLocation() {
-        return TokenStreamLocation.NA;
+        return currentTokenLocation();
     }
 
     /*

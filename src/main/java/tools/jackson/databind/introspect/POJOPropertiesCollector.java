@@ -1474,7 +1474,7 @@ ctor.creator()));
                     _annotationIntrospector.findInjectableValue(_config, m), m);
         }
         // and Creator parameters last: have precedence over Fields, Methods
-        final Set<Object> creatorIds = new HashSet<>();
+        Set<Object> creatorIds = null;
         if (_creatorProperties != null) {
             for (POJOPropertyBuilder creatorProperty : _creatorProperties) {
                 if (creatorProperty == null) {
@@ -1487,11 +1487,19 @@ ctor.creator()));
                 JacksonInject.Value injection = _annotationIntrospector.findInjectableValue(_config, parameter);
                 if (injection != null) {
                     creatorProperty.setInjection(injection, parameter);
-                    creatorIds.add(injection.getId());
+                    // only needed for masking Fields, Methods
+                    if (_injectableCandidates != null) {
+                        if (creatorIds == null) {
+                            creatorIds = new HashSet<>();
+                        }
+                        creatorIds.add(injection.getId());
+                    }
                 }
             }
         }
-        _removeMaskedInjectables(props, creatorIds);
+        if (_injectableCandidates != null) {
+            _removeMaskedInjectables(props, creatorIds);
+        }
     }
 
     /**
@@ -1507,20 +1515,19 @@ ctor.creator()));
      *  </li>
      *</ul>
      *
+     * @param creatorIds Injection ids of Creator parameters, if any; {@code null} if none
+     *
      * @since 3.4
      */
     private void _removeMaskedInjectables(Map<String, POJOPropertyBuilder> props,
             Set<Object> creatorIds)
     {
-        if (_injectableCandidates == null) {
-            return;
-        }
         final Map<Object, List<AnnotatedMember>> byId = new LinkedHashMap<>();
         _injectableCandidates.forEach((m, injection) ->
             byId.computeIfAbsent(injection.getId(), k -> new ArrayList<>()).add(m));
 
         byId.forEach((id, members) -> {
-            if (creatorIds.contains(id)) {
+            if ((creatorIds != null) && creatorIds.contains(id)) {
                 _injectableCandidates.keySet().removeAll(members);
                 return;
             }

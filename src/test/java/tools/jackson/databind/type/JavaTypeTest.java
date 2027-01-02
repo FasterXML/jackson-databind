@@ -354,6 +354,32 @@ public class JavaTypeTest extends DatabindTestUtil
                 StringStream.class, String.class);
     }
 
+    @Test
+    public void iterationTypeEqualityAndHashCode()
+    {
+        TypeFactory tf = defaultTypeFactory();
+        JavaType strType = tf.constructType(String.class);
+        JavaType intType = tf.constructType(Integer.class);
+
+        JavaType t1 = tf.constructType(new TypeReference<Iterator<String>>() { });
+        JavaType t2 = t1.withContentType(intType);
+        assertNotEquals(t1, t2);
+        assertNotEquals(t2, t1);
+        assertEquals(t1, t1.withContentType(strType));
+
+        JavaType base = tf.constructType(BaseType.class);
+        IterationType up1 = IterationType.upgradeFrom(base, strType);
+        IterationType up2 = IterationType.upgradeFrom(base, intType);
+        assertNotEquals(up1, up2);
+        assertNotEquals(up2, up1);
+
+        IterationType constructed = IterationType.construct(BaseType.class,
+                base.getBindings(), base.getSuperClass(), null, strType);
+        assertEquals(up1, constructed);
+        assertEquals(constructed, up1);
+        assertEquals(up1.hashCode(), constructed.hashCode());
+    }
+
     private JavaType _verifyIteratorType(JavaType type,
             Class<?> expType, Class<?> expContentType) {
         assertTrue(type.isIterationType());

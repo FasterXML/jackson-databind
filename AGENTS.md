@@ -21,35 +21,35 @@ Branches form an ordered chain, oldest first. Each is a real maintenance branch,
 and the version on each is whatever its `pom.xml` says:
 
 ```
-2.18 → 2.19 → 2.20 → 2.21 → 2.22 → 2.23 → 2.x → 3.1 → 3.2 → 3.3 → 3.x
+2.21 → 2.22 → 2.23 → 2.x → 3.1 → 3.2 → 3.3 → 3.x
 ```
 
-- Numbered `2.y` branches (`2.18` … `2.23`) are **patch** branches for already-released minors.
+- Numbered `2.y` branches (`2.21` … `2.23`) are **patch** branches for already-released minors.
 - `2.x` is the **next 2.x minor** under development.
 - `3.1`/`3.2`/`3.3` are 3.x patch branches; `3.x` is the next major.
 - There is no `master` branch any more. The default branch (`origin/HEAD`) is `3.x`, so a PR
   opened without choosing a base targets `3.x`: always set the base branch explicitly.
 
 Verify the chain rather than trusting this diagram, since branches open and close:
-`git log --merges --oneline origin/<branch>` shows what merges into what. Branches
-older than `2.18` (`2.17`, `2.16`) still received merges as recently as Jun 2026, so
-"oldest active" is not a settled question — ask before assuming `2.18` is the floor.
+`git log --merges --oneline origin/<branch>` shows what merges into what.
+
+`2.21` is the oldest live branch. `2.18` is officially closed, as are all other branches
+older than `2.21`: they receive no fixes of any kind, security fixes included, even though
+the branches still exist and their history shows fairly recent merges.
 
 **Rules:**
 
 1. **Land a fix on the oldest branch it applies to *and* is allowed on**, not on the newest.
-   For 2.x fixes, the branch a PR targets directly must be one of `2.18`, `2.21` or `2.x`:
+   For 2.x fixes, the branch a PR targets directly must be either `2.21` or `2.x`:
    - **Regular bug fixes** go no further back than `2.x`, even when the bug is present
      in older versions.
-   - **`2.21`** accepts only **critical bug fixes**, security or otherwise.
-   - **`2.18`** accepts only **critical security bug fixes**. A critical security bug
-     present since 2.18 gets fixed on `2.18`; a critical non-security bug present since
-     2.18 gets fixed on `2.21`.
+   - **`2.21`** accepts only **critical bug fixes**, security or otherwise. This is also
+     where critical bugs present since before 2.21 get fixed.
    - A fix for new-in-2.x behavior goes on `2.x`.
 
-   `2.19`, `2.20`, `2.22` and `2.23` are never targeted directly, but fixes still reach
+   `2.22` and `2.23` are never targeted directly, but fixes still reach
    them as they are merged forward along the chain (see rule 2), and that is fine.
-2. **Fixes are merged forward** along the chain (`git merge 2.20` while on `2.21`, etc.).
+2. **Fixes are merged forward** along the chain (`git merge 2.21` while on `2.22`, etc.).
    Never cherry-pick or re-apply the same fix independently onto two branches — that
    creates conflicts on every subsequent merge-forward.
 3. Which branch is "oldest applicable" depends on which branches are still open for

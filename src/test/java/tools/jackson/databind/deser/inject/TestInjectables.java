@@ -12,12 +12,15 @@ import com.fasterxml.jackson.annotation.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
+import tools.jackson.databind.cfg.MapperConfig;
 import tools.jackson.databind.exc.MissingInjectableValueException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.introspect.AnnotatedField;
+import tools.jackson.databind.introspect.AnnotatedMember;
 import tools.jackson.databind.introspect.AnnotatedMethod;
 import tools.jackson.databind.introspect.AnnotatedParameter;
 import tools.jackson.databind.introspect.BeanPropertyDefinition;
+import tools.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -375,6 +378,78 @@ public class TestInjectables extends DatabindTestUtil
 
         public String getS1() { return s1; }
         public String getS2() { return s2; }
+    }
+
+    // Field can not be associated with Creator parameter by name
+    static class RenamedCreatorParameter {
+        @JacksonInject("v") private final String tenant;
+
+        @JsonCreator
+        RenamedCreatorParameter(@JsonProperty("tenantId")
+                @JacksonInject(value = "v", useInput = OptBoolean.TRUE) String t) {
+            tenant = "creator:" + t;
+        }
+
+        public String getTenant() { return tenant; }
+    }
+
+    static class PrefixedFieldAndCreator {
+        @JacksonInject("v") private String _name;
+
+        @JsonCreator
+        PrefixedFieldAndCreator(@JsonProperty("name") @JacksonInject("v") String name) {
+            _name = "creator:" + name;
+        }
+    }
+
+    static class PrefixedFieldAndSetter {
+        @JacksonInject("v") private String _foo;
+        String observed;
+
+        @JacksonInject("v")
+        public void setFoo(String v) { observed = _foo + ":" + v; }
+    }
+
+    record RecordWithAlternateCreator(@JacksonInject("v") String a, int b) {
+        @JsonCreator
+        static RecordWithAlternateCreator of(@JsonProperty("x") @JacksonInject("v") String x) {
+            return new RecordWithAlternateCreator("creator:" + x, 1);
+        }
+    }
+
+    static class DifferentGetterAndSetterNames {
+        @JacksonInject("v") private String foo;
+        String observed;
+
+        @JsonProperty("g")
+        public String getFoo() { return foo; }
+
+        @JsonProperty("s") @JacksonInject("v")
+        public void setFoo(String v) { observed = foo + ":" + v; }
+    }
+
+    static class DifferentGetterAndCreatorNames {
+        @JacksonInject("v") private String foo;
+
+        @JsonCreator
+        DifferentGetterAndCreatorNames(@JsonProperty("s") @JacksonInject("v") String foo) {
+            this.foo = "creator:" + foo;
+        }
+
+        @JsonProperty("g")
+        public String getFoo() { return foo; }
+    }
+
+    static class ImplicitlyNamedFields {
+        @JacksonInject("v") private final String mFoo;
+        @JacksonInject("v") private final String mBar;
+
+        @JsonCreator
+        ImplicitlyNamedFields(@JsonProperty("foo") @JacksonInject("v") String foo,
+                @JsonProperty("bar") @JacksonInject("v") String bar) {
+            mFoo = "creator:" + foo;
+            mBar = "creator:" + bar;
+        }
     }
 
     static class CreatorWithDifferentSetters {
@@ -1058,6 +1133,59 @@ public class TestInjectables extends DatabindTestUtil
         TwoFinalFields fields = reader.forType(TwoFinalFields.class).readValue("{}");
         assertEquals("injected", fields.getS1());
         assertEquals("injected", fields.getS2());
+    }
+
+    @Test
+    void creatorMasksFieldWithDifferentName() {
+        ObjectReader reader = _reader(RenamedCreatorParameter.class);
+        assertEquals("creator:injected",
+                ((RenamedCreatorParameter) reader.readValue("{}")).tenant);
+        assertEquals("creator:input",
+                ((RenamedCreatorParameter) reader.readValue("{\"tenantId\":\"input\"}")).tenant);
+
+        PrefixedFieldAndCreator prefixed = _reader(PrefixedFieldAndCreator.class).readValue("{}");
+        assertEquals("creator:injected", prefixed._name);
+
+        DifferentGetterAndCreatorNames names = _reader(DifferentGetterAndCreatorNames.class)
+                .readValue("{}");
+        assertEquals("creator:injected", names.foo);
+    }
+
+    @Test
+    void setterMasksFieldWithDifferentName() {
+        PrefixedFieldAndSetter prefixed = _reader(PrefixedFieldAndSetter.class).readValue("{}");
+        assertEquals("null:injected", prefixed.observed);
+
+        DifferentGetterAndSetterNames names = _reader(DifferentGetterAndSetterNames.class)
+                .readValue("{}");
+        assertEquals("null:injected", names.observed);
+    }
+
+    @Test
+    void creatorMasksFieldsWithImplicitNames() {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .annotationIntrospector(new JacksonAnnotationIntrospector() {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public String findImplicitPropertyName(MapperConfig<?> config, AnnotatedMember m) {
+                        return switch (m.getName()) {
+                        case "mFoo" -> "foo";
+                        case "mBar" -> "bar";
+                        default -> super.findImplicitPropertyName(config, m);
+                        };
+                    }
+                }).build();
+        ImplicitlyNamedFields bean = _reader(mapper, ImplicitlyNamedFields.class,
+                new RecordingInjectableValues()).readValue("{}");
+        assertEquals("creator:injected", bean.mFoo);
+        assertEquals("creator:injected", bean.mBar);
+    }
+
+    @Test
+    void recordFieldsNotInjected() {
+        assertEquals(new RecordWithAlternateCreator("creator:injected", 1),
+                _reader(RecordWithAlternateCreator.class).readValue("{}"));
     }
 
     @Test

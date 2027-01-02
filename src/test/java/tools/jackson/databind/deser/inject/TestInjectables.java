@@ -393,6 +393,57 @@ public class TestInjectables extends DatabindTestUtil
         public String getTenant() { return tenant; }
     }
 
+    // Same, but Field not final; and with another, unrelated Field
+    static class RenamedCreatorParameterNonFinal {
+        @JacksonInject("v") private String tenant;
+        @JacksonInject("v") public String other;
+
+        @JsonCreator
+        RenamedCreatorParameterNonFinal(@JsonProperty("tenantId")
+                @JacksonInject(value = "v", useInput = OptBoolean.TRUE) String t) {
+            tenant = "creator:" + t;
+        }
+
+        public String getTenant() { return tenant; }
+    }
+
+    static class RenamedCreatorParameterAndOtherField {
+        @JacksonInject("v") private final String tenant;
+        @JacksonInject("v") public String other;
+
+        @JsonCreator
+        RenamedCreatorParameterAndOtherField(@JsonProperty("tenantId")
+                @JacksonInject(value = "v", useInput = OptBoolean.TRUE) String t) {
+            tenant = "creator:" + t;
+        }
+    }
+
+    // Property of Creator parameter gets removed
+    static class IgnoredCreatorParameter {
+        @JacksonInject("v") private String tenant;
+
+        @JsonCreator
+        IgnoredCreatorParameter(@ImplicitName("tenantId") @JacksonInject("v") String t,
+                @ImplicitName("x") int x) {
+            tenant = "creator:" + t;
+        }
+
+        @JsonIgnore
+        public String getTenantId() { return tenant; }
+    }
+
+    static class TwoPrefixedFieldsAndCreator {
+        @JacksonInject("v") private String _a, _b;
+
+        @JsonCreator
+        TwoPrefixedFieldsAndCreator(
+                @JsonProperty("a") @JacksonInject(value = "v", useInput = OptBoolean.TRUE) String a,
+                @JsonProperty("b") @JacksonInject(value = "v", useInput = OptBoolean.TRUE) String b) {
+            _a = "creator:" + a;
+            _b = "creator:" + b;
+        }
+    }
+
     static class PrefixedFieldAndCreator {
         @JacksonInject("v") private String _name;
 
@@ -1149,6 +1200,38 @@ public class TestInjectables extends DatabindTestUtil
         DifferentGetterAndCreatorNames names = _reader(DifferentGetterAndCreatorNames.class)
                 .readValue("{}");
         assertEquals("creator:injected", names.foo);
+    }
+
+    @Test
+    void creatorMasksFieldWithDifferentNameAndOtherField() {
+        final String json = "{\"tenantId\":\"input\"}";
+        RenamedCreatorParameterNonFinal nonFinal = _reader(RenamedCreatorParameterNonFinal.class)
+                .readValue(json);
+        assertEquals("creator:input", nonFinal.tenant);
+        assertEquals("injected", nonFinal.other);
+
+        RenamedCreatorParameterAndOtherField bean = _reader(RenamedCreatorParameterAndOtherField.class)
+                .readValue(json);
+        assertEquals("creator:input", bean.tenant);
+        assertEquals("injected", bean.other);
+    }
+
+    @Test
+    void creatorMasksMultipleFieldsWithDifferentNames() {
+        TwoPrefixedFieldsAndCreator bean = _reader(TwoPrefixedFieldsAndCreator.class)
+                .readValue("{\"a\":\"input\"}");
+        assertEquals("creator:input", bean._a);
+        assertEquals("creator:injected", bean._b);
+    }
+
+    @Test
+    void ignoredCreatorParameterMasksField() {
+        ObjectMapper mapper = jsonMapperBuilder()
+                .annotationIntrospector(new ImplicitNameIntrospector())
+                .build();
+        IgnoredCreatorParameter bean = _reader(mapper, IgnoredCreatorParameter.class,
+                new RecordingInjectableValues()).readValue("{}");
+        assertEquals("creator:injected", bean.tenant);
     }
 
     @Test

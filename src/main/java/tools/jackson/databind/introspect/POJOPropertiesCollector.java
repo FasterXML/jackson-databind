@@ -1510,8 +1510,8 @@ ctor.creator()));
      * Same id may be freely used by different properties.
      *<p>
      * Fields and Methods that can not be associated with any property that could be
-     * deserialized are masked based on injection id alone, if there is just one
-     * such Field (or Method) with the id.
+     * deserialized are masked by any Creator parameter with same injection id, to
+     * avoid overwriting value Creator assigned.
      *
      * @param initial Whether called before removal and renaming of properties
      *
@@ -1534,9 +1534,9 @@ ctor.creator()));
             }
         }
         // then Fields, Methods (in that order)
-        final List<Map.Entry<AnnotatedMember, JacksonInject.Value>> candidates
-            = List.copyOf(_injectableCandidates.entrySet());
-        for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry : candidates) {
+        final Map<AnnotatedMember, Object> unowned = new LinkedHashMap<>();
+        for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry
+                : List.copyOf(_injectableCandidates.entrySet())) {
             final AnnotatedMember m = entry.getKey();
             final Object id = entry.getValue().getId();
             POJOPropertyBuilder owner = _findPropertyByMutator(props, m);
@@ -1548,14 +1548,10 @@ ctor.creator()));
                     name = naming.nameForField(_config, f, name);
                 }
                 owner = props.get(name);
-                if ((owner != null) && !owner.couldDeserialize()) {
-                    owner = null;
-                }
             }
-            if (owner == null) {
-                if (!initial && _isInjectableMaskedById(targets, candidates, m, id)) {
-                    _injectableCandidates.remove(m);
-                }
+            // Note: non-visible Field with just a getter does not count
+            if ((owner == null) || (!initial && !owner.couldDeserialize())) {
+                unowned.put(m, id);
                 continue;
             }
             final String propName = _injectablePropertyName(owner, m);
@@ -1575,28 +1571,40 @@ ctor.creator()));
                 _injectableCandidates.remove(prev);
             }
         }
+        if (!initial && !unowned.isEmpty()) {
+            _removeUnownedInjectables(unowned);
+        }
     }
 
-    // For Fields, Methods not associated with any property: Creator parameters mask both,
-    // Methods mask Fields; but only if there is no ambiguity as to what is masked
+    // For Fields, Methods not associated with any property: Creator parameters mask both;
+    // Methods mask Fields, but only if it is unambiguous which Field is masked
     // @since 3.4
-    private boolean _isInjectableMaskedById(Map<String, Map<Object, AnnotatedMember>> targets,
-            List<Map.Entry<AnnotatedMember, JacksonInject.Value>> candidates,
-            AnnotatedMember m, Object id)
+    private void _removeUnownedInjectables(Map<AnnotatedMember, Object> unowned)
     {
-        boolean masked = false;
-        for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry : candidates) {
-            final AnnotatedMember other = entry.getKey();
-            if ((other == m) || !Objects.equals(id, entry.getValue().getId())) {
-                continue;
+        // Note: Creator properties may have been removed from main properties (if ignored)
+        final Set<Object> creatorIds = new HashSet<>();
+        if (_creatorProperties != null) {
+            for (POJOPropertyBuilder prop : _creatorProperties) {
+                if ((prop != null) && (prop.findInjectionMember() instanceof AnnotatedParameter)) {
+                    creatorIds.add(prop.findInjectionDefinition().getId());
+                }
             }
-            if (other.getClass() == m.getClass()) {
-                return false;
-            }
-            masked |= (other instanceof AnnotatedMethod);
         }
-        return masked || targets.values().stream()
-                .anyMatch(byId -> byId.get(id) instanceof AnnotatedParameter);
+        final Set<Object> methodIds = new HashSet<>();
+        _injectableCandidates.forEach((m, injection) -> {
+            if (m instanceof AnnotatedMethod) {
+                methodIds.add(injection.getId());
+            }
+        });
+        unowned.forEach((m, id) -> {
+            if (creatorIds.contains(id)
+                    || ((m instanceof AnnotatedField) && methodIds.contains(id)
+                        && unowned.entrySet().stream().noneMatch(e -> (e.getKey() != m)
+                            && (e.getKey() instanceof AnnotatedField)
+                            && Objects.equals(id, e.getValue())))) {
+                _injectableCandidates.remove(m);
+            }
+        });
     }
 
     // @since 3.4

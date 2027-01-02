@@ -1150,7 +1150,12 @@ Thanh Nguyen (@ThanhNguyxn07)
  * Contributed fix for #6691: preserve type IDs for scalar @JsonValue delegates
   [3.4.0]
 
+Mercury-Redstone Research (@mercury-redstone-research)
+ * Reported #6707: Key tracked Object Ids by id within generator type and scope
+  [3.3.2]
+
 Ilyas Mallah (@ilyas-mallah)
  * Reported, fixed #6750: Reuse UTF-8 name matches for Records and other
    properties-based Creators
   [3.4.0]
+

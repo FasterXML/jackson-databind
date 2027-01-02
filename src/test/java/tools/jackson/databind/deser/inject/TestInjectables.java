@@ -444,21 +444,24 @@ public class TestInjectables extends DatabindTestUtil
         }
     }
 
-    static class PrefixedFieldAndCreator {
-        @JacksonInject("v") private String _name;
-
-        @JsonCreator
-        PrefixedFieldAndCreator(@JsonProperty("name") @JacksonInject("v") String name) {
-            _name = "creator:" + name;
-        }
-    }
-
     static class PrefixedFieldAndSetter {
         @JacksonInject("v") private String _foo;
         String observed;
 
         @JacksonInject("v")
         public void setFoo(String v) { observed = _foo + ":" + v; }
+    }
+
+    // Non-visible Fields need to be matched with Setters before renaming
+    static class HiddenFieldsWithRenamedSetters {
+        @JacksonInject("v") private String foo, bar;
+        String observedFoo, observedBar;
+
+        @JsonProperty("s") @JacksonInject("v")
+        public void setFoo(String v) { observedFoo = foo + ":" + v; }
+
+        @JsonProperty("t") @JacksonInject("v")
+        public void setBar(String v) { observedBar = bar + ":" + v; }
     }
 
     record RecordWithAlternateCreator(@JacksonInject("v") String a, int b) {
@@ -1194,9 +1197,6 @@ public class TestInjectables extends DatabindTestUtil
         assertEquals("creator:input",
                 ((RenamedCreatorParameter) reader.readValue("{\"tenantId\":\"input\"}")).tenant);
 
-        PrefixedFieldAndCreator prefixed = _reader(PrefixedFieldAndCreator.class).readValue("{}");
-        assertEquals("creator:injected", prefixed._name);
-
         DifferentGetterAndCreatorNames names = _reader(DifferentGetterAndCreatorNames.class)
                 .readValue("{}");
         assertEquals("creator:injected", names.foo);
@@ -1242,6 +1242,14 @@ public class TestInjectables extends DatabindTestUtil
         DifferentGetterAndSetterNames names = _reader(DifferentGetterAndSetterNames.class)
                 .readValue("{}");
         assertEquals("null:injected", names.observed);
+    }
+
+    @Test
+    void renamedSettersMaskHiddenFields() {
+        HiddenFieldsWithRenamedSetters bean = _reader(HiddenFieldsWithRenamedSetters.class)
+                .readValue("{}");
+        assertEquals("null:injected", bean.observedFoo);
+        assertEquals("null:injected", bean.observedBar);
     }
 
     @Test

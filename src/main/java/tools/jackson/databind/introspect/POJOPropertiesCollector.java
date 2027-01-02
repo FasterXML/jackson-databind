@@ -1510,8 +1510,8 @@ ctor.creator()));
      * Same id may be freely used by different properties.
      *<p>
      * Fields and Methods that can not be associated with any property that could be
-     * deserialized are masked by any Creator parameter with same injection id, to
-     * avoid overwriting value Creator assigned.
+     * deserialized are matched by injection id alone
+     * (see {@link #_removeUnownedInjectables}).
      *
      * @param initial Whether called before removal and renaming of properties
      *
@@ -1576,8 +1576,9 @@ ctor.creator()));
         }
     }
 
-    // For Fields, Methods not associated with any property: Creator parameters mask both;
-    // Methods mask Fields, but only if it is unambiguous which Field is masked
+    // For Fields, Methods not associated with any property: Creator parameters mask both
+    // (to avoid overwriting value Creator assigned); Methods mask Fields, but only if
+    // it is unambiguous which Field is masked
     // @since 3.4
     private void _removeUnownedInjectables(Map<AnnotatedMember, Object> unowned)
     {
@@ -1596,12 +1597,16 @@ ctor.creator()));
                 methodIds.add(injection.getId());
             }
         });
+        final Map<Object, Integer> fieldCounts = new HashMap<>();
+        unowned.forEach((m, id) -> {
+            if (m instanceof AnnotatedField) {
+                fieldCounts.merge(id, 1, Integer::sum);
+            }
+        });
         unowned.forEach((m, id) -> {
             if (creatorIds.contains(id)
                     || ((m instanceof AnnotatedField) && methodIds.contains(id)
-                        && unowned.entrySet().stream().noneMatch(e -> (e.getKey() != m)
-                            && (e.getKey() instanceof AnnotatedField)
-                            && Objects.equals(id, e.getValue())))) {
+                        && (fieldCounts.get(id) == 1))) {
                 _injectableCandidates.remove(m);
             }
         });

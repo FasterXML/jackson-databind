@@ -77,7 +77,9 @@ public abstract class DelegatingSerializer
     @Override
     public ValueSerializer<?> withFormatOverrides(SerializationConfig config,
             JsonFormat.Value formatOverrides) {
-        return _newIfChanged(_delegatee.withFormatOverrides(config, formatOverrides));
+        ValueSerializer<?> ser = _delegatee.withFormatOverrides(config, formatOverrides);
+        // `null` means that caller has to re-create the serializer
+        return (ser == null) ? null : _newIfChanged(ser);
     }
     
     @Override

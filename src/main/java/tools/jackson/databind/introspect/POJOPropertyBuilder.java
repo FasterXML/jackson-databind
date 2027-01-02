@@ -962,12 +962,11 @@ public class POJOPropertyBuilder
     public JsonProperty.Access findAccess() {
         // 25-Sep-2017, tatu: IMPORTANT! Called BEFORE merge occurs so MUST traverse
         //    accessors separately
-        JsonProperty.Access acc =  fromMemberAnnotationsExcept(new WithMember<JsonProperty.Access>() {
-            @Override
-            public JsonProperty.Access withMember(AnnotatedMember member) {
-                return _annotationIntrospector.findPropertyAccess(_config, member);
-            }
-        }, JsonProperty.Access.AUTO);
+        return fromMemberAnnotationsExcept(this::_findAccess, JsonProperty.Access.AUTO);
+    }
+
+    private JsonProperty.Access _findAccess(AnnotatedMember member) {
+        JsonProperty.Access acc = _annotationIntrospector.findPropertyAccess(_config, member);
 
         // [databind#2951] add feature to inverse access logic
         if (_config.isEnabled(MapperFeature.INVERSE_READ_WRITE_ACCESS)) {
@@ -978,6 +977,28 @@ public class POJOPropertyBuilder
             }
         }
         return acc;
+    }
+
+    /**
+     * Method for checking whether getter or field explicitly declares property to be
+     * readable. Unlike {@link #findAccess} may be called after renaming has merged
+     * accessors, as it does not consider mutators (which may have been merged in).
+     *
+     * @since 3.4
+     */
+    boolean _hasExplicitReadAccess() {
+        return _hasExplicitReadAccess(_getters) || _hasExplicitReadAccess(_fields);
+    }
+
+    private boolean _hasExplicitReadAccess(Linked<? extends AnnotatedMember> node) {
+        // Need to check all: merged accessors are added after existing ones
+        for (; node != null; node = node.next) {
+            JsonProperty.Access acc = _findAccess(node.value);
+            if ((acc == JsonProperty.Access.READ_ONLY) || (acc == JsonProperty.Access.READ_WRITE)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /*
@@ -1053,8 +1074,8 @@ public class POJOPropertyBuilder
     /**
      * @param inferMutators Whether mutators can be "pulled in" by visible
      *    accessors or not.
-     * @param parent (nullable) Collector to add name ignorals to, if that is
-     *    desired.
+     * @param parent (nullable) Collector to add name ignorals (deserialization) or
+     *    write-only names (serialization) to, if that is desired.
      *
      * @since 2.12 (earlier had different signature)
      */
@@ -1074,7 +1095,7 @@ public class POJOPropertyBuilder
             // [databind#2719]: Need to add ignorals, first, keeping in mind
             // we have not yet resolved explicit names, so include implicit
             // and possible explicit names
-            if (parent != null) {
+            if ((parent != null) && !_forSerialization) {
                 parent._collectIgnorals(getName());
                 for (PropertyName pn : findExplicitNames()) {
                     String simpleName = pn.getSimpleName();
@@ -1100,6 +1121,14 @@ public class POJOPropertyBuilder
             // no trimming whatsoever?
             break;
         case WRITE_ONLY:
+            // [databind#6492]: Collect names `WRITE_ONLY` accessors declare, before
+            // removing any of them
+            if ((parent != null) && _forSerialization) {
+                _collectWriteOnlyNames(parent, _fields);
+                _collectWriteOnlyNames(parent, _getters);
+                _collectWriteOnlyNames(parent, _setters);
+                _collectWriteOnlyNames(parent, _ctorParameters);
+            }
             // remove getters, definitely, but also fields if serializing
             _getters = null;
             if (_forSerialization) {
@@ -1119,6 +1148,17 @@ public class POJOPropertyBuilder
         return acc;
     }
 
+    private void _collectWriteOnlyNames(POJOPropertiesCollector parent,
+            Linked<? extends AnnotatedMember> node)
+    {
+        for (; node != null; node = node.next) {
+            if (node.isNameExplicit
+                    && (_findAccess(node.value) == JsonProperty.Access.WRITE_ONLY)) {
+                parent._collectWriteOnlyName(node.name.getSimpleName());
+            }
+        }
+    }
+
     /**
      * Mutator that will simply drop any constructor parameters property may have.
      *
@@ -1135,6 +1175,15 @@ public class POJOPropertyBuilder
      */
     public void removeFields() {
         _fields = null;
+    }
+
+    /**
+     * Mutator that will simply drop any getters property may have.
+     *
+     * @since 3.4
+     */
+    public void removeGetters() {
+        _getters = null;
     }
 
     /**

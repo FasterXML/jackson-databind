@@ -16,6 +16,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
   and reference types)
  (reported by @jackwickham)
  (fix by @cowtowncoder, w/ Claude code)
+#5217: Allow use of same `@JacksonInject` id for multiple properties
+ (reported by @k163377)
+ (fix by @dlwldnjs1009, @cowtowncoder w/ Claude code)
 #5742: `@JsonSetter(contentNulls)` (and Config Override "content nulls") propagates
   into nested containers (like `List<List<String>>`)
   (NOTE: setting now only applies to immediate content of the property value;
@@ -175,6 +178,11 @@ Versions: 3.x (for earlier see VERSION-2.x)
   fit in `long` but round up to 2^63 as `double` (like `9223372036854775807.0`)
   (see [core#1925])
  (fix by @cowtowncoder, w/ Claude code)
+#6689: `@JsonUnwrapped(prefix/suffix)` not applied to `@JsonAnyGetter` and
+  `@JsonAnySetter` keys of the unwrapped bean
+ (fix by @cowtowncoder, w/ Claude code)
+#6691: preserve type IDs for scalar @JsonValue delegates
+ (fix by @ThanhNguyxn07)
 #6695: Unify handling of injectable accessors (`@JacksonInject` annotated Fields,
   Methods) with regular property definitions, accessors
  (fix by @cowtowncoder, w/ Claude code)
@@ -200,6 +208,17 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6723: Collection and array serializers pass unfiltered length to `writeStartArray()`
   when `APPLY_JSON_INCLUDE_FOR_CONTAINERS` filters elements
  (reported, fixed by @baisiqi6)
+#6729: Fail on out-of-range decimal timestamps for `Duration` and `Instant`
+ (reported, fixed by @david-d25)
+#6730: Check range before truncating fraction in `POJONode.asShort()`/`asInt()`
+ (reported, fixed by @david-d25)
+#6735: Add `SetupContext.appendSerializerModifier()` and `appendDeserializerModifier()`
+ (contributed by @stevenschlansker, w/ Claude code)
+#6736: correct OffsetDateTime adjustment across DST transitions
+ (reported by @DungNguyen2203)
+ (fix by @arpitpandey2)
+#6739: Remove special handling of "natural" types from `JsonValueSerializer`
+ (fix by @cowtowncoder, w/ Claude code)
 
 3.3.2 (not yet released)
 
@@ -237,16 +256,27 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
  (fix by @cowtowncoder, w/ Claude code)
+#6707: Key tracked Object Ids by id within generator type and scope
+ [GHSA-3r4j-jw84-78hh]
+ (reported by @mercury-redstone-research)
+ (fix by @pjfanning, w/ Claude code)
 #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
   unwrapping or "AsEmpty" coercion
  (reported, fixed by @david-d25)
 #6715: Serialization of `EnumSet` with unknown element type fails with content inclusion
   of `JsonInclude.Include.NON_DEFAULT`
  (fix by @cowtowncoder, w/ Claude code)
+#6718: Reject element content for DOM `Text` and `CDATASection`; apply default
+  max nesting to DOM parsing
+ (fix by @pjfanning, w/ Claude code)
+#6719: Resolve type ids against declared base type when `@JsonTypeInfo` is inherited
+ (fix by @pjfanning, w/ Claude code)
 #6725: Configured Base64 variant not honored for `ByteBuffer` values
  (reported, fixed by @fudianchn)
 #6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
  (fix by @cowtowncoder, w/ Claude code)
+#6749: Fix `DelegatingSerializer` failure with `@JsonFormat` shape on a property
+ (reported, fixed by @stevenschlansker, w/ Claude code)
 
 3.3.1 (13-Dec-2026)
 
@@ -975,6 +1005,10 @@ Versions: 3.x (for earlier see VERSION-2.x)
 #6698: `AnnotatedClass` does not cache collected Fields: re-collected on every
   `fields()`/`getFieldCount()` call
  (fix by @cowtowncoder, w/ Claude code)
+#6707: Key tracked Object Ids by id within generator type and scope
+ [GHSA-3r4j-jw84-78hh]
+ (reported by @mercury-redstone-research)
+ (fix by @pjfanning, w/ Claude code)
 #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean` with
   unwrapping or "AsEmpty" coercion
  (reported, fixed by @david-d25)
@@ -985,6 +1019,8 @@ Versions: 3.x (for earlier see VERSION-2.x)
  (reported, fixed by @fudianchn)
 #6727: Configured Base64 variant not honored for `ByteArrayOutputStream` values
  (fix by @cowtowncoder, w/ Claude code)
+#6749: Fix `DelegatingSerializer` failure with `@JsonFormat` shape on a property
+ (reported, fixed by @stevenschlansker, w/ Claude code)
 
 3.1.10 (13-Dec-2026)
 

@@ -350,6 +350,33 @@ public class OffsetDateTimeDeserTest
         }
     }
 
+    // [databind#6736]
+    @Test
+    public void adjustsOffsetAcrossDstTransitions() {
+        ObjectReader r = readerForNewYork();
+
+        assertEquals(OffsetDateTime.parse("2024-11-03T00:30:00-04:00"),
+                r.readValue("\"2024-11-03T04:30:00Z\""));
+        assertEquals(OffsetDateTime.parse("2024-03-10T01:30:00-05:00"),
+                r.readValue("\"2024-03-10T06:30:00Z\""));
+    }
+
+    // [databind#6736]
+    @Test
+    public void preservesOffsetWhenAdjustmentDisabled() {
+        ObjectReader r = readerForNewYork()
+                .without(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
+
+        assertEquals(OffsetDateTime.parse("2024-11-03T04:30:00Z"),
+                r.readValue("\"2024-11-03T04:30:00Z\""));
+    }
+
+    private ObjectReader readerForNewYork() {
+        return MAPPER.readerFor(OffsetDateTime.class)
+                .with(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+                .with(TimeZone.getTimeZone("America/New_York"));
+    }
+
     private void _testOffsetDateTimeMinOrMax(OffsetDateTime offsetDateTime)
         throws Exception
     {
@@ -366,12 +393,12 @@ public class OffsetDateTimeDeserTest
 
     private static ZoneOffset getDefaultOffset(OffsetDateTime date)
     {
-        return ZoneId.systemDefault().getRules().getOffset(date.toLocalDateTime());
+        return getOffset(date, ZoneId.systemDefault());
     }
 
     private static ZoneOffset getOffset(OffsetDateTime date, ZoneId zone)
     {
-        return zone.getRules().getOffset(date.toLocalDateTime());
+        return zone.getRules().getOffset(date.toInstant());
     }
 
     private static String offsetWithoutColon(String string){

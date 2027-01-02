@@ -1011,3 +1011,7 @@ David (@david-d25)
  * Reported, fixed #6708: `ClassCastException` for `AtomicInteger`/`AtomicLong`/`AtomicBoolean`
    with unwrapping or "AsEmpty" coercion
   [3.3.2]
+
+Mercury-Redstone Research (@mercury-redstone-research)
+ * Reported #6707: Key tracked Object Ids by id within generator type and scope
+  [3.1.11]

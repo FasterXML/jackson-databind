@@ -65,6 +65,7 @@ Project: jackson-databind
  (fix by @cowtowncoder, w/ Claude code)
 #6707: Key tracked Object Ids by id within generator type and scope
  [GHSA-3r4j-jw84-78hh]
+ (reported by @mercury-redstone-research)
  (fix by @pjfanning, w/ Claude code)
 
 2.23.1 (12-Dec-2026)

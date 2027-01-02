@@ -1162,3 +1162,8 @@ Mercury-Redstone Research (@mercury-redstone-research)
 wrongwrong (@k163377)
  * Reported #5217: Allow use of same `@JacksonInject` id for multiple properties
   [3.4.0]
+
+@havefunatcode
+ * Fixed #6359: Self-referencing type with property-level `@JsonIdentityInfo`: nested value
+   misses settings applied later in `resolve()`
+  [3.4.0]

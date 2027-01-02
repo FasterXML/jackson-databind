@@ -1,7 +1,6 @@
 package tools.jackson.databind.ser;
 
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -83,14 +82,15 @@ class JsonValueEnclosingProperty6519Test extends DatabindTestUtil
 
     // [databind#6418]: name filters on enclosing property
 
-    @JsonPropertyOrder({ "keep", "drop" })
     record Payload(int keep, int drop) { }
 
+    // Non-final value type: value serializer resolved dynamically
     static class UntypedPayloadHolder {
         @JsonValue
         public Object value() { return new Payload(1, 2); }
     }
 
+    // Final value type (Record): value serializer resolved statically
     static class TypedPayloadHolder {
         @JsonValue
         public Payload value() { return new Payload(1, 2); }
@@ -99,10 +99,7 @@ class JsonValueEnclosingProperty6519Test extends DatabindTestUtil
     static class MapHolder {
         @JsonValue
         public Map<String, Integer> value() {
-            Map<String, Integer> map = new LinkedHashMap<>();
-            map.put("keep", 1);
-            map.put("drop", 2);
-            return map;
+            return Map.of("keep", 1, "drop", 2);
         }
     }
 

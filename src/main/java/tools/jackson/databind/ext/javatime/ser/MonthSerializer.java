@@ -25,6 +25,9 @@ import tools.jackson.databind.jsontype.TypeSerializer;
  * JSON Strings formatted using the pattern (and locale, if any); and with
  * {@code @JsonFormat(shape = JsonFormat.Shape.STRING)} (without pattern)
  * as JSON Strings containing Enum name (like {@code "JANUARY"}).
+ * Numeric shapes ({@code NUMBER}, {@code NUMBER_INT}) write the plain
+ * JSON Number, like the default; only {@code Shape.ARRAY} wraps the
+ * number in a single-element JSON Array.
  */
 public class MonthSerializer
         extends JSR310FormattedSerializerBase<Month>
@@ -52,7 +55,7 @@ public class MonthSerializer
     public void serialize(Month value, JsonGenerator g, SerializationContext ctxt)
             throws JacksonException
     {
-        if (_useTimestampExplicitOnly(ctxt)) {
+        if (_serializeAsArray()) {
             g.writeStartArray();
             _serialize(g, value, ctxt);
             g.writeEndArray();
@@ -74,14 +77,37 @@ public class MonthSerializer
 
     @Override
     protected JsonToken serializationShape(SerializationContext ctxt) {
-        return _useTimestampExplicitOnly(ctxt) ? JsonToken.START_ARRAY : JsonToken.VALUE_STRING;
+        if (_serializeAsArray()) {
+            return JsonToken.START_ARRAY;
+        }
+        // [databind#6637]: numeric shape writes a plain number, not an array
+        if (_shape != null && _shape.isNumeric()) {
+            return JsonToken.VALUE_NUMBER_INT;
+        }
+        return JsonToken.VALUE_STRING;
+    }
+
+    /**
+     * [databind#6637]: Unlike most other {@code java.time} types, the
+     * "timestamp" form of {@link Month} is a single number, so only an
+     * explicit {@code Shape.ARRAY} should wrap it in a JSON Array.
+     * Numeric shapes must write the plain number (which is also what
+     * {@code MonthDeserializer} can read back with default settings);
+     * the base class marks both ARRAY and numeric shapes as
+     * {@code _useTimestamp = TRUE}, so that flag alone cannot be used
+     * to decide on array wrapping.
+     */
+    private boolean _serializeAsArray() {
+        return _shape == JsonFormat.Shape.ARRAY;
     }
 
     @Override
     public void acceptJsonFormatVisitor(JsonFormatVisitorWrapper visitor, JavaType typeHint)
     {
-        // [databind#6233]: must match what `_serialize()` writes
-        if (_useTimestampExplicitOnly(visitor.getContext())) {
+        // [databind#6233]: must match what `_serialize()` writes;
+        // [databind#6637]: numeric shapes write a plain number, so only
+        // Shape.ARRAY gets the array (timestamp) visitor
+        if (_serializeAsArray()) {
             _acceptTimestampVisitor(visitor, typeHint);
         } else if (_formatter != null) {
             visitStringFormat(visitor, typeHint);

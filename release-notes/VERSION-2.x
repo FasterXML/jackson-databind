@@ -9,6 +9,7 @@ Project: jackson-databind
 #6644: Reduce stack frames per nesting level in `BeanDeserializer`
  (fix by @cowtowncoder, w/ Claude code)
 #6707: Key tracked Object Ids by id within generator type and scope
+ [GHSA-3r4j-jw84-78hh]
  (fix by @pjfanning, w/ Claude code)
 
 2.21.10 (12-Dec-2026)

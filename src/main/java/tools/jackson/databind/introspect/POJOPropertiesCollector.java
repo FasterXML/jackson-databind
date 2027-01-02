@@ -163,6 +163,14 @@ public class POJOPropertiesCollector
     protected HashSet<String> _nonRescuedIgnoredPropertyNames;
 
     /**
+     * Explicit names of {@code WRITE_ONLY} accessors, collected before renaming
+     * (for serialization only) for {@link #_removeWriteOnlyRenames}; {@code null} if none.
+     *
+     * @since 3.4
+     */
+    protected HashSet<String> _writeOnlyNames;
+
+    /**
      * Class-level ignorals (annotation plus config overrides), computed once during
      * {@link #_collectClassLevelIgnorals()} and exposed to the factory layer via
      * {@link #getPropertyIgnorals()} so that {@code findPropertyIgnoralByName()} is
@@ -597,6 +605,11 @@ public class POJOPropertiesCollector
 
         // Rename remaining properties
         _renameProperties(props);
+
+        // [databind#6492]: and apply `WRITE_ONLY` to properties merged by renaming
+        if (_writeOnlyNames != null) {
+            _removeWriteOnlyRenames(props);
+        }
 
         // and now add injectables
         _addInjectables(props);
@@ -1948,9 +1961,44 @@ ctor.creator()));
             POJOPropertyBuilder prop = it.next();
             // 26-Jan-2017, tatu: [databind#935]: need to denote removal of
             // 16-May-2020, tatu: [databind#2719]: need to pass `this` to allow
-            //    addition of ignorals wrt explicit name
-            prop.removeNonVisible(inferMutators, _forSerialization ? null : this);
+            //    addition of ignorals wrt explicit name (and, for [databind#6492],
+            //    names of write-only accessors)
+            prop.removeNonVisible(inferMutators, this);
         }
+    }
+
+    /**
+     * Method called to apply {@code WRITE_ONLY} to accessors merged by
+     * {@link #_renameProperties} (serialization only): access is first resolved per
+     * implicit name, so {@code getPassword()} would otherwise escape {@code WRITE_ONLY}
+     * of Creator parameter {@code pwd} renamed as {@code password}.
+     *
+     * @since 3.4
+     */
+    protected void _removeWriteOnlyRenames(Map<String, POJOPropertyBuilder> props)
+    {
+        for (String name : _writeOnlyNames) {
+            POJOPropertyBuilder prop = props.get(name);
+            // Explicit `READ_ONLY` or `READ_WRITE` on getter or field wins, same as
+            // without renaming (see [databind#5975])
+            if ((prop != null) && !prop._hasExplicitReadAccess()) {
+                prop.removeGetters();
+                prop.removeFields();
+            }
+        }
+    }
+
+    /**
+     * Helper method called to record an explicit name of a {@code WRITE_ONLY} accessor.
+     *
+     * @since 3.4
+     */
+    protected void _collectWriteOnlyName(String name)
+    {
+        if (_writeOnlyNames == null) {
+            _writeOnlyNames = new HashSet<>();
+        }
+        _writeOnlyNames.add(name);
     }
 
     /**

@@ -149,17 +149,8 @@ public class OffsetTimeDeserializer extends JSR310DateTimeDeserializerBase<Offse
             }
             int hour = p.getIntValue();
             int minute = p.nextIntValue(-1);
-            if (minute == -1) {
-                t = p.currentToken();
-                if (t == JsonToken.END_ARRAY) {
-                    return null;
-                }
-                if (t == JsonToken.VALUE_NUMBER_INT) {
-                    minute = p.getIntValue();
-                } else {
-                    result = _reportWrongToken(ctxt, JsonToken.VALUE_NUMBER_INT, "minutes");
-                    // unlikely to recover here?
-                }
+            if (minute == -1 && !p.hasToken(JsonToken.VALUE_NUMBER_INT)) {
+                return _reportWrongToken(ctxt, JsonToken.VALUE_NUMBER_INT, "minutes");
             }
             int partialSecond = 0;
             int second = 0;

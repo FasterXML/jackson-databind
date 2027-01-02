@@ -12,20 +12,17 @@ import com.fasterxml.jackson.annotation.SimpleObjectIdResolver;
  */
 public class DefaultObjectIdResolver extends SimpleObjectIdResolver
 {
-    // NOTE: `_items` of super class is not used
+    // NOTE: `_items` of super class only used for reporting conflicts
     private final ObjectIdMap<Object> _boundItems = new ObjectIdMap<>();
 
     @Override
     public void bindItem(IdKey id, Object ob)
     {
-        final Object old = _boundItems.get(id);
-        if (old == null) {
-            _boundItems.put(id, ob);
-        } else if (old != ob) {
+        final Object old = _boundItems.putIfAbsent(id, ob);
+        if ((old != null) && (old != ob)) {
             // Conflict: let the standard implementation report it
-            SimpleObjectIdResolver resolver = new SimpleObjectIdResolver();
-            resolver.bindItem(id, old);
-            resolver.bindItem(id, ob);
+            super.bindItem(id, old);
+            super.bindItem(id, ob);
         }
     }
 

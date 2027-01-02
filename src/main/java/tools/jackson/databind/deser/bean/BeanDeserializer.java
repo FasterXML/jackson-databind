@@ -47,11 +47,20 @@ public class BeanDeserializer
      */
     private volatile transient Method[] _recordAccessors;
 
-    // Contextual copies may have different names. Populate on first use, after
-    // resolution of recursive types has finished, and do not share with copies.
-    private transient volatile CreatorLookup _creatorLookup;
+    /**
+     * Creator properties by {@code _propNameMatcher} index: lazily populated on first use,
+     * after resolution of recursive types has finished. Not passed to copies
+     * since contextual copies may have different names.
+     *
+     * @since 3.4
+     */
+    private volatile transient CreatorLookup _creatorLookup;
 
     private record CreatorLookup(SettableBeanProperty[] properties, long maxNameBytes) { }
+
+    // Marker for names not (yet) passed through `_propNameMatcher`; distinct from
+    // `PropertyNameMatcher.MATCH_UNKNOWN_NAME` (passed, but no match)
+    private static final int NAME_NOT_MATCHED = -1;
 
     /*
     /**********************************************************************
@@ -872,14 +881,13 @@ public class BeanDeserializer
         final SettableBeanProperty[] byIndex = _creatorProperties(p, creator);
 
         // First name has already been read by the caller.
-        for (int match = -1; p.hasToken(JsonToken.PROPERTY_NAME);
+        for (int match = NAME_NOT_MATCHED; p.hasToken(JsonToken.PROPERTY_NAME);
                 match = _nextCreatorProperty(p, byIndex)) {
             String propName = p.currentName();
             p.nextToken(); // to point to value
-            SettableBeanProperty creatorProp = (match < 0) ? null : byIndex[match];
-            if (creatorProp == null) {
-                creatorProp = creator.findCreatorProperty(propName);
-            }
+            // NOTE: not all Creator aliases are known by matcher, so need lookup if no match
+            final SettableBeanProperty creatorProp = (match >= 0)
+                    ? byIndex[match] : creator.findCreatorProperty(propName);
             // Object Id property?
             if (buffer.readIdProperty(propName) && creatorProp == null) {
                 continue;
@@ -926,7 +934,8 @@ public class BeanDeserializer
             }
 
             // regular property? needs buffering
-            int ix = _propNameMatcher.matchName(propName);
+            final int ix = (match == NAME_NOT_MATCHED)
+                    ? _propNameMatcher.matchName(propName) : match;
             if (ix >= 0) {
                 SettableBeanProperty prop = _propsByIndex[ix];
                 // [databind#5969]: must honor active view here too -- otherwise
@@ -1065,7 +1074,7 @@ public class BeanDeserializer
             return p.nextNameMatch(_propNameMatcher);
         }
         p.nextToken();
-        return -1;
+        return NAME_NOT_MATCHED;
     }
 
     private SettableBeanProperty[] _creatorProperties(JsonParser p, PropertyBasedCreator creator) {
@@ -1084,11 +1093,8 @@ public class BeanDeserializer
             SettableBeanProperty[] props = new SettableBeanProperty[names.length];
             int longest = 0;
             for (int i = 0; i < names.length; ++i) {
-                String name = names[i];
-                if (name != null) {
-                    props[i] = creator.findCreatorProperty(name);
-                    longest = Math.max(longest, name.length());
-                }
+                props[i] = creator.findCreatorProperty(names[i]);
+                longest = Math.max(longest, names[i].length());
             }
             // Direct matches skip decoding and its length check. Each UTF-16
             // code unit contributes at most three UTF-8 bytes.

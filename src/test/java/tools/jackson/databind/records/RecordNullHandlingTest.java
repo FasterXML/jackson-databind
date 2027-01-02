@@ -1,6 +1,5 @@
 package tools.jackson.databind.records;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -275,9 +274,9 @@ public class RecordNullHandlingTest extends DatabindTestUtil
     {
         final ObjectReader r = DEFAULT_MAPPER.readerFor(RecursiveHolder.class);
         for (String name : new String[] { "name", "nick" }) {
-            InvalidNullException e = assertThrows(InvalidNullException.class, () -> r.readValue("""
+            InvalidNullException e = assertThrows(InvalidNullException.class, () -> r.readValue(utf8Bytes("""
                     {"value":{"name":"a","next":{"next":null,"%s":null}}}
-                    """.formatted(name).getBytes(StandardCharsets.UTF_8)));
+                    """.formatted(name))));
             verifyException(e, "property \"name\"");
         }
     }

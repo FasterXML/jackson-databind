@@ -1,7 +1,5 @@
 package tools.jackson.databind.records;
 
-import java.nio.charset.StandardCharsets;
-
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
@@ -289,9 +287,9 @@ public class RecordDeserializationTest extends DatabindTestUtil
         ObjectMapper mapper = JsonMapper.builder(JsonFactory.builder()
                 .streamReadConstraints(StreamReadConstraints.builder().maxNameLength(6).build())
                 .build()).build();
-        byte[] json = """
+        byte[] json = utf8Bytes("""
                 {"id":1,"description":"example"}
-                """.getBytes(StandardCharsets.UTF_8);
+                """);
         assertThrows(StreamConstraintsException.class, () -> mapper.readValue(json, Data.class));
     }
 }

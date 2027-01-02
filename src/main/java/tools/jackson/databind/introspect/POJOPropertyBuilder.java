@@ -962,12 +962,7 @@ public class POJOPropertyBuilder
     public JsonProperty.Access findAccess() {
         // 25-Sep-2017, tatu: IMPORTANT! Called BEFORE merge occurs so MUST traverse
         //    accessors separately
-        return fromMemberAnnotationsExcept(new WithMember<JsonProperty.Access>() {
-            @Override
-            public JsonProperty.Access withMember(AnnotatedMember member) {
-                return _findAccess(member);
-            }
-        }, JsonProperty.Access.AUTO);
+        return fromMemberAnnotationsExcept(this::_findAccess, JsonProperty.Access.AUTO);
     }
 
     private JsonProperty.Access _findAccess(AnnotatedMember member) {
@@ -1073,8 +1068,8 @@ public class POJOPropertyBuilder
     /**
      * @param inferMutators Whether mutators can be "pulled in" by visible
      *    accessors or not.
-     * @param parent (nullable) Collector to add name ignorals to, if that is
-     *    desired.
+     * @param parent (nullable) Collector to add name ignorals (deserialization) or
+     *    write-only names (serialization) to, if that is desired.
      *
      * @since 2.12 (earlier had different signature)
      */
@@ -1151,7 +1146,7 @@ public class POJOPropertyBuilder
         final Set<PropertyName> names = findExplicitNames();
         if (names.size() == 1) {
             parent._collectWriteOnlyName(names.iterator().next().getSimpleName());
-        } else if (!names.isEmpty()) {
+        } else {
             _collectWriteOnlyNames(parent, _fields);
             _collectWriteOnlyNames(parent, _getters);
             _collectWriteOnlyNames(parent, _setters);

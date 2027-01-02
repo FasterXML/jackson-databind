@@ -1961,20 +1961,17 @@ ctor.creator()));
             POJOPropertyBuilder prop = it.next();
             // 26-Jan-2017, tatu: [databind#935]: need to denote removal of
             // 16-May-2020, tatu: [databind#2719]: need to pass `this` to allow
-            //    addition of ignorals wrt explicit name
-            // [databind#6492]: and similarly names of write-only properties
+            //    addition of ignorals wrt explicit name (and, for [databind#6492],
+            //    names of write-only properties)
             prop.removeNonVisible(inferMutators, this);
         }
     }
 
     /**
-     * Method called after {@link #_renameProperties} to finish applying
-     * {@code WRITE_ONLY} for serialization: access is resolved per accessor group,
-     * keyed by implicit (Java) name, so an accessor like a Creator parameter
-     * {@code pwd} declared as
-     * {@code @JsonProperty(value="password", access=WRITE_ONLY)} is trimmed on its
-     * own, and the {@code getPassword()} it is only merged with afterwards would
-     * otherwise still be serialized ({@code [databind#6492]}).
+     * Method called to apply {@code WRITE_ONLY} to accessors merged by
+     * {@link #_renameProperties} (serialization only): access is first resolved per
+     * implicit name, so {@code getPassword()} would otherwise escape {@code WRITE_ONLY}
+     * of Creator parameter {@code pwd} renamed as {@code password}.
      *
      * @since 3.4
      */
@@ -1982,9 +1979,8 @@ ctor.creator()));
     {
         for (String name : _writeOnlyNames) {
             POJOPropertyBuilder prop = props.get(name);
-            // An explicit `READ_ONLY` or `READ_WRITE` on getter or field wins, same as
-            // it does when the accessors already share the implicit name
-            // (keeps [databind#5975] split-accessor cases working)
+            // Explicit `READ_ONLY` or `READ_WRITE` on getter or field wins, same as
+            // without renaming (see [databind#5975])
             if ((prop != null) && !prop._hasExplicitReadAccess()) {
                 prop.removeGetters();
                 prop.removeFields();

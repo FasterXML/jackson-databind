@@ -280,6 +280,34 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         public Integer n;
     }
 
+
+    // // // Inner types for per-property USE_NULL_FOR_EMPTY_UNWRAPPED [databind#6671, #6672]
+
+    static class Address6671 {
+        public String street;
+        public String city;
+    }
+
+    static class TwoAddresses6671 {
+        public String name;
+        @JsonUnwrapped(prefix = "billing_")
+        public Address6671 billing;
+        @JsonUnwrapped(prefix = "shipping_")
+        public Address6671 shipping;
+    }
+
+    static class CreatorAddress6672 {
+        public final String name;
+        public final Address6671 billing;
+
+        @JsonCreator
+        public CreatorAddress6672(@JsonProperty("name") String name,
+                @JsonUnwrapped(prefix = "billing_") Address6671 billing) {
+            this.name = name;
+            this.billing = billing;
+        }
+    }
+
     // // // Inner types for @JsonUnwrapped with @JsonCreator [databind#1467]
 
     static class ExplicitWithoutName {
@@ -921,6 +949,55 @@ public class UnwrappedBasicTest extends DatabindTestUtil
         String json3 = a2q("{'s':'value'}");
         Container1709 result4 = MAPPER_DISABLED.readValue(json3, Container1709.class);
         assertNull(result4.u.n);
+    }
+
+
+    // [databind#6671]: emptiness decided per unwrapped property
+    @Test
+    public void testEmptyUnwrappedAsNullPerProperty() throws Exception
+    {
+        TwoAddresses6671 none = MAPPER_ENABLED.readValue(
+                a2q("{'name':'x'}"), TwoAddresses6671.class);
+        assertNull(none.billing);
+        assertNull(none.shipping);
+
+        TwoAddresses6671 one = MAPPER_ENABLED.readValue(
+                a2q("{'name':'x','shipping_street':'Main St'}"), TwoAddresses6671.class);
+        assertNull(one.billing);
+        assertNotNull(one.shipping);
+        assertEquals("Main St", one.shipping.street);
+
+        TwoAddresses6671 both = MAPPER_ENABLED.readValue(
+                a2q("{'billing_city':'A','shipping_city':'B'}"), TwoAddresses6671.class);
+        assertNotNull(both.billing);
+        assertEquals("A", both.billing.city);
+        assertNotNull(both.shipping);
+        assertEquals("B", both.shipping.city);
+
+        // Feature disabled: empty instances as before
+        TwoAddresses6671 disabled = MAPPER_DISABLED.readValue(
+                a2q("{'name':'x','shipping_street':'Main St'}"), TwoAddresses6671.class);
+        assertNotNull(disabled.billing);
+        assertNotNull(disabled.shipping);
+    }
+
+    // [databind#6672]: feature applies to @JsonUnwrapped creator parameters
+    @Test
+    public void testEmptyUnwrappedCreatorParameterAsNull() throws Exception
+    {
+        CreatorAddress6672 empty = MAPPER_ENABLED.readValue(
+                a2q("{'name':'x'}"), CreatorAddress6672.class);
+        assertEquals("x", empty.name);
+        assertNull(empty.billing);
+
+        CreatorAddress6672 present = MAPPER_ENABLED.readValue(
+                a2q("{'name':'x','billing_street':'Main St'}"), CreatorAddress6672.class);
+        assertNotNull(present.billing);
+        assertEquals("Main St", present.billing.street);
+
+        CreatorAddress6672 disabled = MAPPER_DISABLED.readValue(
+                a2q("{'name':'x'}"), CreatorAddress6672.class);
+        assertNotNull(disabled.billing);
     }
 
     /*

@@ -186,8 +186,8 @@ public class POJOPropertiesCollector
     /**
      * Fields and Methods annotated to indicate value injection, along with
      * injection definitions, in order they are found (Fields first, then Methods).
-     * Ones masked by another accessor of the same property are removed
-     * during collection.
+     * Masked ones are removed during collection
+     * (see {@link #_removeMaskedInjectables}).
      *
      * @since 3.4
      */
@@ -1538,6 +1538,7 @@ ctor.creator()));
             = List.copyOf(_injectableCandidates.entrySet());
         for (Map.Entry<AnnotatedMember, JacksonInject.Value> entry : candidates) {
             final AnnotatedMember m = entry.getKey();
+            final Object id = entry.getValue().getId();
             POJOPropertyBuilder owner = _findPropertyByMutator(props, m);
             // Final Fields are not (usually) included in properties, nor non-visible ones
             // after removal: need to match by name
@@ -1552,13 +1553,12 @@ ctor.creator()));
                 }
             }
             if (owner == null) {
-                if (!initial && _isInjectableMaskedById(props, candidates, m, entry.getValue().getId())) {
+                if (!initial && _isInjectableMaskedById(targets, candidates, m, id)) {
                     _injectableCandidates.remove(m);
                 }
                 continue;
             }
             final String propName = _injectablePropertyName(owner, m);
-            final Object id = entry.getValue().getId();
             final Map<Object, AnnotatedMember> byId = targets.computeIfAbsent(propName,
                     k -> new HashMap<>());
             final AnnotatedMember prev = byId.get(id);
@@ -1580,7 +1580,7 @@ ctor.creator()));
     // For Fields, Methods not associated with any property: Creator parameters mask both,
     // Methods mask Fields; but only if there is no ambiguity as to what is masked
     // @since 3.4
-    private boolean _isInjectableMaskedById(Map<String, POJOPropertyBuilder> props,
+    private boolean _isInjectableMaskedById(Map<String, Map<Object, AnnotatedMember>> targets,
             List<Map.Entry<AnnotatedMember, JacksonInject.Value>> candidates,
             AnnotatedMember m, Object id)
     {
@@ -1595,15 +1595,8 @@ ctor.creator()));
             }
             masked |= (other instanceof AnnotatedMethod);
         }
-        if (!masked) {
-            for (POJOPropertyBuilder prop : props.values()) {
-                if ((prop.findInjectionMember() instanceof AnnotatedParameter)
-                        && Objects.equals(id, prop.findInjectionDefinition().getId())) {
-                    return true;
-                }
-            }
-        }
-        return masked;
+        return masked || targets.values().stream()
+                .anyMatch(byId -> byId.get(id) instanceof AnnotatedParameter);
     }
 
     // @since 3.4

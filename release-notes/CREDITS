@@ -35,7 +35,7 @@ Steven Schlansker (@stevenschlansker)
   [3.0.0]
  * Reported #6437: `OptionalInt`/`OptionalLong`/`OptionalDouble` deserializers report
    `AccessPattern.ALWAYS_NULL` but return an empty Optional
-  [3.2.5]
+  [3.1.9]
 
 Michael Dillon (@michaelcdillon)
  * Requested #2593: StackTraceElement w/ >= Java 9 doesn't deserialize properly
@@ -258,7 +258,7 @@ Lee Jiwon (@dlwldnjs1009)
   [3.2.2]
  * Fixed #6109: Mark built-in JDK 8 handlers (`Optional`, `Stream`) with
    `@JacksonStdImpl` so optimization modules (Blackbird) can retain optimized handlers
-  [3.2.2]
+  [3.1.6]
 
 Garret Wilson (@garretwilson)
  * Suggested #4157: Add `MapperFeature.INFER_RECORD_GETTERS_FROM_COMPONENTS_ONLY` to ignore
@@ -424,7 +424,7 @@ João Guerra (@joca-bt)
  * Reported, fixed #6077: `FAIL_ON_UNEXPECTED_VIEW_PROPERTIES` not being respected
    with constructor-backed properties (nor with Builders, `@JsonUnwrapped`,
    external type ids or `Shape.ARRAY`)
-  [3.2.1]
+  [3.1.9]
 
 Gili Tzabari (@cowwoc)
  * Reported #639: `@JacksonInject` with `@JsonIdentityInfo` causes deserialization
@@ -616,11 +616,11 @@ Théo Szanto (@indyteo)
 
 Aysha Afrah Ziya (@aysha-afrah26)
  * Fixed #6096: Honor `@JsonView` in `BeanAsArrayDeserializer` update path
-  [3.2.2]
+  [3.1.6]
  * Fixed #6099: Resolve classes without initialization in `TypeFactory.findClass()`
-  [3.2.2]
+  [3.1.6]
  * Fixed #6115: Honor `@JsonIgnoreProperties` before any-setter on more deser paths
-  [3.2.2]
+  [3.1.6]
  * Fixed #6116: Reject non-ASCII digits in `InetAddress` literal validation
   [3.1.6]
  * Fixed #6145: `@JsonIgnoreProperties` bypassed for Creator properties with
@@ -628,56 +628,56 @@ Aysha Afrah Ziya (@aysha-afrah26)
   [3.2.4]
  * Fixed #6157: `@JsonIncludeProperties` not honored for `Throwable` types with
    `@JsonAnySetter`
-  [3.2.3]
+  [3.1.7]
  * Fixed #6165: Apply number length limits to `BigDecimal`/`BigInteger`/`Double`/`Float` Map keys
   [3.1.6]
  * Fixed #6174: Honor `@JsonView` in `ThrowableDeserializer.deserializeFromObject()`
-  [3.2.3]
+  [3.1.7]
  * Fixed #6179: Apply `StreamReadConstraints` number length limit when coercing
    String to `double`
-  [3.2.3]
+  [3.1.7]
  * Fixed #6232: Validate `StreamReadConstraints` number length when coercing
    `StringNode` to number
-  [3.2.4]
+  [3.1.8]
  * Fixed #6252: `@JsonIgnoreProperties` not honored for `EnumMap` properties
-  [3.2.4]
+  [3.1.8]
 
 @waydeshi
  * Reported #6127: Add `StreamReadConstraints` number len constraint to
    `javax.xml.datatype.XMLGregorianCalendar` and `javax.xml.datatype.Duration`
-  [3.2.2]
+  [3.1.6]
  * Reported #6129: Limit the supported URL schemes for `java.nio.file.Path`
    deserialization
-  [3.2.2]
+  [3.1.6]
 
 DongNyoung Lee (@Dongnyoung)
  * Fixed #6137: `DefaultCacheProvider.Builder` does not preserve default cache sizes
    for unspecified values
-  [3.2.2]
+  [3.1.6]
 
 @prvazsahnazarov
  * Reported #6156: Add `java.lang.Comparable` in set of "unsafe" polymorphic
    base types
-  [3.2.2]
+  [3.1.6]
 
 Francesco Nigro (@franz1981)
  * Reported, contributed fix for #6182: `StdDateFormat.<clinit>` degrades JIT
    compilation of `UTF8JsonGenerator._writeStringSegment`
-  [3.2.3]
+  [3.1.7]
  * Reported, contributed fix for #6490: `@JsonAnySetter` on a method creates and adapts
    a new `MethodHandle` per call (`AnnotatedMethod.callOnWith`)
   [3.1.10]
 
 @renechoi
  * Reported #6185: Bracket unresolved IPv6 host name in `InetSocketAddress` serialization
-  [3.2.3]
+  [3.1.7]
 
 @dabirt
  * Reported #6203: Prevent unbounded growth of type id cache in `TypeDeserializer`
-  [3.2.3]
+  [3.1.7]
  * Reported #6204: Avoid quadratic forward-reference resolution in Collection/Map
    deserializers
-  [3.2.3]
+  [3.1.7]
 
 Jake Wang (@jakezwang)
  * Fixed #6225: `ArrayStoreException` when a Builder-based typed array resolves
@@ -690,11 +690,11 @@ Jake Wang (@jakezwang)
 Sergey Lappo (@sergeylappo)
  * Reported #6227: `BeanDescription` is not thread-safe when called concurrently on the
    same instance (`findProperties()`, `findDefaultViews()`)
-  [3.2.4]
+  [3.1.8]
 
 Sanha (@kimsanhaa)
  * Fixed #6240: `@JsonValue` ignored on getter also annotated with `@JsonKey`
-  [3.2.4]
+  [3.1.8]
 
 @schabe77
  * Reported #6273: Deserializing empty `Locale` Map keys (and other non-BCP-47
@@ -704,28 +704,28 @@ Sanha (@kimsanhaa)
 Martin Mirchev (@Marti2203)
  * Reported, fixed #6295: `@JsonInclude(NON_DEFAULT)` omits a changed array property
    when the default array contains `null`
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6296: Duplicate properties merged under the wrong key in non-vanilla
    `UntypedObjectDeserializer`
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6305: `InetSocketAddress` deserialization ignores text after the closing
    bracket of an IPv6 address
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6306: NPE serializing `@JsonIdentityReference(alwaysAsId = true)`
    to an object whose id is `null`
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6300: NPE when a `DeserializationProblemHandler` returns `null`
    for primitive values (including primitive array elements)
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6350: `allowSubTypesWithExplicitDeserializer()` denies `java.sql.Date`,
    `java.sql.Timestamp`, `OptionalInt`, `OptionalLong`, `OptionalDouble` and `JsonNode`
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6339: Enum aliases from an appended `AnnotationIntrospector` are
    discarded: `JacksonAnnotationIntrospector.findEnumAliases()` overwrites every slot
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6338: `readerForUpdating()` ignores `@JsonSetter(nulls = Nulls.SKIP)`
    for creator properties: existing value is overwritten with `null`
-  [3.2.5]
+  [3.1.9]
  * Reported #6309: NPE serializing an Enum whose `toString()` returns `null`
    (3.x regression from 2.x)
   [3.1.9]
@@ -760,16 +760,16 @@ Martin Mirchev (@Marti2203)
 Anna Breeva (@ab310013)
  * Reported #6315: Map key deserializers should apply same type checks as bean
    deserializers
-  [3.2.5]
+  [3.1.9]
 
 @palprat
  * Reported #6342: `@JsonFormat(shape = NUMBER)` on primitive `boolean` getter written
    as `true`/`false` with Blackbird / Afterburner
-  [3.2.5]
+  [3.1.9]
 
 @bugada
  * Reported #6210: `@JsonAlias` ignored on Enum values if `@JsonValue` is present
-  [3.2.5]
+  [3.1.9]
 
 @nu11Po1nter1
  * Fixed #6326: NPE when a custom `SerializerFactory` returns `null` for a key serializer
@@ -778,15 +778,15 @@ Anna Breeva (@ab310013)
 Jared Jacobs (@2is10)
  * Reported, fixed #6332: Regression from 3.0 to 3.1: `@JsonUnwrapped` drops/rejects
    the type id property of a polymorphic unwrapped value
-  [3.2.5]
+  [3.1.9]
  * Reported, fixed #6426: Varargs delegating `@JsonCreator` fails with "Cannot cast
    [Ljava.lang.String; to java.lang.String" (3.x regression)
-  [3.2.5]
+  [3.1.9]
 
 Matt Van Horn (@mvanhorn)
  * Fixed #6437: `OptionalInt`/`OptionalLong`/`OptionalDouble` deserializers report
    `AccessPattern.ALWAYS_NULL` but return an empty Optional
-  [3.2.5]
+  [3.1.9]
 
 @Mengxi-Xu
  * Reported #6484: `configureForJackson2()` forgets `MapperFeature.DEFAULT_VIEW_INCLUSION`

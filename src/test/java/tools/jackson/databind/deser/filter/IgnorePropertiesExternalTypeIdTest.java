@@ -14,7 +14,6 @@ import tools.jackson.databind.annotation.JsonPOJOBuilder;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -25,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
 {
+    @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
     static abstract class Animal {
         public String name;
     }
@@ -37,7 +37,6 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
 
         @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                 include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
-        @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
         public Animal value;
 
         @JsonCreator
@@ -52,7 +51,6 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
 
         @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                 include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
-        @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
         public Animal value;
     }
 
@@ -93,7 +91,6 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
         public CreatorParamBean(@JsonProperty("id") String id,
                 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                     include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
-                @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
                 @JsonProperty("value") Animal value) {
             this.id = id;
             this.value = value;
@@ -124,17 +121,14 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
     static class TwoPropsBean {
         @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                 include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
-        @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
         public Animal value;
 
         @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                 include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
-        @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
         public Animal sameTypeId;
 
         @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                 include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type2")
-        @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
         public Animal otherTypeId;
     }
 
@@ -166,7 +160,6 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
 
             @JsonTypeInfo(use = JsonTypeInfo.Id.NAME,
                     include = JsonTypeInfo.As.EXTERNAL_PROPERTY, property = "type")
-            @JsonSubTypes({ @JsonSubTypes.Type(value = Dog.class, name = "dog") })
             public Builder value(Animal value) {
                 this.value = value;
                 return this;
@@ -199,14 +192,11 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
         public BuiltBean bean;
     }
 
-    private final ObjectMapper MAPPER = newJsonMapper();
-
-    // [databind#6495]: type id of excluded property must not be reported as unknown
-    private final ObjectMapper STRICT_MAPPER = jsonMapperBuilder()
+    // [databind#6495]: strict, to verify that type id of excluded property is not
+    // reported as unknown
+    private final ObjectMapper MAPPER = jsonMapperBuilder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
-
-    private final ObjectMapper[] MAPPERS = { MAPPER, STRICT_MAPPER };
 
     // Type id and value in either order; also external type id before Creator property
     private final static String[] DOCS = new String[] {
@@ -224,32 +214,28 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
     @Test
     public void ignoredExternalTypedPropertyWithCreator() throws Exception
     {
-        for (ObjectMapper mapper : MAPPERS) {
-            for (String doc : DOCS) {
-                CreatorIgnoringWrapper ign = mapper.readValue(doc, CreatorIgnoringWrapper.class);
-                assertEquals("x", ign.bean.id);
-                assertNull(ign.bean.value);
+        for (String doc : DOCS) {
+            CreatorIgnoringWrapper ign = MAPPER.readValue(doc, CreatorIgnoringWrapper.class);
+            assertEquals("x", ign.bean.id);
+            assertNull(ign.bean.value);
 
-                CreatorIncludingWrapper incl = mapper.readValue(doc, CreatorIncludingWrapper.class);
-                assertEquals("x", incl.bean.id);
-                assertNull(incl.bean.value);
-            }
+            CreatorIncludingWrapper incl = MAPPER.readValue(doc, CreatorIncludingWrapper.class);
+            assertEquals("x", incl.bean.id);
+            assertNull(incl.bean.value);
         }
     }
 
     @Test
     public void ignoredExternalTypedPropertyWithoutCreator() throws Exception
     {
-        for (ObjectMapper mapper : MAPPERS) {
-            for (String doc : DOCS) {
-                PlainIgnoringWrapper ign = mapper.readValue(doc, PlainIgnoringWrapper.class);
-                assertEquals("x", ign.bean.id);
-                assertNull(ign.bean.value);
+        for (String doc : DOCS) {
+            PlainIgnoringWrapper ign = MAPPER.readValue(doc, PlainIgnoringWrapper.class);
+            assertEquals("x", ign.bean.id);
+            assertNull(ign.bean.value);
 
-                PlainIncludingWrapper incl = mapper.readValue(doc, PlainIncludingWrapper.class);
-                assertEquals("x", incl.bean.id);
-                assertNull(incl.bean.value);
-            }
+            PlainIncludingWrapper incl = MAPPER.readValue(doc, PlainIncludingWrapper.class);
+            assertEquals("x", incl.bean.id);
+            assertNull(incl.bean.value);
         }
     }
 
@@ -268,13 +254,11 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
     @Test
     public void ignoredExternalTypedCreatorProperty() throws Exception
     {
-        for (ObjectMapper mapper : MAPPERS) {
-            for (String doc : DOCS) {
-                CreatorParamIgnoringWrapper ign = mapper.readValue(doc,
-                        CreatorParamIgnoringWrapper.class);
-                assertEquals("x", ign.bean.id);
-                assertNull(ign.bean.value);
-            }
+        for (String doc : DOCS) {
+            CreatorParamIgnoringWrapper ign = MAPPER.readValue(doc,
+                    CreatorParamIgnoringWrapper.class);
+            assertEquals("x", ign.bean.id);
+            assertNull(ign.bean.value);
         }
     }
 
@@ -299,24 +283,19 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
                   "sameTypeId":{"name":"Fido"},
                   "type2":"dog","otherTypeId":{"name":"Spot"}}}
                 """;
-        for (ObjectMapper mapper : MAPPERS) {
-            TwoPropsIgnoringWrapper ign = mapper.readValue(doc, TwoPropsIgnoringWrapper.class);
-            assertNotNull(ign.bean.value);
-            assertEquals("Rex", ign.bean.value.name);
-            assertNull(ign.bean.sameTypeId);
-            assertNull(ign.bean.otherTypeId);
-        }
+        TwoPropsIgnoringWrapper ign = MAPPER.readValue(doc, TwoPropsIgnoringWrapper.class);
+        assertEquals("Rex", ign.bean.value.name);
+        assertNull(ign.bean.sameTypeId);
+        assertNull(ign.bean.otherTypeId);
     }
 
     @Test
     public void ignoredExternalTypedPropertyWithBuilder() throws Exception
     {
-        for (ObjectMapper mapper : MAPPERS) {
-            for (String doc : DOCS) {
-                BuiltIgnoringWrapper ign = mapper.readValue(doc, BuiltIgnoringWrapper.class);
-                assertEquals("x", ign.bean.id);
-                assertNull(ign.bean.value);
-            }
+        for (String doc : DOCS) {
+            BuiltIgnoringWrapper ign = MAPPER.readValue(doc, BuiltIgnoringWrapper.class);
+            assertEquals("x", ign.bean.id);
+            assertNull(ign.bean.value);
         }
     }
 
@@ -325,23 +304,21 @@ public class IgnorePropertiesExternalTypeIdTest extends DatabindTestUtil
     @Test
     public void includedExternalTypedPropertyWithoutTypeIdName() throws Exception
     {
-        for (ObjectMapper mapper : MAPPERS) {
-            for (String doc : DOCS) {
-                CreatorValueIncludingWrapper c = mapper.readValue(doc,
-                        CreatorValueIncludingWrapper.class);
-                assertEquals("x", c.bean.id);
-                assertEquals("Rex", c.bean.value.name);
+        for (String doc : DOCS) {
+            CreatorValueIncludingWrapper c = MAPPER.readValue(doc,
+                    CreatorValueIncludingWrapper.class);
+            assertEquals("x", c.bean.id);
+            assertEquals("Rex", c.bean.value.name);
 
-                PlainValueIncludingWrapper pl = mapper.readValue(doc,
-                        PlainValueIncludingWrapper.class);
-                assertEquals("x", pl.bean.id);
-                assertEquals("Rex", pl.bean.value.name);
+            PlainValueIncludingWrapper pl = MAPPER.readValue(doc,
+                    PlainValueIncludingWrapper.class);
+            assertEquals("x", pl.bean.id);
+            assertEquals("Rex", pl.bean.value.name);
 
-                BuiltValueIncludingWrapper b = mapper.readValue(doc,
-                        BuiltValueIncludingWrapper.class);
-                assertEquals("x", b.bean.id);
-                assertEquals("Rex", b.bean.value.name);
-            }
+            BuiltValueIncludingWrapper b = MAPPER.readValue(doc,
+                    BuiltValueIncludingWrapper.class);
+            assertEquals("x", b.bean.id);
+            assertEquals("Rex", b.bean.value.name);
         }
     }
 }

@@ -89,41 +89,42 @@ public class ExternalTypeHandler
     public ExternalTypeHandler withoutProperties(Set<String> toIgnore, Set<String> toInclude)
     {
         final int len = _properties.length;
-        final int[] newIndexes = new int[len];
-        int count = 0;
+        final int[] newIndexes = new int[len]; // old index to new; -1 if excluded
+        final List<ExtTypedProperty> props = new ArrayList<>(len);
         for (int i = 0; i < len; ++i) {
-            final String name = _properties[i].getProperty().getName();
-            newIndexes[i] = IgnorePropertiesUtil.shouldIgnore(name, toIgnore, toInclude)
-                    ? -1 : count++;
+            final ExtTypedProperty prop = _properties[i];
+            if (IgnorePropertiesUtil.shouldIgnore(prop.getProperty().getName(), toIgnore, toInclude)) {
+                newIndexes[i] = -1;
+            } else {
+                newIndexes[i] = props.size();
+                props.add(prop);
+            }
         }
-        if (count == len) {
+        if (props.size() == len) {
             return this;
         }
-        if (count == 0) { // no external-typed properties left, no handler needed
+        if (props.isEmpty()) { // no external-typed properties left, no handler needed
             return null;
-        }
-        final ExtTypedProperty[] props = new ExtTypedProperty[count];
-        for (int i = 0; i < len; ++i) {
-            if (newIndexes[i] >= 0) {
-                props[newIndexes[i]] = _properties[i];
-            }
         }
         final Map<String, Object> nameToIndex = new HashMap<>();
         for (Map.Entry<String, Object> entry : _nameToPropertyIndex.entrySet()) {
             final Object ob = entry.getValue();
-            if (ob instanceof List<?>) {
-                for (Object index : (List<?>) ob) {
-                    _addPropertyIndex(nameToIndex, entry.getKey(), newIndexes[(Integer) index]);
+            final List<?> indexes = (ob instanceof List<?>) ? (List<?>) ob : List.of(ob);
+            for (Object index : indexes) {
+                final int newIndex = newIndexes[(Integer) index];
+                if (newIndex >= 0) {
+                    _addPropertyIndex(nameToIndex, entry.getKey(), newIndex);
                 }
-            } else {
-                _addPropertyIndex(nameToIndex, entry.getKey(), newIndexes[(Integer) ob]);
             }
         }
-        return new ExternalTypeHandler(_beanType, props, nameToIndex, null, null);
+        return new ExternalTypeHandler(_beanType, props.toArray(new ExtTypedProperty[0]),
+                nameToIndex, null, null);
     }
 
     /**
      * Accessor for names of external type id properties this handler handles.
+     *
+     * @return New, modifiable Set of names
      *
      * @since 3.4
      */
@@ -136,12 +137,10 @@ public class ExternalTypeHandler
         return names;
     }
 
+    // @since 3.4
     private static void _addPropertyIndex(Map<String, Object> nameToIndex,
             String name, int index)
     {
-        if (index < 0) { // excluded property
-            return;
-        }
         Object ob = nameToIndex.get(name);
         if (ob == null) {
             nameToIndex.put(name, index);

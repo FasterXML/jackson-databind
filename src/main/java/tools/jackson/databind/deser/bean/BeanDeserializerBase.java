@@ -304,11 +304,14 @@ public abstract class BeanDeserializerBase
 
     /**
      * Helper method for determining initial value of {@link #_nonStandardCreation}:
-     * may be further changed by {@link #resolve} (external type ids,
-     * unwrapped properties).
+     * may be further changed by {@link #resolve}, which is where handlers for
+     * external type ids and unwrapped properties are first constructed.
+     *
+     * @since 3.4
      */
     private boolean _calcNonStandardCreation() {
         return (_unwrappedPropertyHandler != null)
+            || (_externalTypeIdHandler != null)
             || _valueInstantiator.canCreateUsingDelegate()
         // [databind#2486]: as per above, array-delegating creator should not be considered
         //   as doing so will prevent use of Array-or-standard-Object deserialization
@@ -321,6 +324,8 @@ public abstract class BeanDeserializerBase
     /**
      * Helper method for determining value of {@link #_vanillaProcessing}
      * based on {@link #_nonStandardCreation} and other settings.
+     *
+     * @since 3.4
      */
     private boolean _calcVanillaProcessing() {
         return !_nonStandardCreation
@@ -523,6 +528,8 @@ public abstract class BeanDeserializerBase
      * Helper method for adding names of external type ids, used only by external-typed
      * properties excluded from {@code origHandler} (and not by any remaining
      * external-typed or regular property), to names of properties to ignore.
+     *
+     * @since 3.4
      */
     private static Set<String> _withExcludedTypeIdNames(Set<String> ignorableProps,
             ExternalTypeHandler origHandler, ExternalTypeHandler newHandler,
@@ -531,20 +538,13 @@ public abstract class BeanDeserializerBase
         if ((origHandler == null) || (origHandler == newHandler)) {
             return ignorableProps;
         }
-        final Set<String> stillUsed = (newHandler == null) ? Collections.emptySet()
-                : newHandler.getTypePropertyNames();
-        Set<String> result = ignorableProps;
-        for (String name : origHandler.getTypePropertyNames()) {
-            if (stillUsed.contains(name) || (beanProps.findDefinition(name) != null)
-                    || ((result != null) && result.contains(name))) {
-                continue;
-            }
-            if (result == ignorableProps) {
-                result = (ignorableProps == null) ? new HashSet<>() : new HashSet<>(ignorableProps);
-            }
-            result.add(name);
+        // NOTE: accessor returns a new, modifiable Set
+        final Set<String> excluded = origHandler.getTypePropertyNames();
+        if (newHandler != null) {
+            excluded.removeAll(newHandler.getTypePropertyNames());
         }
-        return result;
+        excluded.removeIf(name -> beanProps.findDefinition(name) != null);
+        return IgnorePropertiesUtil.combineNamesToIgnore(ignorableProps, excluded);
     }
 
     protected BeanDeserializerBase(BeanDeserializerBase src, BeanPropertyMap beanProps)

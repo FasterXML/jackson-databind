@@ -18,6 +18,9 @@ import tools.jackson.databind.ser.std.ToStringSerializer;
  *<p>
  * Since this is one of "natural" (aka "native") types, no type information is ever
  * included on serialization (unlike for most other scalar types)
+ *<p>
+ * Exception: type information is included if
+ * {@link TypeSerializer#requiresTypeIdForNaturalScalars()} returns {@code true}.
  */
 @JacksonStdImpl
 public final class BooleanSerializer
@@ -64,7 +67,12 @@ public final class BooleanSerializer
     public final void serializeWithType(Object value, JsonGenerator g, SerializationContext provider,
             TypeSerializer typeSer) throws JacksonException
     {
-        g.writeBoolean(Boolean.TRUE.equals(value));
+        if (typeSer.requiresTypeIdForNaturalScalars()) {
+            super.serializeWithType(value, g, provider, typeSer);
+        } else {
+            // no type info, just regular serialization
+            g.writeBoolean(Boolean.TRUE.equals(value));
+        }
     }
 
     @Override
@@ -117,11 +125,15 @@ public final class BooleanSerializer
                 TypeSerializer typeSer)
             throws JacksonException
         {
-            // 27-Mar-2017, tatu: Actually here we CANNOT serialize as number without type,
-            //    since with natural types that would map to number, not boolean. So choice
-            //    comes to between either add type id, or serialize as boolean. Choose
-            //    latter at this point
-            g.writeBoolean(Boolean.TRUE.equals(value));
+            if (typeSer.requiresTypeIdForNaturalScalars()) {
+                super.serializeWithType(value, g, provider, typeSer);
+            } else {
+                // 27-Mar-2017, tatu: Actually here we CANNOT serialize as number without type,
+                //    since with natural types that would map to number, not boolean. So choice
+                //    comes to between either add type id, or serialize as boolean. Choose
+                //    latter at this point
+                g.writeBoolean(Boolean.TRUE.equals(value));
+            }
         }
 
         @Override

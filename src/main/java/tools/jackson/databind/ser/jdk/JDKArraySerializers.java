@@ -180,7 +180,7 @@ public class JDKArraySerializers
                 serializeContents(value, g, ctxt);
                 return;
             }
-            g.writeStartArray(value, len);
+            _writeStartArray(g, value, len, _needToCheckFiltering(ctxt));
             serializeContents(value, g, ctxt);
             g.writeEndArray();
         }
@@ -270,7 +270,7 @@ public class JDKArraySerializers
                 serializeContents(value, g, ctxt);
                 return;
             }
-            g.writeStartArray(value, len);
+            _writeStartArray(g, value, len, _needToCheckFiltering(ctxt));
             serializeContents(value, g, ctxt);
             g.writeEndArray();
         }
@@ -437,8 +437,8 @@ public class JDKArraySerializers
                 return;
             }
             // Check if filtering is needed
-            if (_needToCheckFiltering(ctxt)) {
-                g.writeStartArray(value, len);
+            if ((len > 0) && _needToCheckFiltering(ctxt)) {
+                g.writeStartArray(value);
                 serializeContents(value, g, ctxt);
                 g.writeEndArray();
                 return;
@@ -533,8 +533,8 @@ public class JDKArraySerializers
                 return;
             }
             // Check if filtering is needed
-            if (_needToCheckFiltering(ctxt)) {
-                g.writeStartArray(value, len);
+            if ((len > 0) && _needToCheckFiltering(ctxt)) {
+                g.writeStartArray(value);
                 serializeContents(value, g, ctxt);
                 g.writeEndArray();
                 return;
@@ -646,7 +646,7 @@ public class JDKArraySerializers
                 serializeContents(value, g, ctxt);
                 return;
             }
-            g.writeStartArray(value, len);
+            _writeStartArray(g, value, len, _needToCheckFiltering(ctxt));
             serializeContents(value, g, ctxt);
             g.writeEndArray();
         }
@@ -764,8 +764,8 @@ public class JDKArraySerializers
                 return;
             }
             // Check if filtering is needed
-            if (_needToCheckFiltering(ctxt)) {
-                g.writeStartArray(value, len);
+            if ((len > 0) && _needToCheckFiltering(ctxt)) {
+                g.writeStartArray(value);
                 serializeContents(value, g, ctxt);
                 g.writeEndArray();
                 return;

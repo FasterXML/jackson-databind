@@ -177,6 +177,16 @@ public class DoubleNode
     }
 
     @Override
+    protected float _asFloatValueUnchecked() {
+        return (float) _value;
+    }
+
+    @Override
+    protected double _asDoubleValueUnchecked() {
+        return _value;
+    }
+
+    @Override
     protected BigInteger _asBigIntegerValueUnchecked() {
         return BigDecimal.valueOf(_value).toBigInteger();
     }

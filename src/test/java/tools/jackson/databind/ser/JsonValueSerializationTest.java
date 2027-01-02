@@ -3,6 +3,7 @@ package tools.jackson.databind.ser;
 import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,13 +14,18 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.core.type.WritableTypeId;
 import tools.jackson.databind.*;
 import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.annotation.JsonTypeResolver;
+import tools.jackson.databind.jsontype.NamedType;
 import tools.jackson.databind.jsontype.TypeSerializer;
+import tools.jackson.databind.jsontype.impl.AsArrayTypeSerializer;
+import tools.jackson.databind.jsontype.impl.StdTypeResolverBuilder;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.std.StdScalarSerializer;
 import tools.jackson.databind.ser.std.StdSerializer;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 import tools.jackson.databind.testutil.DatabindTestUtil;
 import tools.jackson.databind.util.RawValue;
+import tools.jackson.databind.util.StdConverter;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -327,6 +333,84 @@ public class JsonValueSerializationTest
         LocaleValue6535 { }
     }
 
+    // [databind#6691]
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME)
+    interface Typed6691 { }
+
+    @JsonTypeName("direct")
+    record Direct6691(@JsonValue String value) implements Typed6691 { }
+
+    @JsonTypeName("optional")
+    record OptionalString6691(@JsonValue Optional<String> value) implements Typed6691 { }
+
+    @JsonTypeName("reference")
+    record Reference6691(@JsonValue AtomicReference<Integer> value) implements Typed6691 { }
+
+    @JsonTypeName("converted")
+    record Converted6691(@JsonValue ConvertedValue6691 value) implements Typed6691 { }
+
+    @JsonTypeName("double")
+    record OptionalDouble6691(@JsonValue Optional<Double> value) implements Typed6691 { }
+
+    @JsonTypeName("booleanAsNumber")
+    record BooleanAsNumber6691(@JsonValue @JsonFormat(shape = JsonFormat.Shape.NUMBER) Boolean value)
+        implements Typed6691 { }
+
+    @JsonTypeName("dynamic")
+    record Dynamic6691(@JsonValue Object value) implements Typed6691 { }
+
+    @JsonTypeName("explicit")
+    record ExplicitSerializer6691(
+            @JsonValue @JsonSerialize(using = UntypedOnlySerializer6691.class) String value)
+        implements Typed6691 { }
+
+    // Does not implement `serializeWithType()`
+    static class UntypedOnlySerializer6691 extends ValueSerializer<String> {
+        @Override
+        public void serialize(String value, JsonGenerator gen, SerializationContext ctxt) {
+            gen.writeString("<" + value + ">");
+        }
+    }
+
+    // [databind#6739]
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME)
+    @JsonTypeResolver(CustomIdTypeResolver6739.class)
+    record CustomTypeId6739(@JsonValue Object value) { }
+
+    static class CustomIdTypeResolver6739 extends StdTypeResolverBuilder {
+        @Override
+        public TypeSerializer buildTypeSerializer(SerializationContext ctxt,
+                JavaType baseType, Collection<NamedType> subtypes) {
+            return new CustomIdTypeSerializer6739();
+        }
+    }
+
+    static class CustomIdTypeSerializer6739 extends AsArrayTypeSerializer {
+        CustomIdTypeSerializer6739() { super(null, null, null); }
+
+        @Override
+        public AsArrayTypeSerializer forProperty(SerializationContext ctxt, BeanProperty prop) {
+            return this;
+        }
+
+        @Override
+        public WritableTypeId typeId(Object value, JsonToken valueShape) {
+            WritableTypeId typeId = super.typeId(value, valueShape);
+            typeId.id = "custom:" + value.getClass().getSimpleName();
+            return typeId;
+        }
+    }
+
+    @JsonSerialize(converter = ToBoolean6691.class)
+    static class ConvertedValue6691 { }
+
+    static class ToBoolean6691 extends StdConverter<ConvertedValue6691, Boolean> {
+        @Override
+        public Boolean convert(ConvertedValue6691 value) {
+            return true;
+        }
+    }
+
     /*
     /**********************************************************************
     /* Test cases, @JsonValue
@@ -534,6 +618,100 @@ public class JsonValueSerializationTest
         assertEquals("""
                 {"@kind":"scalar","value":"hello"}""",
                 mapper.writeValueAsString(new TypedScalarValue6535()));
+    }
+
+    // [databind#6691]
+    @Test
+    public void typeIdForStringJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["direct","x"]""",
+                MAPPER.writeValueAsString(new Direct6691("x")));
+    }
+
+    @Test
+    public void typeIdForOptionalStringJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["optional","x"]""",
+                MAPPER.writeValueAsString(new OptionalString6691(Optional.of("x"))));
+    }
+
+    @Test
+    public void typeIdForReferenceIntegerJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["reference",42]""",
+                MAPPER.writeValueAsString(new Reference6691(new AtomicReference<>(42))));
+    }
+
+    @Test
+    public void typeIdForConvertedBooleanJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["converted",true]""",
+                MAPPER.writeValueAsString(new Converted6691(new ConvertedValue6691())));
+    }
+
+    @Test
+    public void typeIdForOptionalDoubleJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["double",1.5]""",
+                MAPPER.writeValueAsString(new OptionalDouble6691(Optional.of(1.5))));
+    }
+
+    @Test
+    public void typeIdForBooleanAsNumberJsonValue() throws Exception
+    {
+        assertEquals("""
+                ["booleanAsNumber",1]""",
+                MAPPER.writeValueAsString(new BooleanAsNumber6691(true)));
+        assertEquals("""
+                ["booleanAsNumber",0]""",
+                MAPPER.writeValueAsString(new BooleanAsNumber6691(false)));
+    }
+
+    @Test
+    public void typeIdForDynamicNaturalJsonValue() throws Exception
+    {
+        _verifyDynamicTypeId("\"x\"", "x");
+        _verifyDynamicTypeId("42", 42);
+        _verifyDynamicTypeId("true", true);
+        _verifyDynamicTypeId("1.5", 1.5);
+        _verifyDynamicTypeId("\"NaN\"", Double.NaN);
+    }
+
+    private void _verifyDynamicTypeId(String expValue, Object value) throws Exception
+    {
+        assertEquals("""
+                ["dynamic",%s]""".formatted(expValue),
+                MAPPER.writeValueAsString(new Dynamic6691(value)));
+    }
+
+    @Test
+    public void typeIdForJsonValueWithExplicitUntypedSerializer() throws Exception
+    {
+        assertEquals("""
+                ["explicit","<x>"]""",
+                MAPPER.writeValueAsString(new ExplicitSerializer6691("x")));
+    }
+
+    // [databind#6739]: `TypeSerializer.typeId()` override must be used, with the POJO
+    @Test
+    public void customTypeIdForJsonValue() throws Exception
+    {
+        // "natural" type
+        assertEquals("""
+                ["custom:CustomTypeId6739","x"]""",
+                MAPPER.writeValueAsString(new CustomTypeId6739("x")));
+        // other scalar, structured
+        assertEquals("""
+                ["custom:CustomTypeId6739",7]""",
+                MAPPER.writeValueAsString(new CustomTypeId6739(7L)));
+        assertEquals("""
+                ["custom:CustomTypeId6739",{"a":1}]""",
+                MAPPER.writeValueAsString(new CustomTypeId6739(Map.of("a", 1))));
     }
 
     /*

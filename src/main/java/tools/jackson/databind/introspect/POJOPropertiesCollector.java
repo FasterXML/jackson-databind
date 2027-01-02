@@ -139,6 +139,11 @@ public class POJOPropertiesCollector
      */
     protected HashSet<String> _perPropertyIgnoredNames;
 
+    // [databind#6752] Aliases of ignored properties, kept separate from
+    // hard ignorals above: a real property with same (final) name must
+    // take precedence, so these are filtered in getIgnoredPropertyNames().
+    protected HashSet<String> _ignoredAliasNames;
+
     /**
      * Class-level ignorals: direction-specific names derived from
      * {@code @JsonIgnoreProperties} (annotation plus config overrides), copied here
@@ -447,7 +452,7 @@ public class POJOPropertiesCollector
         if (!_collected) {
             collectAll();
         }
-        return _unionWithClassLevel(_perPropertyIgnoredNames);
+        return _withIgnoredAliases(_perPropertyIgnoredNames);
     }
 
     /**
@@ -475,7 +480,7 @@ public class POJOPropertiesCollector
         Set<String> perPropertyView = (_nonRescuedIgnoredPropertyNames != null)
                 ? _nonRescuedIgnoredPropertyNames
                 : _perPropertyIgnoredNames;
-        return _unionWithClassLevel(perPropertyView);
+        return _withIgnoredAliases(perPropertyView);
     }
 
     /**
@@ -1830,7 +1835,7 @@ ctor.creator()));
                       // for instantiation...
                       prop.removeIgnored();
                       // ...which will then be ignored (the incoming property value) during deserialization
-                    _collectIgnorals(prop.getName());
+                    _collectIgnorals(prop);
                     continue;
                 }
 
@@ -1840,7 +1845,7 @@ ctor.creator()));
                 if (!prop.anyExplicitsWithoutIgnoral()) {
                     it.remove();
                     _retainRemovedInjectable(prop);
-                    _collectIgnorals(prop.getName());
+                    _collectIgnorals(prop);
                     continue;
                 }
                 // otherwise just remove ones marked to be ignored
@@ -1855,7 +1860,7 @@ ctor.creator()));
                     if (!_forSerialization) {
                         prop.removeFields();
                     }
-                    _collectIgnorals(prop.getName());
+                    _collectIgnorals(prop);
                 }
             }
         }
@@ -1889,6 +1894,17 @@ ctor.creator()));
      * Used by {@link #_renameProperties} to skip renaming ignored properties, and
      * surfaced externally via {@link #getIgnoredPropertyNames()}.
      */
+    protected void _collectIgnorals(POJOPropertyBuilder prop)
+    {
+        _collectIgnorals(prop.getName());
+        for (PropertyName alias : prop.findAliases()) {
+            if (_ignoredAliasNames == null) {
+                _ignoredAliasNames = new HashSet<>();
+            }
+            _ignoredAliasNames.add(alias.getSimpleName());
+        }
+    }
+
     protected void _collectIgnorals(String name)
     {
         if (name != null) {
@@ -2580,6 +2596,27 @@ ctor.creator()));
      *
      * @since 3.2
      */
+    // [databind#6752] Union with aliases of ignored properties, except
+    // any alias that is the final name of a real property: such a
+    // property must take precedence over the ignored alias.
+    private Set<String> _withIgnoredAliases(Set<String> base)
+    {
+        Set<String> result = _unionWithClassLevel(base);
+        if (_ignoredAliasNames == null || _ignoredAliasNames.isEmpty()) {
+            return result;
+        }
+        HashSet<String> aliases = new HashSet<>(_ignoredAliasNames);
+        if (_properties != null) {
+            aliases.removeAll(_properties.keySet());
+        }
+        if (aliases.isEmpty()) {
+            return result;
+        }
+        HashSet<String> union = new HashSet<>(result);
+        union.addAll(aliases);
+        return union;
+    }
+
     private Set<String> _unionWithClassLevel(Set<String> base) {
         if (_classLevelIgnoredNames == null) {
             return (base == null) ? Collections.emptySet() : base;

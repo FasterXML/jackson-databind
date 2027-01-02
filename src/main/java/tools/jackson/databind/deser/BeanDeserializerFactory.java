@@ -795,6 +795,8 @@ public class BeanDeserializerFactory
             String name = property.getName();
             // explicit ignoral using @JsonIgnoreProperties of @JsonIncludeProperties needs to block entries
             if (IgnorePropertiesUtil.shouldIgnore(name, ignored, included)) {
+                builder.addIgnorable(name);
+                for (PropertyName alias : property.findAliases()) { ignoredAliases.add(alias.getSimpleName()); }
                 continue;
             }
             // [databind#6201]: `@JacksonInject(useInput=OptBoolean.FALSE)` on Field or

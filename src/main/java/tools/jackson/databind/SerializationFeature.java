@@ -237,6 +237,11 @@ public enum SerializationFeature implements ConfigFeature
      * step is performed if necessary (not necessary for {@link java.util.SortedMap}s),
      * if disabled, no additional sorting is needed.
      *<p>
+     * Note: does <b>not</b> apply to properties of
+     * {@link tools.jackson.databind.node.ObjectNode}s: use
+     * {@link tools.jackson.databind.cfg.JsonNodeFeature#WRITE_PROPERTIES_SORTED}
+     * to sort those.
+     *<p>
      * Feature is disabled by default.
      */
     ORDER_MAP_ENTRIES_BY_KEYS(false),

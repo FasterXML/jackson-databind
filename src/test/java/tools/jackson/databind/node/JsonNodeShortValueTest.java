@@ -251,6 +251,26 @@ public class JsonNodeShortValueTest
         _assertAsShortFailForNaN(NODES.numberNode(Double.POSITIVE_INFINITY));
     }
 
+    // [databind#6730]: `POJONode` must check range before truncating fraction,
+    // as `DoubleNode` and `DecimalNode` do
+    @Test
+    public void asShortFromPojoFPFailRange()
+    {
+        _assertAsShortFailForValueRange(NODES.pojoNode(32767.5));
+        _assertAsShortFailForValueRange(NODES.pojoNode(-32768.5));
+        _assertAsShortFailForValueRange(NODES.pojoNode(32767.5f));
+        _assertAsShortFailForValueRange(NODES.pojoNode(new BigDecimal("32767.5")));
+        _assertAsShortFailForValueRange(NODES.pojoNode(new BigDecimal("-32768.25")));
+    }
+
+    // Within range, fraction is still truncated
+    @Test
+    public void asShortFromPojoFPWithFraction()
+    {
+        _assertAsShort((short) 32766, NODES.pojoNode(32766.9));
+        _assertAsShort((short) -32767, NODES.pojoNode(-32767.9));
+    }
+
     // non-Numeric types
 
     @Test

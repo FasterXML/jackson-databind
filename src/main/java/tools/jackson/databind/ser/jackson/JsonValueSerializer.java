@@ -63,10 +63,10 @@ public class JsonValueSerializer
     protected final boolean _staticTyping;
 
     /**
-     * This is a flag that is set in rare (?) cases where this serializer
-     * is used for "natural" types (boolean, int, String, double); and where
-     * we actually must force type information wrapping, even though
-     * one would not normally be added.
+     * Flag set when type information must be written by this serializer, instead of
+     * by {@link #_valueSerializer}: the case for explicitly configured value serializers,
+     * which may not support {@link ValueSerializer#serializeWithType}.
+     * Has no effect if value serializer is resolved dynamically.
      */
     protected final boolean _forceTypeInformation;
 
@@ -132,7 +132,7 @@ public class JsonValueSerializer
         _valueType = valueType;
         _staticTyping = staticTyping;
         _accessor = accessor;
-        _forceTypeInformation = true; // gets reconsidered when we are contextualized
+        _forceTypeInformation = true; // cleared if value serializer gets resolved statically
         _ignoredProperties = ignoredProperties;
         _emptyCheckDisabled = false;
         _keySerializer = false;
@@ -335,8 +335,6 @@ public class JsonValueSerializer
                 ser = ctxt.resolveEagerly(_valueType,
                         () -> ctxt.findPrimaryPropertySerializer(_valueType, valueProp));
                 if (ser == null) {
-                    // (no forcing of type information: only for "natural" types
-                    // which cannot be cyclic)
                     final JsonValueSerializer cyclic = withCyclicValueType();
                     // must not silently replace sub-class with (one of) its base class(es)
                     if (cyclic.getClass() != getClass()) {
@@ -350,12 +348,8 @@ public class JsonValueSerializer
                             .withEmptyCheckDisabled(emptyCheckDisabled);
                 }
                 ser = _withIgnoreProperties(ser, _ignoredProperties);
-                /* 09-Dec-2010, tatu: Turns out we must add special handling for
-                 *   cases where "native" (aka "natural") type is being serialized,
-                 *   using standard serializer
-                 */
-                boolean forceTypeInformation = isNaturalTypeWithStdHandling(_valueType.getRawClass(), ser);
-                return withResolved(valueProp, vts, ser, forceTypeInformation)
+                // false -> resolved serializer writes type information itself
+                return withResolved(valueProp, vts, ser, false)
                         .withEmptyCheckDisabled(emptyCheckDisabled);
             }
             // [databind#2822]: better hold on to "property", regardless. For the non-final
@@ -788,15 +782,11 @@ public class JsonValueSerializer
             return;
         }
 
-        // 16-Apr-2018, tatu: This is interesting piece of vestigal code but...
-        //    I guess it is still needed, too.
-
-        // 09-Dec-2010, tatu: To work around natural type's refusal to add type info, we do
-        //    this (note: type is for the wrapper type, not enclosed value!)
-        // [databind#6535]: Let dynamic delegates write the type property for
-        // object-shaped values.
-        if (_forceTypeInformation && (_valueSerializer != null
-                || isNaturalTypeWithStdHandling(value.getClass(), ser))) {
+        // Explicitly configured value serializer may not support `serializeWithType()`,
+        // so write type info here (note: type is for the wrapper type, not enclosed value!)
+        // Otherwise value serializer writes it, via `TypeSerializerRerouter` below
+        // (see [databind#6535], [databind#6691])
+        if (_forceTypeInformation && (_valueSerializer != null)) {
             // Confusing? Type id is for POJO and NOT for value returned by JsonValue accessor...
             WritableTypeId typeIdDef = typeSer0.writeTypePrefix(gen, ctxt,
                     typeSer0.typeId(bean, JsonToken.VALUE_STRING));
@@ -931,6 +921,11 @@ public class JsonValueSerializer
         return true;
     }
 
+    /**
+     * @deprecated Since 3.4 no longer called: serializers of "natural" types write type
+     *   id if {@link TypeSerializer#requiresTypeIdForNaturalScalars()} says so.
+     */
+    @Deprecated // since 3.4
     protected boolean isNaturalTypeWithStdHandling(Class<?> rawType, ValueSerializer<?> ser)
     {
         // First: do we have a natural type being handled?
@@ -988,6 +983,18 @@ public class JsonValueSerializer
         @Override
         public TypeIdResolver getTypeIdResolver() {
             return _typeSerializer.getTypeIdResolver();
+        }
+
+        @Override
+        public boolean requiresTypeIdForNaturalScalars() {
+            return true;
+        }
+
+        // Delegate since custom type serializers may override it; other `typeId()`
+        // variants call this one
+        @Override
+        public WritableTypeId typeId(Object value, JsonToken valueShape) {
+            return _typeSerializer.typeId(_forObject, valueShape);
         }
 
         @Override

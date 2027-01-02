@@ -255,6 +255,17 @@ public class StdConvertingDeserializer<T>
         return _delegateDeserializer.getKnownPropertyNames();
     }
 
+    // [databind#6689]
+    @Override // @since 3.4
+    public boolean hasAnySetter() {
+        return (_delegateDeserializer != null) && _delegateDeserializer.hasAnySetter();
+    }
+
+    @Override // @since 3.4
+    public boolean acceptsUnwrappedProperty(String propName) {
+        return (_delegateDeserializer == null) || _delegateDeserializer.acceptsUnwrappedProperty(propName);
+    }
+
     /*
     /**********************************************************
     /* Null/empty/absent accessors

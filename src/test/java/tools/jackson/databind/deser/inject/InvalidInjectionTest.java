@@ -1,26 +1,30 @@
 package tools.jackson.databind.deser.inject;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.annotation.JacksonInject;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
+import tools.jackson.databind.InjectableValues;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.exc.InvalidDefinitionException;
 
-import static org.junit.jupiter.api.Assertions.fail;
-
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static tools.jackson.databind.testutil.DatabindTestUtil.*;
 
 public class InvalidInjectionTest
 {
-    static class BadBean1 {
-        @JacksonInject protected String prop1;
-        @JacksonInject protected String prop2;
+    static class OverloadedSetters {
+        @JacksonInject("v") public void setValue(String v) { }
+        @JacksonInject("v") public void setValue(Object v) { }
     }
 
-    static class BadBean2 {
-        @JacksonInject("x") protected String prop1;
-        @JacksonInject("x") protected String prop2;
+    static class RenamedSetters {
+        @JsonProperty("value") @JacksonInject("v") public void setFirst(String v) { }
+        @JsonProperty("value") @JacksonInject("v") public void setSecond(Object v) { }
     }
 
     /*
@@ -32,20 +36,14 @@ public class InvalidInjectionTest
     private final ObjectMapper MAPPER = newJsonMapper();
 
     @Test
-    public void testInvalidDup() throws Exception
+    public void duplicateSettersForSameProperty()
     {
-        try {
-            MAPPER.readValue("{}", BadBean1.class);
-            fail("Should not pass");
-        } catch (InvalidDefinitionException e) {
-            verifyException(e, "Duplicate injectable value");
-        }
-        try {
-            MAPPER.readValue("{}", BadBean2.class);
-            fail("Should not pass");
-        } catch (InvalidDefinitionException e) {
+        for (Class<?> type : List.of(OverloadedSetters.class, RenamedSetters.class)) {
+            ObjectReader reader = MAPPER.readerFor(type)
+                    .with(new InjectableValues.Std().addValue("v", "injected"));
+            InvalidDefinitionException e = assertThrows(InvalidDefinitionException.class,
+                    () -> reader.readValue("{}"), type.getName());
             verifyException(e, "Duplicate injectable value");
         }
     }
-
 }

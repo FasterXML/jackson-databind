@@ -1,16 +1,18 @@
 package tools.jackson.databind.deser;
 
 import java.util.*;
-import java.util.Map.Entry;
 
 import com.fasterxml.jackson.annotation.ObjectIdGenerator;
 import com.fasterxml.jackson.annotation.ObjectIdGenerator.IdKey;
 import com.fasterxml.jackson.annotation.ObjectIdResolver;
+import com.fasterxml.jackson.annotation.SimpleObjectIdResolver;
 
 import tools.jackson.core.*;
 import tools.jackson.databind.*;
 import tools.jackson.databind.cfg.HandlerInstantiator;
 import tools.jackson.databind.deser.ReadableObjectId.Referring;
+import tools.jackson.databind.deser.impl.DefaultObjectIdResolver;
+import tools.jackson.databind.deser.impl.ObjectIdMap;
 import tools.jackson.databind.introspect.Annotated;
 import tools.jackson.databind.util.ClassUtil;
 
@@ -23,7 +25,26 @@ import tools.jackson.databind.util.ClassUtil;
 public abstract class DeserializationContextExt
     extends DeserializationContext
 {
+    /**
+     * @deprecated Since 3.1.11 not used, always {@code null}: only retained for
+     *   binary compatibility.
+     */
+    @Deprecated
     protected transient LinkedHashMap<ObjectIdGenerator.IdKey, ReadableObjectId> _objectIds;
+
+    /**
+     * Object Ids seen so far, for lookups.
+     *
+     * @since 3.1.11
+     */
+    private transient ObjectIdMap<ReadableObjectId> _objectIdMap;
+
+    /**
+     * Same entries as in {@link #_objectIdMap}, in the order encountered.
+     *
+     * @since 3.1.11
+     */
+    private transient List<ReadableObjectId> _objectIdList;
 
     private List<ObjectIdResolver> _objectIdResolvers;
 
@@ -69,10 +90,11 @@ public abstract class DeserializationContextExt
 
         final ObjectIdGenerator.IdKey key = gen.key(id);
 
-        if (_objectIds == null) {
-            _objectIds = new LinkedHashMap<ObjectIdGenerator.IdKey,ReadableObjectId>();
+        if (_objectIdMap == null) {
+            _objectIdMap = new ObjectIdMap<>();
+            _objectIdList = new ArrayList<>();
         } else {
-            ReadableObjectId entry = _objectIds.get(key);
+            ReadableObjectId entry = _objectIdMap.get(key);
             if (entry != null) {
                 return entry;
             }
@@ -94,12 +116,18 @@ public abstract class DeserializationContextExt
 
         if (resolver == null) {
             resolver = resolverType.newForDeserialization(this);
+            // Use databind's own variant of the default resolver (but leave custom
+            // resolvers, including sub-classes, as they are)
+            if (resolver.getClass() == SimpleObjectIdResolver.class) {
+                resolver = new DefaultObjectIdResolver();
+            }
             _objectIdResolvers.add(resolver);
         }
 
         ReadableObjectId entry = createReadableObjectId(key);
         entry.setResolver(resolver);
-        _objectIds.put(key, entry);
+        _objectIdMap.put(key, entry);
+        _objectIdList.add(entry);
         return entry;
     }
 
@@ -120,7 +148,7 @@ public abstract class DeserializationContextExt
     @Override
     public void checkUnresolvedObjectId() throws UnresolvedForwardReference
     {
-        if (_objectIds == null) {
+        if (_objectIdList == null) {
             return;
         }
         // 29-Dec-2014, tatu: As per [databind#299], may also just let unresolved refs be...
@@ -128,8 +156,7 @@ public abstract class DeserializationContextExt
             return;
         }
         UnresolvedForwardReference exception = null;
-        for (Entry<IdKey,ReadableObjectId> entry : _objectIds.entrySet()) {
-            ReadableObjectId roid = entry.getValue();
+        for (ReadableObjectId roid : _objectIdList) {
             if (!roid.hasReferringProperties()) {
                 continue;
             }

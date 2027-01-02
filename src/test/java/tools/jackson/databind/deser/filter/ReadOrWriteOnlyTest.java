@@ -222,6 +222,17 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
         public String getSecret() { return password; }
     }
 
+    // Known limitation: name and access need to be declared by the same accessor
+    static class WriteOnlyNameOnOtherAccessor {
+        @JsonProperty(access = Access.WRITE_ONLY)
+        private String pwd = "s";
+
+        @JsonProperty("password")
+        public void setPwd(String v) { pwd = v; }
+
+        public String getPassword() { return pwd; }
+    }
+
     static class ReadOnlyGetterOverRenamedWriteOnly {
         @JsonProperty(value = "secret", access = Access.WRITE_ONLY)
         private String pwd = "w";
@@ -444,10 +455,12 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
 
     // [databind#6492]
     @Test
-    public void writeOnlyFieldWithRenamedGetter() throws Exception
+    public void writeOnlyWithoutOwnName() throws Exception
     {
         _verifySerialization("""
                 {"password":"s"}""", new WriteOnlyFieldRenamedGetter());
+        _verifySerialization("""
+                {"password":"s"}""", new WriteOnlyNameOnOtherAccessor());
     }
 
     // [databind#6492]

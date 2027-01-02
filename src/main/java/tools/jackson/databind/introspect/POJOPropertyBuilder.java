@@ -1121,10 +1121,13 @@ public class POJOPropertyBuilder
             // no trimming whatsoever?
             break;
         case WRITE_ONLY:
-            // [databind#6492]: Collect explicit names before removing accessors that
-            // may declare them
+            // [databind#6492]: Collect names `WRITE_ONLY` accessors declare, before
+            // removing any of them
             if ((parent != null) && _forSerialization) {
-                _collectWriteOnlyNames(parent);
+                _collectWriteOnlyNames(parent, _fields);
+                _collectWriteOnlyNames(parent, _getters);
+                _collectWriteOnlyNames(parent, _setters);
+                _collectWriteOnlyNames(parent, _ctorParameters);
             }
             // remove getters, definitely, but also fields if serializing
             _getters = null;
@@ -1145,23 +1148,12 @@ public class POJOPropertyBuilder
         return acc;
     }
 
-    // [databind#6492]: Include names from `WRITE_ONLY` accessors; and if there is just
-    // one explicit name, from any mutator (but not from getter, which is to be removed)
-    private void _collectWriteOnlyNames(POJOPropertiesCollector parent)
-    {
-        final boolean singleName = findExplicitNames().size() == 1;
-        _collectWriteOnlyNames(parent, _fields, singleName);
-        _collectWriteOnlyNames(parent, _getters, false);
-        _collectWriteOnlyNames(parent, _setters, singleName);
-        _collectWriteOnlyNames(parent, _ctorParameters, singleName);
-    }
-
     private void _collectWriteOnlyNames(POJOPropertiesCollector parent,
-            Linked<? extends AnnotatedMember> node, boolean includeAll)
+            Linked<? extends AnnotatedMember> node)
     {
         for (; node != null; node = node.next) {
-            if (node.isNameExplicit && (includeAll
-                    || (_findAccess(node.value) == JsonProperty.Access.WRITE_ONLY))) {
+            if (node.isNameExplicit
+                    && (_findAccess(node.value) == JsonProperty.Access.WRITE_ONLY)) {
                 parent._collectWriteOnlyName(node.name.getSimpleName());
             }
         }

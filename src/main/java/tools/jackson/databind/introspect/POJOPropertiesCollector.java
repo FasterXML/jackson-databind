@@ -163,7 +163,7 @@ public class POJOPropertiesCollector
     protected HashSet<String> _nonRescuedIgnoredPropertyNames;
 
     /**
-     * Explicit names of {@code WRITE_ONLY} properties, collected before renaming
+     * Explicit names of {@code WRITE_ONLY} accessors, collected before renaming
      * (for serialization only) for {@link #_removeWriteOnlyRenames}; {@code null} if none.
      *
      * @since 3.4
@@ -1962,7 +1962,7 @@ ctor.creator()));
             // 26-Jan-2017, tatu: [databind#935]: need to denote removal of
             // 16-May-2020, tatu: [databind#2719]: need to pass `this` to allow
             //    addition of ignorals wrt explicit name (and, for [databind#6492],
-            //    names of write-only properties)
+            //    names of write-only accessors)
             prop.removeNonVisible(inferMutators, this);
         }
     }
@@ -1989,7 +1989,7 @@ ctor.creator()));
     }
 
     /**
-     * Helper method called to record an explicit name of a {@code WRITE_ONLY} property.
+     * Helper method called to record an explicit name of a {@code WRITE_ONLY} accessor.
      *
      * @since 3.4
      */

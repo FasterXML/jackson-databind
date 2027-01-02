@@ -301,4 +301,23 @@ public class StackTraceElementDeserTest extends DatabindTestUtil
         assertEquals(StackTraceBean.NUM, traces[1].getLineNumber());
     }
 
+    // [databind#6649]: explicit null className/methodName must not throw raw NPE
+    @Test
+    public void testNullClassAndMethodName() throws Exception
+    {
+        StackTraceElement elem = MAPPER.readValue(
+                a2q("{'className':null,'methodName':'m','lineNumber':1}"),
+                StackTraceElement.class);
+        assertEquals("", elem.getClassName());
+        assertEquals("m", elem.getMethodName());
+        assertEquals(1, elem.getLineNumber());
+
+        elem = MAPPER.readValue(
+                a2q("{'className':'C','methodName':null,'lineNumber':2}"),
+                StackTraceElement.class);
+        assertEquals("C", elem.getClassName());
+        assertEquals("", elem.getMethodName());
+        assertEquals(2, elem.getLineNumber());
+    }
+
 }

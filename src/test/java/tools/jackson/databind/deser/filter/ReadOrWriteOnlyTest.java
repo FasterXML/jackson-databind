@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonProperty.Access;
 
 import tools.jackson.databind.*;
 import tools.jackson.databind.testutil.DatabindTestUtil;
@@ -142,34 +143,28 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     // `WRITE_ONLY` on an accessor whose Java name differs from the property
     // name (so it only joins the getter's property when renamed)
     static class WriteOnlyCreatorParam {
-        private final String name, password;
+        private final String password;
 
         @JsonCreator
-        public WriteOnlyCreatorParam(@JsonProperty("name") String name,
-                @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY) String pwd) {
-            this.name = name;
+        public WriteOnlyCreatorParam(
+                @JsonProperty(value = "password", access = Access.WRITE_ONLY) String pwd) {
             password = pwd;
         }
 
-        public String getName() { return name; }
         public String getPassword() { return password; }
     }
 
     static class WriteOnlyRenamedField {
-        public String name = "n";
-
-        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
         private String pwd = "secret";
 
         public String getPassword() { return pwd; }
     }
 
     static class WriteOnlyRenamedSetter {
-        public String name = "n";
-
         private String pwd = "secret";
 
-        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
         public void setPwd(String pwd) { this.pwd = pwd; }
 
         public String getPassword() { return pwd; }
@@ -180,7 +175,7 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     static class WriteOnlyRenamedSetterWithSetter {
         private String pwd = "secret";
 
-        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
         public void setPwd(String pwd) { this.pwd = pwd; }
 
         public void setPassword(String pwd) { this.pwd = pwd; }
@@ -189,7 +184,7 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     }
 
     static class WriteOnlyRenamedFieldWithField {
-        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
         private String pwd = "secret";
 
         private String password = "other";
@@ -200,7 +195,7 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     // Multiple explicit names next to an implicit getter: access has to resolve
     // before renaming, or this reaches `explode()` as a name conflict
     static class WriteOnlyNameConflict {
-        @JsonProperty(value = "a", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "a", access = Access.WRITE_ONLY)
         public String pwd = "p";
 
         @JsonProperty("b")
@@ -210,7 +205,7 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     }
 
     static class WriteOnlySplitNames {
-        @JsonProperty(value = "x", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "x", access = Access.WRITE_ONLY)
         public String a = "fa";
 
         @JsonProperty("z")
@@ -220,7 +215,7 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     // `WRITE_ONLY` that declares no name of its own: it does not reach the getter
     // renamed onto its implicit name (behavior predates [databind#6492])
     static class WriteOnlyFieldRenamedGetter {
-        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(access = Access.WRITE_ONLY)
         public String password = "s";
 
         @JsonProperty("password")
@@ -228,27 +223,27 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
     }
 
     static class ReadOnlyGetterOverRenamedWriteOnly {
-        @JsonProperty(value = "secret", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "secret", access = Access.WRITE_ONLY)
         private String pwd = "w";
 
-        @JsonProperty(value = "secret", access = JsonProperty.Access.READ_ONLY)
+        @JsonProperty(value = "secret", access = Access.READ_ONLY)
         public String getOther() { return "r"; }
     }
 
     static class ReadWriteGetterOverRenamedWriteOnly {
-        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
         public void setPwd(String v) { }
 
-        @JsonProperty(access = JsonProperty.Access.READ_WRITE)
+        @JsonProperty(access = Access.READ_WRITE)
         public String getPassword() { return "s"; }
     }
 
     // `READ_WRITE` on mutator must not make getter of the same name readable
     static class ReadWriteSetterWithRenamedWriteOnly {
-        @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
         private String pwd = "secret";
 
-        @JsonProperty(value = "password", access = JsonProperty.Access.READ_WRITE)
+        @JsonProperty(value = "password", access = Access.READ_WRITE)
         public void setPwd(String v) { pwd = v; }
 
         public String getPassword() { return pwd; }
@@ -256,7 +251,7 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
 
     // Only name "x" is write-only: "z" is not
     static class WriteOnlyOneOfMultipleNames {
-        @JsonProperty(value = "x", access = JsonProperty.Access.WRITE_ONLY)
+        @JsonProperty(value = "x", access = Access.WRITE_ONLY)
         public String a = "A";
 
         @JsonProperty("z")
@@ -266,8 +261,48 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
         public String getZ() { return "Z"; }
     }
 
+    // Explicitly readable getter merged in after implicit one
+    static class ReadOnlyRenamedGetterOverRenamedWriteOnly {
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
+        public void setPwd(String v) { }
+
+        public String getPassword() { return "implicit"; }
+
+        @JsonProperty(value = "password", access = Access.READ_ONLY)
+        public String getOther() { return "explicit"; }
+    }
+
+    // Name "z" is only that of (removed) getter, not of write-only property "a"
+    static class WriteOnlyWithNamedGetter {
+        @JsonProperty(access = Access.WRITE_ONLY)
+        public String a = "A";
+
+        @JsonProperty("z")
+        public String getA() { return a; }
+
+        public String getZ() { return "Z"; }
+    }
+
+    // Explicit name alone does not make getter readable: needs explicit access
+    static class WriteOnlyWithMaskedGetter {
+        @JsonProperty(value = "password", access = Access.WRITE_ONLY)
+        private String pwd = "secret";
+
+        @JsonProperty("password")
+        public String getMasked() { return "***"; }
+    }
+
+    // ... same as when Java names match
+    static class WriteOnlyWithMaskedGetterSameName {
+        @JsonProperty(access = Access.WRITE_ONLY)
+        private String password = "secret";
+
+        @JsonProperty("password")
+        public String getPassword() { return "***"; }
+    }
+
     static class ReadOnlyRenamedInverted {
-        @JsonProperty(value = "password", access = JsonProperty.Access.READ_ONLY)
+        @JsonProperty(value = "password", access = Access.READ_ONLY)
         private String pwd = "secret";
 
         public String getPassword() { return pwd; }
@@ -370,106 +405,67 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
         assertEquals(2, result.b);
     }
 
+    // [databind#6492]
     @Test
-    public void writeOnlyRenamedCreatorParam() throws Exception
+    public void writeOnlyRenamedSerialization() throws Exception
     {
-        String json = MAPPER.writeValueAsString(new WriteOnlyCreatorParam("n", "secret"));
-        assertEquals("""
-                {"name":"n"}""", json);
-
-        WriteOnlyCreatorParam result = MAPPER.readValue("""
-                {"name":"n","password":"secret"}""", WriteOnlyCreatorParam.class);
-        assertEquals("secret", result.getPassword());
+        _verifySerialization("{}", new WriteOnlyCreatorParam("secret"));
+        _verifySerialization("{}", new WriteOnlyRenamedField());
+        _verifySerialization("{}", new WriteOnlyRenamedSetter());
+        _verifySerialization("{}", new WriteOnlyRenamedSetterWithSetter());
+        _verifySerialization("{}", new WriteOnlyRenamedFieldWithField());
     }
 
+    // [databind#6492]
     @Test
-    public void writeOnlyRenamedField() throws Exception
+    public void writeOnlyRenamedDeserialization() throws Exception
     {
-        assertEquals("""
-                {"name":"n"}""", MAPPER.writeValueAsString(new WriteOnlyRenamedField()));
+        final String json = """
+                {"password":"other"}""";
+        assertEquals("other",
+                MAPPER.readValue(json, WriteOnlyCreatorParam.class).getPassword());
+        assertEquals("other",
+                MAPPER.readValue(json, WriteOnlyRenamedSetter.class).getPassword());
+        assertEquals("other",
+                MAPPER.readValue(json, WriteOnlyRenamedSetterWithSetter.class).getPassword());
     }
 
+    // [databind#6492]
     @Test
-    public void writeOnlyRenamedSetter() throws Exception
+    public void writeOnlyWithMultipleNames() throws Exception
     {
-        assertEquals("""
-                {"name":"n"}""", MAPPER.writeValueAsString(new WriteOnlyRenamedSetter()));
-
-        WriteOnlyRenamedSetter result = MAPPER.readValue("""
-                {"password":"other"}""", WriteOnlyRenamedSetter.class);
-        assertEquals("other", result.getPassword());
+        _verifySerialization("{}", new WriteOnlyNameConflict());
+        _verifySerialization("{}", new WriteOnlySplitNames());
+        _verifySerialization("""
+                {"z":"Z"}""", new WriteOnlyOneOfMultipleNames());
+        _verifySerialization("""
+                {"z":"Z"}""", new WriteOnlyWithNamedGetter());
     }
 
-    @Test
-    public void writeOnlyRenamedSetterWithExistingSetter() throws Exception
-    {
-        assertEquals("{}",
-                MAPPER.writeValueAsString(new WriteOnlyRenamedSetterWithSetter()));
-
-        WriteOnlyRenamedSetterWithSetter result = MAPPER.readValue("""
-                {"password":"other"}""", WriteOnlyRenamedSetterWithSetter.class);
-        assertEquals("other", result.getPassword());
-    }
-
-    @Test
-    public void writeOnlyRenamedFieldWithExistingField() throws Exception
-    {
-        assertEquals("{}",
-                MAPPER.writeValueAsString(new WriteOnlyRenamedFieldWithField()));
-    }
-
-    @Test
-    public void writeOnlyWithConflictingNames() throws Exception
-    {
-        assertEquals("{}", MAPPER.writeValueAsString(new WriteOnlyNameConflict()));
-    }
-
-    @Test
-    public void writeOnlyWithSplitNames() throws Exception
-    {
-        assertEquals("{}", MAPPER.writeValueAsString(new WriteOnlySplitNames()));
-    }
-
+    // [databind#6492]
     @Test
     public void writeOnlyFieldWithRenamedGetter() throws Exception
     {
-        assertEquals("""
-                {"password":"s"}""",
-                MAPPER.writeValueAsString(new WriteOnlyFieldRenamedGetter()));
+        _verifySerialization("""
+                {"password":"s"}""", new WriteOnlyFieldRenamedGetter());
     }
 
+    // [databind#6492]
     @Test
-    public void readOnlyGetterOverRenamedWriteOnly() throws Exception
+    public void explicitAccessOverRenamedWriteOnly() throws Exception
     {
-        assertEquals("""
-                {"secret":"r"}""",
-                MAPPER.writeValueAsString(new ReadOnlyGetterOverRenamedWriteOnly()));
+        _verifySerialization("""
+                {"secret":"r"}""", new ReadOnlyGetterOverRenamedWriteOnly());
+        _verifySerialization("""
+                {"password":"s"}""", new ReadWriteGetterOverRenamedWriteOnly());
+        _verifySerialization("""
+                {"password":"explicit"}""", new ReadOnlyRenamedGetterOverRenamedWriteOnly());
+        _verifySerialization("{}", new ReadWriteSetterWithRenamedWriteOnly());
+        _verifySerialization("{}", new WriteOnlyWithMaskedGetter());
+        _verifySerialization("{}", new WriteOnlyWithMaskedGetterSameName());
     }
 
-    @Test
-    public void readWriteGetterOverRenamedWriteOnly() throws Exception
-    {
-        assertEquals("""
-                {"password":"s"}""",
-                MAPPER.writeValueAsString(new ReadWriteGetterOverRenamedWriteOnly()));
-    }
-
-    @Test
-    public void readWriteSetterWithRenamedWriteOnly() throws Exception
-    {
-        assertEquals("{}",
-                MAPPER.writeValueAsString(new ReadWriteSetterWithRenamedWriteOnly()));
-    }
-
-    @Test
-    public void writeOnlyOneOfMultipleNames() throws Exception
-    {
-        assertEquals("""
-                {"z":"Z"}""",
-                MAPPER.writeValueAsString(new WriteOnlyOneOfMultipleNames()));
-    }
-
-    // With inverted access `READ_ONLY` means `WRITE_ONLY`
+    // [databind#6492]: with inverted access `READ_ONLY` means `WRITE_ONLY`
     @Test
     public void writeOnlyRenamedWithInvertedAccess() throws Exception
     {
@@ -477,5 +473,10 @@ public class ReadOrWriteOnlyTest extends DatabindTestUtil
                 .enable(MapperFeature.INVERSE_READ_WRITE_ACCESS)
                 .build()
                 .writeValueAsString(new ReadOnlyRenamedInverted()));
+    }
+
+    private void _verifySerialization(String expJson, Object value) throws Exception
+    {
+        assertEquals(expJson, MAPPER.writeValueAsString(value), value.getClass().getSimpleName());
     }
 }

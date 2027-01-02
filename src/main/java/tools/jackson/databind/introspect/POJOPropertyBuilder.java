@@ -987,12 +987,18 @@ public class POJOPropertyBuilder
      * @since 3.4
      */
     boolean _hasExplicitReadAccess() {
-        return ((_getters != null) && _isReadAccess(_findAccess(_getters.value)))
-            || ((_fields != null) && _isReadAccess(_findAccess(_fields.value)));
+        return _hasExplicitReadAccess(_getters) || _hasExplicitReadAccess(_fields);
     }
 
-    private static boolean _isReadAccess(JsonProperty.Access acc) {
-        return (acc == JsonProperty.Access.READ_ONLY) || (acc == JsonProperty.Access.READ_WRITE);
+    private boolean _hasExplicitReadAccess(Linked<? extends AnnotatedMember> node) {
+        // Need to check all: merged accessors are added after existing ones
+        for (; node != null; node = node.next) {
+            JsonProperty.Access acc = _findAccess(node.value);
+            if ((acc == JsonProperty.Access.READ_ONLY) || (acc == JsonProperty.Access.READ_WRITE)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /*
@@ -1139,27 +1145,23 @@ public class POJOPropertyBuilder
         return acc;
     }
 
-    // [databind#6492]: If there is just one explicit name, it is the name of the whole
-    // property; but if multiple, only include ones from `WRITE_ONLY` accessors
+    // [databind#6492]: Include names from `WRITE_ONLY` accessors; and if there is just
+    // one explicit name, from any mutator (but not from getter, which is to be removed)
     private void _collectWriteOnlyNames(POJOPropertiesCollector parent)
     {
-        final Set<PropertyName> names = findExplicitNames();
-        if (names.size() == 1) {
-            parent._collectWriteOnlyName(names.iterator().next().getSimpleName());
-        } else {
-            _collectWriteOnlyNames(parent, _fields);
-            _collectWriteOnlyNames(parent, _getters);
-            _collectWriteOnlyNames(parent, _setters);
-            _collectWriteOnlyNames(parent, _ctorParameters);
-        }
+        final boolean singleName = findExplicitNames().size() == 1;
+        _collectWriteOnlyNames(parent, _fields, singleName);
+        _collectWriteOnlyNames(parent, _getters, false);
+        _collectWriteOnlyNames(parent, _setters, singleName);
+        _collectWriteOnlyNames(parent, _ctorParameters, singleName);
     }
 
     private void _collectWriteOnlyNames(POJOPropertiesCollector parent,
-            Linked<? extends AnnotatedMember> node)
+            Linked<? extends AnnotatedMember> node, boolean includeAll)
     {
         for (; node != null; node = node.next) {
-            if (node.isNameExplicit
-                    && (_findAccess(node.value) == JsonProperty.Access.WRITE_ONLY)) {
+            if (node.isNameExplicit && (includeAll
+                    || (_findAccess(node.value) == JsonProperty.Access.WRITE_ONLY))) {
                 parent._collectWriteOnlyName(node.name.getSimpleName());
             }
         }

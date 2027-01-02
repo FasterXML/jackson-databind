@@ -186,14 +186,31 @@ public final class AnnotatedMethod
     private MethodHandle _invokerWithArgsHandle() throws IllegalAccessException {
         MethodHandle h = _invokerWithArgs;
         if (h == null) {
-            h = _unreflect().asSpreader(Object[].class, _method.getParameterCount());
-            if (Modifier.isStatic(_method.getModifiers())) { // pojo ignored
-                h = MethodHandles.dropArguments(h, 0, Object.class);
+            if (AnnotatedConstructor.exceedsHandleLimit(_method, Modifier.isStatic(_method.getModifiers()) ? 0 : 1)) {
+                try {
+                    h = MethodHandles.lookup().findVirtual(AnnotatedMethod.class,
+                            "_callReflectively", INVOKER_WITH_ARGS_TYPE).bindTo(this);
+                } catch (NoSuchMethodException impossible) {
+                    throw new IllegalStateException(impossible);
+                }
+            } else {
+                h = _unreflect().asSpreader(Object[].class, _method.getParameterCount());
+                if (Modifier.isStatic(_method.getModifiers())) { // pojo ignored
+                    h = MethodHandles.dropArguments(h, 0, Object.class);
+                }
+                h = h.asType(INVOKER_WITH_ARGS_TYPE);
             }
-            h = h.asType(INVOKER_WITH_ARGS_TYPE);
             _invokerWithArgs = h;
         }
         return h;
+    }
+
+    private Object _callReflectively(Object pojo, Object[] args) throws Throwable {
+        try {
+            return _method.invoke(pojo, args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
     }
 
     /**

@@ -1162,3 +1162,8 @@ Mercury-Redstone Research (@mercury-redstone-research)
 wrongwrong (@k163377)
  * Reported #5217: Allow use of same `@JacksonInject` id for multiple properties
   [3.4.0]
+
+Ilyas Mallah (@ilyas-mallah)
+ * Reported, fixed #6750: Reuse UTF-8 name matches for Records and other
+   properties-based Creators
+  [3.4.0]

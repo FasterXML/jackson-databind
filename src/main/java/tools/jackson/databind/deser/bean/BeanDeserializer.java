@@ -46,6 +46,19 @@ public class BeanDeserializer
      */
     private volatile transient Method[] _recordAccessors;
 
+    /**
+     * Creator properties by {@code _propNameMatcher} index: lazily populated on first use,
+     * after resolution of recursive types has finished. Not passed to copies
+     * since contextual copies may have different names.
+     *
+     * @since 3.4
+     */
+    private volatile transient SettableBeanProperty[] _creatorLookup;
+
+    // Marker for names not (yet) passed through `_propNameMatcher`; distinct from
+    // `PropertyNameMatcher.MATCH_UNKNOWN_NAME` (passed, but no match)
+    private static final int NAME_NOT_MATCHED = -1;
+
     /*
     /**********************************************************************
     /* Life-cycle, constructors
@@ -861,13 +874,17 @@ public class BeanDeserializer
         TokenBuffer unknown = null;
         final Class<?> activeView = _needViewProcesing ? ctxt.getActiveView() : null;
         final boolean skipUnknown = _shouldSkipUnknowns(ctxt);
-        JsonToken t = p.currentToken();
         List<BeanReferring> referrings = null;
+        final SettableBeanProperty[] byIndex = _creatorProperties(creator);
 
-        for (; t == JsonToken.PROPERTY_NAME; t = p.nextToken()) {
+        // First name has already been read by the caller.
+        for (int match = NAME_NOT_MATCHED; p.hasToken(JsonToken.PROPERTY_NAME);
+                match = _nextCreatorProperty(p, byIndex)) {
             String propName = p.currentName();
             p.nextToken(); // to point to value
-            final SettableBeanProperty creatorProp = creator.findCreatorProperty(propName);
+            // NOTE: not all Creator aliases are known by matcher, so need lookup if no match
+            final SettableBeanProperty creatorProp = (match >= 0)
+                    ? byIndex[match] : creator.findCreatorProperty(propName);
             // Object Id property?
             if (buffer.readIdProperty(propName) && creatorProp == null) {
                 continue;
@@ -914,7 +931,8 @@ public class BeanDeserializer
             }
 
             // regular property? needs buffering
-            int ix = _propNameMatcher.matchName(propName);
+            final int ix = (match == NAME_NOT_MATCHED)
+                    ? _propNameMatcher.matchName(propName) : match;
             if (ix >= 0) {
                 SettableBeanProperty prop = _propsByIndex[ix];
                 // [databind#5969]: must honor active view here too -- otherwise
@@ -988,7 +1006,7 @@ public class BeanDeserializer
 
         // [databind#6357]: loop also ends on unexpected token; bean only to be
         // built after actual END_OBJECT
-        if (t != JsonToken.END_OBJECT) {
+        if (!p.hasToken(JsonToken.END_OBJECT)) {
             return _handleUnexpectedWithin(p, ctxt, null);
         }
 
@@ -1046,6 +1064,33 @@ public class BeanDeserializer
             return handleUnknownProperties(ctxt, bean, unknown);
         }
         return bean;
+    }
+
+    private int _nextCreatorProperty(JsonParser p, SettableBeanProperty[] byIndex) {
+        if (byIndex != null) {
+            return p.nextNameMatch(_propNameMatcher);
+        }
+        p.nextToken();
+        return NAME_NOT_MATCHED;
+    }
+
+    private SettableBeanProperty[] _creatorProperties(PropertyBasedCreator creator) {
+        if (_propNameMatcher == null || _beanProperties.isCaseInsensitive()) {
+            return null;
+        }
+        SettableBeanProperty[] props = _creatorLookup;
+        if (props == null) {
+            String[] names = _propNameMatcher.nameLookup();
+            if (names == null) {
+                return null;
+            }
+            props = new SettableBeanProperty[names.length];
+            for (int i = 0; i < names.length; ++i) {
+                props[i] = creator.findCreatorProperty(names[i]);
+            }
+            _creatorLookup = props;
+        }
+        return props;
     }
 
     private BeanReferring handleUnresolvedReference(DeserializationContext ctxt,

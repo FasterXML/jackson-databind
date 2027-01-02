@@ -1658,12 +1658,10 @@ ctor.creator()));
             POJOPropertyBuilder prop = owners.get(m);
             if (prop == null) {
                 // May also be mutator of property that was split by explicit names
-                for (POJOPropertyBuilder p : props.values()) {
-                    if ((p.findInjectionMember() == null) && p._hasMutator(m)) {
-                        p.setInjection(_injectableCandidates.get(m), m);
-                        prop = p;
-                        break;
-                    }
+                final POJOPropertyBuilder owner = _findPropertyByMutator(props, m);
+                if ((owner != null) && (owner.findInjectionMember() == null)) {
+                    owner.setInjection(_injectableCandidates.get(m), m);
+                    prop = owner;
                 }
             }
             // Not mutator of any property (or of one that has another injection

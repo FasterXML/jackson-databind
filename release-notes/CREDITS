@@ -1151,3 +1151,7 @@ Arpit Pandey (@arpitpandey2)
 Thanh Nguyen (@ThanhNguyxn07)
  * Contributed fix for #6691: preserve type IDs for scalar @JsonValue delegates
   [3.4.0]
+
+wrongwrong (@k163377)
+ * Reported #5217: Allow use of same `@JacksonInject` id for multiple properties
+  [3.4.0]

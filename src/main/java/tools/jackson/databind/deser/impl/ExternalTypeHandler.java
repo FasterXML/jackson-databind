@@ -11,6 +11,7 @@ import tools.jackson.databind.deser.bean.PropertyBasedCreator;
 import tools.jackson.databind.deser.bean.PropertyValueBuffer;
 import tools.jackson.databind.jsontype.TypeDeserializer;
 import tools.jackson.databind.jsontype.impl.TypeDeserializerBase;
+import tools.jackson.databind.util.IgnorePropertiesUtil;
 import tools.jackson.databind.util.TokenBuffer;
 import tools.jackson.databind.util.TokenBufferReadContext;
 
@@ -70,6 +71,89 @@ public class ExternalTypeHandler
      */
     public ExternalTypeHandler start() {
         return new ExternalTypeHandler(this);
+    }
+
+    /**
+     * Method for constructing a handler that leaves out value properties excluded
+     * by by-name inclusion ({@code @JsonIgnoreProperties}, {@code @JsonIncludeProperties}):
+     * since external-typed properties are only known to this handler (and not to
+     * {@link BeanPropertyMap}), their values could otherwise still be bound through it.
+     * Neither values nor external type ids (nor aliases) of excluded properties are
+     * handled by the resulting handler.
+     *
+     * @return This handler if nothing is excluded; {@code null} if everything is
+     *    excluded; otherwise a new handler
+     *
+     * @since 3.4
+     */
+    public ExternalTypeHandler withoutProperties(Set<String> toIgnore, Set<String> toInclude)
+    {
+        final int len = _properties.length;
+        final int[] newIndexes = new int[len]; // old index to new; -1 if excluded
+        final List<ExtTypedProperty> props = new ArrayList<>(len);
+        for (int i = 0; i < len; ++i) {
+            final ExtTypedProperty prop = _properties[i];
+            if (IgnorePropertiesUtil.shouldIgnore(prop.getProperty().getName(), toIgnore, toInclude)) {
+                newIndexes[i] = -1;
+            } else {
+                newIndexes[i] = props.size();
+                props.add(prop);
+            }
+        }
+        if (props.size() == len) {
+            return this;
+        }
+        if (props.isEmpty()) { // no external-typed properties left, no handler needed
+            return null;
+        }
+        final Map<String, Object> nameToIndex = new HashMap<>();
+        for (Map.Entry<String, Object> entry : _nameToPropertyIndex.entrySet()) {
+            final Object ob = entry.getValue();
+            final List<?> indexes = (ob instanceof List<?>) ? (List<?>) ob : List.of(ob);
+            for (Object index : indexes) {
+                final int newIndex = newIndexes[(Integer) index];
+                if (newIndex >= 0) {
+                    _addPropertyIndex(nameToIndex, entry.getKey(), newIndex);
+                }
+            }
+        }
+        return new ExternalTypeHandler(_beanType, props.toArray(new ExtTypedProperty[0]),
+                nameToIndex, null, null);
+    }
+
+    /**
+     * Accessor for names of external type id properties this handler handles.
+     *
+     * @return New, modifiable Set of names
+     *
+     * @since 3.4
+     */
+    public Set<String> getTypePropertyNames()
+    {
+        final Set<String> names = new HashSet<>();
+        for (ExtTypedProperty prop : _properties) {
+            names.add(prop.getTypePropertyName());
+        }
+        return names;
+    }
+
+    // @since 3.4
+    private static void _addPropertyIndex(Map<String, Object> nameToIndex,
+            String name, int index)
+    {
+        Object ob = nameToIndex.get(name);
+        if (ob == null) {
+            nameToIndex.put(name, index);
+        } else if (ob instanceof List<?>) {
+            @SuppressWarnings("unchecked")
+            List<Object> list = (List<Object>) ob;
+            list.add(index);
+        } else {
+            List<Object> list = new LinkedList<>();
+            list.add(ob);
+            list.add(index);
+            nameToIndex.put(name, list);
+        }
     }
 
     /**
@@ -525,28 +609,12 @@ public class ExternalTypeHandler
         {
             Integer index = _properties.size();
             _properties.add(new ExtTypedProperty(property, typeDeser));
-            _addPropertyIndex(property.getName(), index);
-            _addPropertyIndex(typeDeser.getPropertyName(), index);
+            _addPropertyIndex(_nameToPropertyIndex, property.getName(), index);
+            _addPropertyIndex(_nameToPropertyIndex, typeDeser.getPropertyName(), index);
             if (valueAliases != null) {
                 for (PropertyName alias : valueAliases) {
-                    _addPropertyIndex(alias.getSimpleName(), index);
+                    _addPropertyIndex(_nameToPropertyIndex, alias.getSimpleName(), index);
                 }
-            }
-        }
-
-        private void _addPropertyIndex(String name, Integer index) {
-            Object ob = _nameToPropertyIndex.get(name);
-            if (ob == null) {
-                _nameToPropertyIndex.put(name, index);
-            } else if (ob instanceof List<?>) {
-                @SuppressWarnings("unchecked")
-                List<Object> list = (List<Object>) ob;
-                list.add(index);
-            } else {
-                List<Object> list = new LinkedList<>();
-                list.add(ob);
-                list.add(index);
-                _nameToPropertyIndex.put(name, list);
             }
         }
 

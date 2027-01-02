@@ -16,6 +16,9 @@ Versions: 3.x (for earlier see VERSION-2.x)
   and reference types)
  (reported by @jackwickham)
  (fix by @cowtowncoder, w/ Claude code)
+#5217: Allow use of same `@JacksonInject` id for multiple properties
+ (reported by @k163377)
+ (fix by @dlwldnjs1009, @cowtowncoder w/ Claude code)
 #5742: `@JsonSetter(contentNulls)` (and Config Override "content nulls") propagates
   into nested containers (like `List<List<String>>`)
   (NOTE: setting now only applies to immediate content of the property value;

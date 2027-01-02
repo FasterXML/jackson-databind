@@ -265,6 +265,8 @@ Lee Jiwon (@dlwldnjs1009)
  * Fixed #6109: Mark built-in JDK 8 handlers (`Optional`, `Stream`) with
    `@JacksonStdImpl` so optimization modules (Blackbird) can retain optimized handlers
   [3.1.6]
+ * Contributed to #5217: Allow use of same `@JacksonInject` id for multiple properties
+  [3.4.0]
 
 Garret Wilson (@garretwilson)
  * Suggested #4157: Add `MapperFeature.INFER_RECORD_GETTERS_FROM_COMPONENTS_ONLY` to ignore
@@ -1153,3 +1155,7 @@ Thanh Nguyen (@ThanhNguyxn07)
 Mercury-Redstone Research (@mercury-redstone-research)
  * Reported #6707: Key tracked Object Ids by id within generator type and scope
   [3.1.11]
+
+wrongwrong (@k163377)
+ * Reported #5217: Allow use of same `@JacksonInject` id for multiple properties
+  [3.4.0]
